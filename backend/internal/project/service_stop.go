@@ -28,7 +28,7 @@ func (s *ProjectService) StopProject(ctx context.Context, projectID string, acto
 	}
 	defer s.eventService.BeginComposeSuppressionWindow(model.Name)()
 	listed := time.Now().UTC()
-	intents, err := s.projectStopIntents(ctx, projectID, model.Name, model.ServiceNames())
+	intents, err := s.projectStopIntents(ctx, *stored, model.Name, model.ServiceNames())
 	if err != nil {
 		return err
 	}

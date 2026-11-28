@@ -9,6 +9,7 @@ package project
 import (
 	"context"
 	"github.com/florianfinn/docklet-next/backend/internal/runtimeintent"
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"slices"
 	"strings"
@@ -32,35 +33,48 @@ func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name
 	return runtimeintent.Record(ctx, s.db, []runtimeintent.Row{{ContainerID: id, ContainerName: strings.TrimPrefix(name, "/"), ProjectID: projectID}}, at)
 }
 
-// projectStopIntents lists the members a stack stop or down leaves intentionally stopped:
-// active containers only when Compose stop acts on them (config hash, not one-off, a
-// selected service), and every container of the project that had already exited, which
-// the stack lists and the stop acknowledges. Down removes Compose's wider set; removed ids
-// lose their intent at the next sample. Callers stamp the rows with the time taken before
-// this listing, so any start after it ends the intent.
-func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, composeName string, services []string) ([]runtimeintent.Row, error) {
+// projectStopIntents lists the containers a stack stop or down leaves intentionally stopped:
+//   - active containers Compose stop acts on: the project label, a config-hash label,
+//     oneoff=False and a selected service (Compose v5 stop filters);
+//   - every already stopped member the stack lists, by the listing's own membership rule,
+//     so stopping acknowledges a failed job, hook or orphan shown in the stack.
+//
+// Down removes a wider set; removed ids lose their intent at the next sample. Callers
+// stamp the rows with the time taken before this listing, so any later start ends them.
+func (s *ProjectService) projectStopIntents(ctx context.Context, p Project, composeName string, services []string) ([]runtimeintent.Row, error) {
 	cli, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project="+composeName)})
+	list, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project")})
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.projectContainers(ctx, p, list.Items)
 	if err != nil {
 		return nil, err
 	}
 	rows := []runtimeintent.Row{}
-	for _, c := range list.Items {
-		// Every member is intentionally stopped: running, restart loops, paused and already
-		// exited ones, so a crashed member turns grey until its next start.
-		exited := c.State == "exited" || c.State == "dead" || c.State == "created"
-		stopped := c.Labels["com.docker.compose.config-hash"] != "" && c.Labels["com.docker.compose.oneoff"] == "False" && slices.Contains(services, c.Labels["com.docker.compose.service"])
-		if !exited && !stopped {
-			continue
+	add := func(c container.Summary) {
+		if slices.ContainsFunc(rows, func(r runtimeintent.Row) bool { return r.ContainerID == c.ID }) {
+			return
 		}
 		name := ""
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")
 		}
-		rows = append(rows, runtimeintent.Row{ContainerID: c.ID, ContainerName: name, ProjectID: projectID})
+		rows = append(rows, runtimeintent.Row{ContainerID: c.ID, ContainerName: name, ProjectID: p.ID})
+	}
+	for _, c := range list.Items {
+		_, hashed := c.Labels["com.docker.compose.config-hash"]
+		if c.Labels["com.docker.compose.project"] == composeName && hashed && c.Labels["com.docker.compose.oneoff"] == "False" && slices.Contains(services, c.Labels["com.docker.compose.service"]) {
+			add(c)
+		}
+	}
+	for _, c := range members {
+		if c.State == "exited" || c.State == "dead" || c.State == "created" {
+			add(c)
+		}
 	}
 	return rows, nil
 }

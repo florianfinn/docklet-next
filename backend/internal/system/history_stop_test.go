@@ -25,6 +25,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -36,7 +37,10 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 	setting, err := settings.NewSettingsService(t.Context(), db)
 	require.NoError(t, err)
 	defer setting.Stop(context.Background())
-	var stopping time.Time
+	var (
+		mu       sync.Mutex
+		stopping = map[string]time.Time{}
+	)
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -49,7 +53,9 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/" + id, "Config": map[string]any{"Labels": map[string]string{}}, "State": map[string]any{"Status": "running"}})
 		case strings.HasSuffix(r.URL.Path, "/stop"):
-			stopping = time.Now().UTC()
+			mu.Lock()
+			stopping[strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[len(strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/"))-2]] = time.Now().UTC()
+			mu.Unlock()
 			time.Sleep(5 * time.Millisecond)
 			if strings.Contains(r.URL.Path, "/failed/") {
 				http.Error(w, "synthetic failure", 500)
@@ -78,5 +84,9 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, "success", rows[0].ContainerID)
 	// The intent carries the time before the stop request, so a start after it ends the intent.
-	require.True(t, rows[0].RecordedAt.Before(stopping), rows[0].RecordedAt)
+	mu.Lock()
+	requested, seen := stopping["success"]
+	mu.Unlock()
+	require.True(t, seen)
+	require.True(t, rows[0].RecordedAt.Before(requested), rows[0].RecordedAt)
 }

@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original one-shot Docker and host history sampling; disk source fallback and suppression of repeated warnings.
+// Deviations: Original one-shot Docker and host history sampling; disk source fallback and suppression of repeated warnings; ended stop intents are retired only while unchanged.
 
 package history
 
@@ -255,7 +255,7 @@ func (p *Producer) applyIntents(ctx context.Context, sample *dto.Sample) error {
 				continue
 			}
 		}
-		if err := p.db.WithContext(ctx).Delete(&runtimeintent.Row{}, "container_id=?", r.ContainerID).Error; err != nil {
+		if err := runtimeintent.Retire(ctx, p.db, r); err != nil {
 			return err
 		}
 	}

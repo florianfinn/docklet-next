@@ -33,10 +33,10 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 					if strings.HasSuffix(r.URL.Path, "/containers/json") {
 						// Docker lists exited members only for all=1.
 						require.Equal(t, "1", r.URL.Query().Get("all"))
-						app := map[string]string{"com.docker.compose.service": "app", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
-						job := map[string]string{"com.docker.compose.service": "app", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "True"}
-						hook := map[string]string{"com.docker.compose.service": "app", "com.docker.compose.oneoff": "False"}
-						gone := map[string]string{"com.docker.compose.service": "gone", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
+						app := map[string]string{"com.docker.compose.project": "example", "com.docker.compose.service": "app", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
+						job := map[string]string{"com.docker.compose.project": "example", "com.docker.compose.service": "app", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "True"}
+						hook := map[string]string{"com.docker.compose.project": "example", "com.docker.compose.service": "app", "com.docker.compose.oneoff": "False"}
+						gone := map[string]string{"com.docker.compose.project": "example", "com.docker.compose.service": "gone", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
 						member := func(id, state string, labels map[string]string) map[string]any {
 							return map[string]any{"Id": id, "Names": []string{"/example-" + id}, "State": state, "Labels": labels}
 						}
@@ -44,7 +44,9 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 						// container of the project is acknowledged, including jobs, hooks and orphans.
 						_ = json.NewEncoder(w).Encode([]any{member("running", "running", app), member("looping", "restarting", app), member("held", "paused", app), member("stopped", "exited", app),
 							member("job-exited", "exited", job), member("hook-exited", "exited", hook), member("orphan-exited", "exited", gone),
-							member("job-running", "running", job), member("hook-running", "running", hook), member("orphan-running", "running", gone)})
+							member("job-running", "running", job), member("hook-running", "running", hook), member("orphan-running", "running", gone),
+							// Compose tests the config-hash label for presence, not for a value.
+							member("empty-hash", "running", map[string]string{"com.docker.compose.project": "example", "com.docker.compose.service": "app", "com.docker.compose.config-hash": "", "com.docker.compose.oneoff": "False"})})
 						return
 					}
 					w.WriteHeader(200)
@@ -82,7 +84,7 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 					for _, r := range rows {
 						ids = append(ids, r.ContainerID)
 					}
-					require.ElementsMatch(t, []string{"running", "looping", "held", "stopped", "job-exited", "hook-exited", "orphan-exited"}, ids)
+					require.ElementsMatch(t, []string{"running", "looping", "held", "stopped", "job-exited", "hook-exited", "orphan-exited", "empty-hash"}, ids)
 					require.Equal(t, row.ID, rows[0].ProjectID)
 					// Intents carry the time before the stop, so a start during the stop ends them.
 					for _, r := range rows {
@@ -107,4 +109,35 @@ func TestHB5ContainerIntentAfterCancellationAndWithoutProject(t *testing.T) {
 	require.Len(t, rows, 2)
 	require.Equal(t, row.ID, rows[0].ProjectID)
 	require.Empty(t, rows[1].ProjectID)
+}
+
+func TestStackStopAcknowledgesStoppedMembersTheStackLists(t *testing.T) {
+	svc, root := runtimeIdentityFixture(t)
+	row := runtimeIdentityProject(t, svc, root, "example-project", "example", "services:\n  app:\n    image: registry.example.com/app:1\n")
+	// Containers of an earlier manual Compose name are listed by their working directory.
+	manual := map[string]string{"com.docker.compose.project": "manual_p", "com.docker.compose.service": "app", "com.docker.compose.project.working_dir": row.Path, "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/containers/json") {
+			_ = json.NewEncoder(w).Encode([]any{
+				map[string]any{"Id": "manual-exited", "Names": []string{"/manual_p-app-1"}, "State": "exited", "Labels": manual},
+				map[string]any{"Id": "manual-running", "Names": []string{"/manual_p-app-2"}, "State": "running", "Labels": manual},
+			})
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer daemon.Close()
+	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, daemon)}
+	svc.initChildren(nil, nil)
+	previous := composeStopProjectServices
+	defer func() { composeStopProjectServices = previous }()
+	composeStopProjectServices = func(context.Context, *compose.Project, []string) error { return nil }
+	require.NoError(t, svc.StopProject(t.Context(), row.ID, userDTO.SystemUser))
+	var rows []runtimeintent.Row
+	require.NoError(t, svc.db.Find(&rows).Error)
+	// The listed failed member is acknowledged; Compose stop does not act on the running one.
+	require.Len(t, rows, 1)
+	require.Equal(t, "manual-exited", rows[0].ContainerID)
+	require.Equal(t, row.ID, rows[0].ProjectID)
 }
