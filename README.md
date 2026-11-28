@@ -42,8 +42,9 @@ Nutzer. Die Oberfläche gibt es vollständig auf Deutsch und Englisch.
   Wartung direkt aus der Oberfläche.
 - 🔄 **Images und Updates:** Update-Prüfung, Richtlinien und Zeitpläne,
   Mindestalter für neue Images, Wiederherstellungspunkte und
-  Schwachstellenscans. „Alles aktualisieren“ bringt erst den Hub und dann alle
-  Agenten in einem Schritt auf denselben Stand.
+  Schwachstellenscans. „Alles aktualisieren“ aktualisiert in einem Schritt erst
+  den Hub und dann jeden geeigneten Agenten; übersprungene Hosts werden mit Grund
+  genannt.
 - 🩺 **Health und Logs:** erklärt, warum ein Container gestoppt ist, liest
   Log-Level aus der Zeile, zeigt Fehlerdichte, gleichzeitige Störungen und
   fasst große Logs zu Mustern zusammen.
