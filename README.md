@@ -1,40 +1,97 @@
-# Docklet Next
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/docklet-next-logo-dark.svg">
+    <img src="docs/assets/docklet-next-logo-light.svg" alt="Docklet Next" width="420">
+  </picture>
+</p>
 
-Docker and Compose management for a small number of hosts, with a Go hub and
-agent core and a React interface. Built for one operator and a few users.
+<p align="center">
+  <strong>Docker and Compose management for a small number of hosts.</strong><br>
+  Go hub and agents · React interface · SQLite · one operator and a few users
+</p>
+
+<p align="center">
+  <a href="https://github.com/florianfinn/docklet-next/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/florianfinn/docklet-next?sort=semver&color=7F22FE"></a>
+  <a href="https://github.com/florianfinn/docklet-next/actions/workflows/checks.yml"><img alt="Repository checks" src="https://github.com/florianfinn/docklet-next/actions/workflows/checks.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="Licence: Apache-2.0 and BSD-3-Clause" src="https://img.shields.io/badge/licence-Apache--2.0%20%2B%20BSD--3--Clause-0092B8"></a>
+  <img alt="Platform: linux/amd64" src="https://img.shields.io/badge/platform-linux%2Famd64-555">
+</p>
+
+<p align="center">
+  <a href="#-auf-deutsch">Deutsch</a> ·
+  <a href="#-features">Features</a> ·
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-documentation">Documentation</a> ·
+  <a href="#-licence">Licence</a>
+</p>
+
+---
+
+## 🇩🇪 Auf Deutsch
+
+Docklet Next verwaltet Docker und Compose auf einer kleinen Zahl von Hosts. Ein
+Hub in Go bedient die Weboberfläche und den eigenen Host; weitere Hosts kommen
+über Agenten dazu. Gebaut für eine Person, die alles betreibt, und wenige weitere
+Nutzer. Die Oberfläche gibt es vollständig auf Deutsch und Englisch.
+
+- 🧱 **Stacks und Container:** Compose-Stacks anlegen, bearbeiten, importieren
+  und ausrollen; Stacks und Container starten, stoppen, neu starten und neu
+  erstellen; Live-Logs und Shell im Container.
+- 🖥️ **Hosts:** der Hub-Host plus Direct-Agents (der Hub verbindet sich) und
+  Edge-Agents (der Agent baut den Tunnel auf), mit Installationspaketen und
+  Wartung direkt aus der Oberfläche.
+- 🔄 **Images und Updates:** Update-Prüfung, Richtlinien und Zeitpläne,
+  Mindestalter für neue Images, Wiederherstellungspunkte und
+  Schwachstellenscans. „Alles aktualisieren“ aktualisiert in einem Schritt erst
+  den Hub und dann jeden geeigneten Agenten; übersprungene Hosts werden mit Grund
+  genannt.
+- 🩺 **Health und Logs:** erklärt, warum ein Container gestoppt ist, liest
+  Log-Level aus der Zeile, zeigt Fehlerdichte, gleichzeitige Störungen und
+  fasst große Logs zu Mustern zusammen.
+- 💾 **Speicher und Netzwerke:** Volumes, Bind-Mounts und Netzwerke,
+  verschlüsselte Volume-Backups mit Wiederherstellung und Backups der
+  Hub-Datenbank.
+- 📊 **Betrieb:** Dashboard mit Verlauf und Service-Widgets, Aktivitätszentrum,
+  Benachrichtigungen, Auto Heal, globale Suche (Strg/⌘+K) und Massenaktionen.
+- 🔐 **Zugang:** lokale Konten, Anmeldung über einen vertrauenswürdigen
+  Reverse-Proxy oder ohne Anmeldung; ein Administrator, einfache Nutzer mit
+  wenigen Rechten und API-Schlüssel.
+- 🔀 **Optionales Proxy-Modul:** Routen für bestehende Traefik- und
+  Caddy-Installationen verwalten.
+
+Installation und weitere Dokumentation folgen unten auf Englisch.
+
+---
+
+## ✨ Features
+
+| | Area | What you get |
+| :---: | --- | --- |
+| 🧱 | **Stacks and containers** | Create, edit, import and deploy Compose stacks; start, stop and restart stacks and containers and redeploy stacks as durable action runs; edit and recreate standalone containers; live logs and an interactive container shell. |
+| 🖥️ | **Hosts** | The local hub host plus Direct agents (the hub connects) and Edge agents (the agent tunnels out), with onboarding packages and host maintenance (edit, check, reconnect, restart, remove). |
+| 🔄 | **Images and updates** | Image inventory, update checks, vulnerability scans through the pinned tools image, update policies and schedules, an optional minimum image age, restore points and recovery of interrupted runs. **Update everything** updates the hub first and then every eligible agent in one step. |
+| 🩺 | **Health and logs** | A Health tab that explains why a container stopped, log levels read from the line, repeat collapse and an error-density strip, a Disruptions view of containers that failed together and a pattern mode for large logs. |
+| 💾 | **Storage and networks** | Volumes, bind mounts, networks, encrypted volume backups and restore, and coordinated hub database backups. |
+| 📊 | **Operations** | Dashboard with host history and service widgets, activity center, notifications with named targets, Auto Heal, global search (Ctrl/⌘+K) and bulk actions. |
+| 🔐 | **Access** | Local, proxy or no sign-in mode, a global administrator, simple users with a short allowlist of rights, and API keys. |
+| 🔀 | **Optional modules** | Proxy route management for existing Traefik and Caddy installations, switched on hub-wide in Settings. |
+| 🌐 | **Languages** | English and complete German interface. |
+
+## 📦 Status
 
 **Status: 1.11.0.** A fresh or upgraded hub opens first-run setup; complete it right after the first start. Release images target linux/amd64.
 The hub uses SQLite on local persistent storage; no database service or import of
 earlier docklet-hub, Arcane or pre-release data is supported.
 
-## Features
+## 🚀 Quick start
 
-- **Stacks and containers:** create, edit, import and deploy Compose stacks; start,
-  stop and restart stacks and containers and redeploy stacks as durable action
-  runs; edit and recreate standalone containers; live logs and an interactive
-  container shell.
-- **Hosts:** the local hub host plus Direct agents (the hub connects) and Edge
-  agents (the agent tunnels out), with onboarding packages, host maintenance
-  (edit, check, reconnect, restart, remove) and in-app hub and agent updates.
-- **Images and updates:** image inventory, update checks, vulnerability scans
-  through the pinned tools image, update policies and schedules with recovery of
-  interrupted runs.
-- **Storage and networks:** volumes, bind mounts, networks, encrypted volume
-  backups and restore, and coordinated hub database backups.
-- **Operations:** dashboard with host history and service widgets, activity
-  center, notifications with named targets, Auto Heal, global search and bulk
-  actions.
-- **Access:** local, proxy or no sign-in mode, a global administrator, simple
-  users with a short allowlist of rights, and API keys.
-- **Optional modules:** proxy route management for existing Traefik and Caddy
-  installations, switched on hub-wide in Settings.
+> [!TIP]
+> The [release package](docs/install.md) is the supported installation: its
+> Compose file pins both images by version and digest and forwards every sign-in
+> setting. The example below is for a first look.
 
-## Quick start
-
-The [release package](docs/install.md) is the supported installation: its
-Compose file pins both images by version and digest and forwards every sign-in
-setting. For a first look, this example keeps everything of Docklet in one
-directory and manages the stacks next to it:
+This example keeps everything of Docklet in one directory and manages the stacks
+next to it:
 
 ```text
 /srv/docker/            projects directory: one subdirectory per stack
@@ -44,7 +101,7 @@ directory and manages the stacks next to it:
 Any local directory works: change the lines marked `# change` and the values in
 `.env`.
 
-Create `/srv/docker/docklet/compose.yaml`:
+**1. Compose file.** Create `/srv/docker/docklet/compose.yaml`:
 
 ```yaml
 name: docklet
@@ -72,7 +129,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
 ```
 
-Create `/srv/docker/docklet/.env` beside it:
+**2. Settings.** Create `/srv/docker/docklet/.env` beside it:
 
 ```dotenv
 APP_URL=https://docklet.example.com
@@ -81,7 +138,7 @@ PGID=1000
 TZ=Europe/Berlin
 ```
 
-Then add a new encryption key and start the hub:
+**3. Start.** Add a new encryption key and start the hub:
 
 ```sh
 cd /srv/docker/docklet
@@ -90,6 +147,9 @@ chmod 600 .env
 docker compose up -d
 docker compose logs hub
 ```
+
+<details>
+<summary><strong>⚙️ Variables used by the quick start</strong></summary>
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
@@ -106,36 +166,48 @@ described in [`.env.example`](.env.example). Docklet keeps its own settings in t
 database under `data/`; there is no separate configuration directory. Keep `data/`
 on a local disk, not on a network share.
 
-Serve the hub through a TLS reverse proxy that forwards WebSockets to
-`127.0.0.1:3552` (see the [reverse-proxy guide](docs/deployment/reverse-proxy.md)).
-Without a proxy on this host, publish `3552:3552` and set `APP_URL` to the address
-you open in the browser.
-Open the hub and complete setup right away, before others can reach it:
-choose how to sign in (local accounts, a trusted reverse proxy, or no sign-in) and
-create your administrator account. Docklet hides its own directory and
-containers, as described at the label above. Then use **Hosts** › **Add host**;
-the hub generates the agent installation package. Before production use, switch to the release
-package for digest pins, proxy sign-in and the documented upgrade path.
+</details>
 
-## Install
+**4. Reverse proxy.** Serve the hub through a TLS reverse proxy that forwards
+WebSockets to `127.0.0.1:3552` (see the
+[reverse-proxy guide](docs/deployment/reverse-proxy.md)). Without a proxy on this
+host, publish `3552:3552` and set `APP_URL` to the address you open in the browser.
+
+**5. First-run setup.**
+
+> [!IMPORTANT]
+> Open the hub and complete setup right away, before others can reach it:
+> choose how to sign in (local accounts, a trusted reverse proxy, or no sign-in)
+> and create your administrator account.
+
+Docklet hides its own directory and containers, as described at the label above.
+Then use **Hosts** › **Add host**; the hub generates the agent installation
+package. Before production use, switch to the release package for digest pins,
+proxy sign-in and the documented upgrade path.
+
+## 📚 Documentation
 
 Use the [installation guide](docs/install.md) with a package from
 [GitHub Releases](https://github.com/florianfinn/docklet-next/releases), then add
-agents through the hub. Read [upgrading and recovery](docs/upgrade.md) and
-[compatibility](docs/compatibility.md) before changing versions. The
-[reverse-proxy guide](docs/deployment/reverse-proxy.md) covers the required
-dedicated domain or subdomain root. The [source-build guide](deploy/hub/README.md)
-provides a local-image fallback; [release packages](docs/release.md) describes
-how packages are built and verified.
+agents through the hub.
 
-## Licence
+| Guide | Read it when |
+| --- | --- |
+| 📥 [Installation](docs/install.md) | installing the release package, choosing sign-in and adding agents |
+| ⬆️ [Upgrading and recovery](docs/upgrade.md) | before changing versions or recovering a failed update |
+| 🔗 [Compatibility](docs/compatibility.md) | mixing hub and agent versions |
+| 🌍 [Reverse proxy](docs/deployment/reverse-proxy.md) | serving the hub at the required dedicated domain or subdomain root |
+| 🛠️ [Source build](deploy/hub/README.md) | building local images as a registry-free fallback |
+| 🏷️ [Release packages](docs/release.md) | checking how packages are built and verified |
+
+## ⚖️ Licence
 
 Based on Arcane. The core was adopted once and is maintained independently. Own
 code is licensed under [Apache-2.0](LICENSE); Arcane-derived parts retain
 [BSD-3-Clause](LICENSES/BSD-3-Clause-Arcane.txt). See [NOTICE](NOTICE) and
 [licensing](docs/design/licensing.md) for the split and distribution duties.
 
-## Contributing and security
+## 🤝 Contributing and security
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md), the binding [AGENTS.md](AGENTS.md)
 and the [design index](docs/design/README.md); acceptance records are in the

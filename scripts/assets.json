@@ -201,5 +201,19 @@
     "source": "distfiles.alpinelinux.org/distfiles/v3.22/ca-certificates-20260909.tar.bz2",
     "license": "MPL-2.0 AND MIT AND curl",
     "purpose": "Unchanged source archive of the Mozilla CA bundle shipped in the runtime images; attached to every release for MPL-2.0 source availability."
+  },
+  {
+    "path": "docs/assets/docklet-next-logo-dark.svg",
+    "sha256": "b1a102f42228b84785b8b1b9e9876412415b4381236d60ac50e0add6cb40e625",
+    "source": "docklet-next/web/src/shared/brand/vendor/logo-svg.js (static renderLogoSVG output)",
+    "license": "Apache-2.0",
+    "purpose": "Own Docklet Next logo banner for the README on dark backgrounds; generated, no environment screenshot."
+  },
+  {
+    "path": "docs/assets/docklet-next-logo-light.svg",
+    "sha256": "99150227d1408dacba837bc62d38e09668fc00e51bc74efe05c18bc3da1d22a1",
+    "source": "docklet-next/web/src/shared/brand/vendor/logo-svg.js (static renderLogoSVG output)",
+    "license": "Apache-2.0",
+    "purpose": "Own Docklet Next logo banner for the README on light backgrounds; generated, no environment screenshot."
   }
 ]
