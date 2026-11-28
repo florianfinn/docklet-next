@@ -14,7 +14,9 @@ in GitHub issues and milestones; rationale belongs in docs/design/ and its index
 ## Language and provenance
 
 - Identifiers, filenames, comments, documentation, issues, PRs, commits and merge
-  text are English. Collaboration with the maintainer may be German.
+  text are English. Collaboration with the maintainer may be German. Exception:
+  README.md opens with a short German summary and feature list; it names no
+  version, so release trains need not touch it.
 - UI text belongs in feature or platform catalogues. English is the base locale;
   German is complete. Check keys, ICU syntax and matching placeholders; double
   ICU apostrophes. Do not enforce German transliteration or umlaut prose rules.
