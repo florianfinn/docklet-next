@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
@@ -32,7 +33,11 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 					if strings.HasSuffix(r.URL.Path, "/containers/json") {
 						// Docker lists exited members only for all=1.
 						require.Equal(t, "1", r.URL.Query().Get("all"))
-						_ = json.NewEncoder(w).Encode([]any{map[string]any{"Id": "running", "Names": []string{"/example-app"}, "State": "running"}, map[string]any{"Id": "looping", "Names": []string{"/example-loop"}, "State": "restarting"}, map[string]any{"Id": "held", "Names": []string{"/example-held"}, "State": "paused"}, map[string]any{"Id": "stopped", "Names": []string{"/example-old"}, "State": "exited"}})
+						app := map[string]string{"com.docker.compose.service": "app"}
+						// One-off run containers and orphans of removed services are outside the stop set.
+						_ = json.NewEncoder(w).Encode([]any{map[string]any{"Id": "running", "Names": []string{"/example-app"}, "State": "running", "Labels": app}, map[string]any{"Id": "looping", "Names": []string{"/example-loop"}, "State": "restarting", "Labels": app}, map[string]any{"Id": "held", "Names": []string{"/example-held"}, "State": "paused", "Labels": app}, map[string]any{"Id": "stopped", "Names": []string{"/example-old"}, "State": "exited", "Labels": app},
+							map[string]any{"Id": "job", "Names": []string{"/example-app-run-1"}, "State": "exited", "Labels": map[string]string{"com.docker.compose.service": "app", "com.docker.compose.oneoff": "True"}},
+							map[string]any{"Id": "orphan", "Names": []string{"/example-gone"}, "State": "exited", "Labels": map[string]string{"com.docker.compose.service": "gone"}}})
 						return
 					}
 					w.WriteHeader(200)
@@ -42,7 +47,10 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 				svc.initChildren(nil, nil)
 				previousStop, previousDown := composeStopProjectServices, composeDownProject
 				defer func() { composeStopProjectServices, composeDownProject = previousStop, previousDown }()
+				var stopping time.Time
 				effect := func() error {
+					stopping = time.Now().UTC()
+					time.Sleep(5 * time.Millisecond)
 					if fail {
 						return errors.New("synthetic stop failure")
 					}
@@ -67,7 +75,10 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 					ids := []string{rows[0].ContainerID, rows[1].ContainerID, rows[2].ContainerID, rows[3].ContainerID}
 					require.ElementsMatch(t, []string{"running", "looping", "held", "stopped"}, ids)
 					require.Equal(t, row.ID, rows[0].ProjectID)
-					require.False(t, rows[0].RecordedAt.IsZero())
+					// Intents carry the time before the stop, so a start during the stop ends them.
+					for _, r := range rows {
+						require.True(t, r.RecordedAt.Before(stopping), r.RecordedAt)
+					}
 				}
 			})
 		}

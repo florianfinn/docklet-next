@@ -65,7 +65,8 @@ func (s *ProjectService) DownProject(ctx context.Context, projectID string, user
 	}
 
 	defer s.eventService.BeginComposeSuppressionWindow(proj.Name)()
-	intents, err := s.projectStopIntents(ctx, projectID, proj.Name)
+	listed := time.Now().UTC()
+	intents, err := s.projectStopIntents(ctx, projectID, proj.Name, proj.ServiceNames())
 	if err != nil {
 		return err
 	}
@@ -73,7 +74,7 @@ func (s *ProjectService) DownProject(ctx context.Context, projectID string, user
 	if composeDownErr := composeDownProject(ctx, proj, false); composeDownErr != nil {
 		return fmt.Errorf("failed to bring down project: %w", composeDownErr)
 	}
-	if err := runtimeintent.Record(ctx, s.db, intents, time.Now().UTC()); err != nil {
+	if err := runtimeintent.Record(ctx, s.db, intents, listed); err != nil {
 		return err
 	}
 

@@ -10,6 +10,7 @@ import (
 	"context"
 	"github.com/florianfinn/docklet-next/backend/internal/runtimeintent"
 	"github.com/moby/moby/client"
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,7 +30,10 @@ func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name
 	return runtimeintent.Record(ctx, s.db, []runtimeintent.Row{{ContainerID: id, ContainerName: strings.TrimPrefix(name, "/"), ProjectID: projectID}}, time.Now().UTC())
 }
 
-func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, composeName string) ([]runtimeintent.Row, error) {
+// projectStopIntents lists the members a Compose stop or down acts on: containers of the
+// given services, without one-off run containers or orphans. Callers stamp the rows with
+// the time taken before this listing, so any start after it ends the intent.
+func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, composeName string, services []string) ([]runtimeintent.Row, error) {
 	cli, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		return nil, err
@@ -42,6 +46,9 @@ func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, comp
 	for _, c := range list.Items {
 		// Every member is intentionally stopped: running, restart loops, paused and already
 		// exited ones, so a crashed member turns grey until its next start.
+		if strings.EqualFold(c.Labels["com.docker.compose.oneoff"], "true") || !slices.Contains(services, c.Labels["com.docker.compose.service"]) {
+			continue
+		}
 		name := ""
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")

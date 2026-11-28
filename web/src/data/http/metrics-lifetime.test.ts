@@ -108,7 +108,12 @@ it("a remount reports retained metrics of online hosts without a host-unavailabl
   const snapshots: MetricsSnapshot[] = [];
   const remount = f.adapter.subscribeMetrics((value) => { snapshots.push(value); });
   await vi.advanceTimersByTimeAsync(0);
-  expect(snapshots.length > 0).toBe(true);
+  expect(Object.keys(snapshots.at(-1)?.hosts ?? {}).sort()).toEqual(["first", "second"]);
   expect(snapshots.flatMap((s) => Object.values(s.hosts)).filter((h) => h.inventory?.stale).map((h) => h.hostId)).toEqual([]);
+  // A reconnected socket that stays silent turns its retained sample stale; a sample keeps it fresh.
+  f.sample("first");
+  await vi.advanceTimersByTimeAsync(METRICS_FIRST_SAMPLE_MS);
+  const last = snapshots.at(-1)!;
+  expect([last.hosts.first?.inventory?.stale, last.hosts.second?.inventory?.stale, last.unavailable]).toEqual([false, true, []]);
   remount();
 });

@@ -27,14 +27,15 @@ func (s *ProjectService) StopProject(ctx context.Context, projectID string, acto
 		return fmt.Errorf("failed to load compose project: %w", err)
 	}
 	defer s.eventService.BeginComposeSuppressionWindow(model.Name)()
-	intents, err := s.projectStopIntents(ctx, projectID, model.Name)
+	listed := time.Now().UTC()
+	intents, err := s.projectStopIntents(ctx, projectID, model.Name, model.ServiceNames())
 	if err != nil {
 		return err
 	}
 	if err := composeStopProjectServices(ctx, model, model.ServiceNames()); err != nil {
 		return fmt.Errorf("failed to stop project: %w", err)
 	}
-	if err := runtimeintent.Record(ctx, s.db, intents, time.Now().UTC()); err != nil {
+	if err := runtimeintent.Record(ctx, s.db, intents, listed); err != nil {
 		return err
 	}
 	s.logProjectEvent(ctx, event.EventTypeProjectStop, projectID, stored.Name, actor, database.JSON{"action": "stop", "projectID": projectID, "projectName": stored.Name}, "could not log project stop action")
