@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original Stop All successful-subset intent integration test.
+// Deviations: Original Stop All successful-subset intent integration test; intents stamped before the stop request.
 
 package system
 
@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
@@ -35,6 +36,7 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 	setting, err := settings.NewSettingsService(t.Context(), db)
 	require.NoError(t, err)
 	defer setting.Stop(context.Background())
+	var stopping time.Time
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -47,6 +49,8 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/" + id, "Config": map[string]any{"Labels": map[string]string{}}, "State": map[string]any{"Status": "running"}})
 		case strings.HasSuffix(r.URL.Path, "/stop"):
+			stopping = time.Now().UTC()
+			time.Sleep(5 * time.Millisecond)
 			if strings.Contains(r.URL.Path, "/failed/") {
 				http.Error(w, "synthetic failure", 500)
 			} else {
@@ -73,4 +77,6 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 	require.NoError(t, db.Find(&rows).Error)
 	require.Len(t, rows, 1)
 	require.Equal(t, "success", rows[0].ContainerID)
+	// The intent carries the time before the stop request, so a start after it ends the intent.
+	require.True(t, rows[0].RecordedAt.Before(stopping), rows[0].RecordedAt)
 }

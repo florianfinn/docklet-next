@@ -15,7 +15,9 @@ import (
 	"time"
 )
 
-func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name, composeProject string) error {
+// RecordContainerStopIntent stores a single-container stop stamped with at, taken before the
+// Docker stop, so a start after the stop request ends the intent.
+func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name, composeProject string, at time.Time) error {
 	// Docker has already stopped the container; finish its intent despite request cancellation.
 	durable, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
@@ -27,12 +29,15 @@ func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name
 		}
 		projectID = stored.ID
 	}
-	return runtimeintent.Record(ctx, s.db, []runtimeintent.Row{{ContainerID: id, ContainerName: strings.TrimPrefix(name, "/"), ProjectID: projectID}}, time.Now().UTC())
+	return runtimeintent.Record(ctx, s.db, []runtimeintent.Row{{ContainerID: id, ContainerName: strings.TrimPrefix(name, "/"), ProjectID: projectID}}, at)
 }
 
-// projectStopIntents lists the members a Compose stop or down acts on: containers of the
-// given services, without one-off run containers or orphans. Callers stamp the rows with
-// the time taken before this listing, so any start after it ends the intent.
+// projectStopIntents lists the members a stack stop or down leaves intentionally stopped:
+// active containers only when Compose stop acts on them (config hash, not one-off, a
+// selected service), and every container of the project that had already exited, which
+// the stack lists and the stop acknowledges. Down removes Compose's wider set; removed ids
+// lose their intent at the next sample. Callers stamp the rows with the time taken before
+// this listing, so any start after it ends the intent.
 func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, composeName string, services []string) ([]runtimeintent.Row, error) {
 	cli, err := s.dockerService.GetClient(ctx)
 	if err != nil {
@@ -46,7 +51,9 @@ func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, comp
 	for _, c := range list.Items {
 		// Every member is intentionally stopped: running, restart loops, paused and already
 		// exited ones, so a crashed member turns grey until its next start.
-		if strings.EqualFold(c.Labels["com.docker.compose.oneoff"], "true") || !slices.Contains(services, c.Labels["com.docker.compose.service"]) {
+		exited := c.State == "exited" || c.State == "dead" || c.State == "created"
+		stopped := c.Labels["com.docker.compose.config-hash"] != "" && c.Labels["com.docker.compose.oneoff"] == "False" && slices.Contains(services, c.Labels["com.docker.compose.service"])
+		if !exited && !stopped {
 			continue
 		}
 		name := ""

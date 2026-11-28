@@ -83,9 +83,10 @@ Every Docklet stop runs in the process that owns the Docker daemon: container st
 records an intent per container id in its own database. The sample reports an intent
 only while Docker's start time of that container is not later than the intent; any later
 start ends it, whoever started the container. A new container with the same name has a
-different id and no intent. A stack stop or down records every container of its services, including one that had
-already exited (not one-off run containers or orphans), with the time before the
-operation, so a start during it ends the intent. Stopping a failed container or stack
+different id and no intent. A stack stop or down records the active containers Compose stop acts on (its services,
+not one-off run containers, hooks or orphans) and every container of the project that
+had already exited, which the stack lists. Every intent carries the time before the
+operation or stop request, so a start during it ends the intent. Stopping a failed container or stack
 thus acknowledges it as stopped; the web offers stop for
 a failed container or stack. Failed stops record nothing. Hub-local, Direct and Edge hosts
 therefore behave the same without a hub-side hook.

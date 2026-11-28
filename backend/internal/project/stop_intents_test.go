@@ -33,11 +33,18 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 					if strings.HasSuffix(r.URL.Path, "/containers/json") {
 						// Docker lists exited members only for all=1.
 						require.Equal(t, "1", r.URL.Query().Get("all"))
-						app := map[string]string{"com.docker.compose.service": "app"}
-						// One-off run containers and orphans of removed services are outside the stop set.
-						_ = json.NewEncoder(w).Encode([]any{map[string]any{"Id": "running", "Names": []string{"/example-app"}, "State": "running", "Labels": app}, map[string]any{"Id": "looping", "Names": []string{"/example-loop"}, "State": "restarting", "Labels": app}, map[string]any{"Id": "held", "Names": []string{"/example-held"}, "State": "paused", "Labels": app}, map[string]any{"Id": "stopped", "Names": []string{"/example-old"}, "State": "exited", "Labels": app},
-							map[string]any{"Id": "job", "Names": []string{"/example-app-run-1"}, "State": "exited", "Labels": map[string]string{"com.docker.compose.service": "app", "com.docker.compose.oneoff": "True"}},
-							map[string]any{"Id": "orphan", "Names": []string{"/example-gone"}, "State": "exited", "Labels": map[string]string{"com.docker.compose.service": "gone"}}})
+						app := map[string]string{"com.docker.compose.service": "app", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
+						job := map[string]string{"com.docker.compose.service": "app", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "True"}
+						hook := map[string]string{"com.docker.compose.service": "app", "com.docker.compose.oneoff": "False"}
+						gone := map[string]string{"com.docker.compose.service": "gone", "com.docker.compose.config-hash": "example", "com.docker.compose.oneoff": "False"}
+						member := func(id, state string, labels map[string]string) map[string]any {
+							return map[string]any{"Id": id, "Names": []string{"/example-" + id}, "State": state, "Labels": labels}
+						}
+						// Active containers count only when Compose stop acts on them; every exited
+						// container of the project is acknowledged, including jobs, hooks and orphans.
+						_ = json.NewEncoder(w).Encode([]any{member("running", "running", app), member("looping", "restarting", app), member("held", "paused", app), member("stopped", "exited", app),
+							member("job-exited", "exited", job), member("hook-exited", "exited", hook), member("orphan-exited", "exited", gone),
+							member("job-running", "running", job), member("hook-running", "running", hook), member("orphan-running", "running", gone)})
 						return
 					}
 					w.WriteHeader(200)
@@ -71,9 +78,11 @@ func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 					require.Empty(t, rows)
 				} else {
 					require.NoError(t, err)
-					require.Len(t, rows, 4)
-					ids := []string{rows[0].ContainerID, rows[1].ContainerID, rows[2].ContainerID, rows[3].ContainerID}
-					require.ElementsMatch(t, []string{"running", "looping", "held", "stopped"}, ids)
+					ids := []string{}
+					for _, r := range rows {
+						ids = append(ids, r.ContainerID)
+					}
+					require.ElementsMatch(t, []string{"running", "looping", "held", "stopped", "job-exited", "hook-exited", "orphan-exited"}, ids)
 					require.Equal(t, row.ID, rows[0].ProjectID)
 					// Intents carry the time before the stop, so a start during the stop ends them.
 					for _, r := range rows {
@@ -91,8 +100,8 @@ func TestHB5ContainerIntentAfterCancellationAndWithoutProject(t *testing.T) {
 	require.NoError(t, svc.db.Model(&Project{}).Where("id=?", row.ID).Update("compose_project_name", "").Error)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	require.NoError(t, svc.RecordContainerStopIntent(ctx, "managed", "/example-app", "example"))
-	require.NoError(t, svc.RecordContainerStopIntent(t.Context(), "unmanaged", "/standalone", ""))
+	require.NoError(t, svc.RecordContainerStopIntent(ctx, "managed", "/example-app", "example", time.Now().UTC()))
+	require.NoError(t, svc.RecordContainerStopIntent(t.Context(), "unmanaged", "/standalone", "", time.Now().UTC()))
 	var rows []runtimeintent.Row
 	require.NoError(t, svc.db.Order("container_id").Find(&rows).Error)
 	require.Len(t, rows, 2)

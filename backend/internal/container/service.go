@@ -444,6 +444,7 @@ func (s *ContainerService) StopContainer(ctx context.Context, containerID string
 		action:    "stop",
 		eventType: event.EventTypeContainerStop,
 		runContainerAction: func(dockerClient *client.Client) error {
+			requested := time.Now().UTC()
 			before, err := dockerClient.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
 			if err != nil {
 				return err
@@ -454,7 +455,7 @@ func (s *ContainerService) StopContainer(ctx context.Context, containerID string
 				if before.Container.Config != nil {
 					composeProject = before.Container.Config.Labels["com.docker.compose.project"]
 				}
-				return s.projectService.RecordContainerStopIntent(ctx, before.Container.ID, before.Container.Name, composeProject)
+				return s.projectService.RecordContainerStopIntent(ctx, before.Container.ID, before.Container.Name, composeProject, requested)
 			}
 			return err
 		},
