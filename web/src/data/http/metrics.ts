@@ -96,13 +96,15 @@ export function createMetricsReader(baseUrl: string, fetcher: typeof fetch, list
           url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
           const socket = socketFactory(url.href);
           sockets.set(h.id, socket);
-          if (!retained[h.id]) {
-            clearFirstSample(h.id);
-            firstSampleTimers.set(h.id, setTimeout(() => {
-              firstSampleTimers.delete(h.id);
-              if (current === generation && !retained[h.id]) { unavailable.add(h.id); emit(); }
-            }, METRICS_FIRST_SAMPLE_MS));
-          }
+          // Every new socket owes a first sample: a retained sample stays shown meanwhile and turns
+          // stale when the socket stays silent; without one the host counts as unavailable.
+          clearFirstSample(h.id);
+          firstSampleTimers.set(h.id, setTimeout(() => {
+            firstSampleTimers.delete(h.id);
+            if (current !== generation || sockets.get(h.id) !== socket) return;
+            if (retained[h.id]) stale(h.id); else unavailable.add(h.id);
+            emit();
+          }, METRICS_FIRST_SAMPLE_MS));
           socket.onmessage = (event) => {
             if (current !== generation || sockets.get(h.id) !== socket) return;
             clearFirstSample(h.id);
@@ -160,8 +162,8 @@ export function createMetricsReader(baseUrl: string, fetcher: typeof fetch, list
       listeners.delete(push);
       if (listeners.size) return;
       document.removeEventListener("visibilitychange", visibilityChanged);
+      // Ending the subscription says nothing about the hosts; retained values keep their state.
       stop();
-      for (const id of Object.keys(retained)) stale(id);
     };
   };
   return Object.assign(subscribe, { reset(active: boolean, retain = false) {
