@@ -117,3 +117,26 @@ it("a remount reports retained metrics of online hosts without a host-unavailabl
   expect([last.hosts.first?.inventory?.stale, last.hosts.second?.inventory?.stale, last.unavailable]).toEqual([false, true, []]);
   remount();
 });
+
+it("a silent reconnect keeps the known reason of an already stale retained sample", async () => {
+  vi.useFakeTimers(); const f = resourceFixture(); f.state.hostIds = ["first"];
+  const first = f.adapter.subscribeMetrics(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  f.sample("first");
+  first();
+  const original = f.fetcher.getMockImplementation()!;
+  // The first per-host read fails; the next one stays pending past the first-sample wait.
+  let reads = 0;
+  f.fetcher.mockImplementation(async (input, init?: RequestInit) => {
+    if (!String(input).includes("sort=cpuUsage")) return original(input);
+    if (reads++ === 0) return new Response(JSON.stringify({ success: false }), { status: 500 });
+    return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true }));
+  });
+  let snapshot: MetricsSnapshot | undefined;
+  const remount = f.adapter.subscribeMetrics((value) => { snapshot = value; });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(snapshot?.hosts.first?.inventory?.reason).toBe("inventory.read-error");
+  await vi.advanceTimersByTimeAsync(METRICS_FIRST_SAMPLE_MS);
+  expect([snapshot?.hosts.first?.inventory?.stale, snapshot?.hosts.first?.inventory?.reason]).toEqual([true, "inventory.read-error"]);
+  remount();
+});

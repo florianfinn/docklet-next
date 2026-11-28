@@ -102,7 +102,8 @@ export function createMetricsReader(baseUrl: string, fetcher: typeof fetch, list
           firstSampleTimers.set(h.id, setTimeout(() => {
             firstSampleTimers.delete(h.id);
             if (current !== generation || sockets.get(h.id) !== socket) return;
-            if (retained[h.id]) stale(h.id); else unavailable.add(h.id);
+            // An already stale sample keeps its known reason.
+            if (!retained[h.id]) unavailable.add(h.id); else if (!retained[h.id]!.inventory?.stale) stale(h.id);
             emit();
           }, METRICS_FIRST_SAMPLE_MS));
           socket.onmessage = (event) => {
