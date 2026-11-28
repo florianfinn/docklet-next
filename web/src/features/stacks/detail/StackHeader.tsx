@@ -58,6 +58,8 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
   const blockedReason = eligibility.blocksAll ? t("actions.updateUnsupported") : eligibility.checking ? t("actions.checkingSupport") : undefined;
   const allStopped = stack.services.every((s) => s.state === "stopped");
+  // Stopping a stack with a failed member acknowledges it: grey until its next start.
+  const failed = stack.services.some((s) => s.state === "stopped" && s.condition?.condition === "down");
   return (
     <header className="mb-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-start gap-4">
@@ -90,9 +92,18 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
             await cmd.checkUpdates(stack.id); return { hasUpdate: false };
           }} />
           {allStopped ? (
-            <Button size="sm" variant="outline" disabled={busy || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "start")}>
-              <Play data-icon="inline-start" /> {t("actions.start")}
-            </Button>
+            <>
+              <Button size="sm" variant="outline" disabled={busy || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "start")}>
+                <Play data-icon="inline-start" /> {t("actions.start")}
+              </Button>
+              {failed && (
+                <HelpTarget topic="action.stop">
+                  <Button size="sm" variant="outline" disabled={busy || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
+                    <Square data-icon="inline-start" /> {t("actions.stop")}
+                  </Button>
+                </HelpTarget>
+              )}
+            </>
           ) : (
             <>
               <HelpTarget topic="action.stop">

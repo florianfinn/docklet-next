@@ -65,7 +65,7 @@ func (s *ProjectService) DownProject(ctx context.Context, projectID string, user
 	}
 
 	defer s.eventService.BeginComposeSuppressionWindow(proj.Name)()
-	intents, err := s.runningStopIntents(ctx, projectID, proj.Name)
+	intents, err := s.projectStopIntents(ctx, projectID, proj.Name)
 	if err != nil {
 		return err
 	}

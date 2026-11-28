@@ -27,7 +27,7 @@ func (s *ProjectService) StopProject(ctx context.Context, projectID string, acto
 		return fmt.Errorf("failed to load compose project: %w", err)
 	}
 	defer s.eventService.BeginComposeSuppressionWindow(model.Name)()
-	intents, err := s.runningStopIntents(ctx, projectID, model.Name)
+	intents, err := s.projectStopIntents(ctx, projectID, model.Name)
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original success-only Compose stop/down intent producer assertions.
+// Deviations: Original success-only Compose stop/down intent producer assertions; already exited members are acknowledged as stopped.
 
 package project
 
@@ -21,7 +21,7 @@ import (
 	"testing"
 )
 
-func TestHB5ProjectStopAndDownPersistActiveMembersOnly(t *testing.T) {
+func TestHB5ProjectStopAndDownPersistAllMembers(t *testing.T) {
 	for _, operation := range []string{"stop", "down"} {
 		for _, fail := range []bool{false, true} {
 			t.Run(operation+map[bool]string{false: "-success", true: "-failed"}[fail], func(t *testing.T) {
@@ -30,6 +30,8 @@ func TestHB5ProjectStopAndDownPersistActiveMembersOnly(t *testing.T) {
 				daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					if strings.HasSuffix(r.URL.Path, "/containers/json") {
+						// Docker lists exited members only for all=1.
+						require.Equal(t, "1", r.URL.Query().Get("all"))
 						_ = json.NewEncoder(w).Encode([]any{map[string]any{"Id": "running", "Names": []string{"/example-app"}, "State": "running"}, map[string]any{"Id": "looping", "Names": []string{"/example-loop"}, "State": "restarting"}, map[string]any{"Id": "held", "Names": []string{"/example-held"}, "State": "paused"}, map[string]any{"Id": "stopped", "Names": []string{"/example-old"}, "State": "exited"}})
 						return
 					}
@@ -61,9 +63,9 @@ func TestHB5ProjectStopAndDownPersistActiveMembersOnly(t *testing.T) {
 					require.Empty(t, rows)
 				} else {
 					require.NoError(t, err)
-					require.Len(t, rows, 3)
-					ids := []string{rows[0].ContainerID, rows[1].ContainerID, rows[2].ContainerID}
-					require.ElementsMatch(t, []string{"running", "looping", "held"}, ids)
+					require.Len(t, rows, 4)
+					ids := []string{rows[0].ContainerID, rows[1].ContainerID, rows[2].ContainerID, rows[3].ContainerID}
+					require.ElementsMatch(t, []string{"running", "looping", "held", "stopped"}, ids)
 					require.Equal(t, row.ID, rows[0].ProjectID)
 					require.False(t, rows[0].RecordedAt.IsZero())
 				}

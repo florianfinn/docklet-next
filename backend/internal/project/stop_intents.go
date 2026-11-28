@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original owning-host container and Compose stop-intent producers.
+// Deviations: Original owning-host container and Compose stop-intent producers; a stack stop also acknowledges already exited members.
 
 package project
 
@@ -29,21 +29,19 @@ func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name
 	return runtimeintent.Record(ctx, s.db, []runtimeintent.Row{{ContainerID: id, ContainerName: strings.TrimPrefix(name, "/"), ProjectID: projectID}}, time.Now().UTC())
 }
 
-func (s *ProjectService) runningStopIntents(ctx context.Context, projectID, composeName string) ([]runtimeintent.Row, error) {
+func (s *ProjectService) projectStopIntents(ctx context.Context, projectID, composeName string) ([]runtimeintent.Row, error) {
 	cli, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list, err := cli.ContainerList(ctx, client.ContainerListOptions{Filters: make(client.Filters).Add("label", "com.docker.compose.project="+composeName)})
+	list, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project="+composeName)})
 	if err != nil {
 		return nil, err
 	}
 	rows := []runtimeintent.Row{}
 	for _, c := range list.Items {
-		// Restart loops and paused containers are stopped by the operation too, so they stay grey (K1).
-		if c.State != "running" && c.State != "restarting" && c.State != "paused" {
-			continue
-		}
+		// Every member is intentionally stopped: running, restart loops, paused and already
+		// exited ones, so a crashed member turns grey until its next start.
 		name := ""
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")

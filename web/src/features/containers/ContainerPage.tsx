@@ -135,9 +135,19 @@ function ContainerActions({ c, onEdit }: { c: ContainerInfo; onEdit: () => void 
           </HelpTarget>
         </>
       ) : (
-        <Button size="sm" variant="outline" disabled={!command.available || !!c.inventory?.stale} title={command.reason} onClick={() => void cmd.run(c.id, "start")}>
-          <Play data-icon="inline-start" /> {tm("start")}
-        </Button>
+        <>
+          <Button size="sm" variant="outline" disabled={!command.available || !!c.inventory?.stale} title={command.reason} onClick={() => void cmd.run(c.id, "start")}>
+            <Play data-icon="inline-start" /> {tm("start")}
+          </Button>
+          {/* Stopping a failed container acknowledges it: grey until its next start. */}
+          {c.condition?.condition === "down" && (
+            <HelpTarget topic="action.stop">
+              <Button size="sm" variant="outline" disabled={!command.available || !!c.inventory?.stale} title={command.reason} onClick={() => void cmd.run(c.id, "stop")}>
+                <Square data-icon="inline-start" /> {tm("stop")}
+              </Button>
+            </HelpTarget>
+          )}
+        </>
       )}
       {c.origin === "standalone" && (
         <HelpTarget topic="container.recreate">

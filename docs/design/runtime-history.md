@@ -83,7 +83,9 @@ Every Docklet stop runs in the process that owns the Docker daemon: container st
 records an intent per container id in its own database. The sample reports an intent
 only while Docker's start time of that container is not later than the intent; any later
 start ends it, whoever started the container. A new container with the same name has a
-different id and no intent. Failed stops record nothing. Hub-local, Direct and Edge hosts
+different id and no intent. A stack stop or down records every member, including one that had already exited, so
+stopping a failed container or stack acknowledges it as stopped; the web offers stop for
+a failed container or stack. Failed stops record nothing. Hub-local, Direct and Edge hosts
 therefore behave the same without a hub-side hook.
 
 ## 4. Storage and retention

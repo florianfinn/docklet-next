@@ -160,8 +160,8 @@ export function createMetricsReader(baseUrl: string, fetcher: typeof fetch, list
       listeners.delete(push);
       if (listeners.size) return;
       document.removeEventListener("visibilitychange", visibilityChanged);
+      // Ending the subscription says nothing about the hosts; retained values keep their state.
       stop();
-      for (const id of Object.keys(retained)) stale(id);
     };
   };
   return Object.assign(subscribe, { reset(active: boolean, retain = false) {
