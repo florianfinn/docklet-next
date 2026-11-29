@@ -119,7 +119,13 @@ func TestAttributionReadAndRestartFallback(t *testing.T) {
 	model, _, err := f.service.loadComposeProjectForProject(ctx, f.project, nil)
 	require.NoError(t, err)
 	require.NotNil(t, model)
-	require.NoError(t, f.service.RestartProject(ctx, f.project.ID, nil, user.Actor{ID: "operator"}))
+	// No Docker daemon in tests: reaching the Compose restart, not the
+	// attribution refusal, proves that restart keeps the fallback.
+	t.Setenv("DOCKER_HOST", "unix://"+filepath.Join(t.TempDir(), "absent.sock"))
+	err = f.service.RestartProject(ctx, f.project.ID, nil, user.Actor{ID: "operator"})
+	require.ErrorContains(t, err, "failed to restart project")
+	var problem *imageDTO.OperationError
+	require.False(t, errors.As(err, &problem) && problem.Problem.Code == attributionCode, "restart must not refuse on a listing failure")
 }
 
 func TestRecordedRecoveryRejectsSymlinkAndStatError(t *testing.T) {
