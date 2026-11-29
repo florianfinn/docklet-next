@@ -12,7 +12,9 @@ import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { STANDALONE } from "@/data/demo/fixtures/containers";
 import type { ContainerInfo, RuntimeCondition, Service, StackDetail } from "@/domain/model";
 import { ActionsMenu } from "@/shared/components/action-menu";
-import { renderWithApp } from "@/test/render";
+import { renderRoutes, renderWithApp } from "@/test/render";
+import type { DockletAdapter } from "@/data/adapter";
+import ContainerPage from "@/features/containers/ContainerPage";
 import { useContainerMenu } from "@/features/containers/container-menu";
 import { useStackMenu } from "../overview/stack-menu";
 import { StackHeader } from "./StackHeader";
@@ -68,4 +70,26 @@ it.each([
   renderWithApp(<ContainerMenuFixture c={c} />);
   expect(screen.getByRole("button", { name: "Starten" }) !== null).toBe(true);
   expect(screen.queryByRole("button", { name: "Stoppen" }) !== null).toBe(offered);
+});
+
+it.each([
+  ["failed", { ...standalone, condition: down("0~crashed") }, true],
+  ["cleanly stopped", standalone, false],
+])("A8 a %s container page offers stop next to start", async (_name, c, offered) => {
+  const inner = createDemoAdapter();
+  const run = vi.fn(async () => "stop-run");
+  const adapter: DockletAdapter = {
+    ...inner,
+    listHosts: async () => [{ ...(await inner.listHosts())[0]!, id: "0", name: "Example" }],
+    listContainers: async () => [c],
+    getCapability: async (operationId, resourceRef = { kind: "hub", id: "0" }) => ({ operationId, resourceRef, available: true }),
+    runContainerCommand: run,
+  };
+  renderRoutes([{ path: "/containers/:containerId", element: <ContainerPage /> }], ["/containers/0~crashed"], adapter);
+  expect((await screen.findByRole("button", { name: "Starten" })) !== null).toBe(true);
+  const stop = screen.queryByRole("button", { name: "Stoppen" });
+  expect(stop !== null).toBe(offered);
+  if (!stop) return;
+  await userEvent.click(stop);
+  await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith("0~crashed", "stop"));
 });

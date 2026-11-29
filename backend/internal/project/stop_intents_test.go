@@ -78,6 +78,7 @@ func TestHB5ProjectStopAndDownAcknowledgeStartGenerations(t *testing.T) {
 					{"Id": "unselected", "Names": []string{"/example-extra"}, "State": "running", "Labels": composeLabels("example", "extra", "False", true, "")},
 					{"Id": "foreign", "Names": []string{"/other-app"}, "State": "exited", "Labels": composeLabels("other", "app", "False", true, "")},
 					{"Id": "vanished", "Names": []string{"/example-app-5"}, "State": "running", "Labels": composeLabels("example", "app", "False", true, "")},
+					{"Id": "unhashed", "Names": []string{"/example-app-6"}, "State": "running", "Labels": composeLabels("example", "app", "False", false, "")},
 				}
 				inspect := map[string]map[string]any{
 					"running":    {"Status": "running", "StartedAt": "2026-01-01T00:00:01.000000001Z"},
@@ -88,6 +89,7 @@ func TestHB5ProjectStopAndDownAcknowledgeStartGenerations(t *testing.T) {
 					"job":        {"Status": "running", "StartedAt": "2026-01-01T00:00:06Z"},
 					"unselected": {"Status": "running", "StartedAt": "2026-01-01T00:00:07Z"},
 					"foreign":    {"Status": "exited", "StartedAt": "2026-01-01T00:00:08Z"},
+					"unhashed":   {"Status": "running", "StartedAt": "2026-01-01T00:00:10Z"},
 				}
 				svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, stopDaemon(t, list, inspect))}
 				svc.initChildren(nil, nil)

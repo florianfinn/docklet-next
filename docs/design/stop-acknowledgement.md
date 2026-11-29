@@ -74,9 +74,10 @@ candidates. After the inventory and inspects:
 | legacy `(id, '')` | inspected | if `StartedAt` ≤ `recorded_at` (the previous rule, applied once): insert `(id, StartedAt)` and mark acknowledged; delete the legacy row either way |
 | legacy `(id, '')` | absent or 404 | delete |
 
-Rows inserted after the candidate read are not candidates and wait for the
-next sample, so no acknowledgement written during a sample can be deleted by
-it. The acknowledgement flag for such a row also appears with the next sample.
+Rows inserted after the candidate read are not candidates, so no
+acknowledgement written during a sample can be deleted by it; they are cleaned
+up, if needed, by the next sample. The acknowledged set is read again after the
+inspects, so such a row can already mark its container in this sample.
 Every delete names the full key. Docker reports a never-started container's
 `StartedAt` as the formatted zero time, never as `''`, so the empty key only
 marks legacy rows.
