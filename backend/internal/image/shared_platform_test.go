@@ -2,7 +2,7 @@
 // Revision: 35f39e8729df29cabccc10a4adc42b4b68220a7c
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original platform scope of image-level observations lent to digest consumers and reference lookups.
+// Deviations: Original platform scope of image-level observations lent to digest consumers and reference lookups; #647 unproven consumers get no result.
 
 package image
 
@@ -22,9 +22,9 @@ import (
 )
 
 // Before its first own check, a digest consumer borrows the image-level row.
-// A containerd image ID names an index shared by all platforms, so build facts
-// follow only a container proven on the observed platform.
-func TestSharedIndexObservationKeepsBuildFactsOnItsPlatform(t *testing.T) {
+// A containerd image ID names an index shared by all platforms, so the row
+// reaches only a container proven on the observed platform (#647).
+func TestSharedIndexObservationReachesOnlyItsPlatform(t *testing.T) {
 	index := "sha256:" + strings.Repeat("d", 64)
 	current := "sha256:" + strings.Repeat("a", 64)
 	next := "sha256:" + strings.Repeat("b", 64)
@@ -46,22 +46,23 @@ func TestSharedIndexObservationKeepsBuildFactsOnItsPlatform(t *testing.T) {
 				updates, err := svc.GetUpdateInfoByContainers(t.Context(), []container.Summary{live})
 				require.NoError(t, err)
 				got := updates[live.ID]
-				require.NotNil(t, got)
-				require.Equal(t, "rebuild", got.State, "build facts never change the lent state")
 				if store == "classic" || running == "linux/amd64" {
+					require.NotNil(t, got)
+					require.Equal(t, "rebuild", got.State)
 					require.Equal(t, "linux/amd64", got.Platform)
 					require.NotNil(t, got.LatestCreated)
 				} else {
-					require.Empty(t, got.Platform, "without a proven platform the web shows neither a date nor a short ID")
-					require.Nil(t, got.CurrentCreated)
-					require.Nil(t, got.LatestCreated)
+					require.Nil(t, got, "another or an unknown platform gets no result, never a lent state")
 				}
-				// Reference lookups lend the observation to every consumer of the tag.
+				// Reference lookups lend the daemon-default row without build facts;
+				// its observed platform stays for consumers that know their own.
 				byRef, err := svc.GetUpdateInfoByImageRefs(t.Context(), []string{live.Image})
 				require.NoError(t, err)
 				require.NotNil(t, byRef[live.Image])
 				require.Empty(t, byRef[live.Image].Platform)
 				require.Nil(t, byRef[live.Image].LatestCreated)
+				require.Equal(t, map[string]string{"containerd": "linux/amd64", "classic": ""}[store], byRef[live.Image].ObservedPlatform)
+				require.Equal(t, store == "classic" || running == "linux/amd64", imageupdate.Applies(byRef[live.Image], imageupdate.DescriptorPlatform(live.ImageManifestDescriptor)))
 			})
 		}
 	}

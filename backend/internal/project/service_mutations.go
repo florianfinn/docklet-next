@@ -622,7 +622,7 @@ func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *proj
 		resp.UpdateInfo = BuildConfiguredUpdateInfo(resp.ID, resp.Services, updateInfoByRef, records, projectdetails.ConfiguredRuntimeServiceUpdateInfo(resp.Services, resp.RuntimeServices, scoped))
 		return
 	}
-	resp.UpdateInfo = buildUpdateInfoSummary(imageRefs, projectdetails.MergeProjectContainerUpdateInfo(updateInfoByRef, resp.RuntimeServices, scoped))
+	resp.UpdateInfo = runtimeUpdateSummary(imageRefs, updateInfoByRef, resp.RuntimeServices, scoped)
 }
 
 func (s *ProjectService) enrichProjectsWithUpdateInfo(
@@ -717,7 +717,7 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 		if len(refs) == 0 {
 			refs = projects.ImageRefsFromRuntimeServices(details[i].RuntimeServices)
 		}
-		details[i].UpdateInfo = buildUpdateInfoSummary(refs, projectdetails.MergeProjectContainerUpdateInfo(updateInfoByRef, details[i].RuntimeServices, scoped))
+		details[i].UpdateInfo = runtimeUpdateSummary(refs, updateInfoByRef, details[i].RuntimeServices, scoped)
 	}
 }
 
@@ -749,12 +749,14 @@ func BuildConfiguredUpdateInfo(
 		policy, policyErr := tagpolicy.Resolve(imageRef, updater.DefaultLabelPolicy().TagPolicy(service.Labels))
 		if record != nil && record.PolicyKey == imageref.UpdatePolicyKey(imageRef, service.Labels) {
 			info = record.UpdateInfo()
-			// A platform-only edit leaves the row eligible; its build facts are not the new platform's.
+			// A platform-only edit leaves the row eligible, but it observed another platform.
 			if service.Platform != "" && !imageupdate.SamePlatform(service.Platform, info.Platform) {
-				info = imagetypes.Lend(info)
+				info = nil
 			}
 		} else if policyErr == nil && policy.Strategy == "digest" && !imageref.IsUpdateCheckDisabled(service.Labels) {
-			info = projectdetails.UpdateInfoForRef(byRef, imageRef)
+			if shared := projectdetails.UpdateInfoForRef(byRef, imageRef); imageupdate.Applies(shared, service.Platform) {
+				info = shared
+			}
 		}
 
 		if len(runtimeUpdates) > 0 && runtimeUpdates[0][service.Name] != nil {
@@ -762,7 +764,7 @@ func BuildConfiguredUpdateInfo(
 			// digest checks must match the configured reference to count.
 			runtime := runtimeUpdates[0][service.Name]
 			attributed := policyErr == nil && policy.Strategy != "digest"
-			if stored := projectdetails.UpdateInfoForRef(byRef, imageRef); policyErr == nil && !attributed && stored != nil && !stored.HasUpdate && stored.Error == "" && stored.CheckTime.Equal(runtime.CheckTime) {
+			if stored := projectdetails.UpdateInfoForRef(byRef, imageRef); policyErr == nil && !attributed && imageupdate.Applies(stored, service.Platform) && !stored.HasUpdate && stored.Error == "" && stored.CheckTime.Equal(runtime.CheckTime) {
 				attributed = stored.CurrentDigest == runtime.CurrentDigest && stored.LatestDigest == runtime.LatestDigest
 			}
 			if attributed && info != nil && info.HasUpdate && !runtime.HasUpdate && runtime.Error == "" && !runtime.CheckTime.Before(info.CheckTime) {

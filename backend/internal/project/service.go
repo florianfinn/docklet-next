@@ -146,7 +146,7 @@ func (s *ProjectService) initChildren(kvService *kv.KVService, buildService buil
 		s.details.ComposeContainers,
 		s.imageService,
 		func(imageRefs []string, services []projecttypes.RuntimeService, scoped map[string]*imagetypes.UpdateInfo) *projecttypes.UpdateInfo {
-			return buildUpdateInfoSummary(imageRefs, projectdetails.MergeProjectContainerUpdateInfo(nil, services, scoped))
+			return runtimeUpdateSummary(imageRefs, nil, services, scoped)
 		},
 	)
 	s.deployment = deployment.New(s.settingsService, s.imageService, s.dockerService, buildService)

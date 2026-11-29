@@ -9,6 +9,8 @@ package project
 import (
 	"time"
 
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
 	composetypes "github.com/compose-spec/compose-go/v2/types"
 
 	"github.com/florianfinn/docklet-next/types/containerregistry"
@@ -181,6 +183,9 @@ type RuntimeService struct {
 
 	// ImageID is the runtime image ID used to match image-level update checks.
 	ImageID string `json:"-"`
+
+	// ImageManifestDescriptor proves the container's platform for shared-index update checks.
+	ImageManifestDescriptor *ocispec.Descriptor `json:"-"`
 
 	// Name is the service name from the compose file.
 	//

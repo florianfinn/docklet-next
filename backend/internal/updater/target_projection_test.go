@@ -2,11 +2,12 @@
 // Revision: 35f39e8729df29cabccc10a4adc42b4b68220a7c
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original build-fact scope of container check projections.
+// Deviations: Original build-fact scope of container check projections; #647 platform-proven fallback.
 
 package updater
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -30,5 +31,22 @@ func TestContainerCheckProjectionKeepsBuildFactsWithTheirContainer(t *testing.T)
 			require.Nil(t, info.CurrentCreated)
 			require.Equal(t, "linux/amd64", info.Platform, "candidate bookkeeping keeps its platform")
 		}
+	}
+}
+
+// A removed target with a known platform takes the image-level state only on
+// the observed platform; a target without descriptor platform (classic store,
+// one build per image ID) keeps the fallback. The response arrives as JSON, as
+// from a remote agent's check (#647, path 5).
+func TestContainerCheckProjectionNeedsTheObservedPlatform(t *testing.T) {
+	wire, err := json.Marshal(checkDTO.Response{ImageRef: "registry.example.com/app:latest", State: "rebuild", HasUpdate: true, Platform: "linux/amd64", CheckTime: time.Now().UTC()})
+	require.NoError(t, err)
+	var response checkDTO.Response
+	require.NoError(t, json.Unmarshal(wire, &response))
+	for platform, want := range map[string]string{"linux/arm64": "unknown", "linux/amd64": "has_update", "": "has_update", "unknown": "has_update"} {
+		got, err := containerCheckProjection(updateTarget{Name: "app", ContainerID: "removed", ImageRef: response.ImageRef, Platform: platform}, &response)
+		require.NoError(t, err)
+		require.Equal(t, want, got.Status, platform)
+		require.Equal(t, want == "has_update", got.ServiceUpdates["app"].UpdateInfo.HasUpdate, platform)
 	}
 }

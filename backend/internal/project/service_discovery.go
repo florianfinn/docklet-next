@@ -43,7 +43,19 @@ import (
 	"time"
 )
 
+// runtimeUpdateSummary aggregates a project without configured services from
+// its runtime containers; each service gets its own platform-proven envelope.
+func runtimeUpdateSummary(imageRefs []string, base map[string]*imagetypes.UpdateInfo, services []projecttypes.RuntimeService, scoped map[string]*imagetypes.UpdateInfo) *projecttypes.UpdateInfo {
+	envelopes, unproven := projectdetails.RuntimeServiceUpdates(base, services, scoped)
+	summary := buildUpdateInfoSummary(imageRefs, projectdetails.DropUnproven(projectdetails.MergeProjectContainerUpdateInfo(base, services, scoped), unproven))
+	if len(envelopes) > 0 {
+		summary.ServiceUpdates = envelopes
+	}
+	return summary
+}
+
 // buildUpdateInfoSummary aggregates image checks into a project update summary.
+// An unknown or unchecked entry is shown but never counts as checked.
 func buildUpdateInfoSummary(
 	imageRefs []string,
 	updateInfoByRef map[string]*imagetypes.UpdateInfo,
@@ -69,7 +81,9 @@ func buildUpdateInfoSummary(
 			continue
 		}
 
-		summary.CheckedImageCount++
+		if info.State != "unknown" && info.State != "unchecked" {
+			summary.CheckedImageCount++
+		}
 		if summary.UpdateInfoByRef == nil {
 			summary.UpdateInfoByRef = make(map[string]imagetypes.UpdateInfo)
 		}
@@ -378,6 +392,8 @@ func (s *ProjectService) CountProjectsWithPendingUpdates(ctx context.Context, al
 					Image:           c.Image,
 					ImageID:         c.ImageID,
 					ContainerLabels: c.Labels,
+
+					ImageManifestDescriptor: c.ImageManifestDescriptor,
 				},
 			)
 		}

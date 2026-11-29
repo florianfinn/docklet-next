@@ -598,7 +598,9 @@ func TestProjectService_ListProjects_FiltersByUpdateStatus(t *testing.T) {
 		CurrentVersion: "latest",
 		CheckTime:      now,
 	}).Error)
-	require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{
+	// A current result carries native evidence, as the real producer writes it;
+	// a row without it is unknown and never counts as checked (#647).
+	require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{Platform: new("native-v1:classic:linux/amd64"), CurrentDigest: new("sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"), LatestDigest: new("sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"),
 		ID:             "sha256:current-image",
 		Repository:     "docker.io/library/redis",
 		Tag:            "7",

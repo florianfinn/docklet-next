@@ -40,6 +40,10 @@ type UpdateInfo struct {
 	AuthState string    `json:"authState" enum:"anonymous,credential,authentication-required,authentication-failed,unknown"`
 	Code      string    `json:"code,omitempty"`
 
+	// ObservedPlatform names the only platform a shared-index (containerd) observation
+	// is valid for; empty for classic or unproven observations. Internal only.
+	ObservedPlatform string `json:"-"`
+
 	// CheckTime is the time when the update check was performed.
 	//
 	// Required: true

@@ -182,6 +182,8 @@ func RuntimeServiceFromContainer(catalog string, c container.Summary, meta proje
 		ContainerLabels:  c.Labels,
 		RedeployDisabled: labels.ShouldDisableArcaneServerRedeploy(c.Labels, c.ID, currentContainerID, currentContainerErr),
 		ImageID:          c.ImageID,
+
+		ImageManifestDescriptor: c.ImageManifestDescriptor,
 	}
 }
 
@@ -463,15 +465,17 @@ func (s *Service) DiscoveredUpdateRows(
 				ImageID:         c.ImageID,
 				ContainerLabels: c.Labels,
 				ContainerName:   docker.ContainerNameFromNames(c.Names),
-				Ports:           projects.FormatDockerPorts(c.Ports),
-				IconLightURL:    resolvedIcon.IconLightURL,
-				IconDarkURL:     resolvedIcon.IconDarkURL,
+
+				ImageManifestDescriptor: c.ImageManifestDescriptor,
+				Ports:                   projects.FormatDockerPorts(c.Ports),
+				IconLightURL:            resolvedIcon.IconLightURL,
+				IconDarkURL:             resolvedIcon.IconDarkURL,
 			})
 		}
 		imageRefs := projects.ImageRefsFromRuntimeServices(runtimeServices)
 		checkServices := make([]project.RuntimeService, 0, len(projectContainers))
 		for _, c := range projectContainers {
-			checkServices = append(checkServices, project.RuntimeService{Name: docker.ComposeServiceLabel(c.Labels), ContainerID: c.ID, Image: c.Image, ImageID: c.ImageID, ContainerLabels: c.Labels})
+			checkServices = append(checkServices, project.RuntimeService{Name: docker.ComposeServiceLabel(c.Labels), ContainerID: c.ID, Image: c.Image, ImageID: c.ImageID, ContainerLabels: c.Labels, ImageManifestDescriptor: c.ImageManifestDescriptor})
 		}
 		updateInfo := s.summarizeRuns(imageRefs, checkServices, scoped)
 		if updateInfo == nil || !updateInfo.HasUpdate {

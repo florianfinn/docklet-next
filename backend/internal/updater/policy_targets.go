@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-04
 // License: Apache-2.0
-// Deviations: Original complete inventory reads and read-only eligible target projection; #634 image-level fallback without build facts.
+// Deviations: Original complete inventory reads and read-only eligible target projection; #634 image-level fallback without build facts; #647 only on a proven equal platform.
 
 package updater
 
@@ -16,6 +16,7 @@ import (
 
 	containers "github.com/florianfinn/docklet-next/backend/internal/container"
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
 	"github.com/florianfinn/docklet-next/types/base"
 	containerDTO "github.com/florianfinn/docklet-next/types/container"
@@ -115,10 +116,15 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	if response == nil {
 		return nil, imageDTO.Failure("update.check-unavailable", 503)
 	}
-	// The image-level observation names no build of this container.
+	// The image-level observation names no build of this container. A container
+	// with a known platform (containerd descriptor) takes its state only when the
+	// observed platform is equal; without one the image ID names a single build.
 	info := imageCheckInfo(response)
 	info.CurrentCreated, info.LatestCreated = nil, nil
 	info.LatestManifest = ""
+	if imageupdate.KnownPlatform(target.Platform) && response.Platform != "" && !imageupdate.SamePlatform(target.Platform, response.Platform) {
+		info.State, info.HasUpdate, info.Code = "unknown", false, "update.check-unavailable"
+	}
 	if one := response.ContainerUpdates[target.ContainerID]; one != nil {
 		info = imageCheckInfo(one)
 	}
