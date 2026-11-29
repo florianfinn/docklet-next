@@ -98,3 +98,45 @@ it("R1D-3 an online host whose stats socket fails or stays silent before its fir
   expect([snapshot?.unavailable, !!snapshot?.hosts.second]).toEqual([["first"], true]);
   stop();
 });
+
+it("a remount reports retained metrics of online hosts without a host-unavailable reason before the next sample", async () => {
+  vi.useFakeTimers(); const f = resourceFixture(); f.state.hostIds = ["first", "second"];
+  const first = f.adapter.subscribeMetrics(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  f.sample("first"); f.sample("second");
+  first();
+  const snapshots: MetricsSnapshot[] = [];
+  const remount = f.adapter.subscribeMetrics((value) => { snapshots.push(value); });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(Object.keys(snapshots.at(-1)?.hosts ?? {}).sort()).toEqual(["first", "second"]);
+  expect(snapshots.flatMap((s) => Object.values(s.hosts)).filter((h) => h.inventory?.stale).map((h) => h.hostId)).toEqual([]);
+  // A reconnected socket that stays silent turns its retained sample stale; a sample keeps it fresh.
+  f.sample("first");
+  await vi.advanceTimersByTimeAsync(METRICS_FIRST_SAMPLE_MS);
+  const last = snapshots.at(-1)!;
+  expect([last.hosts.first?.inventory?.stale, last.hosts.second?.inventory?.stale, last.unavailable]).toEqual([false, true, []]);
+  remount();
+});
+
+it("a silent reconnect keeps the known reason of an already stale retained sample", async () => {
+  vi.useFakeTimers(); const f = resourceFixture(); f.state.hostIds = ["first"];
+  const first = f.adapter.subscribeMetrics(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  f.sample("first");
+  first();
+  const original = f.fetcher.getMockImplementation()!;
+  // The first per-host read fails; the next one stays pending past the first-sample wait.
+  let reads = 0;
+  f.fetcher.mockImplementation(async (input, init?: RequestInit) => {
+    if (!String(input).includes("sort=cpuUsage")) return original(input);
+    if (reads++ === 0) return new Response(JSON.stringify({ success: false }), { status: 500 });
+    return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true }));
+  });
+  let snapshot: MetricsSnapshot | undefined;
+  const remount = f.adapter.subscribeMetrics((value) => { snapshot = value; });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(snapshot?.hosts.first?.inventory?.reason).toBe("inventory.read-error");
+  await vi.advanceTimersByTimeAsync(METRICS_FIRST_SAMPLE_MS);
+  expect([snapshot?.hosts.first?.inventory?.stale, snapshot?.hosts.first?.inventory?.reason]).toEqual([true, "inventory.read-error"]);
+  remount();
+});
