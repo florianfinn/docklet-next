@@ -93,6 +93,7 @@ func (e *engine) Prepare(ctx context.Context, r dto.ApplyRequest) (proxy.Intent,
 			return in, eligibilityError(g.result.Eligibility)
 		}
 		var next string
+		nextPresent := true
 		if r.Change.Kind == "create-route" {
 			if in.Old.Present || !namePattern.MatchString(r.Change.Name) || len(r.Change.Upstreams) == 0 {
 				return in, dto.Fail(dto.InvalidInput, 422)
@@ -125,23 +126,7 @@ func (e *engine) Prepare(ctx context.Context, r dto.ApplyRequest) (proxy.Intent,
 			var edits []edit
 			switch r.Change.Kind {
 			case "delete-route":
-				// Traefik refuses an empty routers mapping ("routers cannot be a standalone
-				// element", measured v3.7.16), so removing the last router drops the section,
-				// and an emptied http section with it; services and the file stay.
-				parent, key := at(d.root, "http", "routers"), route.Name
-				if len(parent.Content) == 2 {
-					parent, key = at(d.root, "http"), "routers"
-					if len(parent.Content) == 2 {
-						parent, key = d.root, "http"
-					}
-				}
-				for j := 0; j < len(parent.Content); j += 2 {
-					if parent.Content[j].Value == key {
-						var ed edit
-						ed, err = d.remove(parent, j)
-						edits = append(edits, ed)
-					}
-				}
+				next, nextPresent, err = e.deleteRoute(d, *current, route)
 			case "edit-route", "edit-service":
 				if r.Change.Kind == "edit-route" {
 					patch := map[string]any{}
@@ -171,21 +156,24 @@ func (e *engine) Prepare(ctx context.Context, r dto.ApplyRequest) (proxy.Intent,
 			default:
 				return in, dto.Fail(dto.InvalidInput, 422)
 			}
-			if err == nil {
+			if err == nil && r.Change.Kind != "delete-route" {
 				next, err = d.apply(edits)
 			}
 		}
 		if err != nil {
 			return in, problem(dto.UnsupportedFormat, r.Target, 1, err.Error())
 		}
-		in.New = proxy.Snapshot([]byte(next), true)
+		in.New = proxy.Snapshot([]byte(next), nextPresent)
 	}
-	d, err := parseDocument(string(in.New.Content), r.Target)
-	if err != nil {
-		return in, err
-	}
-	if err = validateDocument(d, r.Target); err != nil {
-		return in, err
+	var d *document
+	if in.New.Present {
+		d, err = parseDocument(string(in.New.Content), r.Target)
+		if err != nil {
+			return in, err
+		}
+		if err = validateDocument(d, r.Target); err != nil {
+			return in, err
+		}
 	}
 	nextDocs := map[string]*document{}
 	for p, doc := range g.docs {
@@ -193,7 +181,9 @@ func (e *engine) Prepare(ctx context.Context, r dto.ApplyRequest) (proxy.Intent,
 			nextDocs[p] = doc
 		}
 	}
-	nextDocs[r.Target] = d
+	if d != nil {
+		nextDocs[r.Target] = d
+	}
 	// A restore may repair only the owned target; every sibling still validates.
 	for _, f := range g.result.Files {
 		if f.Path != r.Target {
@@ -473,6 +463,9 @@ func logScope(old proxy.Bytes, next *document, target string) []string {
 		}
 	}
 	for _, d := range docs {
+		if d == nil {
+			continue
+		}
 		for _, section := range []string{"routers", "services", "middlewares"} {
 			for _, key := range keys(at(d.root, "http", section)) {
 				add(key)
