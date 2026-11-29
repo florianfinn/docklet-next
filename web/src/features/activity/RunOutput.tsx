@@ -25,7 +25,7 @@ function LineView({ row, timeZone }: { row: OutputRow; timeZone: string }) {
       data-frames={frames > 1 ? frames : undefined}
       title={[outputTime(line.at, timeZone), frames > 1 ? t("folded", { count: frames }) : undefined].filter(Boolean).join(" · ")}
       className={cn(
-        "grid grid-cols-[max-content] sm:grid-cols-[5rem_max-content] gap-x-2 border-l-2 border-transparent px-2 py-px",
+        "grid w-max min-w-full grid-cols-[max-content] sm:grid-cols-[5rem_max-content] gap-x-2 border-l-2 border-transparent px-2 py-px",
         line.stream === "cmd" && "mt-1 text-primary-text",
         line.stream === "stderr" && "text-foreground/75",
         line.stream === "note" && "text-muted-foreground italic",
@@ -73,7 +73,8 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
     <Collapsible
       open={view.open}
       onOpenChange={(open) => setView({ open })}
-      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40", fill && view.open && "flex min-h-0 flex-col", className)}
+      // Inline-size containment keeps unwrapped lines from widening grid or flex ancestors.
+      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && view.open && "flex min-h-0 flex-col", className)}
       data-slot="run-output"
       data-run={run.id}
     >

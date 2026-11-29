@@ -38,8 +38,9 @@ it("keeps raw output on single scrollable rows and exports the original time, st
     expect(rows[0]?.querySelector("time")?.textContent).toBe("12:00:00");
     expect(rows[0]?.querySelector("time")?.classList.contains("hidden")).toBe(true);
     expect(rows[0]?.querySelector("time")?.classList.contains("sm:block")).toBe(true);
-    expect(rows[0]?.title).toContain("12:00:00.123");
-    expect(rows[0]?.title).toContain("2");
+    expect(rows[0]?.title.startsWith("12:00:00.123")).toBe(true);
+    expect(rows[0]?.title.endsWith(" · 2 Fortschrittsstände in einer Zeile")).toBe(true);
+    expect(rows[0]?.classList.contains("w-max") && rows[0]?.classList.contains("min-w-full")).toBe(true);
     expect(rows[0]?.lastElementChild?.classList.contains("whitespace-pre")).toBe(true);
     expect(rows[0]?.lastElementChild?.textContent).toBe("0123456789ab Pull complete");
     expect(rows[1]?.lastElementChild?.textContent).toBe("$  docker compose up");
@@ -47,6 +48,8 @@ it("keeps raw output on single scrollable rows and exports the original time, st
     expect(rows[3]?.classList.contains("border-warning")).toBe(true);
     expect(view.container.querySelector("ol")?.classList.contains("overflow-auto")).toBe(true);
     expect(view.container.querySelector('[data-slot="run-output"]')?.classList.contains("min-w-0")).toBe(true);
+    // Layout guard: without containment the unwrapped lines widen the Deployments tab grid on phones.
+    expect(view.container.querySelector('[data-slot="run-output"]')?.classList.contains("[contain:inline-size]")).toBe(true);
     const expected = [
       `# ${run.title}`,
       `${at} [stdout]  0123456789ab Pull complete`,
