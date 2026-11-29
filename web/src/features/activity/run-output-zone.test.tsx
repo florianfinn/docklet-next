@@ -2,7 +2,7 @@
 // Revision: 6e3afa6a78f4f60ffd74858d9a1eaefbb1b73bda
 // Retrieved: 2026-11-13
 // License: Apache-2.0
-// Deviations: Original hub-zone coverage for run output times.
+// Deviations: Original hub-zone coverage; short display times with full timestamps in row titles.
 
 import { expect, it, vi } from "vitest";
 import { renderRun } from "@/data/message-code";
@@ -23,5 +23,6 @@ it("run output lines show the hub zone, not the browser zone", () => {
   const run = renderRun(mapActivityDetail({ activity: { id: "example-run", type: "project_restart", environmentId: "direct", status: "success", startedAt: at, createdAt: at }, messages: [], output: [{ seq: 1, timestamp: at, stream: "stdout", text: "restarted" }], stepTrace: [], outputTruncated: false } as never), "en-US");
   const view = renderWithApp(<RunOutput run={run} defaultOpen />);
   const time = view.container.querySelector(`time[datetime="${at}"]`);
-  expect(time?.textContent).toBe("21:00:00.123");
+  expect(time?.textContent).toBe("21:00:00");
+  expect(time?.parentElement?.title).toBe("21:00:00.123");
 });

@@ -2,7 +2,7 @@
 // Revision: 855c6a7f46fb9a7e2f4c3cc875b9f6e6d70e405d
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original per-service deploy stage projection and behavioural coverage.
+// Deviations: Original per-service deploy stage projection and behavioural coverage; optional effective build plans.
 
 import type { ActionRun, StepState } from "@/domain/model";
 
@@ -10,6 +10,7 @@ export type DeployStageState = "running" | "done" | "error";
 export interface DeployServicePull { layersDone: number; layersTotal: number; bytesDone?: number; bytesTotal?: number }
 export interface DeployServiceRow {
   name: string;
+  planBuild?: true;
   /** Compose declares a healthcheck (true), disables it (false) or leaves it to the image (absent). */
   check?: boolean;
   pull?: DeployServicePull;
@@ -21,7 +22,7 @@ export interface DeployServiceRow {
   completed?: boolean;
 }
 /** `prepared`: the producer reached deploy, so pulls and builds not observed were not needed. */
-export interface DeployServices { rows: DeployServiceRow[]; truncated: boolean; prepared: boolean }
+export interface DeployServices { rows: DeployServiceRow[]; truncated: boolean; prepared: boolean; plan?: true }
 export type DeployServicesView<T> = T & { deployServices?: DeployServices };
 
 export const DEPLOY_STAGES = ["pull", "build", "create", "start", "health"] as const;
@@ -34,13 +35,14 @@ const stage = (value: unknown): value is DeployStageState | undefined => value =
 /** Validates the producer's `deployServices` metadata; any invalid row hides the whole projection. */
 export function parseDeployServices(metadata: unknown): DeployServices | undefined {
   const root = object(metadata);
-  if (root?.v !== 1 || !Array.isArray(root.services) || root.services.length > 64 || (root.truncated !== undefined && root.truncated !== true) || (root.prepared !== undefined && root.prepared !== true)) return undefined;
+  if (root?.v !== 1 || !Array.isArray(root.services) || root.services.length > 64 || (root.truncated !== undefined && root.truncated !== true) || (root.plan !== undefined && root.plan !== true) || (root.prepared !== undefined && root.prepared !== true)) return undefined;
   const rows: DeployServiceRow[] = [];
   for (const item of root.services) {
     const row = object(item);
-    if (!row || typeof row.name !== "string" || !row.name || row.name.length > 256 || (row.check !== undefined && typeof row.check !== "boolean") || (row.completed !== undefined && row.completed !== true)) return undefined;
+    if (!row || typeof row.name !== "string" || !row.name || row.name.length > 256 || (row.check !== undefined && typeof row.check !== "boolean") || (row.planBuild !== undefined && row.planBuild !== true) || (row.completed !== undefined && row.completed !== true)) return undefined;
     if (!stage(row.build) || !stage(row.create) || !stage(row.start) || !stage(row.health)) return undefined;
     const parsed: DeployServiceRow = { name: row.name };
+    if (row.planBuild === true) parsed.planBuild = true;
     if (row.check !== undefined) parsed.check = row.check;
     if (row.completed === true) parsed.completed = true;
     for (const key of ["build", "create", "start", "health"] as const) {
@@ -58,7 +60,7 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
     }
     rows.push(parsed);
   }
-  return rows.length ? { rows, truncated: root.truncated === true, prepared: root.prepared === true } : undefined;
+  return rows.length ? { rows, truncated: root.truncated === true, prepared: root.prepared === true, ...(root.plan === true ? { plan: true as const } : {}) } : undefined;
 }
 
 /** "interrupted": the stage was running when the run settled, so its outcome is unknown. */
@@ -79,14 +81,15 @@ export function pullFraction(pull: DeployServicePull): number {
  * when a later stage was observed, when preparation is over (pull and build)
  * or when the run succeeded; otherwise it is still pending. Work still
  * running when the run settled, and a pull that ended partway, is interrupted;
- * confirmed completion and failure are kept.
+ * confirmed completion and failure are kept. Known plans skip an unobserved
+ * build immediately when the effective service model has no build declaration.
  */
-export function serviceSegments(row: DeployServiceRow, run: Pick<ActionRun, "status">, prepared: boolean): ServiceSegment[] {
+export function serviceSegments(row: DeployServiceRow, run: Pick<ActionRun, "status">, prepared: boolean, plan = false): ServiceSegment[] {
   const active = run.status === "running" || run.status === "queued";
   const settle = (state?: DeployStageState): SegmentState | undefined => state === "running" && !active ? "interrupted" : state;
   const observed: Record<DeployStage, SegmentState | undefined> = {
     pull: row.pull ? row.pull.layersDone === row.pull.layersTotal ? "done" : active && !prepared ? "running" : "interrupted" : undefined,
-    build: settle(row.build), create: settle(row.create), start: settle(row.start),
+    build: settle(row.build) ?? (plan && !row.planBuild ? "skipped" : undefined), create: settle(row.create), start: settle(row.start),
     // A disabled healthcheck is dashed, but a confirmed failed wait stays visible.
     health: row.check === false && row.health !== "error" ? "skipped" : settle(row.health),
   };

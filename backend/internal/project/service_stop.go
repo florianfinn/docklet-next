@@ -2,7 +2,7 @@
 // Revision: 1e13c0e4d6fc576a464fa92b145063016c27a1c2
 // Retrieved: 2026-10-30
 // License: Apache-2.0
-// Deviations: Original explicit-service Compose stop with success-only status projection; M17 runtime history and personal preferences. M34 #548: recorded Compose environment inputs.
+// Deviations: Original explicit-service Compose stop with success-only status projection; M17 runtime history and personal preferences. M34 #548: recorded Compose environment inputs. M48 #703: start-generation stop acknowledgements.
 
 package project
 
@@ -27,7 +27,7 @@ func (s *ProjectService) StopProject(ctx context.Context, projectID string, acto
 		return fmt.Errorf("failed to load compose project: %w", err)
 	}
 	defer s.eventService.BeginComposeSuppressionWindow(model.Name)()
-	intents, err := s.runningStopIntents(ctx, projectID, model.Name)
+	intents, err := s.projectStopIntents(ctx, *stored, model.Name, model.ServiceNames())
 	if err != nil {
 		return err
 	}

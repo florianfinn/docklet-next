@@ -23,9 +23,9 @@ function LineView({ row, timeZone }: { row: OutputRow; timeZone: string }) {
       data-stream={line.stream}
       data-level={line.level}
       data-frames={frames > 1 ? frames : undefined}
-      title={frames > 1 ? t("folded", { count: frames }) : undefined}
+      title={[outputTime(line.at, timeZone), frames > 1 ? t("folded", { count: frames }) : undefined].filter(Boolean).join(" · ")}
       className={cn(
-        "grid grid-cols-[6.6rem_3.6rem_minmax(0,1fr)] gap-x-2 border-l-2 border-transparent px-2 py-px",
+        "grid w-max min-w-full grid-cols-[max-content] sm:grid-cols-[5rem_max-content] gap-x-2 border-l-2 border-transparent px-2 py-px",
         line.stream === "cmd" && "mt-1 text-primary-text",
         line.stream === "stderr" && "text-foreground/75",
         line.stream === "note" && "text-muted-foreground italic",
@@ -33,11 +33,10 @@ function LineView({ row, timeZone }: { row: OutputRow; timeZone: string }) {
         line.level === "warn" && "border-warning bg-warning/8 text-warning",
       )}
     >
-      <time dateTime={line.at} className="text-muted-foreground tabular-nums">
-        {outputTime(line.at, timeZone)}
+      <time dateTime={line.at} className="hidden text-muted-foreground tabular-nums sm:block">
+        {outputTime(line.at, timeZone).slice(0, 8)}
       </time>
-      <span className="text-muted-foreground">{line.stream}</span>
-      <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{line.stream === "cmd" ? `$ ${line.text}` : line.text}</span>
+      <span className="whitespace-pre">{line.stream === "cmd" ? `$ ${line.text.replace(/^ /, "")}` : line.text.replace(/^ /, "")}</span>
     </li>
   );
 }
@@ -74,7 +73,8 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
     <Collapsible
       open={view.open}
       onOpenChange={(open) => setView({ open })}
-      className={cn("rounded-xl border bg-background/40", fill && view.open && "flex min-h-0 flex-col", className)}
+      // Inline-size containment keeps unwrapped lines from widening grid or flex ancestors.
+      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && view.open && "flex min-h-0 flex-col", className)}
       data-slot="run-output"
       data-run={run.id}
     >
@@ -109,7 +109,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
           </span>
         )}
       </div>
-      <CollapsibleContent className={cn(fill && "flex min-h-0 flex-1 flex-col")}>
+      <CollapsibleContent className={cn("min-w-0 max-w-full", fill && "flex min-h-0 flex-1 flex-col")}>
         {run.outputTruncated && <p role="note" className="px-3 pb-1.5 text-xs text-warning">{t("truncated")}</p>}
         {/* Filling a phone dialog, the hint stays on the badge's tooltip so the lines get the height. */}
         <p className={cn("px-3 pb-1.5 text-[11px] text-muted-foreground", fill && "max-sm:hidden")}>
@@ -124,7 +124,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
               const el = e.currentTarget;
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
             }}
-            className={cn("overflow-auto border-t bg-code py-1.5 font-mono text-[11.5px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring", fill ? "min-h-40 flex-1" : "max-h-80")}
+            className={cn("min-w-0 max-w-full overflow-auto border-t bg-code py-1.5 font-mono text-[11.5px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring", fill ? "min-h-40 flex-1" : "max-h-80")}
           >
             {shown.map((r) => (
               <LineView key={r.index} row={r} timeZone={timeZone} />

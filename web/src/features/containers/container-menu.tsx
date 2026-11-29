@@ -27,7 +27,11 @@ export function useContainerMenu(c: ContainerInfo, open: { onOpen: (id: string) 
           { id: "stop", label: t("menu.stop"), icon: <Square />, onSelect: () => void cmd.run(c.id, "stop") },
           { id: "restart", label: t("menu.restart"), icon: <RotateCw />, onSelect: () => restart([c]) },
         ]
-      : [{ id: "start", label: t("menu.start"), icon: <Play />, onSelect: () => void cmd.run(c.id, "start") }];
+      : [
+          { id: "start", label: t("menu.start"), icon: <Play />, onSelect: () => void cmd.run(c.id, "start") },
+          // Stopping a failed container acknowledges it: grey until its next start.
+          ...(c.condition?.condition === "down" ? [{ id: "stop", label: t("menu.stop"), icon: <Square />, onSelect: () => void cmd.run(c.id, "stop") }] : []),
+        ];
   return [
     [
       { id: "details", label: t("menu.details"), icon: <Eye />, onSelect: () => open.onOpen(c.id) },

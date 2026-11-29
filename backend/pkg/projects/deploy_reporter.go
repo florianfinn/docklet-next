@@ -2,7 +2,7 @@
 // Revision: 6ff4ef6a5b6a41d3ee3607b0360b5cf259b2b318
 // Retrieved: 2026-11-22
 // License: Apache-2.0
-// Deviations: Original executor-owned deploy progress observation and behavioural coverage. #655: per-service stage rows.
+// Deviations: Original executor-owned deploy progress observation and behavioural coverage. #655: per-service stage rows. #705: effective build plans.
 
 package projects
 
@@ -39,6 +39,7 @@ type DeployReporter struct {
 	builds       map[string]string
 	pullSent     bool
 	prepared     bool
+	plan         bool
 	bindings     map[string]string
 	containers   map[string]*deployStages
 	dirty        bool
@@ -52,6 +53,7 @@ type deployResource struct{ label, service string }
 type deployService struct {
 	name, prefix, custom, image string
 	check                       *bool
+	planBuild                   bool
 }
 
 type deployLayer struct {
@@ -82,6 +84,7 @@ func (r *DeployReporter) ConfigureProject(project *composetypes.Project) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.plan = true
 	r.services = r.services[:0]
 	// Sorted before the cap so repeated binding keeps the same services.
 	for _, name := range slices.Sorted(maps.Keys(project.Services)) {
@@ -94,7 +97,7 @@ func (r *DeployReporter) ConfigureProject(project *composetypes.Project) {
 			declared := !hc.Disable && (len(hc.Test) == 0 || hc.Test[0] != "NONE")
 			check = &declared
 		}
-		r.services = append(r.services, deployService{name: name, prefix: project.Name + "-" + name + "-", custom: service.ContainerName, image: service.Image, check: check})
+		r.services = append(r.services, deployService{name: name, prefix: project.Name + "-" + name + "-", custom: service.ContainerName, image: service.Image, check: check, planBuild: service.Build != nil})
 	}
 	// Rows wait for the next observation or tick, so the first pull frame keeps its unthrottled patch.
 	r.dirty = true
