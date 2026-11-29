@@ -389,3 +389,67 @@ func TestVerifiedLastRouterDeleteBehindFallbackUsesMarker(t *testing.T) {
 		})
 	}
 }
+
+// interruptedMark leaves the persisted marking state a crash can leave: the
+// marker staged (and optionally published) beside the kept rollback inode.
+type interruptedMark struct {
+	proxy.Engine
+	root      string
+	published bool
+}
+
+func (e interruptedMark) Mark(_ context.Context, in proxy.Intent) error {
+	staged := filepath.Join(e.root, proxy.MarkerStagingPath(in))
+	if err := os.WriteFile(staged, []byte("partial"), 0o644); err != nil {
+		return err
+	}
+	if e.published {
+		if err := os.Rename(staged, filepath.Join(e.root, in.MarkerPath)); err != nil {
+			return err
+		}
+	}
+	return context.DeadlineExceeded
+}
+
+// A restart in the marking state of a delete removes the leftover marker
+// files, keeps the rollback inode until settlement and then verifies the load.
+func TestDeleteRecoversFromInterruptedMarker(t *testing.T) {
+	for _, published := range []bool{false, true} {
+		t.Run(fmt.Sprint("published=", published), func(t *testing.T) {
+			x := fixture(t)
+			x.verifyFile()
+			original, err := os.Stat(filepath.Join(x.root, "dynamic/routes.yml"))
+			require.NoError(t, err)
+			a, r := deleteAgent(t, x, x.d)
+			deleted := x.probeFunc
+			x.probeFunc = func(args []string) hostio.ExecResult {
+				if !strings.Contains(strings.Join(args, " "), "docklet-check.invalid") {
+					if _, err := os.Stat(filepath.Join(x.root, r.Target)); os.IsNotExist(err) {
+						return response(301, "fallback")
+					}
+				}
+				return deleted(args)
+			}
+			a, err = proxy.NewAgent(x.db.DB, x.d, proxy.Engines{dto.Traefik: interruptedMark{x.e, x.root, published}})
+			require.NoError(t, err)
+			_, err = a.Apply(t.Context(), r)
+			require.Error(t, err)
+			saved, err := filepath.Glob(filepath.Join(x.root, "dynamic", ".docklet-"+r.ID+".tmp"))
+			require.NoError(t, err)
+			require.Len(t, saved, 1, "the rollback inode stays at the temp path")
+			kept, err := os.Stat(saved[0])
+			require.NoError(t, err)
+			require.True(t, os.SameFile(original, kept))
+
+			a, err = proxy.NewAgent(x.db.DB, x.d, x.d.Engines)
+			require.NoError(t, err)
+			op, err := a.Query(t.Context(), dto.Query{ID: r.ID, Instance: r.Instance, Generation: r.Generation, Registration: r.Registration})
+			require.NoError(t, err)
+			require.Equal(t, dto.Verified, op.State, "%+v", op)
+			_, err = os.Stat(filepath.Join(x.root, r.Target))
+			require.True(t, os.IsNotExist(err))
+			left, _ := filepath.Glob(filepath.Join(x.root, "dynamic", "*docklet*"))
+			require.Empty(t, left, "no transient file survives settlement")
+		})
+	}
+}
