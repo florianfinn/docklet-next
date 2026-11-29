@@ -9,6 +9,7 @@ package traefik
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -356,6 +357,35 @@ func TestDeleteKeepsServiceNamedByOtherDefinitions(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, in.New.Present, "a referenced service keeps its file")
 			require.Contains(t, string(in.New.Content), "192.0.2.1", "a referenced service stays")
+		})
+	}
+}
+
+// A fallback router can still answer the deleted host (301 to HTTPS), so the
+// observer cannot see the route gone and proves the reload with a load marker.
+// The marker must not stage over the rollback inode kept at TempPath.
+func TestVerifiedLastRouterDeleteBehindFallbackUsesMarker(t *testing.T) {
+	for _, after := range []int{301, 200} {
+		t.Run(fmt.Sprint(after), func(t *testing.T) {
+			x := fixture(t)
+			x.verifyFile()
+			a, r := deleteAgent(t, x, x.d)
+			deleted := x.probeFunc
+			x.probeFunc = func(args []string) hostio.ExecResult {
+				if !strings.Contains(strings.Join(args, " "), "docklet-check.invalid") {
+					if _, err := os.Stat(filepath.Join(x.root, r.Target)); os.IsNotExist(err) {
+						return response(after, "fallback")
+					}
+				}
+				return deleted(args)
+			}
+			op, err := a.Apply(t.Context(), r)
+			require.NoError(t, err)
+			require.Equal(t, dto.Verified, op.State, "%+v", op)
+			_, err = os.Stat(filepath.Join(x.root, r.Target))
+			require.True(t, os.IsNotExist(err))
+			left, _ := filepath.Glob(filepath.Join(x.root, "dynamic", "*docklet*"))
+			require.Empty(t, left, "no transient file survives settlement")
 		})
 	}
 }

@@ -388,7 +388,11 @@ func (d *DockerRuntime) Cleanup(ctx context.Context, i Intent) error {
 		return err
 	}
 	var errs []error
-	for _, p := range []string{i.TempPath, i.MarkerPath} {
+	staging := ""
+	if i.Old.Present && !i.New.Present {
+		staging = MarkerStagingPath(i)
+	}
+	for _, p := range []string{i.TempPath, staging, i.MarkerPath} {
 		if p != "" {
 			errs = append(errs, w.Remove(ctx, p))
 		}

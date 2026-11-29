@@ -180,6 +180,17 @@ func validAttributeName(a string) bool {
 	}
 	return true
 }
+
+// MarkerStagingPath names where a Traefik load marker is written before it is
+// published. A deletion keeps the old inode at TempPath for rollback until
+// settlement, so its marker stages under its own transient name.
+func MarkerStagingPath(i Intent) string {
+	if i.Old.Present && !i.New.Present {
+		return path.Join(path.Dir(i.Request.Target), ".docklet-"+i.Request.ID+"-marker.tmp")
+	}
+	return i.TempPath
+}
+
 func paths(i *Intent) {
 	d := path.Dir(i.Request.Target)
 	i.TempPath = path.Join(d, ".docklet-"+i.Request.ID+".tmp")
