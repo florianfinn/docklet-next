@@ -7,7 +7,6 @@
 package activity_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,14 +123,20 @@ func TestRuntimeHeldRecoveryHealthTickDirectEdgeAgentRestart(t *testing.T) {
 				require.NoError(t, err)
 				child := exec.Command(os.Args[0], "-test.run=^TestRuntimeRecoveryAgentProcessChild$")
 				child.Env = append(os.Environ(), "RUNTIME_HELD_AGENT_PROCESS="+string(payload))
-				var log bytes.Buffer
-				child.Stdout, child.Stderr = &log, &log
+				childLog, err := os.CreateTemp(dir, "agent-log-*")
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = childLog.Close() })
+				child.Stdout, child.Stderr = childLog, childLog
 				require.NoError(t, child.Start())
 				joined := false
 				t.Cleanup(func() {
 					if !joined {
 						_ = child.Process.Kill()
 						_ = child.Wait()
+					}
+					if t.Failed() {
+						output, err := os.ReadFile(childLog.Name())
+						t.Logf("agent log (read error %v):\n%s", err, output)
 					}
 				})
 				waitFile := func(path string) {
@@ -146,12 +151,24 @@ func TestRuntimeHeldRecoveryHealthTickDirectEdgeAgentRestart(t *testing.T) {
 				f.handlerMu.Lock()
 				f.receiverHandler = httputil.NewSingleHostReverseProxy(target)
 				f.handlerMu.Unlock()
+				// Registration crosses the selected carrier and the replacement child receiver
+				// before the one-shot Execute, which intentionally has no retry.
+				_, err = f.sender.Register(t.Context(), a.RuntimeRegistration{ManagerID: f.store.ManagerID, RegistrationID: f.store.RegistrationID})
+				require.NoError(t, err)
 				f.dropTerminal.Store(true)
 				_, err = f.control.Start(t.Context(), ref, command.Options)
 				require.NoError(t, err)
-				waitFile(state.EnteredFile)
 				if mode == "failed" {
-					waitFile(state.SettledFile)
+					ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+					defer cancel()
+					require.NoError(t, activity.WaitRuntimeRemoteIdleForTest(ctx, f.control, ref.RunID))
+					require.EqualValues(t, 1, f.executeCalls.Load(), "dispatch must reach the child receiver")
+					_, err = os.Stat(state.EnteredFile)
+					require.NoError(t, err, "joined dispatch must enter the child executor")
+					_, err = os.Stat(state.SettledFile)
+					require.NoError(t, err, "joined failed execution must settle")
+				} else {
+					waitFile(state.EnteredFile)
 				}
 				require.NoError(t, child.Process.Kill())
 				require.Error(t, child.Wait(), "the executor process must be killed, not gracefully stopped")
