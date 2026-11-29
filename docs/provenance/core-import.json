@@ -8,11 +8,11 @@
   "lockfiles": [
     {
       "path": "backend/go.mod",
-      "sha256": "efea7b1c36c024e73299082d04eabff53b40d2d6ec9d85d6d33c1bae2ecf7d2b"
+      "sha256": "8745717eb0dd50203904cd5b306af09ffb9fc13aa0f949e61c9864a61d6773f1"
     },
     {
       "path": "backend/go.sum",
-      "sha256": "e16b0646cf0c7178dc95df76dc57c2572fcc7ecfbdf771b951e2692c93b2c5be"
+      "sha256": "ac307ee0425085ab5db00a8fa170e94701d09da24590c99dd338a119ef70a92e"
     },
     {
       "path": "deploy/tools/probe/go.mod",
@@ -129,8 +129,8 @@
       "entrypoint": "./backend/cmd",
       "cgo": "0",
       "tags": [],
-      "packages": 1843,
-      "packageGraphSha256": "bf0954730aff04853a0a48d38bc060557c827559abeab29ba096335de489461c"
+      "packages": 1842,
+      "packageGraphSha256": "c570a3d377cef0ee6454bc09d0416a02661ad8931d98c3ae9060384e82c67017"
     },
     {
       "target": "agent",
@@ -139,8 +139,8 @@
       "tags": [
         "-tags=exclude_frontend"
       ],
-      "packages": 1843,
-      "packageGraphSha256": "bf0954730aff04853a0a48d38bc060557c827559abeab29ba096335de489461c"
+      "packages": 1842,
+      "packageGraphSha256": "c570a3d377cef0ee6454bc09d0416a02661ad8931d98c3ae9060384e82c67017"
     }
   ],
   "limitations": "Post-cut hub and agent source graphs; no release package, standalone CLI binary licence graph or container inventory. Exact upstream licence evidence remains in arcane-modules.json and arcane-binary.json.",
@@ -201,7 +201,7 @@
     {"name":"github.com/cpuguy83/go-docker","version":"v0.4.0","localPath":null,"upstream":"github.com/cpuguy83/go-docker","upstreamVersion":"v0.4.0","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/cpuguy83/go-docker/tree/01fe2a4b3621f76e6a077171f42e38733c66099e","legalFiles":[{"path":"LICENSE","sha256":"ab64adec7f309773381525ca05fc60f2915c064f37681ec57427d8481129d6cf"}],"modifications":"None"},
     {"name":"github.com/creachadair/msync","version":"v0.10.1","localPath":null,"upstream":"github.com/creachadair/msync","upstreamVersion":"v0.10.1","license":"BSD-3-Clause","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/creachadair/msync/tree/3f533525f1bf4e00893819a413ab8bf9b492cef9","legalFiles":[{"path":"LICENSE","sha256":"1d45f7789b678c742a045d7a6923c2762f667dc2523b9b4c01fe240d24c83083"}],"modifications":"None"},
     {"name":"github.com/cyphar/filepath-securejoin","version":"v0.7.0","localPath":null,"upstream":"github.com/cyphar/filepath-securejoin","upstreamVersion":"v0.7.0","license":"BSD-3-Clause AND MPL-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/cyphar/filepath-securejoin/tree/8096a959c5d7a248976a3531a030f5c4da0a44d0","legalFiles":[{"path":"COPYING.md","sha256":"83e36e42b3dacc3d447eca3049848b3e2ff66b6e1768a6a3cf3f27a57079bda4"},{"path":"LICENSE.BSD","sha256":"26be8a79415737dfe8edf1be62e71afeb8c770ed5a5605a06270d5701830f47c"},{"path":"LICENSE.MPL-2.0","sha256":"3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"}],"modifications":"None"},
-    {"name":"github.com/danielgtaylor/huma/v2","version":"v2.41.0","localPath":null,"upstream":"github.com/danielgtaylor/huma/v2","upstreamVersion":"v2.41.0","license":"MIT","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/danielgtaylor/huma/tree/1177820f5b30c91c9bfd24b1abab2883de19e706","legalFiles":[{"path":"LICENSE.md","sha256":"8581fc55ebc53d30053517be42affdd6a9cb829188d054d0846b85201e21583d"}],"modifications":"None"},
+    {"name":"github.com/danielgtaylor/huma/v2","version":"v2.39.1","localPath":null,"upstream":"github.com/danielgtaylor/huma/v2","upstreamVersion":"v2.39.1","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/danielgtaylor/huma/tree/198225eaac0c8be4aaa1962d5a9a075d3a6fd062","legalFiles":[{"path":"LICENSE.md","sha256":"8581fc55ebc53d30053517be42affdd6a9cb829188d054d0846b85201e21583d"}],"modifications":"None"},
     {"name":"github.com/DefangLabs/secret-detector","version":"v0.0.0-20260916192156-3e28d7ed64df","localPath":null,"upstream":"github.com/DefangLabs/secret-detector","upstreamVersion":"v0.0.0-20260916192156-3e28d7ed64df","license":"Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/DefangLabs/secret-detector/tree/3e28d7ed64df27c3ce5be2dd9442475a065d3e6e","legalFiles":[{"path":"LICENSE","sha256":"c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"},{"path":"pkg/scanner/is_text_file.go","sha256":"fc58f8a858ff159bb69f6a05f482244a0e08709b29a2f095d838d9d465b9b7e8"}],"modifications":"None"},
     {"name":"github.com/depot/depot-go","version":"v0.5.3","localPath":null,"upstream":"github.com/depot/depot-go","upstreamVersion":"v0.5.3","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/depot/depot-go/tree/047914260d4cc5b2672da0e7b66f2684367a93f0","legalFiles":[{"path":"LICENSE","sha256":"4b0fb079765d0c66e509684aca61931634a019662d5a4398cbe9660b1a599410"},{"path":"internal/oidc/buildkite/LICENSE","sha256":"4fa823f9bd2eb18b41b4aec1b2d36aa0e0626467aeab48d7c5210923296d5cec"}],"modifications":"None"},
     {"name":"github.com/distribution/reference","version":"v0.6.0","localPath":null,"upstream":"github.com/distribution/reference","upstreamVersion":"v0.6.0","license":"Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/distribution/reference/tree/ff14fafe2236e51c2894ac07d4bdfc778e96d682","legalFiles":[{"path":"LICENSE","sha256":"cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14"}],"modifications":"None"},
@@ -328,8 +328,8 @@
     {"name":"github.com/prometheus/procfs","version":"v0.23.0","localPath":null,"upstream":"github.com/prometheus/procfs","upstreamVersion":"v0.23.0","license":"Apache-2.0","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/prometheus/procfs/tree/98e16a16034c77c1277b41cc21915b70fa4631bc","legalFiles":[{"path":"LICENSE","sha256":"c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"},{"path":"NOTICE","sha256":"497fcdb9fae55924c12f55f05cbe83a096662e5c591d79b74e4a8f23bab5ffee"}],"modifications":"None"},
     {"name":"github.com/ProtonMail/go-crypto","version":"v1.5.2","localPath":null,"upstream":"github.com/ProtonMail/go-crypto","upstreamVersion":"v1.5.2","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/ProtonMail/go-crypto/tree/7537b30ff8aaf643512ce8bb78f5f92c44ffa6b4","legalFiles":[{"path":"LICENSE","sha256":"2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067"}],"modifications":"None"},
     {"name":"github.com/quic-go/qpack","version":"v0.6.0","localPath":null,"upstream":"github.com/quic-go/qpack","upstreamVersion":"v0.6.0","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/quic-go/qpack/tree/1661efa70093a118695f62e222b94ce192119092","legalFiles":[{"path":"LICENSE.md","sha256":"1b6a897efd39b20b3cdce8cd306160d115dbded39d855ceeffe21dc11e4d53df"}],"modifications":"None"},
-    {"name":"github.com/quic-go/quic-go","version":"v0.66.0","localPath":null,"upstream":"github.com/quic-go/quic-go","upstreamVersion":"v0.66.0","license":"MIT","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/quic-go/quic-go/tree/d08d86670a1b480bb81a216fb59f6a2b23e8d444","legalFiles":[{"path":"LICENSE","sha256":"77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"},{"path":"assets/LICENSE.md","sha256":"2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"}],"modifications":"None"},
-    {"name":"github.com/quic-go/webtransport-go","version":"v0.14.0","localPath":null,"upstream":"github.com/quic-go/webtransport-go","upstreamVersion":"v0.14.0","license":"MIT","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/quic-go/webtransport-go/tree/fa03ec426e23679e64608e9286331ab2759d4ebf","legalFiles":[{"path":"LICENSE","sha256":"83fcbe9e2a58019f63c1eb3dbccd74ec735bf69a750822bf4a0a17a1d174672c"}],"modifications":"None"},
+    {"name":"github.com/quic-go/quic-go","version":"v0.63.0","localPath":null,"upstream":"github.com/quic-go/quic-go","upstreamVersion":"v0.63.0","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/quic-go/quic-go/tree/9d085cc690f7c96451e8ae5659eb0e64671da47a","legalFiles":[{"path":"LICENSE","sha256":"77d0b7b53e8abb84cf4dd3f9945a7fdf27044240d2e8023966a721a9a46fe96e"},{"path":"assets/LICENSE.md","sha256":"2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c"}],"modifications":"None"},
+    {"name":"github.com/quic-go/webtransport-go","version":"v0.13.0","localPath":null,"upstream":"github.com/quic-go/webtransport-go","upstreamVersion":"v0.13.0","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/quic-go/webtransport-go/tree/58c37d9b959d910e27145dd39f11df7382f9def4","legalFiles":[{"path":"LICENSE","sha256":"83fcbe9e2a58019f63c1eb3dbccd74ec735bf69a750822bf4a0a17a1d174672c"}],"modifications":"None"},
     {"name":"github.com/remyoudompheng/bigfft","version":"v0.0.0-20230129092748-24d4a6f8daec","localPath":null,"upstream":"github.com/remyoudompheng/bigfft","upstreamVersion":"v0.0.0-20230129092748-24d4a6f8daec","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/remyoudompheng/bigfft/tree/24d4a6f8daece64d3c9a7660d4ee0974c4e31021","legalFiles":[{"path":"LICENSE","sha256":"dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d"}],"modifications":"None"},
     {"name":"github.com/rivo/uniseg","version":"v0.4.7","localPath":null,"upstream":"github.com/rivo/uniseg","upstreamVersion":"v0.4.7","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/rivo/uniseg/tree/03509a98a092b522b2ff0de13e53513d18b3b837","legalFiles":[{"path":"LICENSE.txt","sha256":"a59885f5f0f3b3c07cf9444db5fe399b6f0791eac82055f7b85cc65500551039"}],"modifications":"None"},
     {"name":"github.com/robfig/cron/v3","version":"v3.0.1","localPath":null,"upstream":"github.com/robfig/cron/v3","upstreamVersion":"v3.0.1","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://proxy.golang.org/github.com/robfig/cron/v3/@v/v3.0.1.zip","legalFiles":[{"path":"LICENSE","sha256":"8f650581478707182f3306d9a86676d4e03e2d4edc868344378cf4d6fe6c927a"}],"modifications":"None"},

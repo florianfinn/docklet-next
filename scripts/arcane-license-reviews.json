@@ -314,15 +314,6 @@
     "reason": "Restricted logo/trademark policy, not the Go source licence. Brand assets are not compiled or adopted."
   },
   {
-    "module": "github.com/quic-go/quic-go",
-    "version": "v0.66.0",
-    "path": "assets/LICENSE.md",
-    "sha256": "2c8d4ff4244edf09d99dcd428d278e47a059d24f0030b38c1ab38e93b1c8030c",
-    "classification": "asset-policy",
-    "scope": "non-code",
-    "reason": "Restricted logo/trademark policy, not the Go source licence. Brand assets are not compiled or adopted."
-  },
-  {
     "module": "github.com/stretchr/testify",
     "version": "v1.12.1",
     "path": "internal/spew/LICENSE",
