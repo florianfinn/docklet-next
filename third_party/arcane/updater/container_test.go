@@ -2,7 +2,7 @@
 // Revision: 119f68956cee6d5aba8a5463561aaf9be9943b65
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Self-target tests assert refusal before pull and Engine mutations.
+// Deviations: Self-target tests assert refusal before pull and Engine mutations; network timeout rollback waits for request cancellation with a load-tolerant per-operation budget.
 
 package updater
 
@@ -293,8 +293,7 @@ func TestUpdateStandaloneContainerRemovesCreatedContainerWhenExtraNetworkConnect
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-			time.Sleep(50 * time.Millisecond)
-			w.WriteHeader(http.StatusNoContent)
+			<-r.Context().Done()
 		case r.Method == http.MethodDelete && path == "/containers/new-id":
 			operationsMu.Lock()
 			removedNew = true
@@ -310,7 +309,7 @@ func TestUpdateStandaloneContainerRemovesCreatedContainerWhenExtraNetworkConnect
 	})
 	service := newService(Config{
 		DockerClientProvider: &fakeDockerClientProvider{client: dockerClient},
-		OperationTimeout:     10 * time.Millisecond,
+		OperationTimeout:     500 * time.Millisecond,
 	})
 
 	err := service.updateStandaloneContainer(t.Context(),
