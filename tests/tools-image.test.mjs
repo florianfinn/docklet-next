@@ -33,22 +33,35 @@ test("tools inputs pin two platforms, versions, archives and base images", () =>
   for (const key of ["BUSYBOX_VERSION", "TRIVY_VERSION"])
     assert.match(pins[key], /^\d+\.\d+\.\d+$/);
   assert.match(pins.CA_VERSION, /^\d{4}-\d{2}-\d{2}$/);
-  for (const key of ["BUSYBOX_SHA256", "TRIVY_AMD64_SHA256", "TRIVY_ARM64_SHA256", "CA_SHA256"])
+  for (const key of ["BUSYBOX_SHA256", "TRIVY_AMD64_SHA256", "TRIVY_ARM64_SHA256", "CA_SHA256", "XSYS_INFO_SHA256", "XSYS_MOD_SHA256", "XSYS_ZIP_SHA256"])
     assert.match(pins[key], /^[a-f0-9]{64}$/);
+  assert.match(pins.XSYS_VERSION, /^v\d+\.\d+\.\d+$/);
+  const version = pins.XSYS_VERSION.replaceAll(".", "\\.");
+  assert.match(readFileSync("third_party/arcane/acfs/go.mod", "utf8"), new RegExp(`^\\s*golang\\.org/x/sys ${version}$`, "m"), "acfs requires the pinned x/sys");
+  const sums = readFileSync("third_party/arcane/acfs/go.sum", "utf8");
+  for (const suffix of ["", "/go.mod"])
+    assert.match(sums, new RegExp(`^golang\\.org/x/sys ${version}${suffix} h1:[A-Za-z0-9+/]{43}=$`, "m"), "acfs go.sum verifies the pinned x/sys");
   assert.equal(pins.RUNTIME_USER, "0:0", "volume ownership requires an explicit root-run contract");
   const modules = JSON.parse(readFileSync("docs/provenance/core-import.json", "utf8"));
   const acfs = modules.packages.find((entry) => entry.name === "go.getarcane.app/acfs");
   assert.ok(acfs, "acfs source inventory");
   assert.equal(pins.ACFS_VERSION, acfs.upstreamVersion);
   assert.equal(pins.ACFS_REVISION, acfs.version);
-  const protocol = readFileSync("third_party/arcane/acfs/types/entry.go", "utf8").match(/const ProtocolVersion = (\d+)/)[1];
+  const protocol = readFileSync("third_party/arcane/acfs/types/entry.go", "utf8").match(/^\s*(?:const\s+)?ProtocolVersion\s*=\s*(\d+)$/m)[1];
   assert.equal(pins.ACFS_PROTOCOL, protocol);
 });
 test("tools recipe builds local acfs offline, verifies downloads and exports matching BusyBox source", () => {
   assert.match(dockerfile, /COPY third_party\/arcane\/acfs/);
-  assert.match(dockerfile, /GOPROXY=off GOSUMDB=off/);
-  assert.match(dockerfile, /RUN --network=none/);
-  assert.match(dockerfile, /go build -mod=mod/);
+  const acfs = executable.split(" AS acfs\n")[1].split("\nFROM ")[0];
+  assert.match(acfs, /COPY --from=gomodproxy \/gomodproxy \/gomodproxy/);
+  assert.match(acfs, /ENV [^\n]*GOPROXY=file:\/\/\/gomodproxy GOSUMDB=off GOFLAGS=-mod=mod /);
+  assert.match(acfs, /RUN --network=none [^\n]*go build -mod=mod/);
+  assert.equal(acfs.split("\n").filter((line) => line.startsWith("RUN ") && !line.startsWith("RUN --network=none ")).length, 0, "acfs builds without network");
+  assert.doesNotMatch(acfs, /curl|wget|https?:/);
+  assert.match(acfs, /cp "\$\(go env GOMODCACHE\)\/golang\.org\/x\/sys@\$XSYS_VERSION\/LICENSE" \/out\/usr\/share\/licenses\/docklet-tools\/x-sys-BSD-3-Clause\.txt/);
+  for (const ext of ["info", "mod", "zip"])
+    assert.match(executable, new RegExp(`echo "\\$XSYS_${ext.toUpperCase()}_SHA256  x-sys\\.${ext}" \\| sha256sum -c - &&`));
+  assert.match(executable.split("FROM scratch AS corresponding-source")[1].split("\nFROM ")[0], /COPY --from=gomodproxy \/gomodproxy \/gomodproxy/);
   assert.doesNotMatch(dockerfile, /git clone|go install|go mod download/);
   assert.match(executable, /echo "\$BUSYBOX_SHA256  busybox\.tar\.bz2" \| sha256sum -c - &&/);
   assert.match(executable, /echo "\$checksum  trivy\.tar\.gz" \| sha256sum -c - &&/);
@@ -180,6 +193,52 @@ exit 1
       if (state === "corrupt") assert.match(result.stdout + result.stderr, /FAILED/);
     });
   }
+}
+
+function goModuleFetchScript(proxy) {
+  const instruction = executable.split("\n").find((line) => line.startsWith("RUN ") && line.includes('"$XSYS_ZIP_SHA256  x-sys.zip"'));
+  assert.ok(instruction, "Docker build must verify the x/sys module files");
+  return instruction.replace(/^RUN /, "").replaceAll("/gomodproxy", proxy);
+}
+
+for (const state of ["valid", "corrupt", "unavailable"]) {
+  test(`tools x/sys module ${state} download ${state === "valid" ? "fills" : "never writes"} the offline proxy`, (t) => {
+    const root = mkdtempSync(join(tmpdir(), "tools-gomod-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const bin = join(root, "bin");
+    const proxy = join(root, "gomodproxy");
+    mkdirSync(bin);
+    const content = (ext) => `synthetic x/sys ${ext}`;
+    // Deterministic downloader keyed by URL suffix; sha256 verification stays real.
+    writeFileSync(join(bin, "curl"), `#!/bin/sh
+printf '%s\\n' "$*" >> "$FETCH_LOG"
+if [ "$FETCH_STATE" = unavailable ]; then exit 28; fi
+url= out=
+while [ "$#" -gt 0 ]; do
+  case "$1" in -o) shift; out=$1 ;; https://*) url=$1 ;; esac
+  shift
+done
+ext=\${url##*.}
+if [ "$FETCH_STATE" = corrupt ] && [ "$ext" = zip ]; then printf 'tampered' > "$out"; else printf 'synthetic x/sys %s' "$ext" > "$out"; fi
+`, { mode: 0o755 });
+    const hash = (ext) => createHash("sha256").update(content(ext)).digest("hex");
+    const result = spawnSync("sh", ["-eu", "-c", goModuleFetchScript(proxy)], { cwd: root, encoding: "utf8", env: {
+      ...process.env, PATH: `${bin}:${process.env.PATH}`, FETCH_LOG: join(root, "fetch.log"), FETCH_STATE: state,
+      XSYS_VERSION: pins.XSYS_VERSION, XSYS_INFO_SHA256: hash("info"), XSYS_MOD_SHA256: hash("mod"), XSYS_ZIP_SHA256: hash("zip"),
+    } });
+    assert.equal(result.status, { valid: 0, corrupt: 1, unavailable: 28 }[state], result.stdout + result.stderr);
+    const args = readFileSync(join(root, "fetch.log"), "utf8");
+    for (const flag of ["--retry 3", "--retry-all-errors", "--retry-max-time 180", "--connect-timeout 15", "--max-time 45"])
+      assert.ok(args.includes(flag), flag);
+    assert.match(args, new RegExp(`https://proxy[.]golang[.]org/golang[.]org/x/sys/@v/${pins.XSYS_VERSION.replaceAll(".", "[.]")}[.]info`));
+    if (state === "valid") {
+      for (const ext of ["info", "mod", "zip"])
+        assert.equal(readFileSync(join(proxy, `golang.org/x/sys/@v/${pins.XSYS_VERSION}.${ext}`), "utf8"), content(ext));
+    } else {
+      assert.throws(() => readFileSync(proxy), { code: "ENOENT" }, "nothing reaches the proxy layout");
+    }
+    if (state === "corrupt") assert.match(result.stdout + result.stderr, /x-sys[.]zip: FAILED/);
+  });
 }
 
 test("tools CI keys verified source by version and hash and supplies both build targets", () => {

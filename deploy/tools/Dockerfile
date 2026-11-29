@@ -11,17 +11,39 @@
 # Omit the unpinned frontend directive (daemon frontend) and upstream product labels (Docklet ownership).
 # Add Node licence assembly, exact dependency evidence, source export/digests and OCI source/revision labels.
 # Add the local stdlib-only HTTP/TLS probe, built and tested offline.
+# Pinned golang.org/x/sys module files form an offline file proxy for acfs.
 ARG GO_IMAGE
 ARG BUILD_IMAGE
 ARG NODE_IMAGE
+FROM --platform=$BUILDPLATFORM ${BUILD_IMAGE} AS gomodproxy
+ARG XSYS_VERSION
+ARG XSYS_INFO_SHA256
+ARG XSYS_MOD_SHA256
+ARG XSYS_ZIP_SHA256
+RUN apk add --no-cache curl
+WORKDIR /work
+# The proxy layout is written only after all three files match their pins.
+RUN for ext in info mod zip; do \
+      curl -fsSL --retry 3 --retry-all-errors --retry-max-time 180 --connect-timeout 15 --max-time 45 \
+        "https://proxy.golang.org/golang.org/x/sys/@v/$XSYS_VERSION.$ext" -o "x-sys.$ext" || exit; \
+    done && \
+    echo "$XSYS_INFO_SHA256  x-sys.info" | sha256sum -c - && \
+    echo "$XSYS_MOD_SHA256  x-sys.mod" | sha256sum -c - && \
+    echo "$XSYS_ZIP_SHA256  x-sys.zip" | sha256sum -c - && \
+    for ext in info mod zip; do \
+      install -Dm644 "x-sys.$ext" "/gomodproxy/golang.org/x/sys/@v/$XSYS_VERSION.$ext" || exit; \
+    done
+
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS acfs
 ARG TARGETARCH
 ARG ACFS_VERSION
 ARG ACFS_REVISION
+ARG XSYS_VERSION
 WORKDIR /src/acfs
 COPY third_party/arcane/acfs /src/acfs
 COPY third_party/arcane/kit /src/kit
-ENV CGO_ENABLED=0 GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local GOMAXPROCS=2
+COPY --from=gomodproxy /gomodproxy /gomodproxy
+ENV CGO_ENABLED=0 GOWORK=off GOPROXY=file:///gomodproxy GOSUMDB=off GOFLAGS=-mod=mod GOTOOLCHAIN=local GOMAXPROCS=2
 RUN --network=none case "$TARGETARCH" in amd64|arm64) ;; *) exit 1 ;; esac && \
     GOOS=linux GOARCH=$TARGETARCH go build -mod=mod -p=1 -trimpath -buildvcs=false \
     -ldflags "-s -w -X go.getarcane.app/acfs/internal/version.Version=$ACFS_VERSION -X go.getarcane.app/acfs/internal/version.Revision=$ACFS_REVISION" \
@@ -31,7 +53,8 @@ RUN --network=none case "$TARGETARCH" in amd64|arm64) ;; *) exit 1 ;; esac && \
     go version -m /out/usr/local/bin/acfs > /out/usr/share/licenses/docklet-tools/acfs-buildinfo.txt && \
     cp /usr/local/go/LICENSE /out/usr/share/licenses/docklet-tools/Go-BSD-3-Clause.txt && \
     cp /src/acfs/LICENSE /out/usr/share/licenses/docklet-tools/acfs-BSD-3-Clause.txt && \
-    cp /src/kit/LICENSE /out/usr/share/licenses/docklet-tools/kit-BSD-3-Clause.txt
+    cp /src/kit/LICENSE /out/usr/share/licenses/docklet-tools/kit-BSD-3-Clause.txt && \
+    cp "$(go env GOMODCACHE)/golang.org/x/sys@$XSYS_VERSION/LICENSE" /out/usr/share/licenses/docklet-tools/x-sys-BSD-3-Clause.txt
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS probe
 ARG TARGETARCH
@@ -136,6 +159,7 @@ ARG SOURCE_REVISION
 ARG TOOLS_VERSION
 LABEL org.opencontainers.image.source=https://github.com/florianfinn/docklet-next org.opencontainers.image.revision=$SOURCE_REVISION org.opencontainers.image.version=$TOOLS_VERSION
 COPY --from=busybox /source/ /
+COPY --from=gomodproxy /gomodproxy /gomodproxy
 COPY LICENSE /Apache-2.0.txt
 COPY LICENSES/BSD-3-Clause-Arcane.txt /Arcane-BSD-3-Clause.txt
 COPY third_party/arcane/kit/LICENSE /Arcane-Tools-BSD-3-Clause.txt

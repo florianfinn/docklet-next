@@ -22,7 +22,7 @@ const sourceID = command("docker", ["create", "--network", "none", "--label", "t
 try {
   function extract(path) {
     const archive = command("docker", ["cp", `${sourceID}:/${path}`, "-"]);
-    return command("tar", ["-xOf", "-", path], archive);
+    return command("tar", ["-xOf", "-", path.split("/").at(-1)], archive);
   }
   const architecture = (image) => imageInfo(image).Architecture;
   assert.deepEqual(imageInfo(source).Config.Labels, imageInfo(runtime).Config.Labels, "source/runtime OCI identity");
@@ -30,6 +30,9 @@ try {
   assert.equal(architecture(source), architecture(runtime), "source platform matches runtime");
   const tarball = extract(`busybox-${pins.BUSYBOX_VERSION}.tar.bz2`);
   assert.equal(createHash("sha256").update(tarball).digest("hex"), pins.BUSYBOX_SHA256, "complete corresponding source archive");
+  for (const ext of ["info", "mod", "zip"])
+    assert.equal(createHash("sha256").update(extract(`gomodproxy/golang.org/x/sys/@v/${pins.XSYS_VERSION}.${ext}`)).digest("hex"),
+      pins[`XSYS_${ext.toUpperCase()}_SHA256`], `exact x/sys module ${ext} for the acfs build`);
   const generated = extract(".config");
   assert.match(generated.toString(), /^CONFIG_STATIC=y$/m);
   const runtimeConfig = command("docker", ["run", "--rm", "--network", "none", "--label", "t3.project=docklet-next",
@@ -49,7 +52,7 @@ try {
   const runtimePackages = command("docker", ["run", "--rm", "--network", "none", "--label", "t3.project=docklet-next",
     runtime, "head", "-c", "1000000", "/usr/share/licenses/docklet-tools/toolchain-packages.txt"]);
   assert.equal(runtimePackages.equals(Buffer.from(packages)), true, "source and runtime toolchain evidence");
-  console.log(`tools source contract passed: exact tarball, generated static config, applets, recipe and toolchain manifest (${architecture(runtime)})`);
+  console.log(`tools source contract passed: exact tarball, x/sys module files, generated static config, applets, recipe and toolchain manifest (${architecture(runtime)})`);
 } finally {
   command("docker", ["rm", sourceID]);
 }

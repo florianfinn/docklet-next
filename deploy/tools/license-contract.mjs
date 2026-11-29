@@ -14,7 +14,7 @@ export const requiredNotices = [
   "acfs-BSD-3-Clause.txt", "kit-BSD-3-Clause.txt", "Arcane-Tools-BSD-3-Clause.txt",
   "Arcane-BSD-3-Clause.txt", "Go-BSD-3-Clause.txt", "BusyBox-GPL-2.0.txt",
   "Trivy-Apache-2.0.txt", "Trivy-NOTICE.txt", "CA-MPL-2.0.txt", "CA-NOTICE.txt",
-  "musl-COPYRIGHT.txt", "Docklet-Apache-2.0.txt",
+  "musl-COPYRIGHT.txt", "Docklet-Apache-2.0.txt", "x-sys-BSD-3-Clause.txt",
 ];
 export function dependencies() {
   const pins = inputs();
@@ -41,6 +41,7 @@ export function dependencies() {
       assert.ok(trivy.packages.some((row) => row.name === name && row.version === version), `linked Trivy dependency: ${name}@${version}`);
   }
   assert.equal(embedded.acfs.version, pins.ACFS_VERSION);
+  assert.equal(inventory.components.find((row) => row.name === "golang.org/x/sys")?.version, pins.XSYS_VERSION, "pinned x/sys licence inventory");
   assert.equal(embedded.busybox.version, pins.BUSYBOX_VERSION);
   assert.equal(embedded.busybox.muslVersion, pins.MUSL_VERSION);
   assert.equal(embedded.busybox.gccVersion, pins.GCC_VERSION);
@@ -78,6 +79,7 @@ export function checkBuildEvidence(data, evidence, arch) {
   const acfsModules = evidence("acfs-buildinfo.txt").split("\n")
     .map((line) => line.trim().split(/\s+/)).filter(([kind]) => ["mod", "dep"].includes(kind)).map(([, name]) => name).sort();
   assert.deepEqual(acfsModules, data.embedded.acfs.modules, "actual linked acfs module graph");
+  assert.match(evidence("acfs-buildinfo.txt"), new RegExp(`^\\s*dep\\s+golang\\.org/x/sys\\s+${data.pins.XSYS_VERSION.replaceAll(".", "\\.")}\\s`, "m"), "pinned x/sys linked into acfs");
   const acfs = evidence("acfs-packages.txt").trim().split("\n").sort();
   assert.deepEqual(acfs, data.embedded.acfs.packages, "acfs embedded dependency graph");
   const probeInfo = evidence("probe-buildinfo.txt");
