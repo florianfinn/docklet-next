@@ -313,3 +313,49 @@ func TestDeleteOwnershipLookupPreservesRuntimeFailures(t *testing.T) {
 		})
 	}
 }
+
+// Removing the dedicated service must not take a sibling router whose service
+// lives in another file: only mappings the removal leaves empty go (S3-1).
+func TestDeleteKeepsSiblingRouterAndFile(t *testing.T) {
+	x := fixture(t)
+	content := strings.Replace(tiny, "  routers:\n", "  routers:\n    other:\n      rule: Host(`other.example.com`)\n      service: svc2\n", 1)
+	x.put("dynamic/routes.yml", content)
+	x.put("dynamic/b.yml", "http:\n  services:\n    svc2:\n      loadBalancer:\n        servers: [{url: 'http://192.0.2.2:8080'}]\n")
+	x.verifyFile()
+	in, err := x.attempt(x.request("delete-route"))
+	require.NoError(t, err)
+	require.True(t, in.New.Present, "the file still holds another router")
+	require.Contains(t, string(in.New.Content), "other:")
+	require.Contains(t, string(in.New.Content), "service: svc2")
+	require.NotContains(t, string(in.New.Content), "192.0.2.1", "the dedicated service goes")
+}
+
+// A service another service or middleware names (weighted, mirroring,
+// failover, errors), in this or another file, stays with the file (S3-2).
+func TestDeleteKeepsServiceNamedByOtherDefinitions(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"weighted":       {"dynamic/routes.yml": tiny + "    wrr:\n      weighted:\n        services:\n          - name: app\n"},
+		"mirroring":      {"dynamic/routes.yml": tiny + "    mir:\n      mirroring:\n        service: app\n"},
+		"failover":       {"dynamic/routes.yml": tiny + "    fo:\n      failover:\n        service: app\n        fallback: app\n"},
+		"errors":         {"dynamic/routes.yml": tiny + "  middlewares:\n    err:\n      errors:\n        status: ['500']\n        service: app\n        query: /\n"},
+		"weighted other": {"dynamic/routes.yml": tiny, "dynamic/wrr.yml": "http:\n  services:\n    wrr:\n      weighted:\n        services:\n          - name: app@file\n"},
+		"errors other":   {"dynamic/routes.yml": tiny, "dynamic/mw.yml": "http:\n  middlewares:\n    err:\n      errors:\n        status: ['500']\n        service: app@file\n        query: /\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := fixture(t)
+			for path, content := range files {
+				x.put(path, content)
+			}
+			x.verifyFile()
+			in, err := x.attempt(x.request("delete-route"))
+			if strings.HasPrefix(name, "errors") {
+				// The errors middleware is outside the editable subset: refused, nothing written.
+				requireCode(t, err, dto.UnsupportedFormat)
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, in.New.Present, "a referenced service keeps its file")
+			require.Contains(t, string(in.New.Content), "192.0.2.1", "a referenced service stays")
+		})
+	}
+}

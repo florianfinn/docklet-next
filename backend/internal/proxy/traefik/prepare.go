@@ -126,7 +126,7 @@ func (e *engine) Prepare(ctx context.Context, r dto.ApplyRequest) (proxy.Intent,
 			var edits []edit
 			switch r.Change.Kind {
 			case "delete-route":
-				next, nextPresent, err = e.deleteRoute(d, *current, route)
+				next, nextPresent, err = e.deleteRoute(g.docs, d, *current, route)
 			case "edit-route", "edit-service":
 				if r.Change.Kind == "edit-route" {
 					patch := map[string]any{}
