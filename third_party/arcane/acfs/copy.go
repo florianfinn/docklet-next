@@ -3,7 +3,9 @@
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Copies strip setuid and setgid bits, backported from upstream
-// 8f0dd881b7759465cb520d1ba319b8af45d134bb (acfs v0.10.x).
+// 8f0dd881b7759465cb520d1ba319b8af45d134bb (acfs v0.10.x). Unlike upstream, copies
+// also drop the sticky bit: the adopted writer accepts permission bits only, and
+// the sticky bit has no effect on regular files on Linux.
 
 package acfs
 
@@ -197,7 +199,7 @@ func (w *copyWalkerInternal) copyRegularFileInternal(relativePath string, entry 
 	if err := w.destinationRoot.MkdirAll(filepath.Dir(relativePath), copyDirectoryMode); err != nil {
 		return err
 	}
-	if err := w.destinationRoot.WriteFile(relativePath, content, info.Mode().Perm()|info.Mode()&os.ModeSticky); err != nil {
+	if err := w.destinationRoot.WriteFile(relativePath, content, info.Mode().Perm()); err != nil {
 		if w.mirror && errors.Is(err, os.ErrPermission) {
 			w.record(relativePath)
 			return nil

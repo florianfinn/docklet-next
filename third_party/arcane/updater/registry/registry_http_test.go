@@ -170,6 +170,7 @@ func TestFetchRegistryRateLimitWithoutHeadersReportsNoLimit(t *testing.T) {
 	for name, headers := range map[string]map[string]string{
 		"absent":     nil,
 		"unreadable": {"RateLimit-Limit": "unknown"},
+		"empty":      {"RateLimit-Limit": ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := fakeRegistryInternal(t, "https://auth.test/token", func(*http.Request) {}, func(r *http.Request) *http.Response {
