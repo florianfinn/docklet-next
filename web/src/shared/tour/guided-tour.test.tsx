@@ -44,6 +44,9 @@ const card = () => screen.getByRole("dialog", { name: /./ });
 const tourCard = () => document.querySelector<HTMLElement>('[data-slot="tour-card"]');
 const overlay = () => document.querySelector<HTMLElement>('[data-slot="tour-overlay"]');
 const spotlight = () => document.querySelector('[data-slot="tour-spotlight"]');
+/** The phase renders at once; the highlight follows when the anchor search settles and the card becomes visible. */
+const settledIn = (phase: string) =>
+  waitFor(() => expect(overlay()?.dataset.phase === phase && tourCard()?.classList.contains("opacity-0") === false).toBe(true));
 /** happy-dom has no layout; anchors count as visible only with a measured box. */
 const measured = () =>
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 20, y: 20, top: 20, left: 20, right: 220, bottom: 60, width: 200, height: 40, toJSON: () => ({}) } as DOMRect);
@@ -81,7 +84,7 @@ describe("guided tour", () => {
     measured();
     const { router } = render("/settings/help");
     act(() => startTour());
-    await waitFor(() => expect(overlay()?.dataset.phase).toBe("nav"));
+    await settledIn("nav");
     expect(router.state.location.pathname).toBe("/settings/help");
     expect(within(card()).getByText("Öffne „Dashboard“ in der Navigation links oder wähle Weiter.") !== null && spotlight() !== null).toBe(true);
     // The hole above the navigation entry stays clickable: four shields surround it, none covers it.
@@ -92,7 +95,7 @@ describe("guided tour", () => {
 
     await userEvent.click(within(card()).getByRole("button", { name: "Weiter" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
-    await waitFor(() => expect(overlay()?.dataset.phase).toBe("page"));
+    await settledIn("page");
     expect(within(card()).getByText(/^Die Lage aller Hosts auf einen Blick/) !== null).toBe(true);
     // On the page the highlight is closed as well.
     expect(document.querySelectorAll('[data-slot="tour-shield"]').length).toBe(5);
