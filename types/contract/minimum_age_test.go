@@ -13,7 +13,7 @@ import (
 )
 
 func TestMinimumAgeContractBoundary(t *testing.T) {
-	require.Equal(t, 26, AgentHubVersion)
+	require.Equal(t, 27, AgentHubVersion)
 	require.Equal(t, 26, u.MinimumAgeContractVersion)
 	require.Equal(t, 18, MinimumAgentVersion)
 	for version, fingerprint := range map[int]string{18: AgentHubV18Fingerprint, 19: AgentHubV19Fingerprint, 20: AgentHubV20Fingerprint, 21: AgentHubV21Fingerprint, 22: AgentHubV22Fingerprint, 23: AgentHubV23Fingerprint, 24: AgentHubV24Fingerprint, 25: AgentHubV25Fingerprint} {

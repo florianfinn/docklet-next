@@ -8,6 +8,7 @@ package project
 
 import (
 	"context"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
@@ -53,4 +54,11 @@ func (s *ProjectService) resolvedProjectInputContext(ctx context.Context, dir st
 func projectsDirectoryForProjection(s *ProjectService, ctx context.Context) string {
 	root, _ := s.GetProjectsDirectory(ctx)
 	return root
+}
+
+func requireRecordedAttribution(ctx context.Context) error {
+	if err := projects.RequireRecordedAttribution(ctx); err != nil {
+		return imageDTO.Failure("compose.env-attribution-unavailable", 503)
+	}
+	return nil
 }

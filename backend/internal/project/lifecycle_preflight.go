@@ -78,6 +78,9 @@ func uniqueLifecycleReferences(snapshot *life.Snapshot) error {
 }
 func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registration string, request dto.LifecycleRequest) (*dto.LifecycleIntent, error) {
 	ctx = s.composeInputContext(ctx)
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return nil, err
+	}
 	request = request.Clone()
 	if !request.VerifiedService() {
 		return nil, lifecycleFailure("update.invalid-target")

@@ -38,7 +38,7 @@ func (s *ProjectService) recoverOwnPoint(ctx context.Context, run, registration 
 			result.Recovery = &dto.RecoveryResult{Outcome: "restore-failed", Code: imageDTO.Neutral(err, "restore.deploy-failed", 500).Problem.Code}
 		default:
 			code := imageDTO.Neutral(err, "restore.unavailable", 409).Problem.Code
-			if code != "restore.files-changed" && code != "restore.shared-reference" && code != "image.busy" && code != "update.target-changed" {
+			if code != "compose.env-attribution-unavailable" && code != "restore.files-changed" && code != "restore.shared-reference" && code != "image.busy" && code != "update.target-changed" {
 				code = "restore.unavailable"
 			}
 			result.Recovery = &dto.RecoveryResult{Outcome: "unavailable", Code: code}
@@ -46,6 +46,10 @@ func (s *ProjectService) recoverOwnPoint(ctx context.Context, run, registration 
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
+		return finish(err)
+	}
+	ctx = s.composeInputContext(ctx)
+	if err := requireRecordedAttribution(ctx); err != nil {
 		return finish(err)
 	}
 	store := s.lifecycleStore()

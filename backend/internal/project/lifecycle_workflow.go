@@ -71,6 +71,9 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		}
 		s.recordLifecycleResult(context.WithoutCancel(ctx), run, result)
 	}()
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return result, err
+	}
 	if actor.ID == "" || actor.ID == user.SystemUser.ID {
 		return result, lifecycleFailure("update.invalid-target")
 	}
@@ -371,6 +374,10 @@ func (s *ProjectService) verifyLifecycleReferences(ctx context.Context, snap *li
 	return ctx.Err()
 }
 func (s *ProjectService) deployLifecycle(ctx context.Context, snap *life.Snapshot, restore bool, source *life.Snapshot, services ...string) error {
+	ctx = s.composeInputContext(ctx)
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return err
+	}
 	if err := s.checkLifecycleExternal(ctx, snap, source); err != nil {
 		return err
 	}

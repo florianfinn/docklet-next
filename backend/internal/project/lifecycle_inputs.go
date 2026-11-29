@@ -241,11 +241,21 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 		if err := s.checkLifecycleExternal(ctx, current, desired); err != nil {
 			return err
 		}
+		mode := os.FileMode(0600)
+		entry, statErr := acfs.Stat(ctx, p.Path, "/"+f.Path, false)
+		if statErr == nil {
+			if entry.IsSymlink || entry.IsDirectory {
+				return lifecycleFailure("update.target-changed")
+			}
+			mode = os.FileMode(entry.UnixMode).Perm()
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return lifecycleFailure("update.target-changed")
+		}
 		if err := lifecycleBeforeRecoveryEffect(ctx); err != nil {
 			return err
 		}
 		lifecycleMarkRecoveryEffect(ctx)
-		if err := lifecycleWriteFile(ctx, p.Path, "/"+f.Path, f.Content, acfs.WriteOptions{Mode: 0600, InPlace: true}); err != nil {
+		if err := lifecycleWriteFile(ctx, p.Path, "/"+f.Path, f.Content, acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
 			if lifecycleUncertain(err) {
 				return err
 			}
