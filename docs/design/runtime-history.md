@@ -80,11 +80,10 @@ condition decides grey or red for a stopped container and adds the restart-loop 
 
 Every Docklet stop runs in the process that owns the Docker daemon: container stop
 (which Stop All uses), stack stop and stack down. After a successful stop that process
-records an intent per container id in its own database. The sample reports an intent
-only while Docker's start time of that container is not later than the intent; any later
-start ends it, whoever started the container. A new container with the same name has a
-different id and no intent. Failed stops record nothing. Hub-local, Direct and Edge hosts
-therefore behave the same without a hub-side hook.
+records an acknowledgement per container start generation in its own database; a later
+start ends it, whoever started the container. Failed stops record nothing. Hub-local,
+Direct and Edge hosts therefore behave the same without a hub-side hook. Selection,
+storage and cleanup are in [stop acknowledgements](stop-acknowledgement.md).
 
 ## 4. Storage and retention
 
@@ -146,7 +145,7 @@ administrator selects it. Episodes are kept in memory, so a hub restart starts t
 | HB2 | counter reset, new id, hub restart | rate only with the same id and growing counters | first, replaced and reset samples |
 | HB3 | unreachable host, partial sample | host down, children no data, missing stats keep state | offline host, stats error, recovery |
 | HB4 | name continuity | key by container name | new id continues, rename starts new |
-| HB5 | stop intents | owning-host producers, start-time ordering | real Direct and Edge paths, failed stops, later start, same-name replacement |
+| HB5 | stop intents | owning-host producers, start generations ([stop acknowledgements](stop-acknowledgement.md)) | real Direct and Edge paths, failed stops, later start, same-name replacement |
 | HB6 | condition order | section 2 | crossed cases such as restart loop then stop |
 | HB7 | tiers and retention | three tiers, 96/84/90 slots | injected clock at every edge |
 | HB8 | sample size and shape | 4 MiB at both transports, validation | oversized bodies through the real Direct and Edge paths |

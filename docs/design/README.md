@@ -87,5 +87,7 @@ GitHub issues and milestones hold implementation and acceptance evidence.
 | [Proxy module](proxy-module.md) | M27 design: agent-owned Traefik and Caddy writes, journaled write protocol with recovery and release, verification evidence and measured baseline |
 | [Proxy file metadata](proxy-file-metadata.md) | M44 design: replacements keep or report extended attributes and extra links, metadata-loss acknowledgement (contract 25), resolver files |
 | [Log and health insights](log-health-insights.md) | M47 design: log level from the line, bounded log reads, Health facts, repeat collapse and density strip, host container history and Disruptions page, browser pattern mode |
+| [Stop acknowledgements](stop-acknowledgement.md) | M48 design: stop acknowledgements bound to the Docker start generation, candidate-set cleanup, Stop offers for failed stacks and containers |
+| [Deploy progress and raw output display](deploy-progress-display.md) | M48 design: build column from the producer's plan, one-row raw output lines |
 
 Historical plans belong in the [history index](../history/README.md).
