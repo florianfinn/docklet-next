@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: a7b44cbb238aed4e9b3cef6cdbfac2bcb309014f0d0b0b72df77d27f9da72c78
+// Revision: ff02b7eaa2cfba77f57f99c067e90b6a7738ca5a35834c5570d88a8dc8fa04cf
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -40900,7 +40900,7 @@ export interface operations {
                          */
                         event?: "message";
                         /** @description The event ID. */
-                        id?: number;
+                        id?: number | string;
                         /** @description The retry time in milliseconds. */
                         retry?: number;
                     }[];
