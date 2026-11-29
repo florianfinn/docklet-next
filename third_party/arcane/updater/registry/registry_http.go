@@ -3,6 +3,9 @@
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Treat TLS handshake timeouts as transient while retaining certificate refusals.
+// A response without rate-limit headers reports no limit, backported from upstream
+// c2b1c9ec57e5da190996215ef9d2895ef2ca280e (updater v0.14.x); a present but empty
+// header still counts as unreadable.
 
 // Package registry talks to container registries through go-containerregistry
 // to list tags, resolve image digests and read pull rate limits.
@@ -69,7 +72,8 @@ func IsFallbackEligibleDaemonError(err error) bool {
 	return false
 }
 
-// FetchRegistryRateLimit fetches registry pull rate-limit information.
+// FetchRegistryRateLimit fetches registry pull rate-limit information. A registry that answers
+// without rate-limit headers reports no limit: the result has nil counts and an empty Source.
 func FetchRegistryRateLimit(ctx context.Context, registryHost, repository, tag string, credential *authn.AuthConfig, httpClient *http.Client) (*RateLimitInfo, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -201,7 +205,8 @@ func extractRateLimitFromHeaders(header http.Header) (*RateLimitInfo, error) {
 			info.Source = "docker"
 		}
 	}
-	if info.Limit == nil && info.Remaining == nil && info.Used == nil {
+	present := len(header.Values("Ratelimit-Limit"))+len(header.Values("Ratelimit-Remaining"))+len(header.Values("Docker-Ratelimit-Used")) > 0
+	if info.Limit == nil && info.Remaining == nil && info.Used == nil && present {
 		return nil, errors.New("no registry rate limit headers found")
 	}
 	return info, nil

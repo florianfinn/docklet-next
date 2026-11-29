@@ -2,7 +2,8 @@
 // Revision: 119f68956cee6d5aba8a5463561aaf9be9943b65
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Rate-limit tests for responses without or with unreadable headers, for the
+// backport of upstream c2b1c9ec57e5da190996215ef9d2895ef2ca280e.
 
 package registry
 
@@ -162,6 +163,37 @@ func TestFetchDigestRejectsNonHTTPSAuthRealm(t *testing.T) {
 	})
 	if _, err := FetchDigest(t.Context(), "registry.test", "team/app", "1.2.3", nil, client); err == nil {
 		t.Fatal("FetchDigest returned nil error")
+	}
+}
+
+func TestFetchRegistryRateLimitWithoutHeadersReportsNoLimit(t *testing.T) {
+	for name, headers := range map[string]map[string]string{
+		"absent":     nil,
+		"unreadable": {"RateLimit-Limit": "unknown"},
+		"empty":      {"RateLimit-Limit": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := fakeRegistryInternal(t, "https://auth.test/token", func(*http.Request) {}, func(r *http.Request) *http.Response {
+				resp := manifestResponseInternal(r, "{}", testDigest)
+				for key, value := range headers {
+					resp.Header.Set(key, value)
+				}
+				return resp
+			})
+			limit, err := FetchRegistryRateLimit(t.Context(), "registry.test", "team/app", "1.2.3", nil, client)
+			if headers != nil {
+				if err == nil {
+					t.Fatalf("rate limit = %+v, want an error for unreadable headers", limit)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if limit.Limit != nil || limit.Remaining != nil || limit.Used != nil || limit.Source != "" {
+				t.Fatalf("rate limit = %+v, want no limit", limit)
+			}
+		})
 	}
 }
 

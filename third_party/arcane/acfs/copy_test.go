@@ -2,7 +2,8 @@
 // Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Special-bit copy and mirror test extending the upstream test from
+// 8f0dd881b7759465cb520d1ba319b8af45d134bb, adapted to CopyDir and MirrorDir.
 
 package acfs
 
@@ -291,6 +292,60 @@ func TestMirrorDirToleratesUnwritableDestinationFiles(t *testing.T) {
 		}
 		if string(contents) != want {
 			t.Fatalf("%s = %q, want %q", path, contents, want)
+		}
+	}
+}
+
+func TestCopyAndMirrorStripSpecialBits(t *testing.T) {
+	t.Parallel()
+
+	modes := map[string]os.FileMode{
+		"setuid-setgid": os.ModeSetuid | os.ModeSetgid,
+		"sticky":        os.ModeSticky,
+		"sticky-setuid": os.ModeSticky | os.ModeSetuid,
+	}
+	run := map[string]func(t *testing.T, source, destination string) error{
+		"copy": func(t *testing.T, source, destination string) error {
+			_, err := CopyDir(t.Context(), source, destination, acfstypes.CopyOptions{TolerateUnreadable: true})
+			return err
+		},
+		"mirror": func(t *testing.T, source, destination string) error {
+			return MirrorDir(t.Context(), source, destination, acfstypes.MirrorOptions{Preserve: []string{"kept"}})
+		},
+	}
+	for modeName, special := range modes {
+		for runName, copyFn := range run {
+			t.Run(modeName+"/"+runName, func(t *testing.T) {
+				t.Parallel()
+				source, destination := t.TempDir(), t.TempDir()
+				// Empty, so no write clears the bits when tests run unprivileged.
+				writeFixtureFile(t, filepath.Join(source, "tool"), "", 0o755)
+				if err := os.Chmod(filepath.Join(source, "tool"), 0o755|special); err != nil {
+					t.Fatal(err)
+				}
+				info, err := os.Stat(filepath.Join(source, "tool"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if info.Mode()&special != special {
+					t.Skip("filesystem does not keep the special bits")
+				}
+				writeFixtureFile(t, filepath.Join(destination, "kept"), "kept", 0o600)
+
+				if err := copyFn(t, source, destination); err != nil {
+					t.Fatalf("%s: %v", runName, err)
+				}
+				copied, err := os.Stat(filepath.Join(destination, "tool"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if copied.Mode() != 0o755 {
+					t.Fatalf("copied mode = %v, want -rwxr-xr-x", copied.Mode())
+				}
+				if _, err := os.Stat(filepath.Join(destination, "kept")); runName == "mirror" && err != nil {
+					t.Fatalf("preserved entry: %v", err)
+				}
+			})
 		}
 	}
 }
