@@ -1,3 +1,4 @@
+import { splitInventoryId } from "@/data/http/inventory-mapping";
 import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
 import { SCAN_STATUS_KEYS } from "@/data/wire-catalogue-states";
 import { scopedKey } from "@/data/wire-catalogue";
@@ -36,14 +37,18 @@ interface Data {
 
 const short = (ref: string) => ref.split("/").pop() ?? ref;
 
-export function OverviewTab({ images: allImages, findings, history, stacks, hosts, animate, onFocus }: Data & { animate: boolean; onFocus: (id: string) => void }) {
+export function OverviewTab({ images: allImages, findings: allFindings, history, stacks, hosts, animate, onFocus }: Data & { animate: boolean; onFocus: (id: string) => void }) {
   const t = useTranslations("security");
   const adapter = useAdapter();
   const read = useCapability("getScanSettings");
   const settings = useQuery({ queryKey: ["settings", "scans"], queryFn: () => adapter.getScanSettings!(), enabled: read.available && !!adapter.getScanSettings });
   const ignoreUnfixed = read.available && adapter.getScanSettings && settings.isSuccess ? settings.data.ignoreUnfixed : undefined;
+  const images = useMemo(() => allImages.filter((i) => !i.unavailable && i.scannedAt), [allImages]);
+  const findings = useMemo(() => {
+    const readable = new Set(images.map((image) => JSON.stringify([image.hostId, image.id ? splitInventoryId(image.id)[1] : image.ref])));
+    return allFindings.filter((finding) => readable.has(JSON.stringify([finding.hostId, finding.imageId ?? finding.image])));
+  }, [images, allFindings]);
   const fixable = findings.filter((f) => f.fixedIn).length;
-  const images = allImages.filter((i) => !i.unavailable && i.scannedAt);
   const top = useMemo(() => [...findings].sort((a, b) => (b.risk ?? b.cvss) - (a.risk ?? a.cvss)).slice(0, 6), [findings]);
   const totals = SEVERITIES.map((s) => ({ key: s.key, label: t(`severities.${s.key}`), color: s.color, n: images.reduce((n, i) => n + (i.counts[s.key] ?? 0), 0) }));
   const usage = (u: ScannedImage["usage"]) => images.filter((i) => i.usage === u && totalOf(i) > 0).length;
