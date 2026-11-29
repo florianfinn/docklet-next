@@ -123,7 +123,9 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	info.CurrentCreated, info.LatestCreated = nil, nil
 	info.LatestManifest = ""
 	if imageupdate.KnownPlatform(target.Platform) && response.Platform != "" && !imageupdate.SamePlatform(target.Platform, response.Platform) {
-		info.State, info.HasUpdate, info.Code = "unknown", false, "update.check-unavailable"
+		info.State = "unknown"
+		info.HasUpdate = false
+		info.Code = "update.check-unavailable"
 	}
 	if one := response.ContainerUpdates[target.ContainerID]; one != nil {
 		info = imageCheckInfo(one)
