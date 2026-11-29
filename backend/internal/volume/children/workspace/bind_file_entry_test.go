@@ -45,6 +45,7 @@ type bindFileHelper struct {
 	inject      string
 	scriptRuns  int
 	applyCalled bool
+	walkExit    int
 }
 
 func (h *bindFileHelper) mapPath(arg string) string {
@@ -111,7 +112,7 @@ func (h *bindFileHelper) docker(source string) http.HandlerFunc {
 			require.NoError(h.t, json.NewEncoder(&output).Encode(types.WalkRecord{Version: types.ProtocolVersion, End: true, Count: count}))
 			writeBindAttachResponse(h.t, w, output.String())
 		case strings.HasSuffix(r.URL.Path, "/exec/walk/json"):
-			_, _ = io.WriteString(w, `{"Running":false,"ExitCode":0}`)
+			_, _ = io.WriteString(w, `{"Running":false,"ExitCode":`+strconv.Itoa(h.walkExit)+`}`)
 		case strings.HasSuffix(r.URL.Path, "/containers/helper/archive"):
 			archive := tar.NewReader(r.Body)
 			for {

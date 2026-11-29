@@ -1,6 +1,6 @@
 // Source: getarcaneapp/kit/acfs/rename.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
 // Deviations: None
 
@@ -10,84 +10,107 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"strings"
 	"syscall"
-
-	kitfs "go.getarcane.app/kit/pkg/fs"
 )
 
-// Rename moves sourceLogical onto targetLogical within a single workspace
-// root, with plain os.Rename semantics: an existing file or empty directory at
-// the target is replaced, and a non-empty directory target reports ErrNotEmpty.
-//
-// Both parent directories are resolved through symbolic links; neither final
-// component is followed, so renaming a symlink moves the link itself. Renaming
-// the workspace root reports ErrRootRemoval and a target nested inside the
-// source reports ErrInvalidPath.
-//
-// A cross-device rename (EXDEV) is returned unchanged. Staying on one device is
-// the caller's contract — staging directories created with MkdirTemp under the
-// same root always satisfy it.
-func Rename(ctx context.Context, rootPath, sourceLogical, targetLogical string) error {
+// Rename moves sourceLogical onto targetLogical inside the root like os.Rename,
+// without following either final component. A cross-device rename reports EXDEV.
+func (r Root) Rename(ctx context.Context, sourceLogical, targetLogical string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return fmt.Errorf("open workspace root: %w", err)
-	}
-	defer func() { _ = root.Close() }()
-
-	sourcePath, err := resolveRenameEndpointInternal(root, sourceLogical)
+	mutation, err := openMutationRoot(r.Path)
 	if err != nil {
 		return err
 	}
-	targetPath, err := resolveRenameEndpointInternal(root, targetLogical)
+	defer func() {
+		_ = mutation.Close()
+	}()
+
+	root, err := mutation.workspace()
 	if err != nil {
-		if errors.Is(err, ErrRootRemoval) {
-			return fmt.Errorf("%w: cannot rename onto the workspace root", ErrInvalidPath)
-		}
 		return err
 	}
-
+	sourceDir, sourceBase, err := resolveRenameEndpoint(root, sourceLogical)
+	if err != nil {
+		return err
+	}
+	targetDir, targetBase, err := resolveRenameEndpoint(root, targetLogical)
+	if errors.Is(err, ErrRootRemoval) {
+		return fmt.Errorf("%w: cannot rename onto the workspace root", ErrInvalidPath)
+	}
+	if err != nil {
+		return err
+	}
+	sourcePath := path.Join(sourceDir, sourceBase)
+	targetPath := path.Join(targetDir, targetBase)
 	if strings.HasPrefix(targetPath, sourcePath+"/") {
 		return fmt.Errorf("%w: target %q is inside source %q", ErrInvalidPath, targetLogical, sourceLogical)
 	}
 
-	if err := root.Rename(sourcePath, targetPath); err != nil {
-		if isDirectoryNotEmptyInternal(err) {
-			return fmt.Errorf("%w: %q", ErrNotEmpty, targetLogical)
+	openEndpointParent := func(relativePath string) (*dir, error) {
+		parent, openErr := mutation.top.openDir(relativePath, dirOptions{})
+		if errors.Is(openErr, syscall.ENOTDIR) {
+			openErr = &os.LinkError{
+				Op:  "renameat",
+				Old: sourcePath,
+				New: targetPath,
+				Err: syscall.ENOTDIR,
+			}
+			return nil, renameError(openErr, sourceLogical, targetLogical)
 		}
-		return fmt.Errorf("rename %q to %q: %w", sourceLogical, targetLogical, err)
+		return parent, openErr
 	}
-	return nil
-}
-
-// isDirectoryNotEmptyInternal reports whether a removal or rename failed
-// because the destination is a non-empty directory. Linux reports ENOTEMPTY,
-// while some filesystems and platforms report EEXIST for the same condition.
-func isDirectoryNotEmptyInternal(err error) bool {
-	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST)
-}
-
-func resolveRenameEndpointInternal(root *os.Root, logicalPath string) (string, error) {
-	relativePath, err := kitfs.NormalizeLogicalPath(logicalPath)
+	sourceParent, err := openEndpointParent(sourceDir)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err := rejectReservedPathInternal(relativePath); err != nil {
-		return "", err
+	defer func() {
+		_ = sourceParent.Close()
+	}()
+	targetParent := sourceParent
+	if targetDir != sourceDir {
+		targetParent, err = openEndpointParent(targetDir)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			_ = targetParent.Close()
+		}()
+	}
+
+	return renameError(sourceParent.renameTo(sourceBase, targetParent, targetBase), sourceLogical, targetLogical)
+}
+
+// renameError wraps a rename error, reporting ErrNotEmpty for a non-empty target
+// and ErrAlreadyExists for an existing directory target, which os.Rename refuses
+// with EEXIST.
+func renameError(err error, source, target string) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, syscall.ENOTEMPTY) {
+		return fmt.Errorf("%w: %q", ErrNotEmpty, target)
+	}
+	if errors.Is(err, syscall.EEXIST) {
+		return fmt.Errorf("%w: %q: %w", ErrAlreadyExists, target, fs.ErrExist)
+	}
+	return fmt.Errorf("rename %q to %q: %w", source, target, err)
+}
+
+// resolveRenameEndpoint resolves the parent and base name of a rename endpoint.
+func resolveRenameEndpoint(root *os.Root, logicalPath string) (string, string, error) {
+	relativePath, err := normalizeRootPath(logicalPath)
+	if err != nil {
+		return "", "", err
 	}
 	if relativePath == "." {
-		return "", ErrRootRemoval
+		return "", "", ErrRootRemoval
 	}
-
-	resolvedParent, base, err := resolveParentInternal(root, relativePath)
-	if err != nil {
-		return "", err
-	}
-	return path.Join(resolvedParent, base), nil
+	return resolveParent(root, relativePath)
 }

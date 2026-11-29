@@ -1,8 +1,8 @@
 // Source: getarcaneapp/kit/acfs/internal/cli/run_test.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 package cli
 
@@ -23,14 +23,15 @@ import (
 
 var (
 	modTimePattern         = regexp.MustCompile(`"modTime":"[^"]+"`)
-	modTimeUnixNanoPattern = regexp.MustCompile(`"modTimeUnixNano":[0-9]+`)
+	modTimeUnixNanoPattern = regexp.MustCompile(`"modTimeUnixNano":\d+`)
+	identityPattern        = regexp.MustCompile(`"(device|inode|uid|gid)":\d+`)
 )
 
 func runCommand(t *testing.T, args []string, stdin string) (int, []byte, string) {
 	t.Helper()
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	exitCode := Run(context.Background(), args, strings.NewReader(stdin), &stdout, &stderr)
+	exitCode := Run(t.Context(), args, strings.NewReader(stdin), &stdout, &stderr)
 	return exitCode, stdout.Bytes(), stderr.String()
 }
 
@@ -56,8 +57,8 @@ func TestListAndStatGolden(t *testing.T) {
 	}
 
 	tests := map[string]struct {
-		args   []string
 		golden string
+		args   []string
 	}{
 		"list": {
 			args:   []string{"list", "--root", root, "--path", "/"},
@@ -76,6 +77,7 @@ func TestListAndStatGolden(t *testing.T) {
 			}
 			normalized := modTimePattern.ReplaceAllString(string(stdout), `"modTime":"<modtime>"`)
 			normalized = modTimeUnixNanoPattern.ReplaceAllString(normalized, `"modTimeUnixNano":<modtime-ns>`)
+			normalized = identityPattern.ReplaceAllString(normalized, `"$1":<$1>`)
 			if normalized != readGolden(t, test.golden) {
 				t.Fatalf("output:\n%s\nwant:\n%s", normalized, readGolden(t, test.golden))
 			}
@@ -254,7 +256,8 @@ func TestBoundedWalkAndApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(staging, "manifest.json"), encodedManifest, 0o600); err != nil {
+	err = os.WriteFile(filepath.Join(staging, "manifest.json"), encodedManifest, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 	exitCode, stdout, stderr = runCommand(t, []string{
@@ -264,7 +267,8 @@ func TestBoundedWalkAndApply(t *testing.T) {
 		t.Fatalf("apply = (exit %d, stdout %q, stderr %q)", exitCode, stdout, stderr)
 	}
 	var response acfstypes.ApplyResponse
-	if err := json.Unmarshal(stdout, &response); err != nil {
+	err = json.Unmarshal(stdout, &response)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if response.Version != acfstypes.ProtocolVersion || response.Applied != 1 {
@@ -272,15 +276,13 @@ func TestBoundedWalkAndApply(t *testing.T) {
 	}
 }
 
-func TestListFailureKeepsStdoutCleanAndRemovesSpool(t *testing.T) {
-	spoolDirectory := t.TempDir()
-	t.Setenv("TMPDIR", spoolDirectory)
+func TestListFailureKeepsStdoutClean(t *testing.T) {
 	workspaceRoot := t.TempDir()
 	if err := os.WriteFile(filepath.Join(workspaceRoot, "file"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -289,13 +291,6 @@ func TestListFailureKeepsStdoutCleanAndRemovesSpool(t *testing.T) {
 	}, strings.NewReader(""), &stdout, &stderr)
 	if exitCode == exitSuccess || stdout.Len() != 0 || stderr.Len() == 0 {
 		t.Fatalf("Run = (exit %d, stdout %q, stderr %q), want stderr-only failure", exitCode, stdout.String(), stderr.String())
-	}
-	spoolEntries, err := os.ReadDir(spoolDirectory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(spoolEntries) != 0 {
-		t.Fatalf("temporary list output was not removed: %#v", spoolEntries)
 	}
 }
 

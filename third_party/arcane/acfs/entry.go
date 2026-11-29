@@ -1,60 +1,125 @@
 // Source: getarcaneapp/kit/acfs/entry.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 package acfs
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"path"
 	"strings"
 	"time"
 
 	acfstypes "go.getarcane.app/acfs/types"
+	kit "go.getarcane.app/kit/pkg"
 	kitfs "go.getarcane.app/kit/pkg/fs"
 )
 
-func entryFromInfoInternal(root *os.Root, relativePath string, info os.FileInfo) (acfstypes.Entry, error) {
-	logicalPath := kitfs.LogicalPath(relativePath)
-	name := path.Base(relativePath)
-	if relativePath == "." {
-		name = "/"
-	}
-
-	entry := acfstypes.Entry{
-		Name:            name,
-		Path:            logicalPath,
-		Mode:            kitfs.FormatMode(info.Mode()),
-		UnixMode:        uint32(info.Mode()),
-		Size:            info.Size(),
+func newEntry(name, logicalPath, mode, linkTarget string, info os.FileInfo) acfstypes.Entry {
+	uid, gid, device, inode := fileIdentity(info)
+	return acfstypes.Entry{
 		ModTime:         info.ModTime().Truncate(time.Second),
 		ModTimeUnixNano: info.ModTime().UnixNano(),
+		Name:            name,
+		Path:            logicalPath,
+		Mode:            mode,
+		LinkTarget:      linkTarget,
+		Size:            info.Size(),
+		Device:          device,
+		Inode:           inode,
+		UID:             uid,
+		GID:             gid,
+		UnixMode:        uint32(info.Mode()),
 		IsDirectory:     info.IsDir(),
 		IsSymlink:       info.Mode()&os.ModeSymlink != 0,
 	}
+}
 
-	if !entry.IsSymlink {
-		return entry, nil
+// entryLinkTarget reads the symbolic link name in directory, which is
+// relativePath from the root. Host targets are returned verbatim.
+func entryLinkTarget(directory *os.Root, name, relativePath string, info os.FileInfo, host bool) (string, error) {
+	if info.Mode()&os.ModeSymlink == 0 {
+		return "", nil
 	}
-
-	target, err := root.Readlink(relativePath)
+	target, err := directory.Readlink(name)
 	if err != nil {
-		return acfstypes.Entry{}, fmt.Errorf("readlink %q: %w", logicalPath, err)
+		if name != relativePath {
+			err = rootPathError("readlinkat", relativePath, err)
+		}
+		return "", fmt.Errorf("readlink %q: %w", kit.Ternary(host, relativePath, kitfs.LogicalPath(relativePath)), err)
 	}
-
 	switch {
+	case host:
+		return target, nil
 	case target == logicalVolumeRoot:
-		entry.LinkTarget = "/"
+		return "/", nil
 	case strings.HasPrefix(target, logicalVolumeRoot+"/"):
-		entry.LinkTarget = strings.TrimPrefix(target, logicalVolumeRoot)
+		return strings.TrimPrefix(target, logicalVolumeRoot), nil
 	case strings.HasPrefix(target, "/"):
-		entry.LinkTarget = "(external)"
+		return "(external)", nil
 	default:
-		entry.LinkTarget = target
+		return target, nil
 	}
+}
 
-	return entry, nil
+// visitChildren visits the Entry of each child of directory and returns how many
+// it visited. Each child is stat'ed afresh, so changes made by visit are seen.
+func visitChildren(ctx context.Context, directory *os.Root, names []string, pathPrefix string, host bool, visit func(acfstypes.Entry) error) (int, error) {
+	var modeText string
+	var lastMode os.FileMode
+	count := 0
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return count, err
+		}
+
+		logicalPath := pathPrefix + name
+		relativePath := kit.Ternary(host, logicalPath, logicalPath[1:])
+		info, err := directory.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return count, fmt.Errorf("stat %q: %w", logicalPath, rootPathError("statat", relativePath, err))
+		}
+		linkTarget, err := entryLinkTarget(directory, name, relativePath, info, host)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return count, err
+		}
+		if modeText == "" || info.Mode() != lastMode {
+			lastMode, modeText = info.Mode(), kitfs.FormatMode(info.Mode())
+		}
+
+		err = visit(newEntry(name, logicalPath, modeText, linkTarget, info))
+		if err != nil {
+			return count, fmt.Errorf("visit %q: %w", logicalPath, err)
+		}
+		count++
+	}
+	return count, nil
+}
+
+// rootPathError rewrites an error from a call relative to an opened directory
+// to report rootPath.
+func rootPathError(op, rootPath string, err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return &fs.PathError{
+			Op:   op,
+			Path: rootPath,
+			Err:  pathErr.Err,
+		}
+	}
+	return &fs.PathError{
+		Op:   op,
+		Path: rootPath,
+		Err:  err,
+	}
 }

@@ -67,7 +67,7 @@ ZIPs exclude nested modules, so adopt each listed module separately.
 
 | Module suffix after `go.getarcane.app/` | Local path below `third_party/arcane/` | Version | Kit source commit | Reason |
 | --- | --- | --- | --- | --- |
-| acfs | acfs | v0.6.2 | 3da7cfd43c4da62bc06fd384b7da5f109ce010fb | Project/volume files and Edge certificates |
+| acfs | acfs | v0.10.4 | 5abe520b6ee943c939de1bcc09b560138c2973b6 | Project/volume files and Edge certificates; re-adopted from v0.6.2 (`3da7cfd4`), see [acfs re-adoption](acfs-readoption.md) |
 | builds | builds | v0.4.4 | 83d91f19f60b2967cc85c46161c98203e80e4989 | Compose builds remain supported |
 | docker | docker | v0.1.0 | e3d12f637964a6edd495f9b31a10d2f0a40fa127 | Host/container/image operations |
 | docker/compat | docker/compat | v0.1.2 | de96f232f840ee55de637f1178f8cb890de9a642 | Docker API and Compose compatibility |

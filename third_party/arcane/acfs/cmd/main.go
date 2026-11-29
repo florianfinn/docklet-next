@@ -1,8 +1,8 @@
 // Source: getarcaneapp/kit/acfs/cmd/main.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 package main
 

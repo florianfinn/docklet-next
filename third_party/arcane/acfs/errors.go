@@ -1,8 +1,8 @@
 // Source: getarcaneapp/kit/acfs/errors.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 package acfs
 
@@ -35,4 +35,11 @@ var (
 	ErrNotFile = errors.New("path is not a regular file")
 	// ErrNotEmpty indicates that a non-recursive directory removal was requested.
 	ErrNotEmpty = errors.New("directory is not empty")
+	// ErrInvalidOpenOptions indicates an OpenOptions combination that cannot open a file.
+	ErrInvalidOpenOptions = errors.New("invalid open options")
+	// ErrInvalidWriteOptions indicates a WriteOptions combination that cannot write a file.
+	ErrInvalidWriteOptions = errors.New("invalid write options")
+	// ErrReplaced indicates that another process replaced the staged or published
+	// file, so the write did not succeed.
+	ErrReplaced = errors.New("staged file was replaced during the write")
 )

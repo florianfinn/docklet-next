@@ -23,6 +23,19 @@ if (check) {
   // Modules added or upgraded after the adoption baseline carry their own evidence (scripts/inventory-added-modules.mjs).
   const added = read("docs/provenance/core-added-modules.json");
   const namespace = (name) => name.replace(/^github\.com\/florianfinn\/docklet-next\/(backend|types|cli)(?=\/|$)/, "github.com/getarcaneapp/arcane/$1/v2");
+  // A module re-adopted after the baseline names its revision in its go.mod provenance header;
+  // its licence files must stay byte-identical to the baseline evidence (#713).
+  const readopt = (record, selected, declared) => {
+    const revision = /^\/\/ Revision: ([0-9a-f]{40})$/m.exec(readFileSync(`${record.localPath}/go.mod`, "utf8"))?.[1];
+    if (!revision) throw new Error(`missing-local-revision: ${record.name}`);
+    if (revision === selected.sourceRevision) return;
+    for (const legal of selected.licenseFiles ?? []) {
+      if (hash(readFileSync(`${record.localPath}/${legal.path}`)) !== legal.sha256) throw new Error(`readopted-license-drift: ${record.name}`);
+    }
+    Object.assign(record, { version: revision, upstreamVersion: declared,
+      correspondingSource: selected.correspondingSource.replace(selected.sourceRevision, revision),
+      modifications: `Re-adopted at ${declared}; licence files byte-identical to the baseline evidence; provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json.` });
+  };
   const records = new Map();
   const targets = [];
   for (const [target, cgo, flags] of [["hub", "0", []], ["agent", "0", ["-tags=exclude_frontend"]]]) {
@@ -52,6 +65,7 @@ if (check) {
         legalFiles:[...(selected.licenseFiles??[]),...(selected.nestedLicenseEvidence??[]),...(selected.compiledLicenseNotices??[]),...(!local?(selected.copyrightSources??[]):[])].map(f=>({path:f.path,sha256:f.sha256})),
         modifications: localFrancis ? "SQLite provider and memory provider subset; exact file deviations in source headers and scripts/provenance.json." :
           local ? "Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json." : "None" };
+      if (!records.has(name) && name.startsWith("go.getarcane.app/")) readopt(record, selected, declared);
       if (!record.targets.includes(target)) record.targets.push(target);
       records.set(name, record);
     }
