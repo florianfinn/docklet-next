@@ -25,8 +25,13 @@ permissions:
   contents: read
 jobs:
   govulncheck:
+    name: govulncheck (${{ matrix.module }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [backend, types]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,8 +43,6 @@ jobs:
             backend/go.sum
             types/go.sum
             third_party/arcane/**/go.sum
-      - name: Check backend and types
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
-          (cd backend && govulncheck ./...)
-          (cd types && govulncheck ./...)
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - run: govulncheck ./...
+        working-directory: ${{ matrix.module }}
