@@ -187,6 +187,7 @@ it.each(["running", "success"] as const)("D1 image-only known plan omits Build w
     expect(progress.querySelector('[data-stage="build"]') === null).toBe(true);
     expect(progress.querySelector("ol")?.classList.contains("grid-cols-4")).toBe(true);
     expect(progress.querySelector("div")?.classList.contains("grid-cols-4")).toBe(true);
+    expect(progress.querySelector("div")?.textContent?.includes("Build")).toBe(false);
     expect(progress.querySelector('[data-slot="service-stages-text"]')?.textContent?.includes("Build")).toBe(false);
   } finally { view.unmount(); }
 });
