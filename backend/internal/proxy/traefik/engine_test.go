@@ -223,13 +223,11 @@ func TestCreateEditDeleteAndRouterRename(t *testing.T) {
 	in = x.prepare(r)
 	require.Equal(t, strings.Replace(tiny, "    app:", "    renamed:", 1), string(in.New.Content))
 	require.Contains(t, string(in.New.Content), "  services:\n    app:")
+	x.verifyFile()
 	r = x.request("delete-route")
 	in = x.prepare(r)
-	require.True(t, in.New.Present)
-	d, err := parseDocument(string(in.New.Content), "")
-	require.NoError(t, err)
-	require.Empty(t, keys(at(d.root, "http", "routers")))
-	require.NotNil(t, at(d.root, "http", "services", "app"))
+	require.False(t, in.New.Present)
+	require.Empty(t, in.New.Content)
 }
 func TestP27ReferencesAcknowledgedAndPostChecked(t *testing.T) {
 	x := fixture(t)

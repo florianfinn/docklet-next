@@ -450,6 +450,13 @@ func (d *DockerRuntime) ProjectDiscovery(ctx context.Context, rows []container.S
 	return out, nil
 }
 
+// VerifiedFileReadError identifies a failed ownership query after runtime identity
+// checks succeeded. Engines may omit ownership evidence for ordinary edits.
+type VerifiedFileReadError struct{ Err error }
+
+func (e *VerifiedFileReadError) Error() string { return e.Err.Error() }
+func (e *VerifiedFileReadError) Unwrap() error { return e.Err }
+
 // LastVerified distinguishes ownership from a verified snapshot. A created but
 // unverified file is owned, with no restore candidate until its first verified edit.
 func (d *DockerRuntime) LastVerified(ctx context.Context, i dto.Instance, p string) (Bytes, bool, error) {
@@ -462,12 +469,16 @@ func (d *DockerRuntime) LastVerified(ctx context.Context, i dto.Instance, p stri
 		return Bytes{}, false, nil
 	}
 	if err != nil {
-		return Bytes{}, false, err
+		return Bytes{}, false, &VerifiedFileReadError{Err: err}
 	}
 	if row.Hash == "" {
 		return Bytes{}, true, nil
 	}
-	return Snapshot(row.Content, true), true, nil
+	snapshot := Snapshot(row.Content, true)
+	if i.Kind == dto.Traefik && snapshot.Hash != row.Hash {
+		return Bytes{}, true, nil
+	}
+	return snapshot, true, nil
 }
 
 // Rebinding is restricted to removal of the intent's own transient names. A

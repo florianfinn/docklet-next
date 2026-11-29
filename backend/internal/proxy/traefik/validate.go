@@ -130,13 +130,6 @@ func (e *engine) Validate(ctx context.Context, in proxy.Intent) error {
 	if err != nil {
 		return err
 	}
-	files, _, err := e.run.Copy(ctx, in.Request.Instance, path.Join(in.Request.Instance.Source.MountTarget, in.TempPath), true)
-	if err != nil {
-		return err
-	}
-	if len(files) != 1 || proxy.Snapshot([]byte(files[0].Content), true).FileState != in.New.FileState {
-		return dto.Fail(dto.InvalidGraph, 422)
-	}
 	// Validate the staged candidate in the complete currently consumed graph.
 	docs := map[string]*document{}
 	for _, f := range g.result.Files {
@@ -152,14 +145,23 @@ func (e *engine) Validate(ctx context.Context, in proxy.Intent) error {
 		}
 		docs[f.Path] = d
 	}
-	d, err := parseDocument(files[0].Content, in.Request.Target)
-	if err != nil {
-		return err
+	if in.New.Present {
+		files, _, err := e.run.Copy(ctx, in.Request.Instance, path.Join(in.Request.Instance.Source.MountTarget, in.TempPath), true)
+		if err != nil {
+			return err
+		}
+		if len(files) != 1 || proxy.Snapshot([]byte(files[0].Content), true).FileState != in.New.FileState {
+			return dto.Fail(dto.InvalidGraph, 422)
+		}
+		d, err := parseDocument(files[0].Content, in.Request.Target)
+		if err != nil {
+			return err
+		}
+		if err = validateDocument(d, in.Request.Target); err != nil {
+			return err
+		}
+		docs[in.Request.Target] = d
 	}
-	if err = validateDocument(d, in.Request.Target); err != nil {
-		return err
-	}
-	docs[in.Request.Target] = d
 	if g.readErr != nil {
 		return g.readErr
 	}

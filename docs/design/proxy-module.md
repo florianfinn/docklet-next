@@ -113,10 +113,13 @@ Known limits of the first version:
 
 One operation changes one configuration file. A Traefik operation edits a route
 (or a shared service with its dependent routers) in an existing file or creates a
-new route file; deleting a Traefik route removes the router and keeps every
-service, so the file stays. A Caddy operation creates, edits or deletes one route
+new route file. Deleting a Traefik route also removes its same-file service when
+no other router references it and a non-empty verified snapshot hash matches the
+current file. An emptied configuration file is then removed. Foreign, stale or
+unverified files keep router-only deletion; missing or unreadable ownership
+evidence also keeps router-only deletion. Cross-file shared services stay refused. A Caddy operation creates, edits or deletes one route
 file, or inserts the route `import` line into the root Caddyfile. Old and new are
-each a pair (presence, hash), so creation has an absent old side and a Caddy
+each a pair (presence, hash), so creation has an absent old side and a Caddy or eligible Traefik
 deletion an absent new side. The only other file an operation may touch is its
 own transient Traefik marker file (see Verification), which is named in the
 intent and removed before the final state.
@@ -166,8 +169,8 @@ after its journal row was pruned.
 | Phase | Effect that follows |
 | --- | --- |
 | `admitted` | Snapshot and validation; no effect on the host. |
-| `staging` | Write the temporary file `.docklet-<operation>.tmp` in the target directory (Caddy deletion: none). |
-| `publishing` | Recheck all hashes, then rename the temporary file onto the target (Caddy deletion: rename the target to the temporary name). |
+| `staging` | Write the temporary file `.docklet-<operation>.tmp` in the target directory (deletion with an absent new side: none). |
+| `publishing` | Recheck all hashes, then rename the temporary file onto the target (deletion with an absent new side: rename the target to the temporary name). |
 | `reloading` | Caddy only: `caddy reload`. |
 | `restarting` | Caddy with `admin off` only: Docker restart, recording the `StartedAt` before it. |
 | `observing` | Verification until its deadline. |
@@ -223,7 +226,7 @@ through the current container; a changed source refuses it.
 ## Validation
 
 The candidate graph is the set of consumed files with the target replaced by the
-new side. An instance is writable only while its graph is eligible:
+new side, or omitted when the new side is absent. An instance is writable only while its graph is eligible:
 
 **Traefik.** The file provider consumes `.yml`, `.yaml` and `.toml`
 recursively, case-insensitively, from one directory. Every consumed file must be
@@ -240,7 +243,9 @@ entry points, certificate resolvers and TLS options. A router with
 `ruleSyntax: v2` is text-only.
 
 An invalid readable file blocks every write with its path, line and parser
-error; a foreign file is never repaired or removed. For a file the module created
+error; a foreign file is never repaired or removed. Service and empty-file
+cleanup requires a verified-file row with a non-empty hash matching the current
+file; ownership alone is insufficient. For a file the module created
 itself, the agent keeps the bytes of its last verified version, and the operator
 can restore them as an ordinary operation.
 

@@ -65,14 +65,20 @@ existing mode rules (`Mode&0044`, `Mode&07000`, owner-only refusal) stay.
   link whose first name is a secret file, or any other link, still refuses the
   whole read with `invalid-input`.
 
+Traefik file deletion requires a present verified-file row with a non-empty hash
+equal to the current file hash, a same-file service with no other referencing
+router, and no remaining configuration. Stale, unverified, missing or unreadable
+ownership evidence keeps router-only deletion. The verified-file row is removed
+only after verified deletion.
+
 ### Paths that replace nothing
 
 - **Remove** (restore of a created file; cleanup of reserved names): the inode is
   unlinked, nothing is carried over. Type and confinement checks stay; no
   attribute comparison.
-- **Caddy delete publish** (`Replace(Target → TempPath)`): moves the original
+- **Caddy and eligible Traefik delete publish** (`Replace(Target → TempPath)`): moves the original
   inode; no attribute comparison.
-- **Caddy delete rollback** (new): when the target is absent and the reserved
+- **Caddy and eligible Traefik delete rollback**: when the target is absent and the reserved
   temporary entry still holds the original bytes (hash equals `Old`), restore
   renames it back with `RENAME_NOREPLACE`, which keeps the original inode and its
   attributes. Only when that entry is gone does restore fall back to writing the

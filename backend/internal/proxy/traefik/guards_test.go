@@ -296,8 +296,14 @@ func TestRuntimeReadFailuresArePreserved(t *testing.T) {
 	require.ErrorContains(t, err, "archive unavailable")
 	x.archiveStatus = nil
 	require.NoError(t, x.db.Exec("DROP TABLE proxy_verified_files").Error)
-	_, err = x.readResult()
-	require.Error(t, err)
+	read, err := x.readResult()
+	require.NoError(t, err)
+	require.Len(t, read.Files, 1)
+	require.False(t, read.Files[0].Owned)
+	require.Empty(t, read.Files[0].LastVerifiedHash)
+	r.Change.Kind = "restore-owned"
+	_, err = x.attempt(r)
+	require.Error(t, err, "explicit restore still requires readable ownership evidence")
 }
 func TestOpaqueGraphHashesReachTheJournal(t *testing.T) {
 	x := fixture(t)
