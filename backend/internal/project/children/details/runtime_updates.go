@@ -36,17 +36,18 @@ func RuntimeServiceUpdates(base map[string]*imagetypes.UpdateInfo, services []pr
 				info = shared
 			}
 		}
+		// Each consumer's own proof counts in any order; one unproven replica
+		// still leaves its service's envelope without a result.
 		key := NormalizedImageRef(imageRef)
 		state := proof[key]
+		state.Unproven = state.Unproven || info == nil
+		state.ProvenUpdate = state.ProvenUpdate || (info != nil && info.HasUpdate)
+		proof[key] = state
 		if info == nil || missing[service.Name] {
-			state.Unproven = true
-			proof[key] = state
 			missing[service.Name] = true
 			envelopes[service.Name] = project.ServiceUpdateInfo{ImageRef: imageRef}
 			continue
 		}
-		state.ProvenUpdate = state.ProvenUpdate || info.HasUpdate
-		proof[key] = state
 		if previous := envelopes[service.Name].UpdateInfo; previous != nil {
 			merged := mergeReplicaObservation(info, previous)
 			info = &merged

@@ -159,17 +159,28 @@ func TestUnprovenBaseUpdateNeverReachesTheSummary(t *testing.T) {
 		{"arm64 only", []string{"arm64"}, "unknown"},
 		{"arm64 first, amd64 proven by the base", []string{"arm64", "amd64"}, "has_update"},
 		{"amd64 proven by the base, arm64 second", []string{"amd64", "arm64"}, "has_update"},
+		{"replicas of one service, arm64 first", []string{"arm64", "amd64"}, "has_update"},
+		{"replicas of one service, amd64 first", []string{"amd64", "arm64"}, "has_update"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ref := "docker.io/library/nginx:latest"
 			base := map[string]*imagetypes.UpdateInfo{ref: sharedInfo(ref, "rebuild", true)}
 			var services []projecttypes.RuntimeService
+			replicas := strings.HasPrefix(tc.name, "replicas")
 			for i, arch := range tc.arches {
-				services = append(services, projecttypes.RuntimeService{Name: arch, Image: "nginx:latest", ContainerID: arch + string(rune('0'+i)), ImageManifestDescriptor: platformDescriptor(arch)})
+				name := arch
+				if replicas {
+					name = "web"
+				}
+				services = append(services, projecttypes.RuntimeService{Name: name, Image: "nginx:latest", ContainerID: arch + string(rune('0'+i)), ImageManifestDescriptor: platformDescriptor(arch)})
 			}
 			summary := runtimeUpdateSummary([]string{"nginx:latest"}, base, services, nil)
 			require.Equal(t, tc.want, summary.Status)
 			require.Equal(t, tc.want == "has_update", summary.HasUpdate)
+			if replicas {
+				require.Nil(t, summary.ServiceUpdates["web"].UpdateInfo, "one unproven replica leaves its service without a result")
+				return
+			}
 			require.Nil(t, summary.ServiceUpdates["arm64"].UpdateInfo)
 		})
 	}
