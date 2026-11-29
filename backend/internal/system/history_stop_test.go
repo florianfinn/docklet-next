@@ -39,13 +39,16 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/containers/json"):
-			_ = json.NewEncoder(w).Encode([]any{map[string]any{"Id": "success", "Names": []string{"/success"}, "State": "running"}, map[string]any{"Id": "failed", "Names": []string{"/failed"}, "State": "running"}})
+			_ = json.NewEncoder(w).Encode([]any{map[string]any{"Id": "success", "Names": []string{"/success"}, "State": "running"}, map[string]any{"Id": "failed", "Names": []string{"/failed"}, "State": "running"}, map[string]any{"Id": "crashed", "Names": []string{"/crashed"}, "State": "exited"}})
 		case strings.HasSuffix(r.URL.Path, "/json"):
-			id := "success"
+			id, state := "success", "running"
 			if strings.Contains(r.URL.Path, "/failed/") {
 				id = "failed"
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/" + id, "Config": map[string]any{"Labels": map[string]string{}}, "State": map[string]any{"Status": "running"}})
+			if strings.Contains(r.URL.Path, "/crashed/") {
+				id, state = "crashed", "exited"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/" + id, "Config": map[string]any{"Labels": map[string]string{}}, "State": map[string]any{"Status": state, "StartedAt": "2026-01-01T00:00:00Z-" + id}})
 		case strings.HasSuffix(r.URL.Path, "/stop"):
 			if strings.Contains(r.URL.Path, "/failed/") {
 				http.Error(w, "synthetic failure", 500)
@@ -71,6 +74,10 @@ func TestHB5StopAllPersistsOnlySuccessfulMembers(t *testing.T) {
 	require.False(t, result.Success)
 	var rows []runtimeintent.Row
 	require.NoError(t, db.Find(&rows).Error)
-	require.Len(t, rows, 1)
-	require.Equal(t, "success", rows[0].ContainerID)
+	// A11: an already exited container is acknowledged with its own generation.
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.ContainerID] = r.StartedAt
+	}
+	require.Equal(t, map[string]string{"success": "2026-01-01T00:00:00Z-success", "crashed": "2026-01-01T00:00:00Z-crashed"}, got)
 }

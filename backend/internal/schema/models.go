@@ -58,6 +58,9 @@ func Models() []any {
 		if _, frozen := model.(*baselineImageUpdateRecord); frozen {
 			models[i] = &imageupdate.ImageUpdateRecord{}
 		}
+		if _, frozen := model.(*baselineStopIntent); frozen {
+			models[i] = &runtimeintent.Row{}
+		}
 	}
 	return append(append(append(models, candidates.Models()...), proxy.Models()...), &activity.RuntimeObservedRun{}, &updatepolicies.FailedCandidate{}, &updatepolicies.FirstSeen{})
 }
@@ -72,7 +75,7 @@ func BaselineModels() []any {
 		}
 	}
 	return append(append(append(retained, history.Models()...), widget.Models()...),
-		&runtimeintent.Row{},
+		&baselineStopIntent{},
 		&apikey.ApiKey{}, &backup.SystemBackupRecoveryConfig{},
 		&baselineEnvironment{}, &environment.AgentRestartRequest{}, &container.RecreateJournal{}, &container.PreviousImage{}, &container.OriginOverride{}, &event.Event{},
 		&patch.ImagePatchRecord{}, &baselineImageUpdateRecord{},

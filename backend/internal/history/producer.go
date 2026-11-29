@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original one-shot Docker and host history sampling; disk source fallback and suppression of repeated warnings.
+// Deviations: Original one-shot Docker and host history sampling; disk source fallback and suppression of repeated warnings; M48 #703 start-generation stop acknowledgements with candidate cleanup.
 
 package history
 
@@ -116,6 +116,12 @@ func (p *Producer) Sample(ctx context.Context) (dto.Sample, error) {
 	if err != nil {
 		return out, err
 	}
+	// Cleanup candidates are read before the inventory, so a row written during
+	// this sample is never deleted by it (stop-acknowledgement.md).
+	var candidates []runtimeintent.Row
+	if err = p.db.WithContext(ctx).Find(&candidates).Error; err != nil {
+		return out, err
+	}
 	list, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
 		return out, err
@@ -207,7 +213,7 @@ func (p *Producer) Sample(ctx context.Context) (dto.Sample, error) {
 	if err = ctx.Err(); err != nil {
 		return out, err
 	}
-	if err = p.applyIntents(ctx, &out); err != nil {
+	if err = p.applyIntents(ctx, &out, candidates); err != nil {
 		return out, err
 	}
 	return out, Validate(out)
@@ -229,11 +235,11 @@ func sampleCounters(raw container.StatsResponse) *dto.Counters {
 	}
 	return c
 }
-func (p *Producer) applyIntents(ctx context.Context, sample *dto.Sample) error {
-	var rows []runtimeintent.Row
-	if err := p.db.WithContext(ctx).Find(&rows).Error; err != nil {
-		return err
-	}
+
+// applyIntents marks containers whose current start generation is
+// acknowledged and deletes candidate rows that can no longer match. Generations
+// are equality tokens; no rule orders them by time.
+func (p *Producer) applyIntents(ctx context.Context, sample *dto.Sample, candidates []runtimeintent.Row) error {
 	current := map[string]*dto.ContainerSample{}
 	unknown := map[string]bool{}
 	for _, id := range sample.Uninspected {
@@ -243,19 +249,36 @@ func (p *Producer) applyIntents(ctx context.Context, sample *dto.Sample) error {
 		c := &sample.Containers[i]
 		current[c.ID] = c
 	}
-	for _, r := range rows {
+	var acknowledged []runtimeintent.Row
+	if err := p.db.WithContext(ctx).Find(&acknowledged).Error; err != nil {
+		return err
+	}
+	for _, r := range acknowledged {
+		if c, ok := current[r.ContainerID]; ok && r.StartedAt != "" && c.StartedAt == r.StartedAt {
+			c.StopIntent = true
+		}
+	}
+	for _, r := range candidates {
 		if unknown[r.ContainerID] {
 			continue
 		}
 		c, exists := current[r.ContainerID]
-		if exists {
-			started, err := time.Parse(time.RFC3339Nano, c.StartedAt)
-			if err == nil && !started.After(r.RecordedAt) {
+		if exists && r.StartedAt != "" && c.StartedAt == r.StartedAt {
+			continue
+		}
+		if exists && r.StartedAt == "" {
+			// Rows from before migration 010 keep the previous start-time rule once.
+			started, startErr := time.Parse(time.RFC3339Nano, c.StartedAt)
+			if startErr == nil && !started.After(r.RecordedAt) && c.StartedAt != "" {
+				converted := r
+				converted.StartedAt = c.StartedAt
+				if err := runtimeintent.Record(ctx, p.db, []runtimeintent.Row{converted}, r.RecordedAt); err != nil {
+					return err
+				}
 				c.StopIntent = true
-				continue
 			}
 		}
-		if err := p.db.WithContext(ctx).Delete(&runtimeintent.Row{}, "container_id=?", r.ContainerID).Error; err != nil {
+		if err := runtimeintent.Delete(ctx, p.db, r); err != nil {
 			return err
 		}
 	}

@@ -83,21 +83,16 @@ marks legacy rows.
 
 ## Web
 
-- A stack offers Stop (stack header and the stack list row menu) when a member is running (including `restarting`, as
-  today; `paused` maps to unknown and already keeps Stop), a member's condition
-  is `down`, or the stack's runtime condition row is `down`. The member
-  conditions cover the members the page lists (the administrator detail lists
-  them by the listing rule); the stack condition row covers label-attributed
-  members the assigned-user detail misses, because that detail reads
+- A stack offers Stop (stack header and the stack list row menu) when a member
+  is running (including `restarting`, as today; `paused` maps to unknown and
+  already keeps Stop) or a listed member's condition is `down`.
+- Known limit: the assigned-user stack detail reads members from
   `/projects/{id}/runtime` (Compose `ps`, which drops hooks without a
-  config-hash label). The row is already filtered by project assignment.
-- Known limit, unchanged by this milestone: the hub's stack condition attributes
-  containers by the Compose project label only, not by the listing's
-  working-directory fallback (`producer.go` project ids, `observations.go`).
-  An assigned user whose stack has a failed member attributed only by working
-  directory and missing from Compose `ps` gets no Stop offer, as today.
-  Aligning the condition attribution would also change stack history and
-  colours; the maintainer kept the limit (assigned users are rare).
+  config-hash label), and the hub's stack condition attributes containers by the
+  Compose project label only, not by the listing's working-directory fallback.
+  A stack whose only failed member is such a hook gets no Stop offer in the
+  assigned-user detail, as today. The maintainer kept this limit (assigned users
+  are rare); the web decoder keeps dropping stack condition rows.
 - A container offers Stop next to Start when it is not running and its
   condition is `down`: container page and container menu.
 - Start stays offered for a stopped or failed stack and container.
@@ -115,7 +110,7 @@ marks legacy rows.
 | A4 | membership | active members | Compose stop filters | producer selection | fixture with one-off, foreign project, no config hash, unselected service | drop one filter |
 | A5 | membership | already stopped members | listing rule incl. working directory | producer selection | exited member attributed by working directory is acknowledged | label-only selection |
 | A6 | failed operation | Compose or Docker stop fails | no rows | producers | failing stop and down | record before checking the error |
-| A7 | consumers | assigned user stack detail with a failed label-attributed hook missing from Compose `ps` | Stop from the stack condition row | sampler stack condition → web `UserStack`/`StackHeader` | sampler test: hook without config hash yields a `down` stack row; component test with that row and no failed `ps` member | use member states only |
+| A7 | consumers | failed hook without a config-hash label | the sampler counts it for the stack condition; the assigned-user detail limit above stays | sampler | sampler test: hook without config hash gets the project id and a `down` stack state | — |
 | A8 | container offers | failed container | Stop next to Start on page and menu | web | component tests | condition ignored |
 | A9 | transport parity | Direct and Edge sample | unchanged DTO; owning-host store | sample path | existing real Direct and Edge sample test extended to a generation row | — |
 | A10 | migration | existing intents | legacy rows `''`, converted at first sample; frozen baseline model kept in `BaselineModels`, composite model in `Models`, migration manifest/hash entry | migration 010 + `applyIntents` | hub and agent initializer upgrade with legacy rows; conversion on reopen acknowledges a stopped container and drops a restarted one; duplicate generation insert is a no-op | drop legacy rows in the migration |
@@ -135,6 +130,6 @@ marks legacy rows.
 - K-4 Upgrade: a stack stopped on the previous main package stays grey after
   the candidate package migrates; a later start and crash shows red.
 - K-5 Assigned user (management-capable assignment), `/stacks/:stackId`:
-  assigned stack with a failed member and a failed label-attributed hook without
-  config hash offers Stop in the user stack detail; after Stop grey. The
-  working-directory variant is the known limit above (not a cell).
+  assigned stack with a failed member and a failed hook without config hash
+  offers Stop in the user stack detail; after Stop both are grey. A stack whose
+  only failed member is such a hook is the known limit above (not a cell).

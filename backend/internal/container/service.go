@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; split lifecycle, editing, inventory and stream concerns; exclude Docklet agent inventory; M14 container and host operation contracts; M17 runtime history and personal preferences; M18 standalone image update and restore safety; M24 #440 observation clock.
+// Deviations: Local module namespace; split lifecycle, editing, inventory and stream concerns; exclude Docklet agent inventory; M14 container and host operation contracts; M17 runtime history and personal preferences; M18 standalone image update and restore safety; M24 #440 observation clock; M48 #703 stop acknowledgement start generation.
 
 package container
 
@@ -450,11 +450,14 @@ func (s *ContainerService) StopContainer(ctx context.Context, containerID string
 			}
 			_, err = dockerClient.ContainerStop(ctx, containerID, client.ContainerStopOptions{Timeout: new(30)})
 			if err == nil {
-				composeProject := ""
+				composeProject, startedAt := "", ""
 				if before.Container.Config != nil {
 					composeProject = before.Container.Config.Labels["com.docker.compose.project"]
 				}
-				return s.projectService.RecordContainerStopIntent(ctx, before.Container.ID, before.Container.Name, composeProject)
+				if before.Container.State != nil {
+					startedAt = before.Container.State.StartedAt
+				}
+				return s.projectService.RecordContainerStopIntent(ctx, before.Container.ID, before.Container.Name, composeProject, startedAt)
 			}
 			return err
 		},

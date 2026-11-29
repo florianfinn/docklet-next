@@ -89,6 +89,7 @@
     {"table":"history_buckets","column":"disk_total_last","notNull":true,"default":"0"},
     {"table":"history_buckets","column":"disk_source","notNull":true,"default":"''"},
     {"table":"runtime_stop_intents","column":"container_id","notNull":true},
+    {"table":"runtime_stop_intents","column":"started_at","notNull":true},
     {"table":"runtime_stop_intents","column":"container_name","notNull":true},
     {"table":"runtime_stop_intents","column":"project_id","notNull":true},
     {"table":"runtime_stop_intents","column":"recorded_at","notNull":true},
