@@ -2,7 +2,7 @@
 // Revision: 54fd54b6bf259e09c1d4fa66ab1cd7ebdebf09e6
 // Retrieved: 2026-11-20
 // License: Apache-2.0
-// Deviations: Original resolver execution, recovery and verification.
+// Deviations: Original resolver execution, recovery and verification; #552 refusal without the container listing.
 
 package resolver
 
@@ -92,6 +92,10 @@ func (r *Runtime) recordedInputs(ctx context.Context, dir string) error {
 		}
 		return labels, err
 	})
+	// Without the listing no recorded env file can be ruled out (#552).
+	if err := projects.RequireRecordedAttribution(ctx); err != nil {
+		return dto.Fail(dto.AgentUnavailable, 503)
+	}
 	input, _ := projects.ResolveComposeInputs(ctx, r.ProjectsDirectory, dir, false)
 	if input != nil && input.State != "none" {
 		return dto.Fail(dto.EnvConflict, 422)
