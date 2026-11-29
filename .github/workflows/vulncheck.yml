@@ -1,0 +1,45 @@
+name: Go vulnerability check
+# Fails when backend or types code reaches a known Go vulnerability. Separate from
+# the required checks so a newly published advisory does not block unrelated PRs;
+# the weekly run reports advisories that appear between dependency changes.
+on:
+  pull_request:
+    paths:
+      - 'go.work'
+      - 'go.work.sum'
+      - '**/go.mod'
+      - '**/go.sum'
+      - '.github/workflows/vulncheck.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'go.work'
+      - 'go.work.sum'
+      - '**/go.mod'
+      - '**/go.sum'
+      - '.github/workflows/vulncheck.yml'
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  govulncheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: |
+            backend/go.sum
+            types/go.sum
+            third_party/arcane/**/go.sum
+      - name: Check backend and types
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          (cd backend && govulncheck ./...)
+          (cd types && govulncheck ./...)
