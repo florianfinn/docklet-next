@@ -8,14 +8,19 @@ package workspace
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/florianfinn/docklet-next/types/project"
+	workspacetypes "github.com/florianfinn/docklet-next/types/workspace"
 	"go.getarcane.app/acfs"
 
 	"github.com/florianfinn/docklet-next/backend/internal/common"
+	"github.com/florianfinn/docklet-next/backend/internal/config"
 )
 
 func TestWorkspaceErrorsFromRealACFSProducers(t *testing.T) {
@@ -56,6 +61,8 @@ func TestWorkspaceErrorsFromRealACFSProducers(t *testing.T) {
 		{"write below an escaping directory symlink", acfs.Write(ctx, root, "/escape/x", []byte("x"), acfs.WriteOptions{Mode: 0o644}), common.ErrProjectWorkspaceForbidden},
 		{"in-place write onto an escaping symlink", acfs.Write(ctx, root, "/escape", []byte("x"), acfs.WriteOptions{Mode: 0o644, InPlace: true}), common.ErrProjectWorkspaceForbidden},
 		{"read a FIFO", func() error { _, err := acfs.ReadFile(ctx, root, "/pipe"); return err }(), common.ErrProjectWorkspaceBadRequest},
+		{"write onto a directory", acfs.Write(ctx, root, "/empty", []byte("x"), acfs.WriteOptions{Mode: 0o644, InPlace: true}), common.ErrProjectWorkspaceBadRequest},
+		{"staged file replaced during a write", fmt.Errorf("write: %w", acfs.ErrReplaced), common.ErrProjectWorkspaceBadRequest},
 	}
 	for _, tc := range cases {
 		if tc.err == nil {
@@ -67,5 +74,74 @@ func TestWorkspaceErrorsFromRealACFSProducers(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
 		t.Fatalf("escaping write reached outside the root: %v %v", entries, err)
+	}
+}
+
+func testWorkspaceService() *Service {
+	return New(&config.Config{ProjectWorkspaceMaxDepth: 10, ProjectWorkspaceMaxEntries: 1000, ProjectWorkspaceMaxFileSizeMB: 1})
+}
+
+// The service reads FIFOs through its read classifier without blocking: File marks
+// them special without opening them, Download reports an error.
+func TestWorkspaceReadsOfAFIFODoNotBlock(t *testing.T) {
+	t.Parallel()
+	projectPath := t.TempDir()
+	if err := syscall.Mkfifo(filepath.Join(projectPath, "pipe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := testWorkspaceService()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		content, err := svc.File(t.Context(), projectPath, "", "pipe")
+		if err != nil || content.ReadOnlyReason != workspacetypes.FileReadOnlySpecial {
+			t.Errorf("File(FIFO) = %+v, %v; want read-only special", content, err)
+		}
+		if reader, _, _, err := svc.Download(t.Context(), projectPath, "", "pipe"); err == nil {
+			_ = reader.Close()
+			t.Error("Download(FIFO) succeeded, want an error")
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("workspace read blocked on a FIFO")
+	}
+}
+
+// A manifest whose second change fails leaves the project as it was: the service
+// restores the scoped backup it took through acfs, bytes and modes included.
+func TestWorkspaceApplyRollsBackAPartialManifest(t *testing.T) {
+	t.Parallel()
+	projectsDirectory := t.TempDir()
+	projectPath := filepath.Join(projectsDirectory, "app")
+	data := filepath.Join(projectPath, "data")
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(data, "settings.txt")
+	if err := os.WriteFile(target, []byte("original\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	upload := 0
+	manifest := project.WorkspaceUpdateManifest{FileChanges: []project.WorkspaceFileChange{
+		{Operation: project.FileOpUpdateFile, RelativePath: "data/settings.txt", UploadIndex: &upload},
+		{Operation: project.FileOpDelete, RelativePath: "data/missing.txt"},
+	}}
+	err := testWorkspaceService().Apply(t.Context(), projectsDirectory, projectPath, "", manifest, map[int][]byte{0: []byte("changed\n")})
+	if err == nil {
+		t.Fatal("Apply with a failing second change succeeded")
+	}
+	content, readErr := os.ReadFile(target)
+	info, statErr := os.Stat(target)
+	if readErr != nil || statErr != nil || string(content) != "original\n" || info.Mode().Perm() != 0o640 {
+		t.Fatalf("after rollback: content=%q mode=%v errs=%v/%v; want original 0640", content, info.Mode(), readErr, statErr)
+	}
+	entries, err := os.ReadDir(projectsDirectory)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("projects directory after rollback: %v %v; want only the project", entries, err)
 	}
 }
