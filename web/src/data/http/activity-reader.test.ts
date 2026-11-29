@@ -118,11 +118,14 @@ it("targeted detail failure is visible; a single detail success cannot clear an 
     f.sources[0]!.open(); await vi.waitFor(() => expect(runs).toHaveBeenCalled());
     f.state.failure = "detail404"; f.sources[0]!.send("run-bad", "bad");
     await vi.waitFor(() => expect(health.mock.lastCall?.[0].failures).toHaveLength(1));
+    vi.useFakeTimers();
     f.state.failure = ""; f.state.details["run-bad"]!.activity.status = "queued"; f.sources[0]!.send("run-bad", "bad");
+    // Notification detail reads share a one-second throttle per run.
+    await vi.advanceTimersByTimeAsync(1_001);
     await vi.waitFor(() => expect(runs.mock.lastCall?.[0].find((r: CodedActionRun) => r.id === "run-bad")?.status).toBe("queued"));
     expect(health.mock.lastCall?.[0].failures).toHaveLength(1);
     f.sources[0]!.open(); await vi.waitFor(() => expect(health.mock.lastCall?.[0].failures).toEqual([]));
-  } finally { stops.forEach((stop) => stop()); }
+  } finally { stops.forEach((stop) => stop()); vi.useRealTimers(); }
 });
 it.each(["logout", "unsubscribe"])("%s blocks late callbacks and query results from an old generation", async (boundary) => {
   const f = activityFixture(); const runs = vi.fn(); const health = vi.fn();
