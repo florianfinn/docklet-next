@@ -29,7 +29,7 @@
       "third_party/arcane/kit/pkg/fs/fs.go": "a0cc7cefd513bcce627e82e632413c5464fde9df7c955293e1cb57b2f6c4a61d",
       "third_party/arcane/acfs/acfs.go": "b30e5019bf30d16723468b107cf3f698311a18157c6d2ef897d79d29868a5ea6",
       "third_party/arcane/acfs/apply.go": "cac3d94f4454be8f06c5ac51868a6b019f189ce7a5d74bc0424fb088b6e66e18",
-      "third_party/arcane/acfs/copy.go": "c9f09d411b06adff868c4d07220f08774fe65e6fbddcb9893fc59ecaa8aa9d03",
+      "third_party/arcane/acfs/copy.go": "f337f957b1ff85b2c1d6ecfad013581f20d2d97a7e3ee63d423be29f3e812207",
       "third_party/arcane/acfs/doc.go": "d74e03eddd4ed15f1de800bcc7e6906fdf4994730243a9ec507ac081f8a145f3",
       "third_party/arcane/acfs/entry.go": "05e1b480d4053988c17c587035c0c205c396a551dcd871e479f55269466061ee",
       "third_party/arcane/acfs/errors.go": "ff4edfb9f54518f6106a21ac0a19a239bcc53ffc52e2cd65f7360f60dce92857",
