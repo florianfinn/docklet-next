@@ -14,6 +14,7 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
+	projectdetails "github.com/florianfinn/docklet-next/backend/internal/project/children/details"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
@@ -145,4 +146,66 @@ func TestConfiguredServiceNeedsItsOwnPlatform(t *testing.T) {
 	runtime := *clean
 	summary := BuildConfiguredUpdateInfo("project", []types.ServiceConfig{service}, map[string]*imagetypes.UpdateInfo{ref: clean}, []imageupdate.ImageUpdateRecord{record}, map[string]*imagetypes.UpdateInfo{"web": &runtime})
 	require.True(t, summary.HasUpdate, "another platform's clean result must not clear the preview")
+}
+
+// An update observed on amd64 never reaches a project whose only consumer of
+// that reference runs on arm64; a proven amd64 consumer keeps it (S1-1).
+func TestUnprovenBaseUpdateNeverReachesTheSummary(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		arches []string
+		want   string
+	}{
+		{"arm64 only", []string{"arm64"}, "unknown"},
+		{"arm64 first, amd64 proven by the base", []string{"arm64", "amd64"}, "has_update"},
+		{"amd64 proven by the base, arm64 second", []string{"amd64", "arm64"}, "has_update"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := "docker.io/library/nginx:latest"
+			base := map[string]*imagetypes.UpdateInfo{ref: sharedInfo(ref, "rebuild", true)}
+			var services []projecttypes.RuntimeService
+			for i, arch := range tc.arches {
+				services = append(services, projecttypes.RuntimeService{Name: arch, Image: "nginx:latest", ContainerID: arch + string(rune('0'+i)), ImageManifestDescriptor: platformDescriptor(arch)})
+			}
+			summary := runtimeUpdateSummary([]string{"nginx:latest"}, base, services, nil)
+			require.Equal(t, tc.want, summary.Status)
+			require.Equal(t, tc.want == "has_update", summary.HasUpdate)
+			require.Nil(t, summary.ServiceUpdates["arm64"].UpdateInfo)
+		})
+	}
+}
+
+// After a configured platform edit, the container still running the old
+// platform gives the service no result, neither as state nor to clear its
+// preview; a container on the configured platform keeps both (S1-2).
+func TestConfiguredPlatformEditIgnoresTheOldContainer(t *testing.T) {
+	ref := "registry.example.com/app:latest"
+	for _, strategy := range []string{"digest", "tag"} {
+		labels := types.Labels{"com.getarcaneapp.arcane.updater.strategy": strategy}
+		for _, pinned := range []string{"linux/arm64", "linux/amd64"} {
+			t.Run(strategy+"/"+pinned, func(t *testing.T) {
+				service := types.ServiceConfig{Name: "web", Image: ref, Platform: pinned, Labels: labels}
+				running := []projecttypes.RuntimeService{{Name: "web", Image: ref, ContainerID: "web-1", ContainerLabels: map[string]string(labels), ImageManifestDescriptor: platformDescriptor("amd64")}}
+				scoped := map[string]*imagetypes.UpdateInfo{"web-1": sharedInfo(ref, "current", false)}
+				runtime := projectdetails.ConfiguredRuntimeServiceUpdateInfo([]types.ServiceConfig{service}, running, scoped)
+				summary := BuildConfiguredUpdateInfo("project", []types.ServiceConfig{service}, nil, nil, runtime)
+				info := summary.ServiceUpdates["web"].UpdateInfo
+				if pinned == "linux/arm64" {
+					require.Nil(t, info, "an amd64 container's result is no result for an arm64 service")
+					require.NotEqual(t, "up_to_date", summary.Status)
+				} else {
+					require.NotNil(t, info)
+					require.Equal(t, "up_to_date", summary.Status)
+				}
+
+				// Preview: the service's own row reports an update; a clean result of
+				// another platform must not clear it.
+				record := imageupdate.ImageUpdateRecord{ID: "service", ProjectID: "project", ServiceName: "web", PolicyKey: imageref.UpdatePolicyKey(ref, labels), Repository: "registry.example.com/app", Tag: "latest", CheckTime: time.Date(2026, 11, 29, 5, 0, 0, 0, time.UTC), HasUpdate: true, UpdateType: "digest", Platform: new("native-v1:containerd:" + pinned), CurrentDigest: new("sha256:" + strings.Repeat("b", 64)), LatestDigest: new("sha256:" + strings.Repeat("c", 64))}
+				previewed := BuildConfiguredUpdateInfo("project", []types.ServiceConfig{service}, nil, []imageupdate.ImageUpdateRecord{record}, runtime)
+				if pinned == "linux/arm64" {
+					require.True(t, previewed.HasUpdate, "another platform's clean result must not clear the preview")
+				}
+			})
+		}
+	}
 }

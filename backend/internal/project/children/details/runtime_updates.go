@@ -19,10 +19,11 @@ import (
 // envelope. A container's result is its scoped check, else the reference result
 // when that applies to the container's platform; otherwise the envelope carries
 // no result, so a reader never falls back to another platform's reference entry.
-// Unproven lists the normalized references with such a consumer.
-func RuntimeServiceUpdates(base map[string]*imagetypes.UpdateInfo, services []project.RuntimeService, scoped map[string]*imagetypes.UpdateInfo) (map[string]project.ServiceUpdateInfo, map[string]bool) {
+// The proof names, per normalized reference, whether a consumer is unproven and
+// whether a proven consumer reports an update.
+func RuntimeServiceUpdates(base map[string]*imagetypes.UpdateInfo, services []project.RuntimeService, scoped map[string]*imagetypes.UpdateInfo) (map[string]project.ServiceUpdateInfo, map[string]RefProof) {
 	envelopes := make(map[string]project.ServiceUpdateInfo)
-	unproven := make(map[string]bool)
+	proof := make(map[string]RefProof)
 	missing := make(map[string]bool)
 	for _, service := range services {
 		imageRef := strings.TrimSpace(service.Image)
@@ -35,26 +36,34 @@ func RuntimeServiceUpdates(base map[string]*imagetypes.UpdateInfo, services []pr
 				info = shared
 			}
 		}
+		key := NormalizedImageRef(imageRef)
+		state := proof[key]
 		if info == nil || missing[service.Name] {
-			unproven[NormalizedImageRef(imageRef)] = true
+			state.Unproven = true
+			proof[key] = state
 			missing[service.Name] = true
 			envelopes[service.Name] = project.ServiceUpdateInfo{ImageRef: imageRef}
 			continue
 		}
+		state.ProvenUpdate = state.ProvenUpdate || info.HasUpdate
+		proof[key] = state
 		if previous := envelopes[service.Name].UpdateInfo; previous != nil {
 			merged := mergeReplicaObservation(info, previous)
 			info = &merged
 		}
 		envelopes[service.Name] = project.ServiceUpdateInfo{ImageRef: imageRef, UpdateInfo: info}
 	}
-	return envelopes, unproven
+	return envelopes, proof
 }
 
+// RefProof is the platform proof of one reference's runtime consumers.
+type RefProof struct{ Unproven, ProvenUpdate bool }
+
 // DropUnproven removes reference results that some consumer could not prove,
-// unless they still report an update.
-func DropUnproven(byRef map[string]*imagetypes.UpdateInfo, unproven map[string]bool) map[string]*imagetypes.UpdateInfo {
-	for ref, info := range byRef {
-		if unproven[NormalizedImageRef(ref)] && (info == nil || !info.HasUpdate) {
+// unless a proven consumer reports an update.
+func DropUnproven(byRef map[string]*imagetypes.UpdateInfo, proof map[string]RefProof) map[string]*imagetypes.UpdateInfo {
+	for ref := range byRef {
+		if p := proof[NormalizedImageRef(ref)]; p.Unproven && !p.ProvenUpdate {
 			delete(byRef, ref)
 		}
 	}

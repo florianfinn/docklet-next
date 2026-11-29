@@ -465,17 +465,15 @@ func (s *Service) DiscoveredUpdateRows(
 				ImageID:         c.ImageID,
 				ContainerLabels: c.Labels,
 				ContainerName:   docker.ContainerNameFromNames(c.Names),
-
-				ImageManifestDescriptor: c.ImageManifestDescriptor,
-				Ports:                   projects.FormatDockerPorts(c.Ports),
-				IconLightURL:            resolvedIcon.IconLightURL,
-				IconDarkURL:             resolvedIcon.IconDarkURL,
+				Ports:           projects.FormatDockerPorts(c.Ports),
+				IconLightURL:    resolvedIcon.IconLightURL,
+				IconDarkURL:     resolvedIcon.IconDarkURL,
 			})
 		}
 		imageRefs := projects.ImageRefsFromRuntimeServices(runtimeServices)
 		checkServices := make([]project.RuntimeService, 0, len(projectContainers))
 		for _, c := range projectContainers {
-			checkServices = append(checkServices, project.RuntimeService{Name: docker.ComposeServiceLabel(c.Labels), ContainerID: c.ID, Image: c.Image, ImageID: c.ImageID, ContainerLabels: c.Labels, ImageManifestDescriptor: c.ImageManifestDescriptor})
+			checkServices = append(checkServices, project.RuntimeService{Name: docker.ComposeServiceLabel(c.Labels), ContainerID: c.ID, Image: c.Image, ImageID: c.ImageID, ContainerLabels: c.Labels})
 		}
 		updateInfo := s.summarizeRuns(imageRefs, checkServices, scoped)
 		if updateInfo == nil || !updateInfo.HasUpdate {

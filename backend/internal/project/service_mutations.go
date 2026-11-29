@@ -759,12 +759,17 @@ func BuildConfiguredUpdateInfo(
 			}
 		}
 
-		if len(runtimeUpdates) > 0 && runtimeUpdates[0][service.Name] != nil {
+		var runtimeInfo *imagetypes.UpdateInfo
+		if len(runtimeUpdates) > 0 && imageupdate.Applies(runtimeUpdates[0][service.Name], service.Platform) {
+			// A container still on a platform the service no longer names gives no result.
+			runtimeInfo = runtimeUpdates[0][service.Name]
+		}
+		if runtimeInfo != nil {
 			// A newer clean runtime check clears a stale update preview (#4306);
 			// digest checks must match the configured reference to count.
-			runtime := runtimeUpdates[0][service.Name]
+			runtime := runtimeInfo
 			attributed := policyErr == nil && policy.Strategy != "digest"
-			if stored := projectdetails.UpdateInfoForRef(byRef, imageRef); policyErr == nil && !attributed && imageupdate.Applies(stored, service.Platform) && !stored.HasUpdate && stored.Error == "" && stored.CheckTime.Equal(runtime.CheckTime) {
+			if stored := projectdetails.UpdateInfoForRef(byRef, imageRef); policyErr == nil && !attributed && stored != nil && !stored.HasUpdate && stored.Error == "" && stored.CheckTime.Equal(runtime.CheckTime) {
 				attributed = stored.CurrentDigest == runtime.CurrentDigest && stored.LatestDigest == runtime.LatestDigest
 			}
 			if attributed && info != nil && info.HasUpdate && !runtime.HasUpdate && runtime.Error == "" && !runtime.CheckTime.Before(info.CheckTime) {
@@ -784,7 +789,7 @@ func BuildConfiguredUpdateInfo(
 				},
 				map[string]*imagetypes.UpdateInfo{
 					"preview": info,
-					"runtime": runtimeUpdates[0][service.Name],
+					"runtime": runtimeInfo,
 				},
 			)[imageRef]
 		}
