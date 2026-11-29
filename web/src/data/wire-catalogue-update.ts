@@ -12,6 +12,7 @@ type Schema = components["schemas"];
 
 // Update admission accepts this contract family, independently of other image-error consumers.
 export const UPDATE_REASON_KEYS = {
+  "compose.env-attribution-unavailable": IMAGE_ERROR_KEYS["compose.env-attribution-unavailable"],
  "runtime.invalid-acknowledgement": IMAGE_ERROR_KEYS["runtime.invalid-acknowledgement"],
   "update.unstable": IMAGE_ERROR_KEYS["update.unstable"],
   "update.auto-restored": IMAGE_ERROR_KEYS["update.auto-restored"],

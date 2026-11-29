@@ -12,6 +12,7 @@ import {render} from "@testing-library/react";
 import { tailnetError, tailnetState, tailnetTest } from "@/features/connections/tailnet-render.test-support";
 import { decodeProxyOperation, proxyOutcome } from "./http/proxy-decoder";
 import { renderHook } from "@testing-library/react";
+import { runtimeResponseError } from "./http/runtime-mapping";
 import { IntlProvider } from "use-intl";
 import { catalogs } from "@/app/i18n/catalog";
 import { useCommandError } from "./use-command-error";
@@ -55,6 +56,7 @@ function proxyMessage(reason: boolean) {
 }
 const fleetRender = () => render(<IntlProvider locale="de" messages={catalogs.de}><FleetProgressCard status={{ active: false, phase: "settled", outcome: "partial", targetVersion: "1.0.1", agents: [{ environmentId: "example", opId: "operation", state: "skipped", outcome: "unknown", code: "update.hub-failed" }] }} /></IntlProvider>).container.textContent ?? "";
 const proofs = [
+  { property: "ActivityRuntimeHTTPError.code", member: "compose.env-attribution-unavailable", key: "runMessages.envAttributionUnavailable", render: () => renderHook(() => useCommandError(), { wrapper: ({ children }) => <IntlProvider locale="de" messages={catalogs.de}>{children}</IntlProvider> }).result.current(runtimeResponseError({ error: { code: "compose.env-attribution-unavailable" } }, 503)) },
   { property: "SystemFleetUpdateStatus.phase", member: "settled", key: "runMessages.fleet.settled", render: fleetRender },
   { property: "SystemFleetUpdateStatus.outcome", member: "partial", key: "runMessages.fleet.partial", render: fleetRender },
   { property: "SystemFleetUpdateTarget.state", member: "skipped", key: "runMessages.fleet.skipped", render: fleetRender },

@@ -1,4 +1,5 @@
 export const deRunMessages = {
+  "envAttributionUnavailable": "Docklet konnte die Container dieses Stacks nicht lesen, um die beim Start verwendeten Env-Dateien zu ermitteln. Es wurde nichts geändert; versuche es erneut.",
   activityTitles: {
     "hubUpdate": "Hub-Update",
     "agentUpdate": "Agent-Update",
