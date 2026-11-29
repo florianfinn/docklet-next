@@ -398,15 +398,6 @@
     "reason": "Reference to a Wikimedia logo asset; no permission inferred. Asset is not compiled or adopted; separate review required for reuse."
   },
   {
-    "module": "modernc.org/memory",
-    "version": "v1.13.0",
-    "path": "LICENSE-LOGO",
-    "sha256": "5ae5bee3072a841376451b48d8cfcec7188e10543926d5870828d36c8a750dc5",
-    "classification": "asset-reference",
-    "scope": "non-code",
-    "reason": "Reference to a Wikimedia logo asset; no permission inferred. Asset is not compiled or adopted; separate review required for reuse."
-  },
-  {
     "module": "github.com/cyphar/filepath-securejoin",
     "version": "v0.7.0",
     "path": "COPYING.md",
@@ -565,20 +556,6 @@
     "reason": "MPL-2.0 Secondary License definition names GPL/LGPL/AGPL; no GPL-family component grant. Preserve the MPL text and all other grants in the file."
   },
   {
-    "module": "modernc.org/sqlite",
-    "version": "v1.63.0",
-    "path": "LICENSE-3RD-PARTY.md",
-    "sha256": "f4a00ade8f4057ab0ea49097d9c459df8559fcf10ca78da0c950343fb7428d37",
-    "classification": "licence-reference",
-    "scope": "code",
-    "allowedMarkers": [
-      "LGPL",
-      "AGPL",
-      "GPL"
-    ],
-    "reason": "MPL-2.0 Secondary License definition names GPL/LGPL/AGPL; no GPL-family component grant. Preserve the MPL text and all other grants in the file."
-  },
-  {
     "module": "modernc.org/libc",
     "version": "v1.77.1",
     "path": "sys/types/types_linux_amd64.go",
@@ -593,34 +570,7 @@
   },
   {
     "module": "modernc.org/libc",
-    "version": "v1.81.2",
-    "path": "sys/types/types_linux_amd64.go",
-    "sha256": "1ada8b2599b13281b8fe191cfb24c02896ec3781b95a3b5cf76e1d74424eea2e",
-    "classification": "compiled-header-exception",
-    "scope": "compiled-header",
-    "license": "LGPL-2.1-or-later",
-    "allowedMarkers": [
-      "LGPL"
-    ],
-    "reason": "Reviewed glibc-derived type layouts and constants, with LGPL-2.1-or-later notices. LGPL-2.1 section 5 permits object code using only numerical parameters, data-structure layouts/accessors and small macros/inline functions from headers without restriction. This assessment is limited to these exact header-derived files, not a general libc licence exemption. Keep source notices. Both targets reach them only through SQLite; #7 must prove modernc.org/libc and modernc.org/sqlite absent from both binary graphs."
-  },
-  {
-    "module": "modernc.org/libc",
     "version": "v1.77.1",
-    "path": "uuid/uuid/uuid_linux_amd64.go",
-    "sha256": "c677ffac9af69102fabc82443b8799b4071c7ead9f02237bb2f01af7782af428",
-    "classification": "compiled-header-exception",
-    "scope": "compiled-header",
-    "license": "LGPL-2.1-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1)",
-    "allowedMarkers": [
-      "LGPL",
-      "GPL"
-    ],
-    "reason": "Reviewed glibc-derived type layouts and constants, with LGPL-2.1-or-later notices. LGPL-2.1 section 5 permits object code using only numerical parameters, data-structure layouts/accessors and small macros/inline functions from headers without restriction. This assessment is limited to these exact header-derived files, not a general libc licence exemption. Keep source notices. Both targets reach them only through SQLite; #7 must prove modernc.org/libc and modernc.org/sqlite absent from both binary graphs. The same generated file also preserves the GCC stddef.h GPL-3.0-or-later notice with explicit GCC Runtime Library Exception 3.1. It supplies basic C type definitions, not a linked GCC implementation. This exact-file pre-cut assessment preserves that notice and requires removal before product release; it does not approve importing or shipping libc."
-  },
-  {
-    "module": "modernc.org/libc",
-    "version": "v1.81.2",
     "path": "uuid/uuid/uuid_linux_amd64.go",
     "sha256": "c677ffac9af69102fabc82443b8799b4071c7ead9f02237bb2f01af7782af428",
     "classification": "compiled-header-exception",
