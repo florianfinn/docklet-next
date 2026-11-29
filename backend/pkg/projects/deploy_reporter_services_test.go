@@ -2,7 +2,7 @@
 // Revision: 855c6a7f46fb9a7e2f4c3cc875b9f6e6d70e405d
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original per-service deploy stage observation and behavioural coverage.
+// Deviations: Original per-service deploy stage observation and behavioural coverage; effective build plan rebinding.
 
 package projects
 
@@ -266,4 +266,31 @@ func TestDeployServiceCompletionSurvivesRepeatedWait(t *testing.T) {
 	r.On(api.Resource{ID: "Container example-worker-1", Text: "later failure", Status: api.Error})
 	r.Flush(true)
 	require.Equal(t, deployStageError, serviceRows(t, patch)["worker"]["health"], "a later explicit error still wins")
+}
+
+// The effective model can change when preparation resolves build images.
+func TestDeployServiceBuildPlansRecomputed(t *testing.T) {
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	r.BindImage("binding-only", "example/extra:1")
+	r.Flush(true)
+	require.NotContains(t, patch["deployServices"], "plan")
+	project := stageProject()
+	r.ConfigureProject(project)
+	r.Flush(true)
+	require.Equal(t, true, patch["deployServices"].(map[string]any)["plan"])
+	rows := serviceRows(t, patch)
+	require.Equal(t, true, rows["builder"]["planBuild"])
+	require.NotContains(t, rows["app"], "planBuild")
+	require.NotContains(t, rows["binding-only"], "planBuild")
+	service := project.Services["builder"]
+	service.Build = nil
+	project.Services["builder"] = service
+	r.ConfigureProject(project)
+	r.Flush(true)
+	require.Equal(t, true, patch["deployServices"].(map[string]any)["plan"])
+	require.NotContains(t, serviceRows(t, patch)["builder"], "planBuild")
+	r.ConfigureProject(nil)
+	r.Flush(true)
+	require.Equal(t, true, patch["deployServices"].(map[string]any)["plan"])
 }

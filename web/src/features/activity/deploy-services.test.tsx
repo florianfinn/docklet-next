@@ -2,7 +2,7 @@
 // Revision: 855c6a7f46fb9a7e2f4c3cc875b9f6e6d70e405d
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original per-service deploy stage projection and behavioural coverage.
+// Deviations: Original per-service deploy stage projection and behavioural coverage; optional build plans and four-column presentation.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
@@ -174,4 +174,45 @@ it("shows a settled one-shot completion and keeps long lists scrollable", () => 
     expect(migrate?.textContent).toContain("Completed");
     expect(view.container.querySelector('[data-slot="service-list"]')?.className.includes("overflow-y-auto")).toBe(true);
   } finally { view.unmount(); }
+});
+
+it.each(["running", "success"] as const)("D1 image-only known plan omits Build while %s", (status) => {
+  const metadata = { v: 1, plan: true, services: [{ name: "app" }] };
+  const parsed = parseDeployServices(metadata)!;
+  expect(parsed.plan).toBe(true);
+  expect(serviceSegments(parsed.rows[0]!, { status: status === "success" ? "succeeded" : status }, false, parsed.plan)).toHaveLength(5);
+  const view = wrap("en-US", <RunFocusBody run={renderRun(mapActivitySummary(row(status, "pull", metadata)), "en-US")} now={0} />);
+  try {
+    const progress = view.container.querySelector('[data-slot="service-progress"]')!;
+    expect(progress.querySelector('[data-stage="build"]') === null).toBe(true);
+    expect(progress.querySelector("ol")?.classList.contains("grid-cols-4")).toBe(true);
+    expect(progress.querySelector("div")?.classList.contains("grid-cols-4")).toBe(true);
+    expect(progress.querySelector('[data-slot="service-stages-text"]')?.textContent?.includes("Build")).toBe(false);
+  } finally { view.unmount(); }
+});
+
+it("D2 mixed plans skip image-only builds before preparation; observed builds win", () => {
+  const parsed = parseDeployServices({ v: 1, plan: true, services: [{ name: "app" }, { name: "builder", planBuild: true }] })!;
+  expect(serviceSegments(parsed.rows[0]!, { status: "running" }, false, parsed.plan)[1]?.state).toBe("skipped");
+  expect(serviceSegments(parsed.rows[1]!, { status: "running" }, false, parsed.plan)[1]?.state).toBe("pending");
+  expect(serviceSegments({ name: "app", build: "running" }, { status: "running" }, false, true)[1]?.state).toBe("running");
+});
+
+it.each([
+  { v: 1, plan: true, services: [{ name: "app" }, { name: "builder", planBuild: true }] },
+  { v: 1, plan: true, services: [{ name: "app", build: "running" }] },
+  { v: 1, services: [{ name: "app" }] },
+])("D2/D3 planned, observed or legacy builds keep five columns: %j", (metadata) => {
+  const parsed = parseDeployServices(metadata)!;
+  if (!parsed.plan) expect(serviceSegments(parsed.rows[0]!, { status: "running" }, false, parsed.plan)[1]?.state).toBe("pending");
+  const view = wrap("en-US", <RunFocusBody run={renderRun(mapActivitySummary(row("running", "pull", metadata)), "en-US")} now={0} />);
+  try {
+    expect(view.container.querySelector('[data-service="app"] ol')?.classList.contains("grid-cols-5")).toBe(true);
+    expect(view.container.querySelector('[data-slot="service-stages-text"]')?.textContent).toContain("Build");
+  } finally { view.unmount(); }
+});
+
+it.each([false, null, 0, 1, "true", {}, []])("D4 rejects invalid plan markers: %j", (invalid) => {
+  expect(parseDeployServices({ v: 1, plan: invalid, services: [{ name: "app" }] })).toBeUndefined();
+  expect(parseDeployServices({ v: 1, services: [{ name: "app", planBuild: invalid }] })).toBeUndefined();
 });

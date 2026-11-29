@@ -2,7 +2,7 @@
 // Revision: 6ff4ef6a5b6a41d3ee3607b0360b5cf259b2b318
 // Retrieved: 2026-11-22
 // License: Apache-2.0
-// Deviations: Original executor-owned deploy progress observation and behavioural coverage. #655: service rows across Direct and Edge.
+// Deviations: Original executor-owned deploy progress observation and behavioural coverage. #655: service rows across Direct and Edge. #705: effective build plans.
 
 package activity_test
 
@@ -55,7 +55,11 @@ func TestRuntimeDeployProgressDirectEdge(t *testing.T) {
 		for _, operation := range []activity.RuntimeOperation{activity.RuntimeDeployProject, activity.RuntimeRedeployProject} {
 			t.Run(map[bool]string{false: "direct", true: "edge"}[edge]+"/"+string(operation), func(t *testing.T) {
 				f := newRemoteIntegration(t, edge)
-				f.agent.project("example-project", "example-project", deployProgressCompose)
+				model := deployProgressCompose
+				if operation == activity.RuntimeDeployProject {
+					model += "    build:\n      context: .\n"
+				}
+				f.agent.project("example-project", "example-project", model)
 				f.agent.http.setLabels(deployProgressLabels())
 				entered, release := make(chan struct{}), make(chan struct{})
 				startEntered, startRelease := make(chan struct{}), make(chan struct{})
@@ -138,6 +142,16 @@ func TestRuntimeDeployProgressDirectEdge(t *testing.T) {
 				require.EqualValues(t, 40, counts["bytesDone"])
 				require.EqualValues(t, 100, counts["bytesTotal"])
 				require.EqualValues(t, 1, counts["layersTotal"])
+				rawPlan, err := json.Marshal(detail.Activity.Metadata["deployServices"])
+				require.NoError(t, err)
+				var plan map[string]any
+				require.NoError(t, json.Unmarshal(rawPlan, &plan))
+				require.Equal(t, true, plan["plan"], "effective plan reaches the hub unchanged")
+				if operation == activity.RuntimeDeployProject {
+					require.Equal(t, true, deployServiceRow(t, detail.Activity.Metadata, "app")["planBuild"], "build declaration reaches the hub unchanged")
+				} else {
+					require.NotContains(t, deployServiceRow(t, detail.Activity.Metadata, "app"), "planBuild")
+				}
 				require.Equal(t, "pull", detail.StepTrace[0].Name)
 				require.Equal(t, map[string]any{"layersDone": float64(0), "layersTotal": float64(1), "bytesDone": float64(40), "bytesTotal": float64(100)}, deployServiceRow(t, detail.Activity.Metadata, "app")["pull"], "pulls land on their service row before deploy")
 				unblock()

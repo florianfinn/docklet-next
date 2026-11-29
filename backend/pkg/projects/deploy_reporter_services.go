@@ -2,7 +2,7 @@
 // Revision: 855c6a7f46fb9a7e2f4c3cc875b9f6e6d70e405d
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original per-service deploy stage observation and behavioural coverage.
+// Deviations: Original per-service deploy stage observation and behavioural coverage; effective build plans.
 
 package projects
 
@@ -184,6 +184,9 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 	rows := make([]map[string]any, 0, min(len(services), deployServiceRowLimit))
 	for _, service := range services[:min(len(services), deployServiceRowLimit)] {
 		row := map[string]any{"name": service.name}
+		if service.planBuild {
+			row["planBuild"] = true
+		}
 		if check := healthcheckDeclared(service.check); check != nil {
 			row["check"] = check
 		}
@@ -215,6 +218,9 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		rows = append(rows, row)
 	}
 	result := map[string]any{"v": 1, "services": rows}
+	if r.plan {
+		result["plan"] = true
+	}
 	// Image preparation succeeded; unobserved pulls and builds were not needed.
 	if r.prepared {
 		result["prepared"] = true
