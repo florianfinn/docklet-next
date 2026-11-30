@@ -197,6 +197,35 @@ until they are updated:
 - they keep the hard-linked proxy directory read refusal fixed by #665 and miss
   the other executor fixes of this release.
 
+Upgrading to 1.12.0: migration `010_stop_acknowledgement` rekeys
+`runtime_stop_intents` to the container's start generation on the hub and on
+every agent; back up the hub first. Existing stop intents are kept and converted
+at the first sample, so stopped stacks stay grey. The schema only moves forward:
+going back to 1.11.0 requires restoring the backup taken before the upgrade.
+There is no new environment variable. The agent contract moves to 27 (additive)
+and the minimum stays 18. The release default tools helper is now
+`docklet-tools` 0.3.0 (acfs v0.10.4) on hub and agents; an explicit
+`TOOLS_IMAGE` or per-environment `toolsImage` override still wins, including a
+pin to an older helper. A deploy or redeploy refused because env-file
+attribution is unavailable now fails before the deploy point and reports no
+`pointCode`.
+
+Update the hub first, then update every agent to 1.12.0 with "Update
+everything" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). Agents on 1.6.0 to 1.11.0 keep working;
+until they are updated:
+- a stop on their hosts is recorded with the earlier start-time rule, not the
+  start generation;
+- when their container listing fails, deploy, redeploy, service update and
+  image lifecycle keep the earlier fallback instead of refusing with
+  `compose.env-attribution-unavailable`;
+- volume browsing and backups on their hosts use the helper of their own
+  release (0.2.0 with acfs v0.6.2), and they miss this release's dependency
+  security updates and other agent fixes.
+
+Image update rows that an earlier release overwrote with another platform's
+check keep that platform until the next check rewrites them.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
