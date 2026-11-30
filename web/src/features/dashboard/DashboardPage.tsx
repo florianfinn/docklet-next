@@ -10,7 +10,6 @@ import { useActiveSecurity, useCapacity, useDashboardEvents, useSchedule, useSer
 import { useIsUser } from "@/data/use-principal";
 import { isHostVisible } from "@/domain/hosts";
 import type { Host, Tone } from "@/domain/model";
-import { hasUpdate } from "@/domain/updates";
 import { useMotionEnabled, useTokens } from "@/shared/theme/use-design-tokens";
 import { EmptyState, PageHeader, QueryError } from "@/shared/components/page";
 import { useHostScope, useVisibleContainers, useVisibleStacks } from "@/shared/hooks/use-host-scope";
@@ -18,7 +17,7 @@ import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 import { activeOverview } from "./active-images";
-import { attentionItems } from "./attention";
+import { attentionItems, updatesSummary } from "./attention";
 import { ReadinessProvider, WidgetReady } from "./readiness";
 import { firstResult, useDashboardReadiness, useWidgetReady } from "./use-readiness";
 import { CustomizeSheet } from "./CustomizeSheet";
@@ -115,7 +114,7 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- diskKey stands in for metrics
     [hosts.visible, stacks.visible, containers.visible, runs, images, now, diskKey, capacity.data],
   );
-  const updates = stacks.visible.reduce((n, s) => n + s.services.filter((x) => hasUpdate(x.update)).length, 0) + containers.visible.filter((c) => c.origin !== "compose" && hasUpdate(c.update)).length;
+  const { count: updates, href: updatesTo } = updatesSummary(stacks.visible, containers.visible);
   const unavailableSecurity = !!overview?.unavailable?.some((h) => isHostVisible(hosts.selection, h.hostId)) || !!overview?.images.some((i) => i.unavailable && isHostVisible(hosts.selection, i.hostId));
   const securityNotScanned = !!overview?.enabled && !unavailableSecurity && !images.length;
   const critical = overview?.enabled && !unavailableSecurity && images.length ? images.reduce((n, i) => n + i.counts.critical + i.counts.high, 0) : undefined;
@@ -240,6 +239,7 @@ export default function DashboardPage() {
             attention={attention}
             attentionText={attentionText}
             updates={updates}
+            updatesTo={updatesTo}
             critical={critical}
             securityNotScanned={securityNotScanned}
             runningActions={runs.filter((r) => r.status === "running").length}

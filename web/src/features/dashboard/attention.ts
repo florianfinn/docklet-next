@@ -1,5 +1,6 @@
 import { normalizeDockerReference } from "@/domain/docker-reference";
 import type { HostCapacity } from "@/domain/history";
+import { hasUpdate } from "@/domain/updates";
 import type { ActionRun, ContainerInfo, Host, HostMetrics, ScannedImage, Stack, Tone } from "@/domain/model";
 
 export type AttentionKind = "unhealthy" | "offline" | "failed" | "critical" | "major" | "disk" | "unknownOrigin";
@@ -93,4 +94,14 @@ export function attentionItems({ hosts, stacks, containers, runs, images, metric
     if (c.origin === "unknown" && !offline.has(c.hostId)) out.push({ id: `x-${c.id}`, kind: "unknownOrigin", tone: "info", weight: 20, hostId: c.hostId, containerId: c.id, values: { name: c.name } });
   }
   return out.sort((a, b) => b.weight - a.weight);
+}
+
+/**
+ * Pending updates of stack services and non-Compose containers. The chip opens the list
+ * that holds them: filtered stacks first, else containers sorted by update.
+ */
+export function updatesSummary(stacks: readonly Stack[], containers: readonly ContainerInfo[]): { count: number; href: string } {
+  const inStacks = stacks.reduce((n, s) => n + s.services.filter((x) => hasUpdate(x.update)).length, 0);
+  const count = inStacks + containers.filter((c) => c.origin !== "compose" && hasUpdate(c.update)).length;
+  return { count, href: inStacks ? "/stacks?status=updates" : count ? "/containers?sort=update" : "/stacks" };
 }
