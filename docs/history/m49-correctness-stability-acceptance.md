@@ -10,7 +10,7 @@ published image or a production deployment.
 
 ## Integrated steps
 
-M49 fixes four correctness defects and synchronises four flaky tests. Design:
+M49 fixes five correctness defects (#647, #552, #657, #684, #618) and synchronises four flaky tests. Design:
 [image update identity](../design/images-updates-identity.md),
 [proxy module](../design/proxy-module.md), [compatibility](../compatibility.md).
 
@@ -94,7 +94,8 @@ in the kit registry under one reference.
 
 Exclusions:
 
-- C552-1 (refusal on a real listing failure) and C657-1 (recovery of a non-owner group-writable file): the kit has no fault method. In-process tests on the local, Direct and Edge paths pass instead.
+- C552-1 (refusal on a real listing failure): the kit has no fault method in the agent's Docker access path. In-process workflow tests on the local, Direct and Edge paths pass instead.
+- C657-1 (recovery of a non-owner group-writable file): the kit has no mid-recovery failure or non-owner hub user. A unit test on the real file system passes instead.
 - C647 runtime-only Updates view (K-8): the API evidence and the web mapping test stand in.
 
 ## Results
@@ -102,8 +103,8 @@ Exclusions:
 | Run | Head | Result |
 | --- | --- | --- |
 | Candidate | `807ba4a8` | NOT ACCEPTED. C684-1: the dedicated delete stayed observing because the marker collided with the rollback file. C647 and C618 gestures did not match the product, which led to K-6 and K-7. C552-2, T1 and REG passed |
-| Delta 1 | `114bcabc` | NOT ACCEPTED: C684-1, C618-1 (including a reproduced recovery overlap) and REG on H, D and E passed. C647 failed only on the absent runtime-only Updates view and the manual check's 503, which led to K-8 |
-| Delta 2 | `18851e0b` | ACCEPTED. C647-2 manual check: arm64 answers 503 `update.check-unavailable`, amd64 answers its own result. Other cells carried |
+| Delta 1 | `114bcabc` | NOT ACCEPTED: C684-1, C618-1 (including a reproduced recovery overlap) and REG on H, D and E passed. C647 failed only on the absent runtime-only Updates view and the manual check (503 `update.check-unavailable`, later 404 `update.target-not-found`), which led to K-8 |
+| Delta 2 | `18851e0b` | ACCEPTED. C647-2 manual check: arm64 answers 503 `update.check-unavailable`, amd64 answers its own result. Delta 1's later 404 came from an abbreviated container ID that the target lookup does not resolve (#724). Other cells carried |
 | Exact main | `7dc570cc` | ACCEPTED: the tree equals `18851e0b`. Deploy, smoke (21/21) and REG on H, D and E passed, as did C684-1 (dedicated delete behind the fallback), C647-2 (standalone manual check) and the C647 API on H. Other cells carried |
 
 Runner faults (fixtures, locators, kit resumes) were fixed inside the runs and
