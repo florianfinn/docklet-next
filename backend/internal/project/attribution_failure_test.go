@@ -15,8 +15,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	activityDTO "github.com/florianfinn/docklet-next/types/activity"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/florianfinn/docklet-next/types/user"
@@ -176,4 +178,36 @@ func TestAttributionWorkspaceCallerPreservesProblem(t *testing.T) {
 	require.Equal(t, attributionCode, problem.Problem.Code)
 	require.Zero(t, f.deploys)
 	require.Zero(t, f.pulls)
+}
+
+// An attribution refusal precedes the deploy point: no lease is kept, and no
+// run row, restore point, retention pin or point evidence survives the refusal.
+func TestAttributionRefusalPrecedesDeployPoint(t *testing.T) {
+	for _, op := range []activity.RuntimeOperation{activity.RuntimeDeployProject, activity.RuntimeRedeployProject} {
+		t.Run(string(op), func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			f.establishBaseline()
+			tags := f.tagWrites
+			f.mu.Lock()
+			f.listFails = true
+			f.mu.Unlock()
+			out := runDeployPoint(t, f, op)
+			require.Equal(t, activityDTO.StatusFailed, out.Status)
+			require.NotNil(t, out.ImageLifecycle)
+			require.Equal(t, attributionCode, out.ImageLifecycle.Code)
+			require.Empty(t, out.ImageLifecycle.RestorePointID)
+			require.Empty(t, out.ImageLifecycle.PointCode)
+			require.Empty(t, lifecyclePoints(t, f))
+			var runs int64
+			require.NoError(t, f.db.Model(&life.Run{}).Where("id = ?", out.ID).Count(&runs).Error)
+			require.Zero(t, runs)
+			f.mu.Lock()
+			require.Equal(t, tags, f.tagWrites)
+			require.Zero(t, f.deploys)
+			f.mu.Unlock()
+			release, err := f.service.imageService.ImageGuard().Acquire(t.Context())
+			require.NoError(t, err, "image lease must be free after the refusal")
+			release()
+		})
+	}
 }

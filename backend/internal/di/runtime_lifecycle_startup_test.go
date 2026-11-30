@@ -122,6 +122,9 @@ func TestRuntimeStartupReconcilesDeployPointsOnHubAndAgent(t *testing.T) {
 					case strings.HasSuffix(path, "/tag"):
 						tags[r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag")] = imageID
 						w.WriteHeader(201)
+					case path == "/containers/json":
+						// Deploy point preparation requires the recorded-input attribution listing.
+						_, _ = w.Write([]byte("[]"))
 					default:
 						http.NotFound(w, r)
 					}
@@ -153,7 +156,8 @@ func TestRuntimeStartupReconcilesDeployPointsOnHubAndAgent(t *testing.T) {
 				snapshot := &life.Snapshot{TargetID: p.ID, TargetIdentity: life.Hash([]any{p.ID, p.CreatedAt, p.Path}), RegistrationID: binding.RegistrationID, RunID: uuid.NewString(), SavedRevision: strings.Repeat("b", 64), Files: []life.File{{Path: "compose.yaml", Content: []byte(source), Present: true}}, Model: &compose.Project{Name: p.Name, WorkingDir: projectPath, ComposeFiles: []string{filepath.Join(projectPath, "compose.yaml")}, Services: compose.Services{"app": {Name: "app", Image: "registry.example.com/app:1.0.0"}}}, Services: map[string]life.ServiceImage{"app": {Reference: "registry.example.com/app:1.0.0", ImageID: imageID, Platform: "linux/amd64", Present: true, Running: true}}}
 				store := life.Store{DB: prior.db}
 				require.NoError(t, store.SaveBaseline(t.Context(), snapshot))
-				prior.projects.PrepareDeployPoint(t.Context(), p.ID, admitted.ActivityID, binding.RegistrationID)
+				_, err = prior.projects.PrepareDeployPoint(t.Context(), p.ID, admitted.ActivityID, binding.RegistrationID)
+				require.NoError(t, err)
 				var run life.Run
 				require.NoError(t, prior.db.First(&run, "id = ?", admitted.ActivityID).Error)
 				require.Nil(t, run.PointCode)

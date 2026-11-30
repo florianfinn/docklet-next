@@ -44,10 +44,15 @@ func (s *ProjectService) acquireDeployPointLease(ctx context.Context) (func(), b
 	}
 }
 
-// PrepareDeployPoint never refuses a deploy. The baseline payload, including
-// workload presence, is historical evidence; current files only check support.
-func (s *ProjectService) PrepareDeployPoint(ctx context.Context, id, run, registration string) {
+// PrepareDeployPoint refuses only when recorded-input attribution is unavailable,
+// before any lease, point or pin; the returned context carries that listing for
+// the deploy. The baseline payload, including workload presence, is historical
+// evidence; current files only check support.
+func (s *ProjectService) PrepareDeployPoint(ctx context.Context, id, run, registration string) (context.Context, error) {
 	ctx = s.composeInputContext(ctx)
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return ctx, err
+	}
 	result := dto.LifecycleResult{RunID: run}
 	defer func() { s.recordLifecycleResult(context.WithoutCancel(ctx), run, &result) }()
 	unavailable := func(code string) {
@@ -60,56 +65,56 @@ func (s *ProjectService) PrepareDeployPoint(ctx context.Context, id, run, regist
 	release, ok := s.acquireDeployPointLease(ctx)
 	if !ok {
 		unavailable("image.busy")
-		return
+		return ctx, nil
 	}
 	defer release()
 	p, err := s.getMutableProject(ctx, id)
 	if err != nil {
 		unavailable("deploy.point-unavailable")
-		return
+		return ctx, nil
 	}
 	model, _, err := s.loadComposeProjectForProject(ctx, p, nil)
 	if err != nil {
 		unavailable("deploy.point-unavailable")
-		return
+		return ctx, nil
 	}
 	if len(model.ComposeFiles) != 1 {
 		unavailable("update.image-binding-unsupported")
-		return
+		return ctx, nil
 	}
 	includes, includeErr := projects.ParseIncludes(model.ComposeFiles[0], nil, false)
 	if includeErr != nil || len(includes) != 0 {
 		unavailable("update.image-binding-unsupported")
-		return
+		return ctx, nil
 	}
 	var row life.Baseline
 	err = s.db.WithContext(ctx).First(&row, "target_id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// No successful deploy through Docklet recorded a baseline yet; this run records it.
 		unavailable("deploy.point-no-baseline")
-		return
+		return ctx, nil
 	}
 	if err != nil {
 		unavailable("update.persistence-failed")
-		return
+		return ctx, nil
 	}
 	if row.TargetIdentity != targetLifecycleIdentity(p) || row.RegistrationID != registration {
 		unavailable("deploy.point-unavailable")
-		return
+		return ctx, nil
 	}
 	saved, err := life.Open(row.Payload)
 	if err != nil || saved.TargetID != id || saved.TargetIdentity != row.TargetIdentity || saved.RegistrationID != registration {
 		unavailable("deploy.point-unavailable")
-		return
+		return ctx, nil
 	}
 	if !deployPointSnapshotSupported(saved, p.Path) {
 		unavailable("update.image-binding-unsupported")
-		return
+		return ctx, nil
 	}
 	c, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		unavailable("deploy.point-unavailable")
-		return
+		return ctx, nil
 	}
 	for _, img := range saved.Images() {
 		if !img.Present {
@@ -118,22 +123,23 @@ func (s *ProjectService) PrepareDeployPoint(ctx context.Context, id, run, regist
 		found, e := c.ImageInspect(ctx, img.ImageID)
 		if e != nil || found.ID != img.ImageID {
 			unavailable("deploy.point-unavailable")
-			return
+			return ctx, nil
 		}
 	}
 	point, err := s.lifecycleStore().Prepare(ctx, saved, run, "", "settled")
 	if err != nil {
 		unavailable("update.persistence-failed")
-		return
+		return ctx, nil
 	}
 	if err = s.lifecyclePinPoint(ctx, point, saved); err != nil {
 		// Incomplete pins are unavailable; metadata-free protections remain cleanup
 		// work until reconciliation can remove every installed retention tag.
 		_ = s.db.WithContext(context.WithoutCancel(ctx)).Delete(&life.Point{}, "id = ?", point.ID).Error
 		unavailable("update.persistence-failed")
-		return
+		return ctx, nil
 	}
 	result.RestorePointID = point.ID
+	return ctx, nil
 }
 
 // Mark immediately before Compose deploy (also used after redeploy's pull).

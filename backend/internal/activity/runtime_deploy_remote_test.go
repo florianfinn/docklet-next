@@ -36,7 +36,7 @@ type deployEvidenceProjects struct {
 	point, code string
 }
 
-func (p *deployEvidenceProjects) PrepareDeployPoint(ctx context.Context, id, run, registration string) {
+func (p *deployEvidenceProjects) PrepareDeployPoint(ctx context.Context, id, run, registration string) (context.Context, error) {
 	row := life.Run{ID: run, PointID: p.point}
 	if p.code != "" {
 		row.PointCode = &p.code
@@ -45,6 +45,7 @@ func (p *deployEvidenceProjects) PrepareDeployPoint(ctx context.Context, id, run
 		panic(err)
 	}
 	dto.RecordLifecycleResult(ctx, dto.LifecycleResult{RunID: run, RestorePointID: p.point, PointCode: p.code})
+	return ctx, nil
 }
 func (p *deployEvidenceProjects) DeployProject(ctx context.Context, id string, actor user.Actor, opts *projectDTO.DeployOptions) error {
 	run := dto.ExecutionIdentityFromContext(ctx).RunID
