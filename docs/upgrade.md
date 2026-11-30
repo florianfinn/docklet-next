@@ -197,6 +197,45 @@ until they are updated:
 - they keep the hard-linked proxy directory read refusal fixed by #665 and miss
   the other executor fixes of this release.
 
+Upgrading to 1.12.0: migration `010_stop_acknowledgement` rekeys
+`runtime_stop_intents` to the container's start generation on the hub and on
+every agent. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. Migrations only move forward,
+and 1.11.0 refuses a schema 10 database: going back to 1.11.0 requires restoring
+the hub's pre-upgrade backup and each agent's pre-upgrade data. A stop intent
+from 1.11.0 is converted at the first sample when its container has not started
+again since the stop, so those stopped stacks stay grey; intents for containers
+that were restarted or removed in the meantime are dropped.
+
+There is no new environment variable. The agent contract moves to 27 (additive)
+and the minimum stays 18. The release default tools helper is now
+`docklet-tools` 0.3.0 (acfs v0.10.4) on hub and agents. An explicit
+`TOOLS_IMAGE` or per-environment `toolsImage` override still wins, including a
+pin to 0.2.0 or another older helper; only a stored `toolsImage` of exactly
+`ghcr.io/florianfinn/docklet-tools:0.1.0` is still reset to the default at
+startup, so pin 0.1.0 with its digest. A deploy or redeploy refused because
+env-file attribution is unavailable now fails before the deploy point and no
+longer reports a `pointCode`.
+
+Update the hub first, then update every agent to 1.12.0 with "Update
+everything" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). Agents on 1.6.0 to 1.11.0 keep working;
+until they are updated:
+- a stop on their hosts follows the earlier rule: the intent uses the start
+  time instead of the start generation, and a stack stop does not acknowledge
+  members that had already exited, so those can stay red;
+- when their container listing fails, deploy, redeploy, service update and
+  image lifecycle keep the earlier fallback instead of refusing with
+  `compose.env-attribution-unavailable`;
+- their default volume helper stays the one of their release (0.2.0 with acfs
+  v0.6.2) unless an override selects another;
+- project file copies, backups and restores still fail on files with set-ID or
+  sticky bits, and they miss this release's dependency security updates and
+  other agent fixes.
+
+Image update rows that an earlier release overwrote with another platform's
+check keep that platform until the next check rewrites them.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
