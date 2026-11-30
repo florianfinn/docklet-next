@@ -57,8 +57,8 @@ async function overviewFixture(staleHost = false) {
   return { ...f, data };
 }
 
-function overview(data: SecurityOverview) {
-  return <OverviewTab {...data} history={[]} stacks={[]} hosts={new Map()} animate={false} onFocus={vi.fn()} />;
+function overview(data: SecurityOverview, onFocus = vi.fn()) {
+  return <OverviewTab {...data} history={[]} stacks={[]} hosts={new Map()} animate={false} onFocus={onFocus} />;
 }
 
 function metric(label: string) {
@@ -105,10 +105,18 @@ describe.each(["en-US", "de"] as const)("overview counts in %s", (locale) => {
     expect(f.data.findings.some((finding) => finding.hostId === "second" && finding.id === "CVE-2026-9900")).toBe(true);
     setAppLocale(locale);
     const settingsRead = vi.spyOn(f.adapter, "getScanSettings");
-    renderWithApp(overview(f.data), f.adapter);
+    // Stale findings come first, so only the readable filter keeps them out of the risk driver.
+    const stale = f.data.findings.filter((finding) => finding.hostId === "second");
+    const findings = [...stale, ...f.data.findings.filter((finding) => finding.hostId !== "second")];
+    const onFocus = vi.fn();
+    renderWithApp(overview({ ...f.data, findings }, onFocus), f.adapter);
     await waitFor(() => expect(settingsRead).toHaveBeenCalled());
     await act(async () => { await Promise.all(settingsRead.mock.results.map((result) => result.value)); });
     expect(metric(ignoreUnfixed ? t.strip.reported : t.strip.fixable).querySelector("dd > span")?.textContent).toBe(ignoreUnfixed ? "8" : "7");
+    if (!ignoreUnfixed) expect(metric(t.strip.fixable).textContent?.includes(t.strip.fixableSub.replace("{total}", "8"))).toBe(true);
+    const driver = screen.getByRole("button", { name: new RegExp(`^${t.risk.driver.replace("{id}", "CVE-2026-0001").replace("{image}", "example:1.0.0")}`) });
+    await act(async () => { driver.click(); });
+    expect(onFocus.mock.calls).toEqual([["CVE-2026-0001"]]);
     expect(metric(t.strip.critical).querySelector("dd > span")?.textContent).toBe("2");
     expect(metric(t.strip.high).querySelector("dd > span")?.textContent).toBe("1");
     expect(metric(t.strip.images).querySelector("dd > span")?.textContent).toBe(locale === "de" ? "4 von 5 Images" : "4 of 5 images");
@@ -173,6 +181,15 @@ it.each(["denied", "missing", "error", "pending"] as const)("keeps the fixable t
     await act(async () => { resolve(); });
     expect((await screen.findByText(enSecurity.strip.onlyFixable)) !== null).toBe(true);
   }
+});
+
+it("skips a malformed image id instead of failing the overview", async () => {
+  const f = await overviewFixture();
+  setAppLocale("en-US");
+  const malformed = { ...f.data.images[0]!, id: "malformed-id" };
+  renderWithApp(overview({ ...f.data, images: [...f.data.images, malformed] }), f.adapter);
+  expect(metric(enSecurity.strip.images).querySelector("dd > span")?.textContent).toBe("5 of 6 images");
+  expect(screen.getByText(enSecurity.top).parentElement!.querySelectorAll("ol li").length).toBe(6);
 });
 
 it("renders the demo overview without scan settings", async () => {
