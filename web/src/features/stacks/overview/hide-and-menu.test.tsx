@@ -81,6 +81,14 @@ describe("origin filters", () => {
   });
 });
 
+describe("status preselect", () => {
+  it("opens the stack list with the updates filter from the dashboard link", async () => {
+    renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"]);
+    const group = await screen.findByRole("radiogroup", { name: "Statusfilter" });
+    expect(within(group).getByRole("radio", { name: "Updates" }).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
 describe("page bounds", () => {
   it("keeps the topology full width and bounds lists, details and forms", () => {
     expect(["/networks", "/stacks", "/images", "/stacks/home", "/volumes/v1", "/dashboard", "/settings/general"].map(pageWidth)).toEqual(["full", "lists", "lists", "detail", "detail", "dashboard", "narrow"]);

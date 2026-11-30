@@ -255,7 +255,7 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
         </div>
         <div className="flex flex-wrap gap-2">
           <ProblemsChip attention={attention} breakdown={breakdown} />
-          <PulseChip tone={updates ? "warn" : "ok"} icon={<Download />} to="/stacks">
+          <PulseChip tone={updates ? "warn" : "ok"} icon={<Download />} to="/stacks?status=updates">
             {t("chips.updates", { count: updates })}
           </PulseChip>
           <PulseChip tone={online === hosts.length ? "ok" : "err"} icon={<ServerCog />} to="/hosts">

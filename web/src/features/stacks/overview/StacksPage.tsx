@@ -6,7 +6,7 @@ import { InventoryNotice } from "../InventoryNotice";
 import { unreadableRows } from "@/domain/unreadable";
 import { AlertTriangle, Download, Layers, Play, Plus, RefreshCw, RotateCw, Square } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useTranslations } from "use-intl";
 
 import { stackStatus } from "@/domain/status";
@@ -56,7 +56,12 @@ export default function StacksPage() {
   // Administrator-only actions are hidden for users (simple-users §4).
   const isUser = useIsUser();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [params] = useSearchParams();
+  // Links from the dashboard can preselect a status (`?status=updates`); the choice then stays local.
+  const [status, setStatus] = useState<StatusFilter>(() => {
+    const s = params.get("status");
+    return s === "running" || s === "problem" || s === "updates" || s === "stopped" ? s : "all";
+  });
   const [sort, setSort] = useState<StackSort>(DEFAULT_STACK_SORT);
   const [hostDir, setHostDir] = useState<SortDir>("asc");
   const [labels, setLabels] = useState<string[]>([]);
