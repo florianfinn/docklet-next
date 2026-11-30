@@ -60,7 +60,7 @@ func TestVolumeWorkspaceWalkDecodesOldAndNewHelperRecords(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(vol, "app.conf"), []byte("contents"), 0o640))
 	var current, old strings.Builder
 	count := 0
-	require.NoError(t, acfs.Walk(t.Context(), vol, "/", func(entry types.Entry) error {
+	_, walkErr := (acfs.Root{Path: vol}).Walk(t.Context(), "/", types.WalkOptions{}, func(entry types.Entry) error {
 		count++
 		record, err := json.Marshal(types.WalkRecord{Version: types.ProtocolVersion, Entry: &entry})
 		if err != nil {
@@ -85,7 +85,8 @@ func TestVolumeWorkspaceWalkDecodesOldAndNewHelperRecords(t *testing.T) {
 		}
 		old.Write(append(legacy, '\n'))
 		return nil
-	}))
+	})
+	require.NoError(t, walkErr)
 	trailer := `{"end":true,"count":` + strconv.Itoa(count) + `,"version":2}` + "\n"
 	oldTree, err := decodeVolumeWorkspaceWalkInternal(strings.NewReader(old.String()+trailer), 100, 1<<20)
 	require.NoError(t, err)

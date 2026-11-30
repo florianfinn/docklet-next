@@ -190,7 +190,7 @@
   ],
   "embeddedInventory": {
     "path": "docs/provenance/tools-embedded.json",
-    "sha256": "c7d11a82900cac4fa2d96d158e40787b5617d117edae88d59f42517f2ed40b96"
+    "sha256": "1a0dbec92441881c7661339039fed6fa5fcc213ea1e8a1b0e0fcc60f4a85cf02"
   },
   "dependencyAssessment": "Trivy: exact amd64/arm64 release binary build metadata and 460-module release SBOM plus two actual linked module versions absent from that SBOM; exact legal texts and source forms in dependencyInventory. acfs and BusyBox: source/compiled package graph (acfs links golang.org/x/sys/unix from the pinned offline module), static C link map and embedded libc/compiler notices in embeddedInventory. docklet-probe: original Apache-2.0 independent module with no external packages; source hashes, compiled package graph and binary build information in embeddedInventory."
 }

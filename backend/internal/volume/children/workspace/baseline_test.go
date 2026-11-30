@@ -65,7 +65,7 @@ func TestVolumeUpdateBaselineContentGuard(t *testing.T) {
 				case "read":
 					limit, err := strconv.ParseInt(cmd[len(cmd)-1], 10, 64)
 					require.NoError(t, err)
-					reader, size, err := acfs.OpenRead(ctx, root, cmd[5], limit)
+					reader, size, err := (acfs.Root{Path: root}).OpenRead(ctx, cmd[5], limit)
 					if err != nil {
 						return "", "", err
 					}
@@ -80,7 +80,7 @@ func TestVolumeUpdateBaselineContentGuard(t *testing.T) {
 					require.NoError(t, err)
 					var manifest types.ApplyManifest
 					require.NoError(t, json.Unmarshal(data, &manifest))
-					count, err := acfs.Apply(ctx, root, staging, manifest)
+					count, err := (acfs.Root{Path: root}).Apply(ctx, (acfs.Root{Path: staging}), manifest)
 					if err != nil {
 						return "", "", err
 					}
@@ -159,7 +159,7 @@ func TestVolumeBaselineAfterOrderedRename(t *testing.T) {
 				require.NoError(t, err)
 				var manifest types.ApplyManifest
 				require.NoError(t, json.Unmarshal(data, &manifest))
-				count, err := acfs.Apply(ctx, root, staging, manifest)
+				count, err := (acfs.Root{Path: root}).Apply(ctx, (acfs.Root{Path: staging}), manifest)
 				require.NoError(t, err)
 				applies++
 				response, err := json.Marshal(types.ApplyResponse{Version: types.ProtocolVersion, Applied: count})

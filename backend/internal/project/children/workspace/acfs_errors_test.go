@@ -56,12 +56,12 @@ func TestWorkspaceErrorsFromRealACFSProducers(t *testing.T) {
 		err  error
 		kind error
 	}{
-		{"rename directory onto a non-empty directory", acfs.Rename(ctx, root, "/empty", "/full"), common.ErrProjectWorkspaceConflict},
-		{"rename file onto an empty directory", acfs.Rename(ctx, root, "/other", "/empty"), common.ErrProjectWorkspaceConflict},
-		{"write below an escaping directory symlink", acfs.Write(ctx, root, "/escape/x", []byte("x"), acfs.WriteOptions{Mode: 0o644}), common.ErrProjectWorkspaceForbidden},
-		{"in-place write onto an escaping symlink", acfs.Write(ctx, root, "/escape", []byte("x"), acfs.WriteOptions{Mode: 0o644, InPlace: true}), common.ErrProjectWorkspaceForbidden},
-		{"read a FIFO", func() error { _, err := acfs.ReadFile(ctx, root, "/pipe"); return err }(), common.ErrProjectWorkspaceBadRequest},
-		{"write onto a directory", acfs.Write(ctx, root, "/empty", []byte("x"), acfs.WriteOptions{Mode: 0o644, InPlace: true}), common.ErrProjectWorkspaceBadRequest},
+		{"rename directory onto a non-empty directory", (acfs.Root{Path: root}).Rename(ctx, "/empty", "/full"), common.ErrProjectWorkspaceConflict},
+		{"rename file onto an empty directory", (acfs.Root{Path: root}).Rename(ctx, "/other", "/empty"), common.ErrProjectWorkspaceConflict},
+		{"write below an escaping directory symlink", (acfs.Root{Path: root}).Write(ctx, "/escape/x", []byte("x"), acfs.WriteOptions{Mode: 0o644}), common.ErrProjectWorkspaceForbidden},
+		{"in-place write onto an escaping symlink", (acfs.Root{Path: root}).Write(ctx, "/escape", []byte("x"), acfs.WriteOptions{Mode: 0o644, InPlace: true}), common.ErrProjectWorkspaceForbidden},
+		{"read a FIFO", func() error { _, err := (acfs.Root{Path: root}).ReadFile(ctx, "/pipe"); return err }(), common.ErrProjectWorkspaceBadRequest},
+		{"write onto a directory", (acfs.Root{Path: root}).Write(ctx, "/empty", []byte("x"), acfs.WriteOptions{Mode: 0o644, InPlace: true}), common.ErrProjectWorkspaceBadRequest},
 		{"staged file replaced during a write", fmt.Errorf("write: %w", acfs.ErrReplaced), common.ErrProjectWorkspaceBadRequest},
 	}
 	for _, tc := range cases {

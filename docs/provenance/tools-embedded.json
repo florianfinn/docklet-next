@@ -31,7 +31,6 @@
       "third_party/arcane/acfs/acfs.go": "9e2c15ccf198325ea48e1e1716196ae7baa3e8e27dd2b5b83a206482234b9da8",
       "third_party/arcane/acfs/apply.go": "c1c1e63502faa604bbd337699736ed2ceb7e2ac762c95f6d58dd57c2e2c3a49c",
       "third_party/arcane/acfs/attr.go": "e1f8ec798d803307fed9e1e5aaa67294ca99e3c96da2ba5cfd077e47e0c5a5ce",
-      "third_party/arcane/acfs/compat.go": "7569c6170896b727fa196025cef10b09891873d455bdeb93ef53bfbb2eb73d00",
       "third_party/arcane/acfs/copy.go": "f9b709a84948395dcc58caded7585c8f8bfb5297f7b8793710963ffa5cd46b95",
       "third_party/arcane/acfs/dir.go": "aa3ad393dd2862c3dfca22fa7350e318f7dc0c9f83062bd9337ce6f78897875d",
       "third_party/arcane/acfs/dir_linux.go": "59b76282de98fc74293a3586da78450e5bc0a4ea3aadefd449ce06eabb5cec1e",

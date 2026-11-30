@@ -22,6 +22,7 @@ import (
 	"github.com/florianfinn/docklet-next/types/user"
 	"github.com/moby/moby/client"
 	"go.getarcane.app/acfs"
+	acfstypes "go.getarcane.app/acfs/types"
 	"os"
 	"path/filepath"
 )
@@ -337,7 +338,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 }
 func (s *ProjectService) preflightLifecycleWrites(ctx context.Context, p *Project, snap *life.Snapshot) error {
 	for _, f := range snap.Files {
-		entry, err := acfs.Stat(ctx, p.Path, "/"+f.Path, false)
+		entry, err := (acfs.Root{Path: p.Path}).Stat(ctx, "/"+f.Path, acfstypes.StatOptions{})
 		if errors.Is(err, os.ErrNotExist) {
 			if !f.Present {
 				continue
@@ -346,7 +347,7 @@ func (s *ProjectService) preflightLifecycleWrites(ctx context.Context, p *Projec
 			if parent == "." {
 				parent = ""
 			}
-			entry, err = acfs.Stat(ctx, p.Path, "/"+parent, false)
+			entry, err = (acfs.Root{Path: p.Path}).Stat(ctx, "/"+parent, acfstypes.StatOptions{})
 			if err == nil && entry.IsDirectory && !entry.IsSymlink && os.FileMode(entry.UnixMode).Perm()&0222 != 0 {
 				continue
 			}

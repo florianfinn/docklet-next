@@ -230,11 +230,11 @@ func GenerateManagerClientMTLSAssetsWithContext(ctx context.Context, cfg *Config
 // readGeneratedAssetInternal reads a file Arcane itself wrote under the
 // generated-assets directory, confined to that root.
 func readGeneratedAssetInternal(ctx context.Context, assetsDir, absPath string) ([]byte, error) {
-	logicalPath, err := acfs.LogicalPath(assetsDir, absPath)
+	logicalPath, err := (acfs.Root{Path: assetsDir}).LogicalPath(absPath)
 	if err != nil {
 		return nil, err
 	}
-	return acfs.ReadFile(ctx, assetsDir, logicalPath)
+	return (acfs.Root{Path: assetsDir}).ReadFile(ctx, logicalPath)
 }
 
 func managerMTLSEnrollmentStateInternal(cfg *Config, envID string, now time.Time) (bool, bool, error) {
@@ -331,7 +331,7 @@ func EnsureAgentMTLSAssets(ctx context.Context, cfg *Config) error {
 		needsEnrollment, reason := agentMTLSAssetsNeedEnrollmentInternal(certPath, keyPath, time.Now())
 		if !needsEnrollment {
 			if !fileExistsInternal(filepath.Join(assetsDir, generatedMTLSEnrolledName)) {
-				if writeErr := acfs.Write(ctx, assetsDir, "/"+generatedMTLSEnrolledName, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), acfs.WriteOptions{Mode: 0o600}); writeErr != nil {
+				if writeErr := (acfs.Root{Path: assetsDir}).Write(ctx, "/"+generatedMTLSEnrolledName, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), acfs.WriteOptions{Mode: 0o600}); writeErr != nil {
 					return fmt.Errorf("failed to write edge mTLS enrollment marker: %w", writeErr)
 				}
 			}
@@ -402,7 +402,7 @@ func enrollAgentMTLSAssetsInternal(ctx context.Context, cfg *Config, assetsDir, 
 	}
 	for _, file := range enrollResp.Files {
 		perm := kit.Ternary(strings.TrimSpace(file.Permissions) == "0600", 0o600, utils.FilePerm)
-		if writeErr := acfs.Write(ctx, assetsDir, "/"+filepath.Base(file.Name), []byte(file.Content), acfs.WriteOptions{Mode: perm}); writeErr != nil {
+		if writeErr := (acfs.Root{Path: assetsDir}).Write(ctx, "/"+filepath.Base(file.Name), []byte(file.Content), acfs.WriteOptions{Mode: perm}); writeErr != nil {
 			return fmt.Errorf("failed to write edge mTLS asset %s: %w", file.Name, writeErr)
 		}
 	}
@@ -410,7 +410,7 @@ func enrollAgentMTLSAssetsInternal(ctx context.Context, cfg *Config, assetsDir, 
 	if needsEnrollment {
 		return fmt.Errorf("edge mTLS enrollment wrote unusable assets: %s", reason)
 	}
-	if writeErr2 := acfs.Write(ctx, assetsDir, "/"+generatedMTLSEnrolledName, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), acfs.WriteOptions{Mode: 0o600}); writeErr2 != nil {
+	if writeErr2 := (acfs.Root{Path: assetsDir}).Write(ctx, "/"+generatedMTLSEnrolledName, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), acfs.WriteOptions{Mode: 0o600}); writeErr2 != nil {
 		return fmt.Errorf("failed to write edge mTLS enrollment marker: %w", writeErr2)
 	}
 
@@ -755,8 +755,8 @@ func ensureManagerCAInternal(ctx context.Context, assetsDir string) (string, str
 	if generatedCAReadyInternal(caCertPath, caKeyPath) {
 		return caCertPath, caKeyPath, false, nil
 	}
-	_ = acfs.Remove(ctx, assetsDir, "/"+generatedMTLSCACertFileName)
-	_ = acfs.Remove(ctx, assetsDir, "/"+generatedMTLSCAKeyFileName)
+	_ = (acfs.Root{Path: assetsDir}).Remove(ctx, "/"+generatedMTLSCACertFileName)
+	_ = (acfs.Root{Path: assetsDir}).Remove(ctx, "/"+generatedMTLSCAKeyFileName)
 
 	privateKey, err := certgen.GenerateMLDSA87PrivateKey()
 	if err != nil {
@@ -829,7 +829,7 @@ func ensureClientCertificateInternal(ctx context.Context, assetsDir, envID, envN
 
 	safeEnvID := generatedAssetNameSanitizer.ReplaceAllString(strings.TrimSpace(envID), "_")
 	clientDir := filepath.Join(assetsDir, generatedClientMTLSSubdir, safeEnvID)
-	if mkdirAllErr := acfs.MkdirAll(ctx, assetsDir, path.Join("/", generatedClientMTLSSubdir, safeEnvID), utils.DirPerm); mkdirAllErr != nil {
+	if mkdirAllErr := (acfs.Root{Path: assetsDir}).MkdirAll(ctx, path.Join("/", generatedClientMTLSSubdir, safeEnvID), utils.DirPerm); mkdirAllErr != nil {
 		return "", "", false, fmt.Errorf("failed to create client cert dir: %w", mkdirAllErr)
 	}
 	unlock, err := lockEdgeMTLSPathInternal(ctx, clientDir, ".client.lock")
@@ -848,8 +848,8 @@ func ensureClientCertificateInternal(ctx context.Context, assetsDir, envID, envN
 		if validateGeneratedClientCertificateErr := validateGeneratedClientCertificateInternal(clientCertPath, clientKeyPath, "", expectedURISAN); validateGeneratedClientCertificateErr == nil {
 			return clientCertPath, clientKeyPath, false, nil
 		}
-		_ = acfs.Remove(ctx, clientDir, "/"+generatedMTLSClientCertName)
-		_ = acfs.Remove(ctx, clientDir, "/"+generatedMTLSClientKeyName)
+		_ = (acfs.Root{Path: clientDir}).Remove(ctx, "/"+generatedMTLSClientCertName)
+		_ = (acfs.Root{Path: clientDir}).Remove(ctx, "/"+generatedMTLSClientKeyName)
 	}
 
 	privateKey, err := generateKeyLikeInternal(caKey)

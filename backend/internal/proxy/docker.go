@@ -83,7 +83,7 @@ func (d *DockerRuntime) Source(ctx context.Context, c container.InspectResponse,
 		source.Kind = dto.NamedVolume
 		helperOnly(&source)
 	case mount.TypeBind:
-		if logical, lerr := acfs.LogicalPath(d.projects(), m.Source); lerr == nil {
+		if logical, lerr := (acfs.Root{Path: d.projects()}).LogicalPath(m.Source); lerr == nil {
 			source.Kind = dto.ProjectSource
 			// Shown relative to the projects directory; "." is the directory itself.
 			source.ProjectPath = strings.TrimPrefix(path.Clean("/"+logical), "/")

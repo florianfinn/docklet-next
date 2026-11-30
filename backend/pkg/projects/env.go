@@ -237,7 +237,7 @@ func withConventionalTransientValidationEnvFile(ctx context.Context, projectPath
 			case originalExists:
 				restoreErr = WriteProjectFile(ctx, projectPath, projectPath, ".env", string(originalContent))
 			default:
-				restoreErr = acfs.Remove(ctx, projectPath, "/.env")
+				restoreErr = (acfs.Root{Path: projectPath}).Remove(ctx, "/.env")
 			}
 
 			if restoreErr != nil && !os.IsNotExist(restoreErr) {

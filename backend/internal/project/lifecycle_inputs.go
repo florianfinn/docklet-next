@@ -28,6 +28,7 @@ import (
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/florianfinn/docklet-next/types/user"
 	"go.getarcane.app/acfs"
+	acfstypes "go.getarcane.app/acfs/types"
 	updatertypes "go.getarcane.app/updater/types"
 	"go.yaml.in/yaml/v4"
 )
@@ -72,7 +73,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if relErr != nil || primaryRel == ".." || strings.HasPrefix(primaryRel, "../") {
 		return nil, bindingFailure("", "outside-project")
 	}
-	source, readErr := acfs.ReadFile(ctx, p.Path, "/"+filepath.ToSlash(primaryRel))
+	source, readErr := (acfs.Root{Path: p.Path}).ReadFile(ctx, "/"+filepath.ToSlash(primaryRel))
 	if errors.Is(readErr, os.ErrNotExist) {
 		return nil, bindingFailure("", "file-missing")
 	}
@@ -144,7 +145,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
 				return nil, bindingFailure("", "outside-project")
 			}
-			content, e := acfs.ReadFile(ctx, p.Path, "/"+filepath.ToSlash(rel))
+			content, e := (acfs.Root{Path: p.Path}).ReadFile(ctx, "/"+filepath.ToSlash(rel))
 			present := true
 			if errors.Is(e, os.ErrNotExist) && rel == ".env" {
 				present = false
@@ -212,7 +213,9 @@ func lifecycleYAMLHas(n *yaml.Node, key string) bool {
 }
 
 // lifecycleWriteFile keeps the confined in-place writer replaceable in fault tests.
-var lifecycleWriteFile = acfs.Write
+var lifecycleWriteFile = func(ctx context.Context, rootPath, logicalPath string, data []byte, options acfs.WriteOptions) error {
+	return acfs.Root{Path: rootPath}.Write(ctx, logicalPath, data, options)
+}
 
 func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current, desired *life.Snapshot, actor user.Actor) error {
 	s.contentMu.Lock()
@@ -235,14 +238,14 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 		if !f.Present {
 			continue
 		}
-		if _, err := acfs.LogicalPath(root, p.Path); err != nil {
+		if _, err := (acfs.Root{Path: root}).LogicalPath(p.Path); err != nil {
 			return lifecycleFailure("update.target-changed")
 		}
 		if err := s.checkLifecycleExternal(ctx, current, desired); err != nil {
 			return err
 		}
 		mode := os.FileMode(0600)
-		entry, statErr := acfs.Stat(ctx, p.Path, "/"+f.Path, false)
+		entry, statErr := (acfs.Root{Path: p.Path}).Stat(ctx, "/"+f.Path, acfstypes.StatOptions{})
 		if statErr == nil {
 			if entry.IsSymlink || entry.IsDirectory {
 				return lifecycleFailure("update.target-changed")
@@ -271,7 +274,7 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 				return err
 			}
 			lifecycleMarkRecoveryEffect(ctx)
-			if err := acfs.Remove(ctx, p.Path, "/"+f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := (acfs.Root{Path: p.Path}).Remove(ctx, "/"+f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return lifecycleFailure("update.target-changed")
 			}
 		}

@@ -21,6 +21,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/cli"
 	"go.getarcane.app/acfs"
 	"go.getarcane.app/acfs/atomic"
+	acfstypes "go.getarcane.app/acfs/types"
 	kit "go.getarcane.app/kit/pkg"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
@@ -72,7 +73,7 @@ func detectExistingComposeFileInternal(ctx context.Context, projectsRoot, dir st
 // and uses the existing name if found, otherwise defaults to compose.yaml
 // projectsRoot is the allowed root directory to prevent path traversal attacks
 func WriteComposeFile(ctx context.Context, projectsRoot, dirPath, content string) error {
-	if _, err := acfs.LogicalPath(projectsRoot, dirPath); err != nil {
+	if _, err := (acfs.Root{Path: projectsRoot}).LogicalPath(dirPath); err != nil {
 		return fmt.Errorf("refusing to write compose file: path outside projects root: %w", err)
 	}
 
@@ -86,12 +87,12 @@ func WriteComposeFile(ctx context.Context, projectsRoot, dirPath, content string
 	mode := utils.FilePerm
 	if existingFile := detectExistingComposeFileInternal(ctx, projectsRoot, dirPath); existingFile != "" {
 		composeFileName = filepath.Base(existingFile)
-		if entry, statErr := acfs.Stat(ctx, dirPath, "/"+composeFileName, false); statErr == nil {
+		if entry, statErr := (acfs.Root{Path: dirPath}).Stat(ctx, "/"+composeFileName, acfstypes.StatOptions{}); statErr == nil {
 			mode = os.FileMode(entry.UnixMode).Perm()
 		}
 	}
 
-	if err := acfs.Write(ctx, dirPath, "/"+composeFileName, []byte(content), acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
+	if err := (acfs.Root{Path: dirPath}).Write(ctx, "/"+composeFileName, []byte(content), acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
 		return fmt.Errorf("failed to write compose file: %w", err)
 	}
 
@@ -99,7 +100,7 @@ func WriteComposeFile(ctx context.Context, projectsRoot, dirPath, content string
 }
 
 func WriteProjectFile(ctx context.Context, projectsRoot, dirPath, fileName, content string) error {
-	if _, err := acfs.LogicalPath(projectsRoot, dirPath); err != nil {
+	if _, err := (acfs.Root{Path: projectsRoot}).LogicalPath(dirPath); err != nil {
 		return fmt.Errorf("refusing to write project file: path outside projects root: %w", err)
 	}
 
@@ -122,7 +123,7 @@ func WriteProjectFile(ctx context.Context, projectsRoot, dirPath, fileName, cont
 	}
 
 	logicalPath := "/" + fileName
-	entry, statErr := acfs.Stat(ctx, dirPath, logicalPath, false)
+	entry, statErr := (acfs.Root{Path: dirPath}).Stat(ctx, logicalPath, acfstypes.StatOptions{})
 	switch {
 	case statErr == nil && entry.IsSymlink:
 		// Only .env is written through a symlink (handled above); every other
@@ -134,7 +135,7 @@ func WriteProjectFile(ctx context.Context, projectsRoot, dirPath, fileName, cont
 
 	mode := utils.FilePerm
 	if statErr == nil {
-		existingContent, readErr := acfs.ReadFile(ctx, dirPath, logicalPath)
+		existingContent, readErr := (acfs.Root{Path: dirPath}).ReadFile(ctx, logicalPath)
 		if readErr == nil && string(existingContent) == content {
 			return nil
 		}
@@ -144,7 +145,7 @@ func WriteProjectFile(ctx context.Context, projectsRoot, dirPath, fileName, cont
 		mode = os.FileMode(entry.UnixMode).Perm()
 	}
 
-	if err := acfs.Write(ctx, dirPath, logicalPath, []byte(content), acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
+	if err := (acfs.Root{Path: dirPath}).Write(ctx, logicalPath, []byte(content), acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
 		return fmt.Errorf("failed to write project file %s: %w", fileName, err)
 	}
 
@@ -205,7 +206,7 @@ func resolveEnvFileWriteTargetInternal(envPath string) (writePath string, perm o
 }
 
 func RemoveProjectFile(ctx context.Context, projectsRoot, dirPath, fileName string) error {
-	if _, err := acfs.LogicalPath(projectsRoot, dirPath); err != nil {
+	if _, err := (acfs.Root{Path: projectsRoot}).LogicalPath(dirPath); err != nil {
 		return fmt.Errorf("refusing to remove project file: path outside projects root: %w", err)
 	}
 
@@ -213,7 +214,7 @@ func RemoveProjectFile(ctx context.Context, projectsRoot, dirPath, fileName stri
 		return fmt.Errorf("invalid project file name %q", fileName)
 	}
 
-	if err := acfs.Remove(ctx, dirPath, "/"+fileName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := (acfs.Root{Path: dirPath}).Remove(ctx, "/"+fileName); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("failed to remove project file %s: %w", fileName, err)
 	}
 
@@ -221,11 +222,11 @@ func RemoveProjectFile(ctx context.Context, projectsRoot, dirPath, fileName stri
 }
 
 func EnsureEnvFile(ctx context.Context, projectsRoot, dirPath string) error {
-	if _, err := acfs.LogicalPath(projectsRoot, dirPath); err != nil {
+	if _, err := (acfs.Root{Path: projectsRoot}).LogicalPath(dirPath); err != nil {
 		return fmt.Errorf("refusing to create env file: path outside projects root: %w", err)
 	}
 
-	exists, err := acfs.Exists(ctx, dirPath, "/.env")
+	exists, err := (acfs.Root{Path: dirPath}).Exists(ctx, "/.env")
 	if err != nil {
 		return fmt.Errorf("failed to stat env file: %w", err)
 	}
@@ -314,7 +315,7 @@ func RollbackRenamedProjectDirectory(ctx context.Context, oldPath, newPath strin
 		// case the move crosses roots and cannot be a confined rename.
 		var renameErr error
 		if parent := filepath.Dir(newPath); parent == filepath.Dir(oldPath) {
-			renameErr = acfs.Rename(ctx, parent, "/"+filepath.Base(newPath), "/"+filepath.Base(oldPath))
+			renameErr = (acfs.Root{Path: parent}).Rename(ctx, "/"+filepath.Base(newPath), "/"+filepath.Base(oldPath))
 		} else {
 			renameErr = os.Rename(newPath, oldPath)
 		}
@@ -334,12 +335,12 @@ func relocateRenameConflictDirectoryInternal(ctx context.Context, localPath stri
 	now := time.Now().UTC().UnixNano()
 	for attempt := range 10 {
 		conflictName := fmt.Sprintf(".%s.rename-conflict-%d-%d", base, now, attempt)
-		if exists, err := acfs.Exists(ctx, parent, "/"+conflictName); err != nil {
+		if exists, err := (acfs.Root{Path: parent}).Exists(ctx, "/"+conflictName); err != nil {
 			return "", fmt.Errorf("check conflict path: %w", err)
 		} else if exists {
 			continue
 		}
-		if err := acfs.Rename(ctx, parent, "/"+base, "/"+conflictName); err != nil {
+		if err := (acfs.Root{Path: parent}).Rename(ctx, "/"+base, "/"+conflictName); err != nil {
 			return "", fmt.Errorf("relocate project rename target path: %w", err)
 		}
 		return filepath.Join(parent, conflictName), nil
