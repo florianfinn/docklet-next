@@ -58,7 +58,8 @@ export default function ContainersPage() {
     const o = params.get("origin");
     return o === "compose" || o === "standalone" || o === "unraid" || o === "unknown" ? o : "all";
   });
-  const [sort, setSort] = useState<ContainerSort>(DEFAULT_CONTAINER_SORT);
+  // `?sort=update` from the dashboard updates chip puts pending updates first; the choice then stays local.
+  const [sort, setSort] = useState<ContainerSort>(() => (params.get("sort") === "update" ? { key: "update", dir: containerSortDefaultDir("update") } : DEFAULT_CONTAINER_SORT));
   const [hostDir, setHostDir] = useState<SortDir>("asc");
   const [metric, setMetric] = useState<LoadMetric>("cpu");
   const onSort = (key: ContainerSortKey) => setSort((s) => nextSort(s, key, containerSortDefaultDir));
