@@ -443,7 +443,8 @@ retain their previous behaviour. Historical v26 manifest bytes remain frozen.
 ## Outside-project binding path
 
 Contract v28 adds an optional `path` to `ImageProblem.binding`. Only the
-`outside-project` reason sets it: the input as written in the Compose file, or
-relative to the stack directory once Docklet resolved it. The UI names that
-input and keeps the generic text when an older agent omits it. The minimum
+`outside-project` reason sets it, and only for a literal `env_file`, `configs`
+or `secrets` path as written in the Compose file of at most 512 bytes. Resolved
+inputs may carry interpolated values or host translations, so they stay
+unnamed. The UI names the input and otherwise keeps the generic text. The minimum
 agent contract remains 18; historical v27 manifest bytes remain frozen.

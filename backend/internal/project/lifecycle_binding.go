@@ -30,22 +30,14 @@ func bindingFailure(service, reason string) *imageDTO.OperationError {
 	return problem
 }
 
-// outsideFailure names the input that lies outside the stack directory.
+// outsideFailure names an input as written in the Compose file. Resolved paths may
+// carry interpolated values or host translations, so callers pass "" for them.
 func outsideFailure(path string) *imageDTO.OperationError {
 	problem := bindingFailure("", "outside-project")
-	if len(path) > 512 {
-		path = strings.ToValidUTF8(path[:512], "")
+	if len(path) <= 512 {
+		problem.Problem.Binding.Path = path
 	}
-	problem.Problem.Binding.Path = path
 	return problem
-}
-
-// outsideRelative reports a resolved path relative to the stack directory.
-func outsideRelative(projectPath, path string) string {
-	if rel, err := filepath.Rel(projectPath, path); err == nil {
-		return filepath.ToSlash(rel)
-	}
-	return filepath.ToSlash(path)
 }
 
 var bindingVariable = regexp.MustCompile(`\$(?:\{)?([A-Za-z_][A-Za-z0-9_]{0,127})`)
