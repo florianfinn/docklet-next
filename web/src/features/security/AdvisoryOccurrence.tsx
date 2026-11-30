@@ -2,7 +2,7 @@
 // Revision: 2c49b8db789d39b644e27a85a09e277707b4fe12
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original exact occurrence actions, split from AdvisoryContent. M21 #437: advisory detail. M51 #737: compact occurrence facts and inline-expand ignore reason.
+// Deviations: Original exact occurrence actions, split from AdvisoryContent. M21 #437: advisory detail. M51 #737: compact occurrence facts and inline-expand ignore reason with focus return.
 
 import { ArrowRight } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -27,8 +27,13 @@ export function AdvisoryOccurrence({ hostId, occurrence: o, selected, usageAvail
   // The reason field stays hidden until the operator starts an ignore; typed text survives refetches.
   const [open, setOpen] = useState(false), [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(false);
-  const reasonId = useId(), input = useRef<HTMLInputElement>(null), opened = useRef(false);
-  useEffect(() => { if (open && !opened.current) input.current?.focus(); opened.current = open; }, [open]);
+  const reasonId = useId(), input = useRef<HTMLInputElement>(null), trigger = useRef<HTMLButtonElement>(null), opened = useRef(false), returnFocus = useRef(false);
+  // Focus moves into the revealed field and, after Cancel, back to the trigger that replaced it.
+  useEffect(() => {
+    if (open && !opened.current) input.current?.focus();
+    if (!open && returnFocus.current) { returnFocus.current = false; trigger.current?.focus(); }
+    opened.current = open;
+  }, [open]);
   const act = async () => {
     setBusy(true); setError(false);
     try {
@@ -50,7 +55,7 @@ export function AdvisoryOccurrence({ hostId, occurrence: o, selected, usageAvail
       </span>
       <ToneBadge tone={tone} className="h-5 px-1.5 text-[11px]">{t(`severities.${severity}`)}</ToneBadge>
       {o.ignored && <Badge variant="secondary">{t("detail.ignored")}</Badge>}
-      {!o.ignored && !open && <Button size="sm" variant="ghost" className="ml-auto h-7" aria-expanded={false} disabled={busy || !capability.available} title={capability.reason} onClick={() => setOpen(true)}>{t("detail.ignoreStart")}</Button>}
+      {!o.ignored && !open && <Button ref={trigger} size="sm" variant="ghost" className="ml-auto h-7" aria-expanded={false} disabled={busy || !capability.available} title={capability.reason} onClick={() => setOpen(true)}>{t("detail.ignoreStart")}</Button>}
       {o.ignored && <Button size="sm" variant="ghost" className="ml-auto h-7" disabled={busy || !capability.available} title={capability.reason} onClick={() => void act()}>{t("detail.unignore")}</Button>}
     </div>
     <p className="font-mono text-xs break-all text-muted-foreground" title={refs}>{imageLabel(o)}</p>
@@ -73,7 +78,7 @@ export function AdvisoryOccurrence({ hostId, occurrence: o, selected, usageAvail
       <Field><FieldLabel htmlFor={reasonId}>{t("detail.reason")}</FieldLabel><Input ref={input} id={reasonId} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} /></Field>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={busy || !capability.available} title={capability.reason} onClick={() => void act()}>{t("detail.ignore")}</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{t("detail.ignoreCancel")}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => { returnFocus.current = true; setOpen(false); }}>{t("detail.ignoreCancel")}</Button>
       </div>
     </div>}
     {error && <p role="alert" className="text-destructive">{t("detail.actionFailed")}</p>}

@@ -115,6 +115,7 @@ describe("advisory detail readability", () => {
     expect(document.activeElement === input).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText("Reason (optional)") === null).toBe(true);
+    expect(document.activeElement === screen.getByRole("button", { name: "Ignore…" })).toBe(true);
   });
 
   it("shows image tags without digests and keeps the full reference as the title", () => {
