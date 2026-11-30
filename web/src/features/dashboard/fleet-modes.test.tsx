@@ -134,10 +134,14 @@ describe("#596 hide stopped", () => {
     const first = renderWithApp(<DashboardPage />, adapter);
     const ring = await screen.findByRole("group", { name: /^Stackring:/ });
     const before = within(ring).getAllByRole("button").length;
+    // The hint keeps its space while hidden, so toggling does not shift the layout.
+    const hint = () => document.querySelector('[data-slot="stopped-hidden-hint"]');
+    expect(hint()?.classList.contains("invisible")).toBe(true);
     fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
     const after = within(await screen.findByRole("group", { name: /^Stackring:/ })).getAllByRole("button").length;
     expect(before - after).toBe(stopped);
     expect(screen.getByText(`${stopped} gestoppte ausgeblendet`) !== null).toBe(true);
+    expect(hint()?.classList.contains("invisible")).toBe(false);
     expect(fleetViewStore.get().hideStopped).toBe(true);
     first.unmount();
     renderWithApp(<DashboardPage />, adapter);
