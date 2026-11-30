@@ -45,7 +45,11 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
   const ignoreUnfixed = read.available && adapter.getScanSettings && settings.isSuccess ? settings.data.ignoreUnfixed : undefined;
   const images = useMemo(() => allImages.filter((i) => !i.unavailable && i.scannedAt), [allImages]);
   const findings = useMemo(() => {
-    const readable = new Set(images.map((image) => JSON.stringify([image.hostId, image.id ? splitInventoryId(image.id)[1] : image.ref])));
+    // A malformed inventory id contributes no readable findings instead of failing the overview.
+    const readable = new Set(images.flatMap((image) => {
+      if (!image.id) return [JSON.stringify([image.hostId, image.ref])];
+      try { return [JSON.stringify([image.hostId, splitInventoryId(image.id)[1]])]; } catch { return []; }
+    }));
     return allFindings.filter((finding) => readable.has(JSON.stringify([finding.hostId, finding.imageId ?? finding.image])));
   }, [images, allFindings]);
   const fixable = findings.filter((f) => f.fixedIn).length;

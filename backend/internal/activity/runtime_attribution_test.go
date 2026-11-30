@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
+	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -68,6 +69,17 @@ func TestRuntimeAttributionRefusalAcrossTransports(t *testing.T) {
 				require.NotNil(t, snapshot.ImageLifecycle)
 				require.Equal(t, "compose.env-attribution-unavailable", snapshot.ImageLifecycle.Code)
 				require.Equal(t, 503, snapshot.ImageLifecycle.HTTPStatus)
+				// The refusal precedes the deploy point: no run row, point or point evidence, and a free lease.
+				require.Empty(t, snapshot.ImageLifecycle.RestorePointID)
+				require.Empty(t, snapshot.ImageLifecycle.PointCode)
+				var runs, points int64
+				require.NoError(t, executor.services.db.Model(&life.Run{}).Where("id = ?", run).Count(&runs).Error)
+				require.Zero(t, runs)
+				require.NoError(t, executor.services.db.Model(&life.Point{}).Count(&points).Error)
+				require.Zero(t, points)
+				release, err := executor.services.images.ImageGuard().Acquire(ctx)
+				require.NoError(t, err)
+				release()
 				durable, err := json.Marshal(snapshot)
 				require.NoError(t, err)
 				require.NotContains(t, string(durable), "raw-docker-sentinel")
