@@ -223,7 +223,7 @@ everything" or **Update agent**; a manual or custom installation follows
 until they are updated:
 - a stop on their hosts follows the earlier rule: the intent uses the start
   time instead of the start generation, and a stack stop does not acknowledge
-  members that had already failed, so those can stay red;
+  members that had already exited, so those can stay red;
 - when their container listing fails, deploy, redeploy, service update and
   image lifecycle keep the earlier fallback instead of refusing with
   `compose.env-attribution-unavailable`;
