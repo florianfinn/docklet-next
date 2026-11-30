@@ -145,6 +145,8 @@ interface OpsSummaryProps {
   attention: AttentionItem[];
   attentionText: (item: AttentionItem) => string;
   updates: number;
+  /** Target of the updates chip; the page picks the list that holds the counted updates. */
+  updatesTo?: string;
   critical: number | undefined;
   securityNotScanned?: boolean;
   runningActions: number;
@@ -215,7 +217,7 @@ function FleetVisual({ hosts, units, allUnits, label, center, stopped }: { hosts
 }
 
 /** Shared all-host situation: fleet visual, verdict, pulse chips and per-host live cards. */
-export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, attention, attentionText, updates, critical, securityNotScanned, runningActions, editing, animate, duration }: OpsSummaryProps) {
+export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, attention, attentionText, updates, updatesTo = "/stacks", critical, securityNotScanned, runningActions, editing, animate, duration }: OpsSummaryProps) {
   const ts = useTranslations("security");
   const t = useTranslations("dashboard.summary");
   const tr = useTranslations("dashboard.ring");
@@ -263,7 +265,7 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
         </div>
         <div className="flex flex-wrap gap-2">
           <ProblemsChip attention={attention} breakdown={breakdown} />
-          <PulseChip tone={updates ? "warn" : "ok"} icon={<Download />} to="/stacks">
+          <PulseChip tone={updates ? "warn" : "ok"} icon={<Download />} to={updatesTo}>
             {t("chips.updates", { count: updates })}
           </PulseChip>
           <PulseChip tone={online === hosts.length ? "ok" : "err"} icon={<ServerCog />} to="/hosts">
