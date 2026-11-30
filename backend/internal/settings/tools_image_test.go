@@ -111,7 +111,7 @@ func TestToolsImageSyncPreservesEmptyAndExplicitOverride(t *testing.T) {
 		require.Equal(t, override, agentConfig.ToolsImage.Value, "agent-mode loading retains only the synced override")
 		expected := override
 		if expected == "" {
-			expected = "ghcr.io/florianfinn/docklet-tools:0.2.0@sha256:2b8e00f83ce199f9faab467572ac96979f80a1f738c12014b74f9c464e0aa132"
+			expected = "ghcr.io/florianfinn/docklet-tools:0.3.0@sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1"
 		}
 		require.Equal(t, expected, volumehelper.ToolsImage(hub.GetSettingsConfig().ToolsImage.Value), "hub resolves its release default only at read time")
 		require.Equal(t, expected, volumehelper.ToolsImage(agentConfig.ToolsImage.Value), "agent-mode loading resolves the pinned release default")

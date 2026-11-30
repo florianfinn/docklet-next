@@ -208,7 +208,7 @@ to those two values and exclude `DefaultToolsImage` from retirement.
 Other explicit references survive startup.
 Image overrides must pass Docker reference syntax validation; empty resets the
 override. The shared default is
-`ghcr.io/florianfinn/docklet-tools:0.2.0@sha256:2b8e00f83ce199f9faab467572ac96979f80a1f738c12014b74f9c464e0aa132`.
+`ghcr.io/florianfinn/docklet-tools:0.3.0@sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1`.
 Release defaults include SemVer and the multi-platform index digest. An operator
 may choose another complete reference, including a mutable `latest` tag.
 
