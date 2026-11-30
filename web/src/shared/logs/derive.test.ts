@@ -22,3 +22,8 @@ it("never collapses gap lines", () => {
   const gap = gapLine("gap", "2026-01-01T00:00:00Z", 2);
   expect(collapseLogs([gap, gap]).map((g) => g.length)).toEqual([1, 1]);
 });
+it("targets the first warning or error of a bin, not an earlier info line", () => {
+  const at = (id: string, s: number, level: LogLine["level"]): LogLine => ({ id, ts: `2026-01-01T00:00:${String(s).padStart(2, "0")}Z`, service: "web", message: id, level });
+  const bins = densityBins([at("info", 0, "info"), at("error", 0, "error"), at("end", 59, "info")]);
+  expect([bins[0]!.errors, bins[0]!.firstId]).toEqual([1, "error"]);
+});

@@ -137,7 +137,7 @@ function StackLogsView({ stack }: { stack: Stack }) {
         </span>
       </div>
       <div className="flex gap-2 p-2"><ErrorJump jump={keyboard.jump} /></div>
-      <LogDensity lines={shown} byService onSelect={(id) => { collapsed.reveal(id); keyboard.select(id); }} />
+      <LogDensity lines={shown} byService services={stack.services.map((s) => s.name).filter((name) => services.length === 0 || services.includes(name))} onSelect={(id) => { collapsed.reveal(id); keyboard.select(id); }} />
       <LogDeliveryNotice lines={lines} paused={paused} />
       <div role="log" aria-live={paused ? "off" : "polite"} className="relative"><p id={keyboard.hintId} className="sr-only">{t("keyboardHint")}</p>
       <div ref={scroller} {...keyboard.region} aria-label={t("title")} className="h-[max(24rem,calc(100dvh-24rem))] overflow-auto bg-code py-2 font-mono text-[12px] leading-relaxed">
