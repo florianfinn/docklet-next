@@ -103,6 +103,21 @@ its tests and default documentation to the new SemVer plus index digest.
 Do not extend the closed settings retirement list: explicit rollback pins must
 survive startup. Publication and pinning each precede explicit operator rollout.
 
+Release tag `tools-v0.3.0` publishes revision
+`5df30f15ad447f529a92f0894f450e7b55dca9f0`, with acfs v0.10.4
+(`5abe520b6ee943c939de1bcc09b560138c2973b6`), `golang.org/x/sys` v0.50.0 and
+ACFS protocol 2. The inputs already matched, so no input PR was needed. The
+published references are:
+
+- Runtime index (the hub/agent release default):
+  `ghcr.io/florianfinn/docklet-tools:0.3.0@sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1`.
+- `linux/amd64` runtime digest:
+  `sha256:7390ac9c4962cd5118575d2dccdacd3b13e04b239bbed9b9a9a3a3ea13e63a2f`.
+- `linux/arm64` runtime digest:
+  `sha256:2081f22c857fca651c278a78174787d57f23f5aca288c01c4ff2ba605fe80c0f`.
+- Corresponding-source index:
+  `ghcr.io/florianfinn/docklet-tools:0.3.0-source@sha256:07377c25a0b0188b420a8a96a8256b822c583d866d8fbd33de7682e5c1c6d06d`.
+
 `toolsImage` stores a complete per-environment override; empty follows the
 running hub or agent release default. `TOOLS_IMAGE`, `TOOLS_IMAGE_FILE` or
 `TOOLS_IMAGE__FILE` can override it locally, and an agent-local value wins over
@@ -200,7 +215,7 @@ Release tag `tools-v0.2.0` publishes revision
 `926cacb1f6ab5c63d4affa261267f55f95b0a83c` and adds `/usr/bin/docklet-probe`.
 The published references are:
 
-- Runtime index (the hub/agent release default):
+- Runtime index (the hub/agent release default until 0.3.0):
   `ghcr.io/florianfinn/docklet-tools:0.2.0@sha256:2b8e00f83ce199f9faab467572ac96979f80a1f738c12014b74f9c464e0aa132`.
 - `linux/amd64` runtime digest:
   `sha256:01cf3e5b7035c47f378a44183f2c6669b4d03684fc15386875b06d4f665810cf`.
