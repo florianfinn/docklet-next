@@ -75,7 +75,7 @@ export function AdvisoryContent({ data, error, hosts, selected, onRetry }: { dat
           {a.epss !== undefined && <Badge variant="outline" className="h-6 rounded-lg px-2.5">{t("detail.epssValue", { value: format.number(a.epss, { style: "percent", maximumFractionDigits: 2 }) })}</Badge>}
         </div>
       </div>
-      <dl className="grid grid-cols-1 gap-2 min-[28rem]:grid-cols-2" data-advisory-summary>
+      <dl className="grid grid-cols-2 gap-2" data-advisory-summary>
         <Fact label={t("detail.fixedIn")}>{fixed.length ? fixed.join(", ") : t("detail.noFixAvailable")}</Fact>
         <Fact label={t("detail.affected")}>{t("detail.affectedImages", { count: summary.images })} · {summary.containersKnown ? t("detail.affectedContainers", { count: summary.containers }) : summary.containers ? t("detail.affectedContainersAtLeast", { count: summary.containers }) : t("detail.affectedContainersUnknown")}</Fact>
         {a.publishedDate && <Fact label={t("detail.published")}>{date(a.publishedDate)}</Fact>}
@@ -96,7 +96,7 @@ export function AdvisoryContent({ data, error, hosts, selected, onRetry }: { dat
       <h3 className="font-semibold">{hosts.get(h.hostId)?.name ?? h.hostId}</h3>
       {!h.detail || h.code ? <Alert><AlertDescription>{t("detail.hostUnknown")}</AlertDescription></Alert> : <CandidateChecks key={`${data.key}:${h.hostId}`} host={h.hostId} advisory={h.detail.occurrences[0]?.vulnerabilityId ?? ""}>
         {h.detail.usage.state === "unavailable" && <Alert><AlertDescription>{t("detail.usageUnavailable")}</AlertDescription></Alert>}
-        {!h.detail.occurrences.length && <p>{t("detail.noOccurrences")}</p>}
+        {!h.detail.occurrences.length && <p className="text-sm text-muted-foreground">{t("detail.noOccurrences")}</p>}
         {h.detail.occurrences.map((o, ordinal) => {
           const key = occurrenceSelectionKey(selectionFor(h.hostId, o));
           // Unknown usage must not imply an empty set of consumers.

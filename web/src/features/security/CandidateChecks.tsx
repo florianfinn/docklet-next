@@ -57,7 +57,7 @@ export function CandidateChecks({ host, advisory, children }: { host: string; ad
   };
   // A refresh keeps the shown verdict, offer and an open confirmation.
   return <CandidateContext value={{ data: read.data, unavailable: !!read.error || !read.active, reload: read.reload }}>
-    {advisory && read.active && codeOf(read.error) !== "feature-disabled" && capability.available && <Button size="sm" variant="outline" disabled={busy} onClick={() => void check()}>{t("check")}</Button>}
+    {advisory && read.active && codeOf(read.error) !== "feature-disabled" && capability.available && <Button size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => void check()}>{t("check")}</Button>}
     {advisory && !capability.pending && !capability.available && <p className="text-sm text-muted-foreground">{descriptor.data?.disabledReasonCode === "feature-disabled" ? <CandidateError code="feature-disabled" /> : capability.reason}</p>}
     {!!(error || (read.error && capability.available)) && <Alert><AlertDescription><CandidateError code={error ?? codeOf(read.error)} /></AlertDescription></Alert>}
     {read.activityId && <Button variant="link" size="sm" onClick={() => openActivity(read.activityId)}>{t("activity")}</Button>}
