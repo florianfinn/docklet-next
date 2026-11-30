@@ -182,6 +182,8 @@ func RuntimeServiceFromContainer(catalog string, c container.Summary, meta proje
 		ContainerLabels:  c.Labels,
 		RedeployDisabled: labels.ShouldDisableArcaneServerRedeploy(c.Labels, c.ID, currentContainerID, currentContainerErr),
 		ImageID:          c.ImageID,
+
+		ImageManifestDescriptor: c.ImageManifestDescriptor,
 	}
 }
 

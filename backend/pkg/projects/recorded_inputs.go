@@ -73,6 +73,28 @@ func WithResolvedInputs(ctx context.Context, input *ResolvedInputs) context.Cont
 func (i *ResolvedInputs) Recorded() bool { return i != nil && i.State == "recorded" }
 func inputProblem(reason string) error   { return &SafeLoadError{Problem: LoadProblem{Reason: reason}} }
 
+// RequireRecordedAttribution forces the request listing before container creation.
+// Read-only callers retain the conventional-input fallback on listing failure.
+func RequireRecordedAttribution(ctx context.Context) error {
+	if source, ok := ctx.Value(labelsKey{}).(*labelSource); ok {
+		source.load(ctx)
+		if source.err != nil {
+			return inputProblem("compose.env-attribution-unavailable")
+		}
+	}
+	return nil
+}
+
+func (source *labelSource) load(ctx context.Context) {
+	source.once.Do(func() {
+		source.labels, source.err = source.read(ctx)
+		if source.err != nil {
+			source.labels = nil
+			slog.DebugContext(ctx, "recorded Compose input attribution unavailable", "class", recordedListingErrorClass(source.err))
+		}
+	})
+}
+
 // ResolveComposeInputs is the single entry to conventional or recorded inputs.
 // Bootstrap uses directory/config labels only, never the display owner or name.
 func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*ResolvedInputs, error) {
@@ -81,13 +103,7 @@ func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*
 	}
 	input := &ResolvedInputs{State: "none", Directory: dir}
 	if source, ok := ctx.Value(labelsKey{}).(*labelSource); ok {
-		source.once.Do(func() {
-			source.labels, source.err = source.read(ctx)
-			if source.err != nil {
-				source.labels = nil
-				slog.DebugContext(ctx, "recorded Compose input attribution unavailable", "class", recordedListingErrorClass(source.err))
-			}
-		})
+		source.load(ctx)
 		realDir, err := filepath.EvalSymlinks(dir)
 		if err == nil {
 			var selected []string

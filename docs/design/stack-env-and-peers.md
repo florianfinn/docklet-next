@@ -165,9 +165,10 @@ Docklet keeps only the checks that protect the action's own target.
   shows "conflicting recorded env files". The recovery is to recreate the
   containers once with the Compose CLI and the same `--env-file`, or to run
   `down` and deploy from Docklet with the values in the stack's own `.env`.
-- **Listing failure (AUTO-19).** Without a container listing, a request uses
-  the stack's own inputs. A deploy in that state would recreate services
-  without the label; this is a documented limit (follow-up).
+- **Listing failure (AUTO-19).** Read paths and plain restart retain the stack's
+  own-input fallback. Deploy, redeploy, service update and lifecycle update,
+  restore and recovery refuse before effects with
+  `compose.env-attribution-unavailable` (503). The request shares one cached listing.
 
 ### Problems and values
 

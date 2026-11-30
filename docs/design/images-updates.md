@@ -415,6 +415,8 @@ and absence of a newer candidate are distinct from unknown/error. States:
 | `unknown` | Missing/incomparable digest/platform/version or unsupported lookup; optional typed reason, never current |
 | `error` | Authentication, rate limit, transport or lookup failure; typed code and neutral message, never current |
 
+Summaries count only results other than `unknown`/`unchecked` as checked; platform
+scope: [identity](images-updates-identity.md) (#647).
 `authState=anonymous|credential|authentication-required|authentication-failed|unknown`
 is separate from update state. An anonymous successful public lookup is valid.
 A denied private lookup cannot fall back to a false current result. Previous

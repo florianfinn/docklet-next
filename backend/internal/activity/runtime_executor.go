@@ -125,7 +125,18 @@ func runtimeFullContainerID(id string) bool {
 // ExecuteRuntime rechecks identity immediately before dispatch. A changed
 // scope cannot be silently executed; Docker/Compose changes after this read
 // remain outside the application's atomic control.
-func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command RuntimeCommand, output io.Writer) error {
+func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command RuntimeCommand, output io.Writer) (resultErr error) {
+	defer func() {
+		var problem *imageDTO.OperationError
+		if errors.As(resultErr, &problem) && problem.Problem.Code == "compose.env-attribution-unavailable" {
+			evidence := updaterDTO.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: 503}
+			if _, observed := runtimeObservedExecution(command); observed {
+				evidence.Recovery = &updaterDTO.RecoveryResult{Outcome: "not-needed"}
+			}
+			updaterDTO.RecordLifecycleResult(ctx, evidence)
+		}
+	}()
+
 	observed, isObserved := runtimeObservedExecution(command)
 	if isObserved {
 		ctx = updaterDTO.WithObservedExecution(ctx, observed)

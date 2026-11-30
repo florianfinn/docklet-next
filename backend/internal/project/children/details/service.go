@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; update joins match equivalent image reference spellings. M34 #548: recorded Compose environment inputs. #634: replica merges share build facts only within one platform.
+// Deviations: Local module namespace; update joins match equivalent image reference spellings. M34 #548: recorded Compose environment inputs. #634: replica merges share build facts only within one platform. #647: descriptor carried for platform-proven update checks.
 
 // Package details derives project runtime state: service status from Compose
 // and containers, include files, logs and image update checks.
@@ -42,6 +42,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/iconcatalog"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 // Service reads project runtime state, include files and update checks.
@@ -111,6 +112,7 @@ func (s *Service) ComposeServices(
 	// failure only leaves image-level checks unmatched.
 	imageIDs := make(map[string]string)
 	imageRefs := make(map[string]string)
+	descriptors := make(map[string]*ocispec.Descriptor)
 	if s.dockerService != nil {
 		if summaries, listErr := s.ComposeContainers(ctx); listErr != nil {
 			slog.WarnContext(ctx, "failed to list containers for project image identity", "projectName", composeProject.Name, "error", listErr)
@@ -119,6 +121,7 @@ func (s *Service) ComposeServices(
 				if docker.ComposeProjectLabel(c.Labels) == composeProject.Name && c.ImageID != "" {
 					imageIDs[c.ID] = c.ImageID
 					imageRefs[c.ID] = c.Image
+					descriptors[c.ID] = c.ImageManifestDescriptor
 				}
 			}
 		}
@@ -171,6 +174,8 @@ func (s *Service) ComposeServices(
 			ContainerLabels:  c.Labels,
 			RedeployDisabled: labels.ShouldDisableArcaneServerRedeploy(c.Labels, c.ID, currentContainerID, currentContainerErr),
 			ImageID:          imageIDs[c.ID],
+
+			ImageManifestDescriptor: descriptors[c.ID],
 		})
 		have[c.Service] = true
 	}
@@ -233,7 +238,7 @@ func (s *Service) ContainerUpdateInfo(ctx context.Context, details []project.Det
 	for _, detail := range details {
 		for _, service := range detail.RuntimeServices {
 			if service.ContainerID != "" {
-				containers = append(containers, container.Summary{ID: service.ContainerID, Image: service.Image, ImageID: service.ImageID, Labels: service.ContainerLabels})
+				containers = append(containers, container.Summary{ID: service.ContainerID, Image: service.Image, ImageID: service.ImageID, Labels: service.ContainerLabels, ImageManifestDescriptor: service.ImageManifestDescriptor})
 			}
 		}
 	}

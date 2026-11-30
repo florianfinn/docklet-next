@@ -22,9 +22,10 @@ afterEach(() => setAppLocale("de"));
 
 // Exercise the real adapter: the running image has two consumers, while unused, stopped,
 // clean scanned and unscanned images each occupy one inventory row.
-async function overviewFixture() {
+async function overviewFixture(staleHost = false) {
   const f = securityFixture();
-  f.inventory.state.hostIds = ["first"];
+  f.inventory.state.hostIds = staleHost ? ["first", "second"] : ["first"];
+  const unavailable = staleHost;
   const original = f.fetcher.getMockImplementation()!;
   f.fetcher.mockImplementation(async (input, init) => {
     const response = await original(input, init);
@@ -46,8 +47,11 @@ async function overviewFixture() {
         { ...body.data[0], imageId: "stopped", vulnerabilityId: "CVE-2026-1002", severity: "LOW", fixedVersion: "" },
       );
       body.pagination.totalItems = body.data.length;
+      if (path.includes("/second/")) body.data = body.data.map((row: object, index: number) => ({ ...row, vulnerabilityId: `CVE-2026-${9900 + index}`, risk: 10 }));
     }
-    return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+    const headers = new Headers(response.headers);
+    if (unavailable && path.includes("/second/") && (path.endsWith("/images") || path.endsWith("/containers"))) headers.set("X-Docklet-Host-Reason", "agent.unavailable");
+    return new Response(JSON.stringify(body), { status: response.status, headers });
   });
   const data = await f.adapter.getSecurity();
   return { ...f, data };
@@ -92,6 +96,24 @@ describe.each(["en-US", "de"] as const)("overview counts in %s", (locale) => {
     const one = f.data.images.filter((image) => image.scannedAt).slice(0, 1);
     renderWithApp(overview({ ...f.data, images: one }), f.adapter);
     expect(metric(t.strip.images).querySelector("dd > span")?.textContent).toBe(locale === "de" ? "1 von 1 Image" : "1 of 1 image");
+  });
+
+  it.each([true, false])("excludes retained findings of an unavailable host (ignoreUnfixed=%s)", async (ignoreUnfixed) => {
+    const f = await overviewFixture(true);
+    f.state.settings.trivyIgnoreUnfixed = String(ignoreUnfixed);
+    expect(f.data.images.some((image) => image.hostId === "second" && image.unavailable && image.scannedAt)).toBe(true);
+    expect(f.data.findings.some((finding) => finding.hostId === "second" && finding.id === "CVE-2026-9900")).toBe(true);
+    setAppLocale(locale);
+    const settingsRead = vi.spyOn(f.adapter, "getScanSettings");
+    renderWithApp(overview(f.data), f.adapter);
+    await waitFor(() => expect(settingsRead).toHaveBeenCalled());
+    await act(async () => { await Promise.all(settingsRead.mock.results.map((result) => result.value)); });
+    expect(metric(ignoreUnfixed ? t.strip.reported : t.strip.fixable).querySelector("dd > span")?.textContent).toBe(ignoreUnfixed ? "8" : "7");
+    expect(metric(t.strip.critical).querySelector("dd > span")?.textContent).toBe("2");
+    expect(metric(t.strip.high).querySelector("dd > span")?.textContent).toBe("1");
+    expect(metric(t.strip.images).querySelector("dd > span")?.textContent).toBe(locale === "de" ? "4 von 5 Images" : "4 of 5 images");
+    expect(screen.queryAllByText(/CVE-2026-99/).length).toBe(0);
+    expect(screen.getByText(t.top).parentElement!.querySelectorAll("ol li").length).toBe(6);
   });
 
   it("explains fixable-only reporting and links to the existing scan settings section", async () => {

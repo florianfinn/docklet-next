@@ -36,7 +36,9 @@ func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, re
 	info := &imageDTO.UpdateInfo{ImageRef: ref, CheckTime: time.Now().UTC(), AuthState: "unknown"}
 	finish := func() (*checkDTO.Response, error) {
 		imageDTO.ProjectUpdate(info)
-		if s.db != nil && !strings.Contains(ref, "@") {
+		// The image-level row is the daemon-default observation; a consumer-bound
+		// read is saved only with its consumer (saveConsumerObservation).
+		if s.db != nil && !strings.Contains(ref, "@") && requested == "" && descriptor == nil {
 			named, e := reference.ParseNormalizedNamed(ref)
 			if e != nil {
 				return nil, imageDTO.Failure("image.invalid-reference", 400)

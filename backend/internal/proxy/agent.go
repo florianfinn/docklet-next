@@ -221,7 +221,7 @@ func (a *Agent) Apply(ctx context.Context, q dto.ApplyRequest) (dto.Operation, e
 	if i.Old.FileState != Snapshot(i.Old.Content, i.Old.Present).FileState || i.New.FileState != Snapshot(i.New.Content, i.New.Present).FileState || !equalGraph(i.GraphHashes, q.GraphHashes) {
 		return a.finish(ctx, i, o, dto.Rejected, dto.InvalidInput, "")
 	}
-	if (i.Restart || i.Reload) && q.Instance.Kind != dto.Caddy || i.Restart && i.Reload || q.Instance.Kind == dto.Traefik && !i.New.Present {
+	if (i.Restart || i.Reload) && q.Instance.Kind != dto.Caddy || i.Restart && i.Reload || q.Instance.Kind == dto.Traefik && !i.New.Present && (q.Change.Kind != "delete-route" || !i.Old.Present) {
 		return a.finish(ctx, i, o, dto.Rejected, dto.InvalidInput, "")
 	}
 	if i.Mode&0044 == 0 || i.Mode&07000 != 0 {
@@ -241,8 +241,11 @@ func (a *Agent) Apply(ctx context.Context, q dto.ApplyRequest) (dto.Operation, e
 	}
 	var owned verifiedFile
 	ownedErr := a.DB.WithContext(ctx).First(&owned, "source = ? AND path = ?", "host\x00"+q.Instance.Source.Canonical, q.Target).Error
-	if ownedErr != nil && !missing(ownedErr) {
+	if ownedErr != nil && !missing(ownedErr) && (q.Instance.Kind != dto.Traefik || q.Change.Kind != "delete-route") {
 		return o, ownedErr
+	}
+	if q.Instance.Kind == dto.Traefik && !i.New.Present && (ownedErr != nil || owned.Hash == "" || owned.Hash != i.Old.Hash) {
+		return a.finish(ctx, i, o, dto.Rejected, dto.InvalidInput, "")
 	}
 	i.Owned = ownedErr == nil || !i.Old.Present && i.New.Present
 	o.Old = i.Old.FileState

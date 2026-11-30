@@ -168,5 +168,17 @@ check). A digest container whose image no longer matches the checked identity (f
 image, pulled but not recreated) gets a non-actionable scoped row instead of the older image-level row, with the
 contract tag-policy consumers already have: the immediate check response is `unknown`, the stored row reads as a
 failed check (`error`). For a consumer on a
-non-default platform the stored row is `unknown` (no native evidence at the default platform); the immediate check
-response may still carry the default-platform result, as before #412.
+non-default platform the stored row is `unknown` (no native evidence at the default platform).
+
+**Platform proof for shared indexes (#647).** A containerd image ID names an index shared by every platform, so an
+image-level observation of it is valid only for its recorded platform. The image-level row is always the
+daemon-default observation: a read bound to one consumer's platform is saved only as that consumer's `container::<id>`
+row and never overwrites the image-level row. A reader passes such an observation only to a consumer proven on the
+same platform: a container through its manifest descriptor, a configured service through its `platform:` (without
+one, the daemon default), and an updater target through its inventory platform. Any other consumer gets no result,
+which is never counted as checked; a project summary counts only results other than `unknown` and `unchecked` as
+checked, and errors keep their own count. Every monitored service of a project without configured services gets its own
+envelope, empty when unproven, so a reader never falls back to the reference entry of another platform; a reference
+with an unproven consumer counts as checked only while it reports an update. Classic-store rows are unchanged: their
+image ID names one platform's build. Rows overwritten by an earlier release keep their platform until the next check
+rewrites them.

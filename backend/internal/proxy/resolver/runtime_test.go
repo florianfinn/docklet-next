@@ -2,7 +2,7 @@
 // Revision: 54fd54b6bf259e09c1d4fa66ab1cd7ebdebf09e6
 // Retrieved: 2026-11-20
 // License: Apache-2.0
-// Deviations: Original resolver execution, recovery and verification.
+// Deviations: Original resolver execution, recovery and verification; #552 listing-failure refusal.
 
 package resolver_test
 
@@ -129,7 +129,7 @@ func TestScopedRecreateHasNoBuildPullOrDependencies(t *testing.T) {
 }
 
 func TestR8RealAdmissionLayouts(t *testing.T) {
-	for _, branch := range []string{"flags", "file", "unmanaged", "replicas", "overrides", "include", "extends", "anchor", "env-selection", "symlink-env", "namespace", "toml", "entrypoint", "scalar", "environment", "mixed", "outside", "storage", "nested-storage", "shadow-static", "implicit-file", "command-mismatch", "network-owner", "volumes-from", "recorded-env", "recorded-preflight"} {
+	for _, branch := range []string{"flags", "file", "unmanaged", "replicas", "overrides", "include", "extends", "anchor", "env-selection", "symlink-env", "namespace", "toml", "entrypoint", "scalar", "environment", "mixed", "outside", "storage", "nested-storage", "shadow-static", "implicit-file", "command-mismatch", "network-owner", "volumes-from", "recorded-env", "recorded-preflight", "listing-failure", "listing-failure-preflight"} {
 		t.Run(branch, func(t *testing.T) {
 			v := target(t, branch == "file" || branch == "toml" || branch == "outside" || branch == "mixed" || branch == "implicit-file")
 			q := request()
@@ -218,12 +218,21 @@ func TestR8RealAdmissionLayouts(t *testing.T) {
 			case "storage":
 				inspected.Mounts[1].RW = false
 			}
+			var listErr error
+			if branch == "listing-failure" {
+				listErr = errors.New("synthetic listing failure")
+			}
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(content), 0644))
-			runtime := &resolver.Runtime{DB: db.DB, ProjectsDirectory: filepath.Dir(dir), Splice: traefik.Splice, Inspect: func(context.Context, string) (container.InspectResponse, error) { return inspected, nil }, List: func(context.Context) ([]container.Summary, error) { return rows, nil }, Source: func(context.Context, container.InspectResponse, container.MountPoint) (dto.Source, error) {
+			runtime := &resolver.Runtime{DB: db.DB, ProjectsDirectory: filepath.Dir(dir), Splice: traefik.Splice, Inspect: func(context.Context, string) (container.InspectResponse, error) { return inspected, nil }, List: func(context.Context) ([]container.Summary, error) { return rows, listErr }, Source: func(context.Context, container.InspectResponse, container.MountPoint) (dto.Source, error) {
 				return source, nil
 			}, Inventory: func(context.Context, dto.Instance) (dto.Inventory, error) { return inv, nil }}
 			prepared, err := runtime.Prepare(t.Context(), dto.ResolverApplyRequest{Instance: dto.Instance{Kind: dto.Traefik, Identity: dto.Identity{ContainerID: "original"}, Source: source}, Request: q})
-			if branch == "recorded-preflight" {
+			if branch == "listing-failure-preflight" {
+				// Without the listing a recorded env file cannot be ruled out (#552).
+				require.NoError(t, err, "precondition: the same layout with a readable listing is admitted")
+				listErr = errors.New("synthetic listing failure")
+				requireCode(t, runtime.Preflight(t.Context(), prepared), dto.AgentUnavailable)
+			} else if branch == "recorded-preflight" {
 				require.NoError(t, err, "precondition: the same layout without a recorded env file is admitted")
 				recordEnvFile(labels, dir)
 				requireCode(t, runtime.Preflight(t.Context(), prepared), dto.EnvConflict)
@@ -242,6 +251,9 @@ func TestR8RealAdmissionLayouts(t *testing.T) {
 			}
 			if branch == "recorded-env" {
 				requireCode(t, err, dto.EnvConflict)
+			}
+			if branch == "listing-failure" {
+				requireCode(t, err, dto.AgentUnavailable)
 			}
 			if branch == "toml" {
 				var refused *resolver.LayoutError

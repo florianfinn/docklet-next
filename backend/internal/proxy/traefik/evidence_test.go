@@ -253,6 +253,9 @@ func TestDeletingTheLastRouterDropsTheRoutersSection(t *testing.T) {
 	require.NotContains(t, text, "routers")
 	require.NotContains(t, text, "{}")
 	require.Contains(t, text, "  services:\n    app:\n", "the service and the file stay")
+	x.verifyFile()
+	verifiedDelete := x.prepare(r)
+	require.False(t, verifiedDelete.New.Present, "the current verified dedicated service and file are removed")
 	// A router whose service lives in an opaque file stays editable (kickoff); its file may hold only routers.
 	x.put("dynamic/svc.secret.yml", "opaque")
 	x.put("dynamic/only.yml", "http:\n  routers:\n    solo:\n      rule: Host(`solo.example.com`)\n      service: hidden@file\n")
@@ -264,5 +267,6 @@ func TestDeletingTheLastRouterDropsTheRoutersSection(t *testing.T) {
 	r.GraphHashes, err = x.d.Graph(t.Context(), x.i)
 	require.NoError(t, err)
 	in = x.prepare(r)
+	require.True(t, in.New.Present, "foreign empty configurations remain files")
 	require.NotContains(t, string(in.New.Content), "http", "an emptied http section is dropped too")
 }
