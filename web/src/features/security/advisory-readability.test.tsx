@@ -136,6 +136,9 @@ describe("advisory detail readability", () => {
     const { container } = renderWithApp(<AdvisoryContent data={data} hosts={new Map()} onRetry={() => {}} />, adapter);
     await waitFor(() => expect(container.querySelectorAll("[data-candidate-run]").length).toBeGreaterThan(0));
     expect(container.querySelectorAll("[data-candidate-run]").length).toBe(1);
+    // Contrast (sandbox A7): the run's activity link must not use the primary link colour.
+    const link = within(container.querySelector<HTMLElement>("[data-candidate-run]")!).getByRole("button", { name: "Activity" });
+    expect([link.classList.contains("text-foreground"), link.classList.contains("text-primary")]).toEqual([true, false]);
   });
 
   it("is complete in German", async () => {
