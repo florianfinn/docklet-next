@@ -26,10 +26,12 @@ except the documented hardening below.
    with the options that keep its current behaviour: zero (unlimited)
    `ListOptions`/`WalkOptions`, `StatOptions{FollowFinal}` as before,
    `WriteFromOptions{Size, Mode}`, `Root.Apply(ctx, staging Root, …)`,
-   `CopyTo`/`MirrorTo`. The migration lands after M49 has merged, because M49 changes
-   the same files in `internal/project`, `pkg/projects` and `internal/proxy`; until
-   then a temporary Docklet-owned `compat.go` keeps the old signatures as one-line
-   wrappers and is deleted by the migration. Rejected: a permanent compatibility
+   `CopyTo`/`MirrorTo`. The migration
+   landed after M49 had merged, because M49 changed the same files in
+   `internal/project`, `pkg/projects` and `internal/proxy`; a temporary
+   compatibility layer bridged the interval and is gone. The lifecycle write seam
+   keeps its function signature as a thin wrapper over `Root.Write`.
+   Rejected: a permanent compatibility
    layer (a lasting deviation every re-adoption carries).
 3. **Keep `acfs/atomic`.** Upstream removed `acfs/atomic` (moved to Kit
    `fs/atomic`, `7fa8a31`). The adopted `atomic/` package stays at its v0.6.2
