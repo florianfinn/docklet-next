@@ -146,11 +146,21 @@ describe("#596 hide stopped", () => {
     expect(hint()?.classList.contains("invisible")).toBe(false);
     // Chips count every unit, so their labels (and the row's width and wrapping) do not change with the toggle.
     expect(chipLabels()).toEqual(chipsBefore);
-    // A pinned stopped chip keeps its label when stopped units return.
-    fireEvent.click(document.querySelector('[data-chip="stopped"]')!);
+    // A chip without units left in the ring is disabled and never dims every visible segment.
+    const stoppedChip = () => document.querySelector<HTMLButtonElement>('[data-chip="stopped"]')!;
+    const dimmed = () => document.querySelectorAll('[data-slot="ops-summary"] g[data-dimmed]').length;
+    expect(stoppedChip().disabled).toBe(true);
+    fireEvent.pointerEnter(stoppedChip());
+    fireEvent.focus(stoppedChip());
+    expect(dimmed()).toBe(0);
+    fireEvent.pointerLeave(stoppedChip());
+    fireEvent.blur(stoppedChip());
+    // Pinned while stopped units are shown, it keeps its label after hiding them and highlights nothing.
     fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
-    expect(chipLabels()).toEqual(chipsBefore);
+    fireEvent.click(stoppedChip());
+    expect(dimmed() > 0).toBe(true);
     fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
+    expect([chipLabels(), stoppedChip().disabled, dimmed()]).toEqual([chipsBefore, false, 0]);
     expect(fleetViewStore.get().hideStopped).toBe(true);
     first.unmount();
     renderWithApp(<DashboardPage />, adapter);

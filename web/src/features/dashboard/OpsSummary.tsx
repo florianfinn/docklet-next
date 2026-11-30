@@ -14,7 +14,7 @@ import { Card } from "@/shared/ui/card";
 import { DotField } from "@/shared/visual/DotField";
 
 import type { AttentionItem } from "./attention";
-import { fleetBreakdown, fleetUnits, problemCounts, problemItems, type FleetBreakdown, type FleetFilter, type FleetUnit } from "./fleet-status";
+import { fleetBreakdown, fleetUnits, matchesFleetFilter, problemCounts, problemItems, type FleetBreakdown, type FleetFilter, type FleetUnit } from "./fleet-status";
 import { FleetChips } from "./FleetChips";
 import { orderHosts, setFleetView, useFleetView, type HostAreaSize } from "./fleet-view-store";
 import { Switch } from "@/shared/ui/switch";
@@ -179,12 +179,14 @@ function FleetVisual({ hosts, units, allUnits, label, center, stopped }: { hosts
   const view = useFleetView();
   const [pinned, setPinned] = useState<FleetFilter | null>(null);
   const [hovered, setHovered] = useState<FleetFilter | null>(null);
-  const highlight = hovered ?? pinned;
+  // A filter without units in the ring (e.g. stopped ones hidden) highlights nothing instead of dimming every segment.
+  const wanted = hovered ?? pinned;
+  const highlight = wanted && units.some((u) => matchesFleetFilter(u, wanted)) ? wanted : null;
   const hiddenUnraid = useVisibleContainers().hiddenUnraid;
   const hint = <><UnraidHiddenHint count={hiddenUnraid} /><StoppedToggle stopped={stopped} /></>;
   if (view.mode === "line") return <div className="flex flex-col items-center gap-3"><FleetLine hosts={hosts} units={units} label={label} /><UnraidHiddenHint count={hiddenUnraid} /></div>;
   // Chips count every unit, so "Hide stopped" changes neither their labels nor the row's width and wrapping.
-  const chips = <FleetChips units={allUnits} pinned={pinned} onPin={setPinned} onHover={setHovered} />;
+  const chips = <FleetChips units={allUnits} visible={units} pinned={pinned} onPin={setPinned} onHover={setHovered} />;
   if (view.mode === "perHost") {
     const size = Math.round(Math.max(130, view.ringSize * 0.66));
     return (
