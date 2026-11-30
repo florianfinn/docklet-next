@@ -2,7 +2,7 @@
 // Revision: cc93f43359147e8e128b2ac00bcd410c055eb423
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability.
+// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability. M51 #737: only the newest run line; older runs stay in the activity history.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -61,8 +61,8 @@ export function CandidateChecks({ host, advisory, children }: { host: string; ad
     {advisory && !capability.pending && !capability.available && <p className="text-sm text-muted-foreground">{descriptor.data?.disabledReasonCode === "feature-disabled" ? <CandidateError code="feature-disabled" /> : capability.reason}</p>}
     {!!(error || (read.error && capability.available)) && <Alert><AlertDescription><CandidateError code={error ?? codeOf(read.error)} /></AlertDescription></Alert>}
     {read.activityId && <Button variant="link" size="sm" onClick={() => openActivity(read.activityId)}>{t("activity")}</Button>}
-    {read.data?.runs.slice(0, 3).map((run) => <p key={run.id} className="text-xs text-muted-foreground">
-      {t(run.trigger)} · <CandidateRunStatus status={run.status} /> · {t("counts", run)} · <Button variant="link" size="sm" onClick={() => openActivity(run.activityId)}>{t("activity")}</Button>
+    {read.data?.runs.slice(0, 1).map((run) => <p key={run.id} data-candidate-run className="text-xs text-muted-foreground">
+      {t(run.trigger)} · <CandidateRunStatus status={run.status} /> · {t("counts", run)} · <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => openActivity(run.activityId)}>{t("activity")}</Button>
     </p>)}
     {children}
   </CandidateContext>;

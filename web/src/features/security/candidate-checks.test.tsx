@@ -117,6 +117,7 @@ it("keeps ignore input and focus during a candidate result refresh", async () =>
   const observers = new Map<string, (detail: unknown) => void>();
   f.adapter.observeActionDetail = vi.fn((_host: string, id: string, listener: (detail: never) => void) => { observers.set(id, listener as (detail: unknown) => void); return () => {}; }) as never;
   f.show(); await screen.findByRole("button", { name: "Update to verified image" });
+  await userEvent.click(screen.getByRole("button", { name: "Ignore…" }));
   const input = screen.getByLabelText("Reason (optional)"); await userEvent.type(input, "accepted risk");
   let release!: (data: CandidateResults) => void;
   f.adapter.getVulnerabilityCandidates = vi.fn(() => new Promise<CandidateResults>((resolve) => { release = resolve; }));
