@@ -134,10 +134,33 @@ describe("#596 hide stopped", () => {
     const first = renderWithApp(<DashboardPage />, adapter);
     const ring = await screen.findByRole("group", { name: /^Stackring:/ });
     const before = within(ring).getAllByRole("button").length;
+    // The hint keeps its space while hidden, so toggling does not shift the layout.
+    const hint = () => document.querySelector('[data-slot="stopped-hidden-hint"]');
+    expect(hint()?.classList.contains("invisible")).toBe(true);
+    const chipLabels = () => [...document.querySelectorAll('[data-slot="fleet-chips"] button')].map((b) => b.textContent);
+    const chipsBefore = chipLabels();
     fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
     const after = within(await screen.findByRole("group", { name: /^Stackring:/ })).getAllByRole("button").length;
     expect(before - after).toBe(stopped);
     expect(screen.getByText(`${stopped} gestoppte ausgeblendet`) !== null).toBe(true);
+    expect(hint()?.classList.contains("invisible")).toBe(false);
+    // Chips count every unit, so their labels (and the row's width and wrapping) do not change with the toggle.
+    expect(chipLabels()).toEqual(chipsBefore);
+    // A chip without units left in the ring is disabled and never dims every visible segment.
+    const stoppedChip = () => document.querySelector<HTMLButtonElement>('[data-chip="stopped"]')!;
+    const dimmed = () => document.querySelectorAll('[data-slot="ops-summary"] g[data-dimmed]').length;
+    expect(stoppedChip().disabled).toBe(true);
+    fireEvent.pointerEnter(stoppedChip());
+    fireEvent.focus(stoppedChip());
+    expect(dimmed()).toBe(0);
+    fireEvent.pointerLeave(stoppedChip());
+    fireEvent.blur(stoppedChip());
+    // Pinned while stopped units are shown, it keeps its label after hiding them and highlights nothing.
+    fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
+    fireEvent.click(stoppedChip());
+    expect(dimmed() > 0).toBe(true);
+    fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
+    expect([chipLabels(), stoppedChip().disabled, dimmed()]).toEqual([chipsBefore, false, 0]);
     expect(fleetViewStore.get().hideStopped).toBe(true);
     first.unmount();
     renderWithApp(<DashboardPage />, adapter);
