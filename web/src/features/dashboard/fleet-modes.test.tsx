@@ -137,18 +137,20 @@ describe("#596 hide stopped", () => {
     // The hint keeps its space while hidden, so toggling does not shift the layout.
     const hint = () => document.querySelector('[data-slot="stopped-hidden-hint"]');
     expect(hint()?.classList.contains("invisible")).toBe(true);
-    const stoppedChip = document.querySelector('[data-chip="stopped"]')?.textContent;
-    expect(typeof stoppedChip === "string" && stoppedChip.startsWith("Gestoppt ")).toBe(true);
+    const chipLabels = () => [...document.querySelectorAll('[data-slot="fleet-chips"] button')].map((b) => b.textContent);
+    const chipsBefore = chipLabels();
     fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
     const after = within(await screen.findByRole("group", { name: /^Stackring:/ })).getAllByRole("button").length;
     expect(before - after).toBe(stopped);
     expect(screen.getByText(`${stopped} gestoppte ausgeblendet`) !== null).toBe(true);
     expect(hint()?.classList.contains("invisible")).toBe(false);
-    // The stopped chip keeps an invisible, inert placeholder with the same label, so the chip row keeps its wrapping.
-    const chips = screen.getByRole("group", { name: "Stackring filtern" });
-    expect(chips.querySelector('[data-chip="stopped"]') === null).toBe(true);
-    const placeholder = chips.querySelector('[data-chip-placeholder="stopped"]');
-    expect([placeholder?.classList.contains("invisible"), placeholder?.getAttribute("aria-hidden"), placeholder?.textContent]).toEqual([true, "true", stoppedChip]);
+    // Chips count every unit, so their labels (and the row's width and wrapping) do not change with the toggle.
+    expect(chipLabels()).toEqual(chipsBefore);
+    // A pinned stopped chip keeps its label when stopped units return.
+    fireEvent.click(document.querySelector('[data-chip="stopped"]')!);
+    fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
+    expect(chipLabels()).toEqual(chipsBefore);
+    fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
     expect(fleetViewStore.get().hideStopped).toBe(true);
     first.unmount();
     renderWithApp(<DashboardPage />, adapter);

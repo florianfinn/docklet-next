@@ -14,7 +14,7 @@ import { Card } from "@/shared/ui/card";
 import { DotField } from "@/shared/visual/DotField";
 
 import type { AttentionItem } from "./attention";
-import { fleetBreakdown, fleetUnits, matchesFleetFilter, problemCounts, problemItems, type FleetBreakdown, type FleetFilter, type FleetUnit } from "./fleet-status";
+import { fleetBreakdown, fleetUnits, problemCounts, problemItems, type FleetBreakdown, type FleetFilter, type FleetUnit } from "./fleet-status";
 import { FleetChips } from "./FleetChips";
 import { orderHosts, setFleetView, useFleetView, type HostAreaSize } from "./fleet-view-store";
 import { Switch } from "@/shared/ui/switch";
@@ -174,7 +174,7 @@ function StoppedToggle({ stopped }: { stopped: number }) {
 }
 
 /** Joint ring, one ring per host or status lines; all read the same stack units. */
-function FleetVisual({ hosts, units, label, center, stopped, stoppedChip }: { hosts: Host[]; units: FleetUnit[]; label: string; center: { value: string; caption: string }; stopped: number; stoppedChip: number }) {
+function FleetVisual({ hosts, units, allUnits, label, center, stopped }: { hosts: Host[]; units: FleetUnit[]; allUnits: FleetUnit[]; label: string; center: { value: string; caption: string }; stopped: number }) {
   const t = useTranslations("dashboard.ring");
   const view = useFleetView();
   const [pinned, setPinned] = useState<FleetFilter | null>(null);
@@ -183,7 +183,8 @@ function FleetVisual({ hosts, units, label, center, stopped, stoppedChip }: { ho
   const hiddenUnraid = useVisibleContainers().hiddenUnraid;
   const hint = <><UnraidHiddenHint count={hiddenUnraid} /><StoppedToggle stopped={stopped} /></>;
   if (view.mode === "line") return <div className="flex flex-col items-center gap-3"><FleetLine hosts={hosts} units={units} label={label} /><UnraidHiddenHint count={hiddenUnraid} /></div>;
-  const chips = <FleetChips units={units} reserveStopped={stoppedChip} pinned={pinned} onPin={setPinned} onHover={setHovered} />;
+  // Chips count every unit, so "Hide stopped" changes neither their labels nor the row's width and wrapping.
+  const chips = <FleetChips units={allUnits} pinned={pinned} onPin={setPinned} onHover={setHovered} />;
   if (view.mode === "perHost") {
     const size = Math.round(Math.max(130, view.ringSize * 0.66));
     return (
@@ -283,7 +284,7 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
     </div>
   );
   const visual = (
-    <FleetVisual hosts={hosts} units={view.mode === "line" ? units : ringUnits} label={view.mode === "line" ? tr("lineLabel", counts) : t("ringLabel", { running: ringRunning, unhealthy: ringBreakdown.unhealthy, down: ringBreakdown.down, unreachable: ringBreakdown.unreachable, stopped: ringBreakdown.stopped + ringBreakdown.unknown })} center={{ value: `${ringRunning}/${ringUnits.length}`, caption: t("ringCaption") }} stopped={units.filter((u) => u.state === "stopped").length} stoppedChip={units.filter((u) => matchesFleetFilter(u, "stopped")).length} />
+    <FleetVisual hosts={hosts} units={view.mode === "line" ? units : ringUnits} label={view.mode === "line" ? tr("lineLabel", counts) : t("ringLabel", { running: ringRunning, unhealthy: ringBreakdown.unhealthy, down: ringBreakdown.down, unreachable: ringBreakdown.unreachable, stopped: ringBreakdown.stopped + ringBreakdown.unknown })} center={{ value: `${ringRunning}/${ringUnits.length}`, caption: t("ringCaption") }} allUnits={units} stopped={units.filter((u) => u.state === "stopped").length} />
   );
   const right = view.placement === "right";
 
