@@ -146,7 +146,7 @@ func (s *ProjectService) initChildren(kvService *kv.KVService, buildService buil
 		s.details.ComposeContainers,
 		s.imageService,
 		func(imageRefs []string, services []projecttypes.RuntimeService, scoped map[string]*imagetypes.UpdateInfo) *projecttypes.UpdateInfo {
-			return buildUpdateInfoSummary(imageRefs, projectdetails.MergeProjectContainerUpdateInfo(nil, services, scoped))
+			return runtimeUpdateSummary(imageRefs, nil, services, scoped)
 		},
 	)
 	s.deployment = deployment.New(s.settingsService, s.imageService, s.dockerService, buildService)
@@ -572,6 +572,9 @@ func (s *ProjectService) UpdateProjectServices(ctx context.Context, projectID st
 	if discoverTags {
 		return lifecycleFailure("update.path-retired")
 	}
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return err
+	}
 	proj, err := s.getMutableProject(ctx, projectID)
 	if err != nil {
 		return err
@@ -744,6 +747,9 @@ func (s *ProjectService) UnarchiveProject(ctx context.Context, projectID string,
 
 func (s *ProjectService) DeployProject(ctx context.Context, projectID string, user usertypes.Actor, options *projecttypes.DeployOptions) error {
 	ctx = s.composeInputContext(ctx)
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return err
+	}
 	var deployedEvidence *lifecycle.Snapshot
 	if s.db.Migrator().HasTable(&lifecycle.Baseline{}) {
 		_ = s.lifecycleStore().Invalidate(ctx, projectID)

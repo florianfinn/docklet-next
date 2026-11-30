@@ -431,3 +431,11 @@ unreadable peers are skipped and a duplicate refuses only name-addressed lookups
 ([independent stacks](stack-env-and-peers.md)). The v20 wire, validation and
 receipt fields stay unchanged for 1.2.0 peers. A supplied digest is accepted and
 leaves the result unchanged.
+
+## Compose attribution refusal
+
+Contract v27 adds `compose.env-attribution-unavailable` to operation problems,
+HTTP runtime failures and lifecycle result reasons. Deploy/redeploy keep the
+terminal `runtime.failed` message code and carry the safe 503 refusal in
+`imageLifecycle.code`. The minimum agent contract remains 18; older agents
+retain their previous behaviour. Historical v26 manifest bytes remain frozen.

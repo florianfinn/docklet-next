@@ -8,6 +8,7 @@ package traefik
 
 import (
 	"context"
+	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -75,7 +76,12 @@ func (e *engine) graph(ctx context.Context, i dto.Instance) (graph, error) {
 		f.Path = path.Join(prefix, f.Path)
 		last, owned, err := e.run.LastVerified(ctx, i, f.Path)
 		if err != nil {
-			return g, err
+			var store *proxy.VerifiedFileReadError
+			if !errors.As(err, &store) {
+				return g, err
+			}
+			// Ownership evidence is optional for reading and router-only edits.
+			last, owned = proxy.Bytes{}, false
 		}
 		f.Owned = owned
 		if last.Present {

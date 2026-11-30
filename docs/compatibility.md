@@ -3,7 +3,7 @@ Source: docklet-next/issues/363
 Revision: b11b3e70e671dd3c862b966b1d279251842c7319
 Retrieved: 2026-11-09
 License: Apache-2.0
-Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681).
+Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552).
 -->
 
 # Compatibility
@@ -31,14 +31,14 @@ that external Compose version. Updates require the supported layout described in
 
 | Boundary | This release |
 | --- | --- |
-| Agent contract advertised by hub and agent (`AgentHubVersion`) | `26` |
+| Agent contract advertised by hub and agent (`AgentHubVersion`) | `27` |
 | Minimum accepted agent contract (`MinimumAgentVersion`) | `18` |
 | Edge protocol marker | `edge-protocol/1` |
 | Minimum Edge marker value | `1` |
 
 Contract numbers are wire-contract versions, not product SemVer. Agents with
 contracts older than 18 cannot become compatible hosts; the hub reports
-`update-required` and `agent.update-required`. Contracts 18 to 26 must also have
+`update-required` and `agent.update-required`. Contracts 18 to 27 must also have
 their expected schema fingerprints. Health/version reads and the agent update
 recovery routes remain available with authentication. This is the first release
 compatibility boundary for both Direct and Edge agents.
@@ -134,3 +134,11 @@ Migration 009 adds the observation column and the hub first-seen table on both
 hub and agent databases; existing observations have no manifest until rechecked.
 A hub upgrade alone does not give older agents the other executor fixes delivered
 with this version. Upgrade agents to receive those fixes.
+
+Contract 27 adds the reason `compose.env-attribution-unavailable`. The host that
+runs a stack refuses a deploy, redeploy, service update or image lifecycle step,
+before any change, when it cannot list the stack's containers to find the env
+files the stack was started with. The extension is additive and the minimum agent
+contract remains 18. An older agent never sends the reason: on its host such a
+step still falls back to the stack's own inputs, so upgrade agents to get the
+refusal on remote hosts.

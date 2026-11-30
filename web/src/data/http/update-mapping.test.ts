@@ -105,3 +105,9 @@ it.each(patternTags as PatternTagCase[])("shows the $name tag-policy selection a
   expect(hasUpdate(mapped)).toBe(true);
   expect(summarizeUpdates([{ name: "app", update: mapped }]).pending).toBe(1);
 });
+
+it("an envelope without a result never falls back to the reference entry of another platform (#647)", () => {
+  const row: ProjectRow = { id: "project", name: "Example", tags: [], status: "running", isArchived: false, serviceCount: 2, runningCount: 2, path: "/srv/example", createdAt: "2026-10-26T00:00:00Z", updatedAt: "2026-10-26T00:00:00Z", runtimeServices: [{ name: "web", image: "example:1.0.0", status: "running" }, { name: "worker", image: "example:1.0.0", status: "created" }], updateInfo: { status: "unknown", hasUpdate: false, imageCount: 1, checkedImageCount: 0, imagesWithUpdates: 0, imagesNotPulled: 0, errorCount: 0, updateInfoByRef: { "example:1.0.0": observation("current") }, serviceUpdates: { web: { imageRef: "example:1.0.0", updateInfo: observation("current") }, worker: { imageRef: "example:1.0.0" } } } };
+  const mapped = mapStack(row, "host", [], { stale: false });
+  expect(mapped.services.map((service) => service.update.state)).toEqual(["current", "unchecked"]);
+});

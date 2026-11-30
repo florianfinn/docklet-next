@@ -33,8 +33,14 @@ const AgentHubV24Fingerprint = "549960ad70ae87d655e8f2531ee1e6b727e21fb7e7b3f97f
 
 const AgentHubV25Fingerprint = "3e0217be385b6cfe40199727ef6f5fbe61c8cd4df588254363fd86f39c2f8ab1"
 
+// AgentHubV26Fingerprint preserves the released surface before the additive attribution refusal.
+const AgentHubV26Fingerprint = "1d239d41206123e793e80366c78f926a345313113ed533abd53d19eb1834f7d4"
+
 // AgentCompatible rejects older contracts and a changed schema at the same version.
 func AgentCompatible(version int, fingerprint string) bool {
+	if version == 26 {
+		return fingerprint == AgentHubV26Fingerprint
+	}
 	if version == 25 {
 		return fingerprint == AgentHubV25Fingerprint
 	}
@@ -80,5 +86,5 @@ func AgentRecoveryRoute(method, path string) bool {
 func ModuleCompatible(version int, fingerprint string) bool {
 	// Proxy module requests changed in contract 20 (M28: resolvers, certificate check,
 	// operation kind), so v19 agents get update-required for every module request.
-	return (version == 20 && fingerprint == AgentHubV20Fingerprint) || (version == 21 && fingerprint == AgentHubV21Fingerprint) || (version == 22 && fingerprint == AgentHubV22Fingerprint) || (version == 23 && fingerprint == AgentHubV23Fingerprint) || (version == 24 && fingerprint == AgentHubV24Fingerprint) || (version == 25 && fingerprint == AgentHubV25Fingerprint) || (version >= 26 && fingerprint == AgentHubFingerprint)
+	return (version == 20 && fingerprint == AgentHubV20Fingerprint) || (version == 21 && fingerprint == AgentHubV21Fingerprint) || (version == 22 && fingerprint == AgentHubV22Fingerprint) || (version == 23 && fingerprint == AgentHubV23Fingerprint) || (version == 24 && fingerprint == AgentHubV24Fingerprint) || (version == 25 && fingerprint == AgentHubV25Fingerprint) || (version == 26 && fingerprint == AgentHubV26Fingerprint) || (version >= 27 && fingerprint == AgentHubFingerprint)
 }

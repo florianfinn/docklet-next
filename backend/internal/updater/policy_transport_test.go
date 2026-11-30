@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-04
 // License: Apache-2.0
-// Deviations: Original real image producer, Direct sender/receiver and Edge command-path notification proofs; #634 build time relay.
+// Deviations: Original real image producer, Direct sender/receiver and Edge command-path notification proofs; #634 build time relay; #647 platform-proven fallback.
 
 package updater
 
@@ -246,6 +246,14 @@ func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
 				// The hub relays both agent build times unchanged over Direct and Edge.
 				require.Contains(t, w.Body.String(), `"currentCreated":"2026-11-12T08:00:00Z"`)
 				require.Contains(t, w.Body.String(), `"latestCreated":"2026-11-24T06:00:00Z"`)
+			}
+			// The agent's image-level response crosses Direct and Edge with its platform;
+			// a removed target on another known platform takes no state from it (#647).
+			for platform, unknown := range map[string]bool{"linux/arm64": true, "linux/amd64": false} {
+				projected, e := hub.p.ports.checkContainer(t.Context(), env, updateTarget{Name: "removed", ContainerID: "removed-container", ImageRef: ref, Platform: platform})
+				require.NoError(t, e)
+				require.Equal(t, unknown, projected.Status == "unknown", platform)
+				require.Equal(t, !unknown, projected.HasUpdate, platform)
 			}
 			_, e = hub.s.RunUpdateCheck(t.Context())
 			require.NoError(t, e)

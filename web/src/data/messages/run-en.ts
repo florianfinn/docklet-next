@@ -1,4 +1,5 @@
 export const enRunMessages = {
+  "envAttributionUnavailable": "Docklet could not read this stack''s containers to find the env files it was started with. Nothing was changed; try again.",
   activityTitles: {
     "hubUpdate": "Hub update",
     "agentUpdate": "Agent update",

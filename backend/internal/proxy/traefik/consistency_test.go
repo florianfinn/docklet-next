@@ -413,6 +413,14 @@ func TestPreparedProbeIdentitiesFollowCreateRenameAndTLSDelete(t *testing.T) {
 	require.Len(t, s.Probes, 1)
 	require.Equal(t, "https://127.0.0.1:80/", s.Probes[0].URL)
 	require.Equal(t, "app.example.com", s.Probes[0].Host)
+	x.verifyFile()
+	in = x.prepare(x.request("delete-route"))
+	require.False(t, in.New.Present)
+	s, err = state(in)
+	require.NoError(t, err)
+	require.Len(t, s.Probes, 1)
+	require.Equal(t, "https://127.0.0.1:80/", s.Probes[0].URL)
+	require.Contains(t, s.Scope, "app@file", "deleted definitions remain in the log scope")
 }
 
 func TestStagedBytesAndResolverSelectionAreValidatedAgain(t *testing.T) {
@@ -667,7 +675,7 @@ func TestFlowRouteRemovalAndCorruptRestoreKeepTypedDiagnostics(t *testing.T) {
 	_, err := x.attempt(x.request("delete-route"))
 	requireCode(t, err, dto.UnsupportedFormat)
 	x.put("dynamic/routes.yml", tiny)
-	require.NoError(t, x.db.Exec("INSERT INTO proxy_verified_files(source,path,hash,content) VALUES(?,?,?,?)", "host\x00"+x.i.Source.Canonical, "dynamic/routes.yml", "recorded", []byte("http: [")).Error)
+	require.NoError(t, x.db.Exec("INSERT INTO proxy_verified_files(source,path,hash,content) VALUES(?,?,?,?)", "host\x00"+x.i.Source.Canonical, "dynamic/routes.yml", proxy.Snapshot([]byte("http: ["), true).Hash, []byte("http: [")).Error)
 	_, err = x.attempt(x.request("restore-owned"))
 	requireCode(t, err, dto.InvalidGraph)
 }

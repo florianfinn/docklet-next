@@ -27,6 +27,7 @@ export function useCommandError() {
  if (error instanceof SettingsProblemError) return settingsErrorMessage(error, all);
     if (error instanceof AdapterOutcomeError) {
       const outcome = error.outcome;
+      if (outcome.kind === "error" && outcome.code === "compose.env-attribution-unavailable") return all("runMessages.envAttributionUnavailable");
  if (outcome.kind === "error" && outcome.code === "runtime.invalid-acknowledgement") return all("common.runtimePeers.invalid");
       if (outcome.kind === "error" && outcome.code === "runtime.target-unavailable" && outcome.blocker) {
         const blocker = outcome.blocker;

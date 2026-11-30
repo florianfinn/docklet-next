@@ -376,12 +376,13 @@ func (e *engine) Mark(ctx context.Context, in proxy.Intent) error {
 	if err != nil {
 		return err
 	}
-	// Reuse the protocol-owned temporary name after target publication. A file
-	// provider must never observe a partially written marker.
-	if err = w.Write(ctx, in.TempPath, []byte(text), 0644); err != nil {
+	// Stage under a protocol-owned temporary name; a file provider must never
+	// observe a partially written marker.
+	staging := proxy.MarkerStagingPath(in)
+	if err = w.Write(ctx, staging, []byte(text), 0644); err != nil {
 		return err
 	}
-	return w.Replace(ctx, in.TempPath, in.MarkerPath)
+	return w.Replace(ctx, staging, in.MarkerPath)
 }
 
 func (e *engine) CheckCertificate(ctx context.Context, i dto.Instance, q dto.CertificateCheckRequest) (dto.CertificateObservation, error) {

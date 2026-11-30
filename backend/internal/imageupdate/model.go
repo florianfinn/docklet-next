@@ -106,6 +106,9 @@ func (i *ImageUpdateRecord) UpdateInfo() *image.UpdateInfo {
 	}
 	if n, err := identity.DecodeObservation(out.Platform, out.CurrentDigest, out.LatestDigest); err == nil {
 		out.Platform = n.Platform()
+		if n.SharedIndex() {
+			out.ObservedPlatform = out.Platform
+		}
 	} else {
 		out.Platform = ""
 		out.LatestManifest = ""

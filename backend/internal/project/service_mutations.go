@@ -304,6 +304,9 @@ func (s *ProjectService) DestroyProject(ctx context.Context, projectID string, r
 
 func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, user usertypes.Actor, options *projecttypes.DeployOptions) error {
 	ctx = s.composeInputContext(ctx)
+	if err := requireRecordedAttribution(ctx); err != nil {
+		return err
+	}
 	proj, err := s.getMutableProject(ctx, projectID)
 	if err != nil {
 		return err
@@ -622,7 +625,7 @@ func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *proj
 		resp.UpdateInfo = BuildConfiguredUpdateInfo(resp.ID, resp.Services, updateInfoByRef, records, projectdetails.ConfiguredRuntimeServiceUpdateInfo(resp.Services, resp.RuntimeServices, scoped))
 		return
 	}
-	resp.UpdateInfo = buildUpdateInfoSummary(imageRefs, projectdetails.MergeProjectContainerUpdateInfo(updateInfoByRef, resp.RuntimeServices, scoped))
+	resp.UpdateInfo = runtimeUpdateSummary(imageRefs, updateInfoByRef, resp.RuntimeServices, scoped)
 }
 
 func (s *ProjectService) enrichProjectsWithUpdateInfo(
@@ -717,7 +720,7 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 		if len(refs) == 0 {
 			refs = projects.ImageRefsFromRuntimeServices(details[i].RuntimeServices)
 		}
-		details[i].UpdateInfo = buildUpdateInfoSummary(refs, projectdetails.MergeProjectContainerUpdateInfo(updateInfoByRef, details[i].RuntimeServices, scoped))
+		details[i].UpdateInfo = runtimeUpdateSummary(refs, updateInfoByRef, details[i].RuntimeServices, scoped)
 	}
 }
 
@@ -749,18 +752,25 @@ func BuildConfiguredUpdateInfo(
 		policy, policyErr := tagpolicy.Resolve(imageRef, updater.DefaultLabelPolicy().TagPolicy(service.Labels))
 		if record != nil && record.PolicyKey == imageref.UpdatePolicyKey(imageRef, service.Labels) {
 			info = record.UpdateInfo()
-			// A platform-only edit leaves the row eligible; its build facts are not the new platform's.
+			// A platform-only edit leaves the row eligible, but it observed another platform.
 			if service.Platform != "" && !imageupdate.SamePlatform(service.Platform, info.Platform) {
-				info = imagetypes.Lend(info)
+				info = nil
 			}
 		} else if policyErr == nil && policy.Strategy == "digest" && !imageref.IsUpdateCheckDisabled(service.Labels) {
-			info = projectdetails.UpdateInfoForRef(byRef, imageRef)
+			if shared := projectdetails.UpdateInfoForRef(byRef, imageRef); imageupdate.Applies(shared, service.Platform) {
+				info = shared
+			}
 		}
 
-		if len(runtimeUpdates) > 0 && runtimeUpdates[0][service.Name] != nil {
+		var runtimeInfo *imagetypes.UpdateInfo
+		if len(runtimeUpdates) > 0 && imageupdate.Applies(runtimeUpdates[0][service.Name], service.Platform) {
+			// A container still on a platform the service no longer names gives no result.
+			runtimeInfo = runtimeUpdates[0][service.Name]
+		}
+		if runtimeInfo != nil {
 			// A newer clean runtime check clears a stale update preview (#4306);
 			// digest checks must match the configured reference to count.
-			runtime := runtimeUpdates[0][service.Name]
+			runtime := runtimeInfo
 			attributed := policyErr == nil && policy.Strategy != "digest"
 			if stored := projectdetails.UpdateInfoForRef(byRef, imageRef); policyErr == nil && !attributed && stored != nil && !stored.HasUpdate && stored.Error == "" && stored.CheckTime.Equal(runtime.CheckTime) {
 				attributed = stored.CurrentDigest == runtime.CurrentDigest && stored.LatestDigest == runtime.LatestDigest
@@ -782,7 +792,7 @@ func BuildConfiguredUpdateInfo(
 				},
 				map[string]*imagetypes.UpdateInfo{
 					"preview": info,
-					"runtime": runtimeUpdates[0][service.Name],
+					"runtime": runtimeInfo,
 				},
 			)[imageRef]
 		}

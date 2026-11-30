@@ -24,8 +24,11 @@ func TestRuntimeLogsFiniteReadEndsOnSessionExpiry(t *testing.T) {
 	produce := make(chan struct{})
 	joined := make(chan struct{})
 	entered := make(chan struct{})
+	cancelled := make(chan struct{})
+	cadence := make(chan time.Time, 1)
 	h := &WebSocketHandler{containerLogStreamer: func(ctx context.Context, _ string, out chan<- string, _ bool, _, _, _ string, _ bool) error {
 		defer close(joined)
+		defer close(cancelled)
 		close(entered)
 		select {
 		case <-ctx.Done():
@@ -48,8 +51,7 @@ func TestRuntimeLogsFiniteReadEndsOnSessionExpiry(t *testing.T) {
 			return nil
 		})
 		ctx = sessionlife.WithCadence(ctx, func(time.Duration, bool) sessionlife.Cadence {
-			ticker := time.NewTicker(time.Millisecond)
-			return sessionlife.Cadence{C: ticker.C, Stop: ticker.Stop, Reset: ticker.Reset}
+			return sessionlife.Cadence{C: cadence, Stop: func() {}, Reset: func(time.Duration) {}}
 		})
 		return r.WithContext(ctx)
 	}
@@ -57,11 +59,18 @@ func TestRuntimeLogsFiniteReadEndsOnSessionExpiry(t *testing.T) {
 	defer func() { _ = conn.CloseNow(); <-joined }()
 	<-entered
 	expired.Store(true)
-	time.Sleep(30 * time.Millisecond)
-	close(produce)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	cadence <- time.Now()
+	// Read concurrently so a keepalive ping cannot hide a missing expiry check.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	_, data, err := conn.Read(ctx)
-	require.Error(t, err, "expired session received: %s", data)
+	readDone := make(chan error, 1)
+	go func() { _, _, err := conn.Read(ctx); readDone <- err }()
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		// Release the sentinel too if expiry was ignored; the read must reject it.
+	}
+	close(produce)
+	require.Error(t, <-readDone)
 	require.NoError(t, ctx.Err())
 }

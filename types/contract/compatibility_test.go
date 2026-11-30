@@ -64,3 +64,10 @@ func TestEarlierV18FingerprintIsRejected(t *testing.T) {
 	require.False(t, AgentCompatible(18, "7e7dbc378cf7da65372c3ff4bce98ec958b98e009f481b98b0140c4497d9744a"))
 	require.True(t, AgentCompatible(18, AgentHubV18Fingerprint))
 }
+
+func TestAttributionContractPreservesReleasedV26(t *testing.T) {
+	require.True(t, AgentCompatible(26, AgentHubV26Fingerprint))
+	require.True(t, ModuleCompatible(26, AgentHubV26Fingerprint))
+	require.False(t, AgentCompatible(26, "different"))
+	require.False(t, ModuleCompatible(26, AgentHubFingerprint))
+}
