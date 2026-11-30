@@ -22,7 +22,7 @@ export const SECURITY: SecurityOverview = {
     { ref: "jellyfin/jellyfin:10.9.11", hostId: "atlas", usage: "unused", counts: { critical: 1, high: 3, medium: 6, low: 9 }, scannedAt: hoursAgo(7) },
   ],
   findings: [
-    { id: "CVE-2026-10421", severity: "critical", pkg: "openssl", installed: "3.0.13", fixedIn: "3.0.15", image: "lscr.io/linuxserver/duplicati:2.1.0", hostId: "atlas", cvss: 9.1, title: "Pufferüberlauf bei Zertifikatsprüfung (synthetisch)" },
+    { id: "CVE-2026-10421", severity: "critical", pkg: "openssl", installed: "3.0.13", fixedIn: "3.0.15", image: "lscr.io/linuxserver/duplicati:2.1.0", hostId: "atlas", cvss: 9.1, title: "Pufferüberlauf bei Zertifikatsprüfung (synthetisch)", knownExploited: true, epss: 0.4213 },
     { id: "CVE-2026-10388", severity: "critical", pkg: "libxml2", installed: "2.11.5", fixedIn: "2.11.9", image: "jellyfin/jellyfin:10.9.11", hostId: "atlas", cvss: 9.0, title: "Speicherfehler beim Parsen (synthetisch)" },
     { id: "CVE-2026-10302", severity: "critical", pkg: "sqlite3", installed: "5.1.6", fixedIn: "5.1.7", image: "louislam/uptime-kuma:1.23.16", hostId: "boreal", cvss: 8.9, title: "Codeausführung über präparierte Datenbank (synthetisch)" },
     { id: "CVE-2026-09977", severity: "high", pkg: "ffmpeg", installed: "7.0.1", fixedIn: "7.0.2", image: "jellyfin/jellyfin:10.10.3", hostId: "atlas", cvss: 8.1, title: "Lesefehler im Demuxer (synthetisch)" },

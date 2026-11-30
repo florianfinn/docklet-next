@@ -26,13 +26,16 @@ afterEach(() => { setAppLocale("de"); localStorage.clear(); });
 const key = advisoryKey("CVE-2099-0001");
 const read = (value = key): AdvisoryRead => ({ key: value, hosts: [{ hostId: "example", detail: decodeAdvisory(fixture, "CVE-2099-0001") }] });
 
-it("keeps hostile metadata plain and links only HTTP references with external protections", () => {
+it("keeps hostile metadata plain and links only HTTP references with external protections", async () => {
   setAppLocale("en-US");
   const { container } = renderWithApp(<AdvisoryContent data={read()} hosts={new Map()} onRetry={() => {}} />);
   expect(container.querySelector("script") === null).toBe(true);
   expect(screen.queryByText("<script>example</script>") !== null).toBe(true);
+  await userEvent.click(screen.getByRole("button", { name: "2 references" }));
   expect(screen.queryByRole("link", { name: "javascript:example()" }) === null).toBe(true);
-  const link = screen.getByRole("link", { name: "https://example.com/advisory" });
+  expect(screen.queryByText("javascript:example()") !== null).toBe(true);
+  const link = within(screen.getByRole("region", { name: "example.com" })).getByRole("link", { name: "/advisory" });
+  expect(link.getAttribute("href")).toBe("https://example.com/advisory");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer"); expect(link.querySelector("svg") !== null).toBe(true);
 });
 
@@ -111,6 +114,7 @@ it("keeps a typed ignore reason and its focus across change notifications", asyn
   let release!: () => void;
   adapter.getVulnerabilityAdvisory = vi.fn(async () => { if (vi.mocked(adapter.getVulnerabilityAdvisory).mock.calls.length > 1) await new Promise<void>((resolve) => { release = resolve; }); return read(); });
   renderRoutes([{ path: "/security/vulnerabilities/:key", element: <VulnerabilityPage /> }], [`/security/vulnerabilities/${key}`], adapter);
+  await userEvent.click(await screen.findByRole("button", { name: "Ignore…" }));
   const input = (await screen.findAllByLabelText("Reason (optional)"))[0]!;
   await userEvent.type(input, "accepted risk");
   await act(async () => { listeners.forEach((fn) => fn(["security"])); listeners.forEach((fn) => fn(["hosts"])); });
@@ -146,7 +150,8 @@ it("ignores one occurrence through the detail action and reloads both detail and
   expect(table.querySelectorAll("[data-security-row]").length).toBe(1);
   await userEvent.click(table.querySelector<HTMLElement>("[data-security-row]")!);
   const dialog = await screen.findByRole("dialog");
-  await userEvent.click(await within(dialog).findByRole("button", { name: "Ignore this occurrence" }));
+  await userEvent.click(await within(dialog).findByRole("button", { name: "Ignore…" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Ignore this occurrence" }));
   await waitFor(() => expect(adapter.ignoreVulnerability).toHaveBeenCalledTimes(1));
   expect(vi.mocked(adapter.ignoreVulnerability).mock.calls[0]?.[2].pkgName).toBe("beta");
   await waitFor(() => expect(within(dialog).queryAllByRole("button", { name: "Stop ignoring this occurrence" }).length).toBe(2));
@@ -185,6 +190,7 @@ it("SEC-1 Findings tuple link selects every duplicate and preserves distinct row
   duplicate.fixedVersion = "3";
   detail.occurrences = [first, duplicate];
   adapter.listHosts = async () => [];
+  adapter.getCapability = async (operationId, resourceRef = { kind: "hub", id: "0" }) => ({ operationId, resourceRef, available: true });
   adapter.listContainers = async () => []; adapter.listStacks = async () => [];
   adapter.getVulnerabilityAdvisory = vi.fn(async () => structuredClone(data));
   adapter.getSecurity = async () => ({ enabled: true, schedule: { mode: "manual" }, history: [], images: [{ ref: "example.com/app:1", hostId: "example", usage: "running", counts: { critical: 0, high: 2, medium: 0, low: 0 }, scannedAt: "2026-11-09T12:00:00Z" }], findings: [first, duplicate].map((o) => ({ id: o.vulnerabilityId, pkg: o.pkgName, imageId: o.imageId, image: "example.com/app:1", installed: o.installedVersion, class: o.class, type: o.type, hostId: "example", severity: "high", cvss: 8, title: "Example" })) });
@@ -195,6 +201,7 @@ it("SEC-1 Findings tuple link selects every duplicate and preserves distinct row
   const dialog = await screen.findByRole("dialog");
   await waitFor(() => expect(dialog.querySelectorAll("[data-occurrence]").length).toBe(2));
   expect(dialog.querySelectorAll("[data-selected]").length, "the Findings tuple highlights all duplicate occurrences").toBe(2);
+  for (const start of within(dialog).getAllByRole("button", { name: "Ignore…" })) await userEvent.click(start);
   const inputs = within(dialog).getAllByRole("textbox");
   await userEvent.type(inputs[0]!, "first row reason");
   expect((inputs[1] as HTMLInputElement).value).toBe("");
