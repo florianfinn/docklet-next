@@ -75,7 +75,7 @@ export function ServiceProgress({ run, className }: { run: ActionRun; className?
   const stages = DEPLOY_STAGES.filter((stage) => showBuild || stage !== "build");
   return (
     <section className={cn("flex shrink-0 flex-col gap-2 rounded-xl border bg-background/40 p-3", className)} data-slot="service-progress" aria-label={t("heading")}>
-      <div className={cn("grid gap-1 text-[10.5px] leading-tight text-muted-foreground", showBuild ? "grid-cols-5" : "grid-cols-4")} aria-hidden>
+      <div className={cn("grid gap-1 text-xs font-medium leading-tight text-foreground/80", showBuild ? "grid-cols-5" : "grid-cols-4")} aria-hidden>
         {stages.map((stage) => <span key={stage} className="truncate">{t(`stage.${stage}`)}</span>)}
       </div>
       {/* Long lists scroll on their own so an open raw output keeps its room. */}

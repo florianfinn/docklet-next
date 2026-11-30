@@ -23,3 +23,13 @@ it.each(["en-US", "de"] as const)("renders every binding reason in %s with servi
     view.unmount();
   }
 });
+it.each(["en-US", "de"] as const)("names the outside-project input in %s and keeps the generic text without it (#735)", (locale) => {
+  const named = render(<IntlProvider locale={locale} messages={catalogs[locale]}><BindingRefusal binding={{ scope: "project", reason: "outside-project", path: "../shared/app.env" }} /></IntlProvider>);
+  const namedText = named.container.textContent ?? "";
+  expect(namedText.includes("../shared/app.env")).toBe(true);
+  named.unmount();
+  const plain = render(<IntlProvider locale={locale} messages={catalogs[locale]}><BindingRefusal binding={{ scope: "project", reason: "outside-project" }} /></IntlProvider>);
+  const text = plain.container.textContent ?? "";
+  expect(text.includes("../shared/app.env") || text.includes("{path}") || text === namedText).toBe(false);
+  plain.unmount();
+});

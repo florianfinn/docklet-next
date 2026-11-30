@@ -13,7 +13,8 @@ it("preserves binding detail at the typed eligibility boundary", () => {
 });
 it("validates every declared reason and rejects inconsistent scope and variable fields", () => {
   for (const reason of Object.keys(IMAGE_BINDING_KEYS)) expect(imageBinding({ scope: "project", reason }).reason).toBe(reason);
-  for (const value of [{ scope: "service", reason: "build-service" }, { scope: "project", service: "app", reason: "include-extends" }, { scope: "project", reason: "other" }, { scope: "service", service: "app", reason: "build-service", variable: "IMAGE" }, { scope: "service", service: "app", reason: "variable-reference", variable: "${IMAGE:-secret}" }]) expect(() => imageBinding(value)).toThrow();
+  for (const value of [{ scope: "service", reason: "build-service" }, { scope: "project", service: "app", reason: "include-extends" }, { scope: "project", reason: "other" }, { scope: "service", service: "app", reason: "build-service", variable: "IMAGE" }, { scope: "service", service: "app", reason: "variable-reference", variable: "${IMAGE:-secret}" }, { scope: "project", reason: "include-extends", path: "../.env" }, { scope: "project", reason: "outside-project", path: "" }, { scope: "project", reason: "outside-project", path: "a".repeat(513) }]) expect(() => imageBinding(value)).toThrow();
+  expect(imageBinding({ scope: "project", reason: "outside-project", path: "../.env" })).toEqual({ scope: "project", reason: "outside-project", path: "../.env" });
 });
 it("rejects missing bindings and duplicate service identities", () => {
   expect(() => updateEligibility({ services: [{ service: "app", eligible: false }] })).toThrow();
