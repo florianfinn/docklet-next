@@ -38,3 +38,16 @@ it("renders exactly sixty density bins with only occupied warning/error bins int
   expect(strip.children.length).toBe(60);
   expect(strip.querySelectorAll("button").length).toBe(4);
 });
+it("keeps one density row per stack service, also for services without loaded lines", async () => {
+  const user = userEvent.setup(), demo = createDemoAdapter(), stack = (await demo.listStacks())[0]!;
+  const service = stack.services[0]!.name, quiet = stack.services.at(-1)!.name;
+  const own = lines.map((line) => ({ ...line, service }));
+  const { container } = renderWithApp(<StackLogs stack={stack} />, { ...demo, subscribeLogs: (_id, push) => { push(Object.freeze(own) as LogLine[]); return () => {}; } });
+  const strips = [...container.querySelectorAll('[aria-label="Error and warning density"]')];
+  expect(stack.services.length > 1).toBe(true);
+  expect(strips.map((strip) => strip.previousElementSibling?.textContent)).toEqual(stack.services.map((s) => s.name));
+  expect(strips.every((strip) => strip.children.length === 60)).toBe(true);
+  const empty = strips.find((strip) => strip.previousElementSibling?.textContent === quiet)!;
+  await user.hover(empty.children[0]!);
+  expect(screen.getByText("No lines loaded").isConnected).toBe(true);
+});
