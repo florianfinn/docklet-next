@@ -51,3 +51,9 @@ it("keeps one density row per stack service, also for services without loaded li
   await user.hover(empty.children[0]!);
   expect(screen.getByText("No lines loaded").isConnected).toBe(true);
 });
+it("places every service row on one shared time axis", () => {
+  const at = (id: string, s: number, service: string, level: LogLine["level"]): LogLine => ({ id, ts: `2026-01-01T00:00:${String(s).padStart(2, "0")}Z`, service, message: id, level });
+  const { container } = renderWithApp(<LogDensity lines={[at("a0", 0, "a", "info"), at("b30", 30, "b", "error"), at("a59", 59, "a", "info")]} byService services={["a", "b"]} onSelect={() => {}} />);
+  const strip = container.querySelectorAll('[aria-label="Error and warning density"]')[1]!;
+  expect([...strip.children].findIndex((bin) => bin.tagName === "BUTTON")).toBe(30);
+});
