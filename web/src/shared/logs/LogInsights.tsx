@@ -7,6 +7,7 @@
 import { useTranslations } from "use-intl";
 import type { LogLine } from "@/domain/model";
 import { Button } from "@/shared/ui/button";
+import { logGap } from "@/data/log-buffer";
 import { densityBins, timeRange } from "./derive";
 import { BinStrip, type StripBin } from "./BinStrip";
 import { formatLogSpan, formatLogStamp } from "./log-time";
@@ -33,11 +34,17 @@ function densityStrip(lines: readonly LogLine[], range: ReturnType<typeof timeRa
  * All rows share the time axis of the whole selection, so equal positions mean equal times. */
 export function LogDensity({ lines, byService = false, services, onSelect }: { lines: LogLine[]; byService?: boolean; services?: readonly string[]; onSelect: (id: string) => void }) {
   const t = useTranslations("stacks.logs");
-  const sources = byService ? services ?? [...new Set(lines.map((l) => l.service))] : [""], range = timeRange(lines);
-  return <div className="grid gap-1 border-b p-2">{sources.map((source) => <div key={source} className="flex items-center gap-2">
-    {byService && <span className="w-28 truncate text-xs">{source}</span>}
-    <BinStrip label={t("density")} bins={densityStrip(byService ? lines.filter((l) => l.service === source) : lines, range, (key, values) => t(key, values), onSelect)} />
-  </div>)}</div>;
+  // Lines outside `services` (e.g. stack-wide stream errors without a service) keep their own row.
+  const present = lines.filter((l) => logGap(l) === undefined).map((l) => l.service);
+  const sources = byService ? [...new Set([...(services ?? []), ...present])] : [""], range = timeRange(lines);
+  return <div className="grid gap-1 border-b p-2">{sources.map((source) => {
+    const own = byService ? lines.filter((l) => l.service === source) : lines;
+    return <div key={source} className="flex items-center gap-2">
+      {byService && <span className="w-28 truncate text-xs">{source || t("delivery.unknownSource")}</span>}
+      <BinStrip label={t("density")} bins={densityStrip(own, range, (key, values) => t(key, values), onSelect)} />
+      {!own.some((l) => logGap(l) === undefined) && <span className="sr-only">{t("densityEmpty")}</span>}
+    </div>;
+  })}</div>;
 }
 export function ErrorJump({ jump }: { jump: (direction: -1 | 1) => void }) {
   const t = useTranslations("stacks.logs");
