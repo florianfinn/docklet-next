@@ -170,17 +170,18 @@ func (d *helperDaemon) acfs(m func(string) string, cmd []string) (string, int) {
 		require.NoError(d.t, json.NewEncoder(&out).Encode(types.VersionResponse{Protocol: types.ProtocolVersion}))
 	case "walk":
 		count := 0
-		require.NoError(d.t, acfs.Walk(d.t.Context(), m(flag("--root")), "/", func(entry types.Entry) error {
+		_, walkErr := (acfs.Root{Path: m(flag("--root"))}).Walk(d.t.Context(), "/", types.WalkOptions{}, func(entry types.Entry) error {
 			count++
 			return json.NewEncoder(&out).Encode(types.WalkRecord{Version: types.ProtocolVersion, Entry: &entry})
-		}))
+		})
+		require.NoError(d.t, walkErr)
 		require.NoError(d.t, json.NewEncoder(&out).Encode(types.WalkRecord{Version: types.ProtocolVersion, End: true, Count: count}))
 	case "read":
 		limit, err := strconv.ParseInt(flag("--limit"), 10, 64)
 		if err != nil {
 			limit = 1 << 20
 		}
-		reader, size, err := acfs.OpenRead(d.t.Context(), m(flag("--root")), flag("--path"), limit)
+		reader, size, err := (acfs.Root{Path: m(flag("--root"))}).OpenRead(d.t.Context(), flag("--path"), limit)
 		if err != nil {
 			return "", 1
 		}
@@ -193,7 +194,7 @@ func (d *helperDaemon) acfs(m func(string) string, cmd []string) (string, int) {
 		require.NoError(d.t, err)
 		var manifest types.ApplyManifest
 		require.NoError(d.t, json.Unmarshal(data, &manifest))
-		count, err := acfs.Apply(d.t.Context(), m(flag("--root")), staging, manifest)
+		count, err := (acfs.Root{Path: m(flag("--root"))}).Apply(d.t.Context(), (acfs.Root{Path: staging}), manifest)
 		if err != nil {
 			return "", 1
 		}

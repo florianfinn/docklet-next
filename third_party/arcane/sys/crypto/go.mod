@@ -8,7 +8,7 @@ module go.getarcane.app/sys/crypto
 
 go 1.27
 
-require go.getarcane.app/acfs v0.6.2
+require go.getarcane.app/acfs v0.10.4
 
 replace (
 	go.getarcane.app/acfs => ../../acfs

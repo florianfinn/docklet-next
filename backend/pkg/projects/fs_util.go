@@ -191,12 +191,12 @@ func CreateUniqueDir(ctx context.Context, projectsRoot, basePath, name string, p
 	folderName = sanitized
 
 	for counter := 1; ; counter++ {
-		logicalPath, logicalErr := acfs.LogicalPath(projectsRoot, candidate)
+		logicalPath, logicalErr := (acfs.Root{Path: projectsRoot}).LogicalPath(candidate)
 		if logicalErr != nil {
 			return "", "", fmt.Errorf("project directory would be outside allowed projects root: %w", logicalErr)
 		}
 
-		mkErr := acfs.Mkdir(ctx, projectsRoot, logicalPath, perm)
+		mkErr := (acfs.Root{Path: projectsRoot}).Mkdir(ctx, logicalPath, perm)
 		if mkErr == nil {
 			return candidate, folderName, nil
 		}
@@ -224,12 +224,12 @@ func CreateExactDir(ctx context.Context, projectsRoot, basePath, name string, pe
 		return "", "", errors.New("invalid project name: results in empty directory name")
 	}
 
-	logicalPath, err := acfs.LogicalPath(projectsRoot, basePath)
+	logicalPath, err := (acfs.Root{Path: projectsRoot}).LogicalPath(basePath)
 	if err != nil {
 		return "", "", fmt.Errorf("project directory would be outside allowed projects root: %w", err)
 	}
 
-	if mkdirErr := acfs.Mkdir(ctx, projectsRoot, logicalPath, perm); mkdirErr != nil {
+	if mkdirErr := (acfs.Root{Path: projectsRoot}).Mkdir(ctx, logicalPath, perm); mkdirErr != nil {
 		return "", "", kit.Ternary[error](errors.Is(mkdirErr, os.ErrExist), ErrProjectDirExists, FilesystemError(ctx, "create project directory", basePath, mkdirErr))
 	}
 

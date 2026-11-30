@@ -68,7 +68,7 @@ func TestVolumeBaselineGuardThroughLocalHTTPAndEdge(t *testing.T) {
 						_, _ = io.Copy(io.Discard, r.Body)
 						var output bytes.Buffer
 						count := 0
-						err := acfs.Walk(t.Context(), root, "/", func(entry types.Entry) error {
+						_, err := (acfs.Root{Path: root}).Walk(t.Context(), "/", types.WalkOptions{}, func(entry types.Entry) error {
 							count++
 							return json.NewEncoder(&output).Encode(types.WalkRecord{Version: types.ProtocolVersion, Entry: &entry})
 						})
@@ -117,7 +117,7 @@ func TestVolumeBaselineGuardThroughLocalHTTPAndEdge(t *testing.T) {
 						if cmd[0] == "acfs" && cmd[1] == "read" {
 							limit, err := strconv.ParseInt(cmd[len(cmd)-1], 10, 64)
 							require.NoError(t, err)
-							reader, size, err := acfs.OpenRead(ctx, root, cmd[5], limit)
+							reader, size, err := (acfs.Root{Path: root}).OpenRead(ctx, cmd[5], limit)
 							if err != nil {
 								return "", "", err
 							}
@@ -133,7 +133,7 @@ func TestVolumeBaselineGuardThroughLocalHTTPAndEdge(t *testing.T) {
 							require.NoError(t, err)
 							var manifest types.ApplyManifest
 							require.NoError(t, json.Unmarshal(data, &manifest))
-							count, err := acfs.Apply(ctx, root, staging, manifest)
+							count, err := (acfs.Root{Path: root}).Apply(ctx, (acfs.Root{Path: staging}), manifest)
 							if err != nil {
 								return "", "", err
 							}

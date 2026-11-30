@@ -8,7 +8,7 @@
   "lockfiles": [
     {
       "path": "backend/go.mod",
-      "sha256": "8745717eb0dd50203904cd5b306af09ffb9fc13aa0f949e61c9864a61d6773f1"
+      "sha256": "d14be3b88193c8a4fd668ef4bb0bdb2e12d4aa39d0d12bb0f92155cd41e99fb0"
     },
     {
       "path": "backend/go.sum",
@@ -28,11 +28,11 @@
     },
     {
       "path": "third_party/arcane/acfs/go.mod",
-      "sha256": "3651ad146f799b8287208203f02235188779085fa007ec8758a2a5ef79b6cb3e"
+      "sha256": "2b36e5b91002496b61e4f56c4ca6f4f469be89fd7438e530cc20a5476361931b"
     },
     {
       "path": "third_party/arcane/acfs/go.sum",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "sha256": "a59a745ae47290596f2c84070d4c16576a1145df8708b5a97dbe8d848dd6cb60"
     },
     {
       "path": "third_party/arcane/builds/go.mod",
@@ -92,7 +92,7 @@
     },
     {
       "path": "third_party/arcane/sys/crypto/go.mod",
-      "sha256": "7936ab69714b558611832a204b94245a57048e590370d3979b72e0553d7a9235"
+      "sha256": "7d5236ac0e8c983880ae6f66758690cbd3a3c72f094f431b2b8477b7b765d7ad"
     },
     {
       "path": "third_party/arcane/sys/crypto/go.sum",
@@ -374,7 +374,7 @@
     {"name":"github.com/xanzy/ssh-agent","version":"v0.3.3","localPath":null,"upstream":"github.com/xanzy/ssh-agent","upstreamVersion":"v0.3.3","license":"Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/xanzy/ssh-agent/tree/0fa644ba07f41bbe341c7f3d59bd30443ff13002","legalFiles":[{"path":"LICENSE","sha256":"c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"},{"path":"sshagent.go","sha256":"e440a6792b7c6843c0e93fe55e73cc6a806fa26ea3d916d0a0efe6b55a23129c"}],"modifications":"None"},
     {"name":"github.com/xhit/go-str2duration/v2","version":"v2.1.0","localPath":null,"upstream":"github.com/xhit/go-str2duration/v2","upstreamVersion":"v2.1.0","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/xhit/go-str2duration/tree/017325bfda0895fe02177e4ebb07962e58735bbf","legalFiles":[{"path":"LICENSE","sha256":"4214d8afcc3620b7fb7aa9c7695e8f659a90011a830caf0e0c72a385d7d3b2a5"}],"modifications":"None"},
     {"name":"github.com/zmb3/spotify/v2","version":"v2.3.1","localPath":null,"upstream":"github.com/zmb3/spotify/v2","upstreamVersion":"v2.3.1","license":"Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/zmb3/spotify/tree/22d435b261e3032208477c7badb5f54e54d1c575","legalFiles":[{"path":"LICENSE","sha256":"a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae"}],"modifications":"None"},
-    {"name":"go.getarcane.app/acfs","version":"3da7cfd43c4da62bc06fd384b7da5f109ce010fb","localPath":"third_party/arcane/acfs","upstream":"go.getarcane.app/acfs","upstreamVersion":"v0.6.2","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/3da7cfd43c4da62bc06fd384b7da5f109ce010fb/acfs","legalFiles":[{"path":"LICENSE","sha256":"a59e647da475c8fb084f571521350d623f47bd3221d696e111f8730a6e1f7de8"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
+    {"name":"go.getarcane.app/acfs","version":"5abe520b6ee943c939de1bcc09b560138c2973b6","localPath":"third_party/arcane/acfs","upstream":"go.getarcane.app/acfs","upstreamVersion":"v0.10.4","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/5abe520b6ee943c939de1bcc09b560138c2973b6/acfs","legalFiles":[{"path":"LICENSE","sha256":"a59e647da475c8fb084f571521350d623f47bd3221d696e111f8730a6e1f7de8"}],"modifications":"Re-adopted at v0.10.4; licence files byte-identical to the baseline evidence; provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/builds","version":"83d91f19f60b2967cc85c46161c98203e80e4989","localPath":"third_party/arcane/builds","upstream":"go.getarcane.app/builds","upstreamVersion":"v0.4.4","license":"BSD-3-Clause AND Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/83d91f19f60b2967cc85c46161c98203e80e4989/builds","legalFiles":[{"path":"LICENSE","sha256":"49c6aa1dea05d7fc17ccf95c10723cec42fcf518df1ffa8bafb5209a64cb38a5"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/docker","version":"e3d12f637964a6edd495f9b31a10d2f0a40fa127","localPath":"third_party/arcane/docker","upstream":"go.getarcane.app/docker","upstreamVersion":"v0.1.0","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/e3d12f637964a6edd495f9b31a10d2f0a40fa127/docker","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/docker/compat","version":"de96f232f840ee55de637f1178f8cb890de9a642","localPath":"third_party/arcane/docker/compat","upstream":"go.getarcane.app/docker/compat","upstreamVersion":"v0.1.2","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/de96f232f840ee55de637f1178f8cb890de9a642/docker/compat","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},

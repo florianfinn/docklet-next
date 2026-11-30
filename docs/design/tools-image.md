@@ -6,8 +6,14 @@ The scratch image contains static BusyBox with the upstream flags and 14 applets
 Trivy, the Mozilla CA bundle, and acfs built from this repository's exact local
 source. It supports only `linux/amd64` and `linux/arm64`. The acfs version and
 protocol must match the vendored metadata; the helper never clones another acfs
-release. Go builds use local acfs/kit replacements, `GOWORK=off`, `GOPROXY=off`,
-and a build step with networking disabled. No external Go packages are compiled.
+release. Go builds use local acfs/kit replacements, `GOWORK=off` and build steps
+with networking disabled. The only external Go module is `golang.org/x/sys`
+(`XSYS_VERSION` in `inputs.env`, used by acfs for `openat2`/`renameat2`): a
+networked download stage fetches its module proxy `.info`, `.mod` and `.zip`,
+verifies each against its sha256 pin before writing the file proxy layout, and
+the acfs stage builds with `GOPROXY=file:///gomodproxy GOSUMDB=off
+GOFLAGS=-mod=mod`, so `go.sum` checks the `h1:` hashes again. The probe keeps
+`GOPROXY=off`.
 
 `deploy/tools/inputs.env` is the single version, base-image digest and download
 checksum input. `busybox.config` is the seed configuration; the complete generated
@@ -107,7 +113,8 @@ an older release and are retained across restart.
 ## Licences and corresponding source
 
 `/usr/share/licenses/docklet-tools` carries the acfs/Kit/Arcane BSD notices,
-Go standard library BSD text, Trivy Apache-2.0 and NOTICE, BusyBox GPL-2.0,
+Go standard library and `golang.org/x/sys` BSD texts (the latter copied from the
+verified module), Trivy Apache-2.0 and NOTICE, BusyBox GPL-2.0,
 Mozilla CA MPL-2.0 notice, musl copyright/grants and GCC runtime exception texts.
 The image ships the verbatim BusyBox GPL text, including page separators; the
 Git reference normalizes those separators for repository publication guards.
@@ -128,8 +135,12 @@ are excluded with hash-bound reasons. Generated libc header notices are retained
 for both architectures with the exact-file LGPL header-use/GCC runtime exception
 assessment; no linked glibc implementation is asserted.
 
-The acfs assessment freezes its seven non-stdlib package paths and compiled
-source/manifests; new imports require a refreshed inventory. BusyBox records a
+The acfs assessment freezes its non-stdlib package paths (acfs, Kit and
+`golang.org/x/sys/unix`), the linked module list from `go version -m` and the
+hashes of every compiled acfs/Kit source and manifest; new imports require a
+refreshed inventory. The corresponding-source image carries the exact x/sys
+module files under `/gomodproxy`, checked against the pins by the source
+contract. BusyBox records a
 static link map and the exact musl/GCC versions. Unknown external archives fail
 assembly. All musl copyright/grant blocks are conservatively included alongside
 the compiler runtime GPL text and GCC Runtime Library Exception 3.1. Both the
@@ -141,7 +152,8 @@ corresponding legal evidence, refresh `tools-trivy.json` and the text payloads,
 and update their hash references in `tools-image.json`. Do not infer copyright
 from an SPDX label. Obtain legal files from immutable VCS revisions or the
 existing module cache; generated SDKs can use HTTP Range reads of only the ZIP
-metadata/legal entries. Go build module downloads remain disabled. Changes to
+metadata/legal entries. Go builds never download modules; an x/sys bump changes
+its version and three sha256 pins together with acfs `go.mod`/`go.sum`. Changes to
 BusyBox, musl, GCC or local acfs likewise require refreshed `tools-embedded.json`
 evidence and corresponding legal text payloads. Root tests reject incomplete
 updates, and image assembly performs the same checks without networking.

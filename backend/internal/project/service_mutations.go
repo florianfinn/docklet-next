@@ -134,7 +134,7 @@ func (s *ProjectService) CreateProject(
 	if err != nil {
 		return nil, fmt.Errorf("failed to create project directory: %w", err)
 	}
-	projectLogical, err := acfs.LogicalPath(projectsDirectory, projectPath)
+	projectLogical, err := (acfs.Root{Path: projectsDirectory}).LogicalPath(projectPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve created project directory: %w", err)
 	}
@@ -155,7 +155,7 @@ func (s *ProjectService) CreateProject(
 		SkipDirectories:  s.config.ProjectScanSkipDirs,
 		ComposeFileName:  projects.DefaultComposeFileName,
 	}); applyProjectWorkspaceChangesErr != nil {
-		_ = acfs.RemoveAll(context.WithoutCancel(ctx), projectsDirectory, projectLogical)
+		_ = (acfs.Root{Path: projectsDirectory}).RemoveAll(context.WithoutCancel(ctx), projectLogical)
 		return nil, workspace.WrapProjectWorkspaceError(applyProjectWorkspaceChangesErr)
 	}
 
@@ -173,13 +173,13 @@ func (s *ProjectService) CreateProject(
 		"",
 		!allowNameSuffix,
 	); validateComposeContentForUpdateErr != nil {
-		_ = acfs.RemoveAll(context.WithoutCancel(ctx), projectsDirectory, projectLogical)
+		_ = (acfs.Root{Path: projectsDirectory}).RemoveAll(context.WithoutCancel(ctx), projectLogical)
 		return nil, fmt.Errorf("invalid compose file: %w", validateComposeContentForUpdateErr)
 	}
 
 	if writeProjectFilesErr := projects.WriteProjectFiles(ctx, projectsDirectory, projectPath, composeContent, envContent); writeProjectFilesErr != nil {
 		// Best-effort cleanup to restore pre-transaction behavior.
-		_ = acfs.RemoveAll(context.WithoutCancel(ctx), projectsDirectory, projectLogical)
+		_ = (acfs.Root{Path: projectsDirectory}).RemoveAll(context.WithoutCancel(ctx), projectLogical)
 		return nil, fmt.Errorf("failed to save project files: %w", writeProjectFilesErr)
 	}
 	composeMeta, err := projects.ParseArcaneComposeMetadata(
@@ -203,7 +203,7 @@ func (s *ProjectService) CreateProject(
 		}
 		return tags.AttachInitial(tagStore{tx: tx}, proj.ID, normalizedUITags, normalizedTagColors)
 	}); transactionErr != nil {
-		_ = acfs.RemoveAll(context.WithoutCancel(ctx), projectsDirectory, projectLogical)
+		_ = (acfs.Root{Path: projectsDirectory}).RemoveAll(context.WithoutCancel(ctx), projectLogical)
 		return nil, fmt.Errorf("failed to create project: %w", transactionErr)
 	}
 	s.refreshComposeProjectName(ctx, proj)
@@ -213,7 +213,7 @@ func (s *ProjectService) CreateProject(
 		databaseCleanupErr := s.db.WithContext(cleanupCtx).Transaction(func(tx *gorm.DB) error {
 			return deleteProjectWithTags(tx, proj.ID)
 		})
-		fileCleanupErr := acfs.RemoveAll(cleanupCtx, projectsDirectory, projectLogical)
+		fileCleanupErr := (acfs.Root{Path: projectsDirectory}).RemoveAll(cleanupCtx, projectLogical)
 		if databaseCleanupErr != nil {
 			databaseCleanupErr = fmt.Errorf("rollback project database state after tag reconciliation failure: %w", databaseCleanupErr)
 		}
@@ -265,7 +265,7 @@ func (s *ProjectService) DestroyProject(ctx context.Context, projectID string, r
 		slog.DebugContext(ctx, "Removing project files", "path", proj.Path)
 		// An imported project can live anywhere, so the removal is rooted at the
 		// parent directory and names the project directory itself.
-		if removeAllErr := acfs.RemoveAll(ctx, filepath.Dir(proj.Path), "/"+filepath.Base(proj.Path)); removeAllErr != nil {
+		if removeAllErr := (acfs.Root{Path: filepath.Dir(proj.Path)}).RemoveAll(ctx, "/"+filepath.Base(proj.Path)); removeAllErr != nil {
 			slog.ErrorContext(ctx, "Failed to remove project files", "path", proj.Path, "error", removeAllErr)
 			return projects.FilesystemError(ctx, "remove project directory", proj.Path, removeAllErr)
 		}
@@ -287,7 +287,7 @@ func (s *ProjectService) DestroyProject(ctx context.Context, projectID string, r
 		} else if projects.IsSafeSubdirectory(projectsDir, proj.Path) && filepath.Clean(projectsDir) != filepath.Clean(proj.Path) {
 			trashName := fmt.Sprintf("%s%s-%d", projects.ArcaneTrashPrefix, filepath.Base(proj.Path), time.Now().Unix())
 			trashPath := filepath.Join(filepath.Dir(proj.Path), trashName)
-			if renameErr := acfs.Rename(ctx, filepath.Dir(proj.Path), "/"+filepath.Base(proj.Path), "/"+trashName); renameErr != nil {
+			if renameErr := (acfs.Root{Path: filepath.Dir(proj.Path)}).Rename(ctx, "/"+filepath.Base(proj.Path), "/"+trashName); renameErr != nil {
 				slog.WarnContext(ctx, "Failed to quarantine project files", "path", proj.Path, "trashPath", trashPath, "error", renameErr)
 			} else {
 				slog.InfoContext(ctx, "Project files quarantined successfully", "path", proj.Path, "trashPath", trashPath)

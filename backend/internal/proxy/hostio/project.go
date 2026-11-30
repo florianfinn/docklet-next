@@ -29,7 +29,7 @@ type ProjectWriter struct {
 
 func (w ProjectWriter) parent(target string) (int, string, error) {
 	abs := filepath.Join(w.Root, target)
-	if _, err := acfs.LogicalPath(w.Root, abs); err != nil {
+	if _, err := (acfs.Root{Path: w.Root}).LogicalPath(abs); err != nil {
 		return -1, "", err
 	}
 	if !Relative(target) {

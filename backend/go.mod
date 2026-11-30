@@ -61,7 +61,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/subosito/gotenv v1.6.0
 	github.com/wneessen/go-mail v0.8.2
-	go.getarcane.app/acfs v0.6.2
+	go.getarcane.app/acfs v0.10.4
 	go.getarcane.app/builds v0.4.4
 	go.getarcane.app/docker v0.1.0
 	go.getarcane.app/docker/compat v0.1.2

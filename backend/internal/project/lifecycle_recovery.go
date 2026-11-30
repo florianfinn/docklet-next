@@ -230,7 +230,7 @@ func recoveryFiles(ctx context.Context, p *Project, before, intended *life.Snaps
 	paths = slices.Compact(paths)
 	files := []life.File{}
 	for _, path := range paths {
-		content, err := acfs.ReadFile(ctx, p.Path, "/"+path)
+		content, err := (acfs.Root{Path: p.Path}).ReadFile(ctx, "/"+path)
 		present := !errors.Is(err, os.ErrNotExist)
 		if !present {
 			content, err = nil, nil

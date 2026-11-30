@@ -182,7 +182,7 @@ func withProjectRenameRollback(ctx context.Context, proj *Project, projectStateC
 			// which case the move crosses roots and cannot be confined.
 			var renameErr error
 			if parent := filepath.Dir(originalPath); parent == filepath.Dir(proj.Path) {
-				renameErr = acfs.Rename(rollbackCtx, parent, "/"+filepath.Base(proj.Path), "/"+filepath.Base(originalPath))
+				renameErr = (acfs.Root{Path: parent}).Rename(rollbackCtx, "/"+filepath.Base(proj.Path), "/"+filepath.Base(originalPath))
 			} else {
 				renameErr = os.Rename(proj.Path, originalPath)
 			}

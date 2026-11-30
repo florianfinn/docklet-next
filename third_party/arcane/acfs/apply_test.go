@@ -1,13 +1,12 @@
 // Source: getarcaneapp/kit/acfs/apply_test.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 package acfs
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -39,7 +38,7 @@ func TestApplyPerformsOrderedMutations(t *testing.T) {
 			{Operation: acfstypes.ApplyMove, Path: "/config/renamed", TargetPath: "/archive/renamed"},
 		},
 	}
-	applied, err := Apply(context.Background(), root, staging, manifest)
+	applied, err := Root{Path: root}.Apply(t.Context(), Root{Path: staging}, manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +69,7 @@ func TestApplyRejectsSymlinksAndNonRecursiveDirectoryRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := Apply(context.Background(), root, staging, acfstypes.ApplyManifest{
+	_, err := Root{Path: root}.Apply(t.Context(), Root{Path: staging}, acfstypes.ApplyManifest{
 		Version: acfstypes.ProtocolVersion,
 		Changes: []acfstypes.ApplyChange{{Operation: acfstypes.ApplyDelete, Path: "/link/nested", Recursive: true}},
 	})
@@ -78,7 +77,7 @@ func TestApplyRejectsSymlinksAndNonRecursiveDirectoryRemoval(t *testing.T) {
 		t.Fatalf("symlink mutation error = %v, want ErrSymlink", err)
 	}
 
-	_, err = Apply(context.Background(), root, staging, acfstypes.ApplyManifest{
+	_, err = Root{Path: root}.Apply(t.Context(), Root{Path: staging}, acfstypes.ApplyManifest{
 		Version: acfstypes.ProtocolVersion,
 		Changes: []acfstypes.ApplyChange{{Operation: acfstypes.ApplyDelete, Path: "/real", Recursive: false}},
 	})
@@ -86,7 +85,7 @@ func TestApplyRejectsSymlinksAndNonRecursiveDirectoryRemoval(t *testing.T) {
 		t.Fatalf("non-recursive delete error = %v, want ErrNotEmpty", err)
 	}
 
-	applied, err := Apply(context.Background(), root, staging, acfstypes.ApplyManifest{
+	applied, err := Root{Path: root}.Apply(t.Context(), Root{Path: staging}, acfstypes.ApplyManifest{
 		Version: acfstypes.ProtocolVersion,
 		Changes: []acfstypes.ApplyChange{{Operation: acfstypes.ApplyDelete, Path: "/real", Recursive: true}},
 	})
@@ -100,7 +99,7 @@ func TestApplyReportsFailedChangeIndex(t *testing.T) {
 
 	root := t.TempDir()
 	staging := t.TempDir()
-	_, err := Apply(context.Background(), root, staging, acfstypes.ApplyManifest{
+	_, err := Root{Path: root}.Apply(t.Context(), Root{Path: staging}, acfstypes.ApplyManifest{
 		Version: acfstypes.ProtocolVersion,
 		Changes: []acfstypes.ApplyChange{
 			{Operation: acfstypes.ApplyCreateFolder, Path: "/created"},
@@ -125,7 +124,7 @@ func TestApplyPreservesUpdateModeAndRejectsOverlappingRoots(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(staging, "update"), []byte("new"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Apply(context.Background(), root, staging, acfstypes.ApplyManifest{
+	_, err := Root{Path: root}.Apply(t.Context(), Root{Path: staging}, acfstypes.ApplyManifest{
 		Version: acfstypes.ProtocolVersion,
 		Changes: []acfstypes.ApplyChange{{
 			Operation:  acfstypes.ApplyUpdateFile,
@@ -146,11 +145,69 @@ func TestApplyPreservesUpdateModeAndRejectsOverlappingRoots(t *testing.T) {
 	}
 
 	overlapping := filepath.Join(root, "staging")
-	if err := os.Mkdir(overlapping, 0o700); err != nil {
+	err = os.Mkdir(overlapping, 0o700)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = Apply(context.Background(), root, overlapping, acfstypes.ApplyManifest{Version: acfstypes.ProtocolVersion})
+	_, err = Root{Path: root}.Apply(t.Context(), Root{Path: overlapping}, acfstypes.ApplyManifest{Version: acfstypes.ProtocolVersion})
 	if !errors.Is(err, ErrInvalidPath) {
 		t.Fatalf("overlapping roots error = %v, want ErrInvalidPath", err)
 	}
+}
+
+func TestApplyCreateRejectsReplacedPublication(t *testing.T) {
+	tests := map[string]func(root, victim string) (func(string), func()){
+		"temporary link": func(root, victim string) (func(string), func()) {
+			return func(temporaryName string) {
+				replaceWithLink(t, filepath.Join(root, temporaryName), victim)
+			}, nil
+		},
+		"destination": func(root, victim string) (func(string), func()) {
+			return nil, func() {
+				replaceWithLink(t, filepath.Join(root, "file"), victim)
+			}
+		},
+	}
+	for name, hooks := range tests {
+		t.Run(name, func(t *testing.T) {
+			root, staging := t.TempDir(), t.TempDir()
+			victim := filepath.Join(t.TempDir(), "victim")
+			writeFixtureFile(t, victim, "victim", 0o600)
+			writeFixtureFile(t, filepath.Join(staging, "create"), "created", 0o600)
+			before, after := hooks(root, victim)
+			setPublishHooks(t, before, after)
+
+			_, err := Root{Path: root}.Apply(t.Context(), Root{Path: staging}, acfstypes.ApplyManifest{
+				Version: acfstypes.ProtocolVersion,
+				Changes: []acfstypes.ApplyChange{{Operation: acfstypes.ApplyCreateFile, Path: "/file", StagedName: "create", Size: 7}},
+			})
+			if !errors.Is(err, ErrReplaced) {
+				t.Fatalf("Apply error = %v, want ErrReplaced", err)
+			}
+			if content, readErr := os.ReadFile(victim); readErr != nil || string(content) != "victim" {
+				t.Fatalf("victim = %q, %v", content, readErr)
+			}
+		})
+	}
+}
+
+// replaceWithLink swaps name for a symbolic link to target, as a concurrent
+// writer of the directory could.
+func replaceWithLink(t *testing.T, name, target string) {
+	t.Helper()
+	if err := os.Remove(name); err != nil {
+		t.Error(err)
+		return
+	}
+	if err := os.Symlink(target, name); err != nil {
+		t.Error(err)
+	}
+}
+
+func setPublishHooks(t *testing.T, before func(string), after func()) {
+	t.Helper()
+	beforePublish, afterPublish = before, after
+	t.Cleanup(func() {
+		beforePublish, afterPublish = nil, nil
+	})
 }

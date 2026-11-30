@@ -268,7 +268,7 @@ func (s *ProjectService) prepareProjectRenameVolumeMigration(
 	target := *proj
 	target.Name = newName
 	if composeContent != nil || envContent != nil || overrideContent != nil {
-		previewLogical, err := acfs.MkdirTemp(ctx, projectsDirectory, "/", ".project-update-preview-*")
+		previewLogical, err := (acfs.Root{Path: projectsDirectory}).MkdirTemp(ctx, "/", ".project-update-preview-*")
 		if err != nil {
 			return nil, fmt.Errorf("failed to create project update preview: %w", err)
 		}
@@ -277,12 +277,12 @@ func (s *ProjectService) prepareProjectRenameVolumeMigration(
 			// acfs refuses an already-cancelled context, so cleanup runs detached
 			// or a cancelled update leaks the preview directory.
 			cleanupCtx := context.WithoutCancel(ctx)
-			if removeErr := acfs.RemoveAll(cleanupCtx, projectsDirectory, previewLogical); removeErr != nil {
+			if removeErr := (acfs.Root{Path: projectsDirectory}).RemoveAll(cleanupCtx, previewLogical); removeErr != nil {
 				slog.WarnContext(cleanupCtx, "failed to remove project update preview", "path", previewPath, "error", removeErr)
 			}
 		}()
 
-		if _, copyDirErr := acfs.CopyDir(ctx, proj.Path, previewPath, acfstypes.CopyOptions{}); copyDirErr != nil {
+		if _, copyDirErr := (acfs.Root{Path: proj.Path}).CopyTo(ctx, (acfs.Root{Path: previewPath}), acfstypes.CopyOptions{}); copyDirErr != nil {
 			return nil, fmt.Errorf("failed to prepare project update preview: %w", copyDirErr)
 		}
 		previewProject := target
@@ -420,11 +420,11 @@ func (s *ProjectService) applyProjectRename(ctx context.Context, proj *Project, 
 	currentPath := filepath.Clean(proj.Path)
 	targetPath := filepath.Clean(filepath.Join(projectsDirectory, newDirName))
 	if currentPath != targetPath {
-		targetLogical, err := acfs.LogicalPath(projectsDirectory, targetPath)
+		targetLogical, err := (acfs.Root{Path: projectsDirectory}).LogicalPath(targetPath)
 		if err != nil {
 			return fmt.Errorf("failed to resolve project directory rename target: %w", err)
 		}
-		exists, err := acfs.Exists(ctx, projectsDirectory, targetLogical)
+		exists, err := (acfs.Root{Path: projectsDirectory}).Exists(ctx, targetLogical)
 		if err != nil {
 			return fmt.Errorf("failed to check project directory rename target: %w", err)
 		}
@@ -434,7 +434,7 @@ func (s *ProjectService) applyProjectRename(ctx context.Context, proj *Project, 
 
 		// An imported project can live outside the projects directory, in which
 		// case the move crosses roots and cannot be a confined rename.
-		currentLogical, currentErr := acfs.LogicalPath(projectsDirectory, currentPath)
+		currentLogical, currentErr := (acfs.Root{Path: projectsDirectory}).LogicalPath(currentPath)
 		if currentErr != nil {
 			// The cross-root move cannot go through acfs, so the cancellation
 			// check acfs.Rename performs happens here instead.
@@ -443,7 +443,7 @@ func (s *ProjectService) applyProjectRename(ctx context.Context, proj *Project, 
 			}
 			err = os.Rename(currentPath, targetPath)
 		} else {
-			err = acfs.Rename(ctx, projectsDirectory, currentLogical, targetLogical)
+			err = (acfs.Root{Path: projectsDirectory}).Rename(ctx, currentLogical, targetLogical)
 		}
 		if err != nil {
 			return fmt.Errorf("failed to rename project directory: %w", err)

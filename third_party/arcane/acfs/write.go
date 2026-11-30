@@ -1,10 +1,11 @@
 // Source: getarcaneapp/kit/acfs/write.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: In-place writes chmod only when permission bits differ or a requested
-// special bit is missing, so a writer that is not the file owner (ACL or group write)
-// can update content (#651).
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths;
+// chmod failures are returned (upstream 0635971 tolerance reverted), and in-place
+// writes chmod only when permission bits differ or a requested special bit is
+// missing, so a non-owner writer (ACL or group write) can update content (#651).
 
 package acfs
 
@@ -16,11 +17,42 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"strings"
+	"syscall"
 
+	kit "go.getarcane.app/kit/pkg"
 	kitfs "go.getarcane.app/kit/pkg/fs"
+)
+
+type (
+	// WriteOptions configures a write.
+	WriteOptions struct {
+		Mode os.FileMode
+		// InPlace keeps existing inodes and refuses a final symbolic link, but is not atomic.
+		InPlace bool
+		// Exclusive publishes the file only if the target does not exist, reporting
+		// ErrAlreadyExists otherwise. It cannot be combined with InPlace.
+		Exclusive bool
+	}
+
+	// WriteFromOptions configures WriteFrom.
+	WriteFromOptions struct {
+		// Size is the exact number of bytes to read from the source.
+		Size int64
+		// Mode is the permission set of the written file.
+		Mode os.FileMode
+		// Exclusive publishes the file only if the target does not exist, reporting
+		// ErrAlreadyExists otherwise.
+		Exclusive bool
+	}
+
+	contextReader struct {
+		ctx    context.Context
+		reader io.Reader
+	}
 )
 
 const (
@@ -28,239 +60,175 @@ const (
 	chmodModeMask        = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
 )
 
-// WriteOptions configures the permissions and replacement behavior of a write.
-type WriteOptions struct {
-	Mode os.FileMode
-	// InPlace preserves existing regular-file inodes and refuses final symlinks.
-	// The default uses an atomic replacement; in-place writes can be partial on failure.
-	InPlace bool
+func (o WriteOptions) validate() error {
+	if o.Mode&^chmodModeMask != 0 {
+		return fmt.Errorf("invalid file mode %v", o.Mode)
+	}
+	if o.Exclusive && o.InPlace {
+		return fmt.Errorf("%w: Exclusive cannot be combined with InPlace", ErrInvalidWriteOptions)
+	}
+	return nil
 }
 
-// WriteFrom atomically writes exactly expectedSize bytes from source to a
-// root-confined file. The destination is unchanged when the transfer fails.
-func WriteFrom(ctx context.Context, rootPath, logicalPath string, source io.Reader, expectedSize int64, mode os.FileMode) (int64, error) {
+func (o WriteFromOptions) validate(source io.Reader) error {
+	if source == nil {
+		return errors.New("source reader is required")
+	}
+	if o.Size < 0 {
+		return fmt.Errorf("%w: size must be non-negative", ErrSizeMismatch)
+	}
+	if o.Mode&^chmodModeMask != 0 {
+		return fmt.Errorf("invalid file options.Mode %v", o.Mode)
+	}
+	return nil
+}
+
+// WriteFrom atomically writes exactly options.Size bytes from source to a
+// root-confined file.
+func (r Root) WriteFrom(ctx context.Context, logicalPath string, source io.Reader, options WriteFromOptions) (int64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	if source == nil {
-		return 0, errors.New("source reader is required")
-	}
-	if expectedSize < 0 {
-		return 0, fmt.Errorf("%w: size must be non-negative", ErrSizeMismatch)
-	}
-	if mode&^chmodModeMask != 0 {
-		return 0, fmt.Errorf("invalid file mode %v", mode)
-	}
-
-	relativePath, err := kitfs.NormalizeLogicalPath(logicalPath)
-	if err != nil {
+	if err := options.validate(source); err != nil {
 		return 0, err
 	}
-	if err := rejectReservedPathInternal(relativePath); err != nil {
+
+	relativePath, err := normalizeRootPath(logicalPath)
+	if err != nil {
 		return 0, err
 	}
 	if relativePath == "." {
 		return 0, ErrIsDirectory
 	}
 
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return 0, fmt.Errorf("open workspace root: %w", err)
-	}
-	defer func() { _ = root.Close() }()
-
-	resolvedParent, base, err := resolveParentInternal(root, relativePath)
+	mutation, err := openMutationRoot(r.Path)
 	if err != nil {
 		return 0, err
 	}
-	targetPath := path.Join(resolvedParent, base)
-	return writeFromRootInternal(ctx, root, logicalPath, targetPath, source, expectedSize, mode)
+	defer func() {
+		_ = mutation.Close()
+	}()
+
+	parent, base, err := mutation.openResolvedParent(relativePath, func(target string) error {
+		return fmt.Errorf("create temporary file: %w", &fs.PathError{
+			Op:   "openat",
+			Path: path.Join(path.Dir(target), temporaryWriteName()),
+			Err:  syscall.ENOTDIR,
+		})
+	})
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		_ = parent.Close()
+	}()
+	return writeFromRoot(ctx, parent, logicalPath, base, source, options)
 }
 
-// Write writes data to a root-confined file, creating it when absent. By default
-// it atomically replaces the destination, including a final symbolic link.
-// With InPlace enabled it preserves regular-file inodes, leaves identical files
-// untouched, and refuses final symlinks. In-place writes are not atomic; callers
-// coordinate writers and provide recovery if partial writes must be rolled back.
-func Write(ctx context.Context, rootPath, logicalPath string, data []byte, options WriteOptions) error {
+// Write atomically replaces a root-confined file with data, or rewrites it in
+// place with options.InPlace.
+func (r Root) Write(ctx context.Context, logicalPath string, data []byte, options WriteOptions) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if options.Mode&^chmodModeMask != 0 {
-		return fmt.Errorf("invalid file mode %v", options.Mode)
-	}
-	relativePath, err := kitfs.NormalizeLogicalPath(logicalPath)
-	if err != nil {
+	if err := options.validate(); err != nil {
 		return err
 	}
-	if err := rejectReservedPathInternal(relativePath); err != nil {
+	relativePath, err := normalizeRootPath(logicalPath)
+	if err != nil {
 		return err
 	}
 	if relativePath == "." {
 		return ErrIsDirectory
 	}
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return fmt.Errorf("open workspace root: %w", err)
-	}
-	defer func() { _ = root.Close() }()
-	parent, base, err := resolveParentInternal(root, relativePath)
+	mutation, err := openMutationRoot(r.Path)
 	if err != nil {
 		return err
 	}
-	targetPath := path.Join(parent, base)
-	if err := rejectReservedPathInternal(targetPath); err != nil {
-		return err
-	}
-	if options.InPlace {
-		return writeFileInPlaceInternal(ctx, root, targetPath, data, options.Mode)
-	}
-	_, err = writeFromRootInternal(ctx, root, logicalPath, targetPath, bytes.NewReader(data), int64(len(data)), options.Mode)
-	return err
-}
-
-// WriteAt writes data to an existing root-confined regular file at the given
-// byte offset, growing the file (sparsely) when the offset lies beyond its
-// current end. Unlike WriteFrom, the write is in-place and not atomic; callers
-// coordinate concurrent writers themselves.
-func WriteAt(ctx context.Context, rootPath, logicalPath string, offset int64, data []byte) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if offset < 0 {
-		return fmt.Errorf("%w: offset must be non-negative", ErrInvalidPath)
-	}
-
-	relativePath, err := kitfs.NormalizeLogicalPath(logicalPath)
-	if err != nil {
-		return err
-	}
-	if err := rejectReservedPathInternal(relativePath); err != nil {
-		return err
-	}
-	if relativePath == "." {
-		return ErrIsDirectory
-	}
-
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return fmt.Errorf("open workspace root: %w", err)
-	}
-	defer func() { _ = root.Close() }()
-
-	resolvedPath, err := resolvePathInternal(root, relativePath, true)
-	if err != nil {
-		return err
-	}
-
-	file, err := root.OpenFile(resolvedPath, os.O_WRONLY, 0)
-	if err != nil {
-		return fmt.Errorf("open %q: %w", kitfs.LogicalPath(resolvedPath), err)
-	}
-	defer func() { _ = file.Close() }()
-
-	info, err := file.Stat()
-	if err != nil {
-		return fmt.Errorf("stat %q: %w", kitfs.LogicalPath(resolvedPath), err)
-	}
-	if !info.Mode().IsRegular() {
-		return ErrNotFile
-	}
-
-	if _, err := file.WriteAt(data, offset); err != nil {
-		return fmt.Errorf("write %q at offset %d: %w", logicalPath, offset, err)
-	}
-	return nil
-}
-
-func rejectReservedPathInternal(relativePath string) error {
-	for component := range strings.SplitSeq(relativePath, "/") {
-		if strings.HasPrefix(component, temporaryWritePrefix) {
-			return fmt.Errorf("%w: %q uses reserved ACFS name", ErrInvalidPath, component)
+	defer func() {
+		_ = mutation.Close()
+	}()
+	parent, base, err := mutation.openResolvedParent(relativePath, func(target string) error {
+		if options.InPlace {
+			return fmt.Errorf("inspect %q: %w", kitfs.LogicalPath(target), &fs.PathError{
+				Op:   "statat",
+				Path: target,
+				Err:  syscall.ENOTDIR,
+			})
 		}
+		return fmt.Errorf("create temporary file: %w", &fs.PathError{
+			Op:   "openat",
+			Path: path.Join(path.Dir(target), temporaryWriteName()),
+			Err:  syscall.ENOTDIR,
+		})
+	})
+	if err != nil {
+		return err
 	}
-	return nil
-}
-
-type contextReaderInternal struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r contextReaderInternal) Read(buffer []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
+	defer func() {
+		_ = parent.Close()
+	}()
+	err = rejectReservedPath(path.Join(parent.path, base))
+	if err != nil {
+		return err
 	}
-	return r.reader.Read(buffer)
-}
-
-func createTemporaryFileInternal(root *os.Root, parent string) (*os.File, string, error) {
-	var randomBytes [16]byte
-	for range 10 {
-		if _, err := rand.Read(randomBytes[:]); err != nil {
-			return nil, "", fmt.Errorf("generate temporary filename: %w", err)
-		}
-		filename := temporaryWritePrefix + hex.EncodeToString(randomBytes[:])
-		temporaryPath := path.Join(parent, filename)
-		file, err := root.OpenFile(temporaryPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			return file, temporaryPath, nil
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return nil, "", fmt.Errorf("create temporary file: %w", err)
-		}
+	if !options.InPlace {
+		_, err = writeFromRoot(ctx, parent, logicalPath, base, bytes.NewReader(data), WriteFromOptions{
+			Size:      int64(len(data)),
+			Mode:      options.Mode,
+			Exclusive: options.Exclusive,
+		})
+		return err
 	}
-	return nil, "", errors.New("could not allocate a unique temporary file")
+	return writeInPlace(ctx, parent, base, data, options.Mode)
 }
 
-// chmodFile is a test seam for in-place mode changes.
-var chmodFile = (*os.File).Chmod
-
-// modeSatisfied reports whether an existing file already has the requested mode.
-// Permission bits must match; set-ID and sticky bits only when requested, so special
-// bits already on the file are kept as an ordinary write keeps them. chmod needs
-// ownership, so skipping it lets a non-owner with write access update content.
-func modeSatisfied(have, want os.FileMode) bool {
-	special := os.ModeSetuid | os.ModeSetgid | os.ModeSticky
-	return have&os.ModePerm == want&os.ModePerm && have&want&special == want&special
-}
-
-func writeFileInPlaceInternal(ctx context.Context, root *os.Root, targetPath string, data []byte, mode os.FileMode) (retErr error) {
-	info, err := root.Lstat(targetPath)
-	flags := os.O_WRONLY
-	identical := false
+// writeInPlace rewrites targetPath in files, keeping its inode.
+func writeInPlace(ctx context.Context, files *dir, targetPath string, data []byte, mode os.FileMode) (retErr error) {
+	info, err := files.Lstat(targetPath)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		flags |= os.O_CREATE | os.O_EXCL
 	case err != nil:
-		return fmt.Errorf("inspect %q: %w", kitfs.LogicalPath(targetPath), err)
+		return fmt.Errorf("inspect %q: %w", files.display(targetPath), err)
 	case info.Mode()&os.ModeSymlink != 0:
 		return ErrSymlink
 	case info.IsDir():
 		return ErrIsDirectory
 	case !info.Mode().IsRegular():
 		return ErrNotFile
-	default:
-		existing, err := root.ReadFile(targetPath)
-		if err != nil {
-			return fmt.Errorf("read %q: %w", kitfs.LogicalPath(targetPath), err)
+	}
+	identical, err := func() (bool, error) {
+		if info == nil || info.Size() != int64(len(data)) {
+			return false, nil
 		}
-		identical = bytes.Equal(existing, data)
-		if identical && modeSatisfied(info.Mode(), mode) {
-			return ctx.Err()
+		existing, openErr := files.OpenFile(targetPath, os.O_RDONLY, 0)
+		if openErr != nil {
+			return false, openErr
 		}
+		defer func() {
+			_ = existing.Close()
+		}()
+		return equalContent(existing, bytes.NewReader(data), make([]byte, 2*compareChunkSize))
+	}()
+	if err != nil {
+		return fmt.Errorf("read %q: %w", files.display(targetPath), err)
+	}
+	if identical && modeSatisfied(info.Mode(), mode) {
+		return ctx.Err()
 	}
 
-	file, err := root.OpenFile(targetPath, flags, mode)
+	file, err := files.OpenFile(targetPath, os.O_WRONLY|kit.Ternary(info == nil, os.O_CREATE|os.O_EXCL, 0), mode)
 	if err != nil {
-		return fmt.Errorf("open %q: %w", kitfs.LogicalPath(targetPath), err)
+		return fmt.Errorf("open %q: %w", files.display(targetPath), err)
 	}
-	defer func() { retErr = errors.Join(retErr, file.Close()) }()
+	defer func() {
+		retErr = errors.Join(retErr, file.Close())
+	}()
 	opened, err := file.Stat()
 	if err != nil {
 		return fmt.Errorf("stat opened file: %w", err)
 	}
-	live, err := root.Lstat(targetPath)
+	live, err := files.Lstat(targetPath)
 	if err != nil {
 		return fmt.Errorf("stat destination: %w", err)
 	}
@@ -270,29 +238,168 @@ func writeFileInPlaceInternal(ctx context.Context, root *os.Root, targetPath str
 	if !opened.Mode().IsRegular() || !live.Mode().IsRegular() || !os.SameFile(opened, live) || (info != nil && !os.SameFile(info, opened)) {
 		return fmt.Errorf("%w: destination changed before writing", ErrNotFile)
 	}
-	if err := ctx.Err(); err != nil {
+	err = ctx.Err()
+	if err != nil {
 		return err
 	}
 	if !identical {
-		if err := file.Truncate(0); err != nil {
-			return fmt.Errorf("truncate %q: %w", kitfs.LogicalPath(targetPath), err)
+		if opened.Size() > 0 {
+			err = file.Truncate(0)
+			if err != nil {
+				return fmt.Errorf("truncate %q: %w", files.display(targetPath), err)
+			}
 		}
-		if _, err := file.Write(data); err != nil {
-			return fmt.Errorf("write %q: %w", kitfs.LogicalPath(targetPath), err)
+		_, err = file.Write(data)
+		if err != nil {
+			return fmt.Errorf("write %q: %w", files.display(targetPath), err)
 		}
 	}
 	if !modeSatisfied(opened.Mode(), mode) {
-		if err := chmodFile(file, mode); err != nil {
-			return fmt.Errorf("chmod %q: %w", kitfs.LogicalPath(targetPath), err)
+		err = chmodFile(file, mode)
+		if err != nil {
+			return fmt.Errorf("chmod %q: %w", files.display(targetPath), err)
 		}
 	}
 	return nil
 }
 
-func writeFromRootInternal(ctx context.Context, root *os.Root, logicalPath, targetPath string, source io.Reader, expectedSize int64, mode os.FileMode) (int64, error) {
-	resolvedParent := path.Dir(targetPath)
+// WriteAt writes data at offset into an existing root-confined regular file,
+// in place.
+func (r Root) WriteAt(ctx context.Context, logicalPath string, offset int64, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if offset < 0 {
+		return fmt.Errorf("%w: offset must be non-negative", ErrInvalidPath)
+	}
 
-	temporaryFile, temporaryPath, err := createTemporaryFileInternal(root, resolvedParent)
+	relativePath, err := normalizeRootPath(logicalPath)
+	if err != nil {
+		return err
+	}
+	if relativePath == "." {
+		return ErrIsDirectory
+	}
+
+	mutation, err := openMutationRoot(r.Path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = mutation.Close()
+	}()
+
+	root, err := mutation.workspace()
+	if err != nil {
+		return err
+	}
+	resolvedPath, _, err := resolvePath(root, relativePath, resolveOptions{FollowFinal: true})
+	if err != nil {
+		return err
+	}
+	parent, err := mutation.top.openDir(path.Dir(resolvedPath), dirOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = parent.Close()
+	}()
+
+	file, err := parent.OpenFile(path.Base(resolvedPath), os.O_WRONLY, 0)
+	if err != nil {
+		return fmt.Errorf("open %q: %w", kitfs.LogicalPath(resolvedPath), err)
+	}
+	return writeAtAndClose(file, logicalPath, offset, data)
+}
+
+// writeAtAndClose writes data at offset into file and closes it.
+func writeAtAndClose(file *os.File, displayPath string, offset int64, data []byte) error {
+	defer func() {
+		_ = file.Close()
+	}()
+
+	info, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("stat %q: %w", displayPath, err)
+	}
+	if !info.Mode().IsRegular() {
+		return ErrNotFile
+	}
+
+	_, err = file.WriteAt(data, offset)
+	if err != nil {
+		return fmt.Errorf("write %q at offset %d: %w", displayPath, offset, err)
+	}
+	return nil
+}
+
+func normalizeRootPath(logicalPath string) (string, error) {
+	relativePath, err := kitfs.NormalizeLogicalPath(logicalPath)
+	if err != nil {
+		return "", err
+	}
+	err = rejectReservedPath(relativePath)
+	if err != nil {
+		return "", err
+	}
+	return relativePath, nil
+}
+
+func rejectReservedPath(relativePath string) error {
+	for component := range strings.SplitSeq(relativePath, "/") {
+		if strings.HasPrefix(component, temporaryWritePrefix) {
+			return fmt.Errorf("%w: %q uses reserved ACFS name", ErrInvalidPath, component)
+		}
+	}
+	return nil
+}
+
+func (r contextReader) Read(buffer []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(buffer)
+}
+
+// temporaryWriteName returns a random reserved name for a staged write.
+func temporaryWriteName() string {
+	var randomBytes [16]byte
+	_, _ = rand.Read(randomBytes[:])
+	var filename [len(temporaryWritePrefix) + 2*len(randomBytes)]byte
+	copy(filename[:], temporaryWritePrefix)
+	hex.Encode(filename[len(temporaryWritePrefix):], randomBytes[:])
+	return string(filename[:])
+}
+
+// createTemporaryFile creates a uniquely named temporary file in files.
+func createTemporaryFile(files *dir) (*os.File, string, error) {
+	for range 10 {
+		name := temporaryWriteName()
+		file, err := files.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			return file, name, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, "", fmt.Errorf("create temporary file: %w", err)
+		}
+	}
+	return nil, "", errors.New("could not allocate a unique temporary file")
+}
+
+// writeFromRoot stages options.Size bytes from source in files and renames the
+// staged file onto targetName, reporting ErrReplaced if either name is swapped.
+// With options.Exclusive an existing targetName is never replaced.
+func writeFromRoot(ctx context.Context, files *dir, displayPath, targetName string, source io.Reader, options WriteFromOptions) (int64, error) {
+	if options.Exclusive {
+		_, err := files.Lstat(targetName)
+		if err == nil {
+			return 0, fmt.Errorf("%w: %q: %w", ErrAlreadyExists, displayPath, fs.ErrExist)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return 0, fmt.Errorf("inspect %q: %w", displayPath, err)
+		}
+	}
+	temporaryFile, temporaryName, err := createTemporaryFile(files)
 	if err != nil {
 		return 0, err
 	}
@@ -300,38 +407,75 @@ func writeFromRootInternal(ctx context.Context, root *os.Root, logicalPath, targ
 	defer func() {
 		_ = temporaryFile.Close()
 		if !committed {
-			_ = root.Remove(temporaryPath)
+			_ = files.Remove(temporaryName)
 		}
 	}()
 
-	reader := contextReaderInternal{ctx: ctx, reader: source}
-	written, err := io.CopyN(temporaryFile, reader, expectedSize)
+	reader := contextReader{ctx: ctx, reader: source}
+	written, err := io.CopyN(temporaryFile, reader, options.Size)
 	if err != nil {
-		return written, fmt.Errorf("%w: expected %d bytes, received %d: %w", ErrSizeMismatch, expectedSize, written, err)
+		return written, fmt.Errorf("%w: expected %d bytes, received %d: %w", ErrSizeMismatch, options.Size, written, err)
 	}
 
 	var extra [1]byte
 	extraCount, extraErr := io.ReadFull(reader, extra[:])
 	if extraCount != 0 {
-		return written, fmt.Errorf("%w: input exceeds %d bytes", ErrSizeMismatch, expectedSize)
+		return written, fmt.Errorf("%w: input exceeds %d bytes", ErrSizeMismatch, options.Size)
 	}
 	if extraErr != nil && !errors.Is(extraErr, io.EOF) {
 		return written, fmt.Errorf("check input size: %w", extraErr)
 	}
 
-	if err := temporaryFile.Chmod(mode); err != nil {
+	err = chmodFile(temporaryFile, options.Mode)
+	if err != nil {
 		return written, fmt.Errorf("chmod temporary file: %w", err)
 	}
-	if err := temporaryFile.Sync(); err != nil {
+	err = temporaryFile.Sync()
+	if err != nil {
 		return written, fmt.Errorf("sync temporary file: %w", err)
 	}
-	if err := temporaryFile.Close(); err != nil {
+	if beforePublish != nil {
+		beforePublish(temporaryName)
+	}
+	err = files.verifyPublished(temporaryName, temporaryFile)
+	if err != nil {
+		committed = true
+		return written, err
+	}
+	if options.Exclusive {
+		err = files.renameNoReplace(temporaryName, files, targetName)
+		if errors.Is(err, fs.ErrExist) {
+			return written, fmt.Errorf("%w: %q: %w", ErrAlreadyExists, displayPath, fs.ErrExist)
+		}
+	} else {
+		err = files.renameTo(temporaryName, files, targetName)
+	}
+	if err != nil {
+		return written, fmt.Errorf("replace %q: %w", displayPath, err)
+	}
+	committed = true
+	if afterPublish != nil {
+		afterPublish()
+	}
+	err = files.verifyPublished(targetName, temporaryFile)
+	if err != nil {
+		return written, err
+	}
+	err = temporaryFile.Close()
+	if err != nil {
 		return written, fmt.Errorf("close temporary file: %w", err)
 	}
-	if err := root.Rename(temporaryPath, targetPath); err != nil {
-		return written, fmt.Errorf("replace %q: %w", logicalPath, err)
-	}
-
-	committed = true
 	return written, nil
+}
+
+// chmodFile is a test seam for every chmod acfs performs on an open file.
+var chmodFile = (*os.File).Chmod
+
+// modeSatisfied reports whether have already satisfies the requested mode.
+// Permission bits must match; set-ID and sticky bits only when requested, so special
+// bits already on the file are kept as an ordinary write keeps them. chmod needs
+// file ownership, which a writer with ACL or group write access lacks (#651).
+func modeSatisfied(have, want os.FileMode) bool {
+	special := os.ModeSetuid | os.ModeSetgid | os.ModeSticky
+	return have&os.ModePerm == want&os.ModePerm && have&want&special == want&special
 }

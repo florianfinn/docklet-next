@@ -47,7 +47,7 @@ func RestoreProjectUpdateBackup(ctx context.Context, projectDir string, backup *
 		preserve := skippedUnderInternal(backup.Skipped, rel)
 		src := filepath.Join(backup.BackupDir, filepath.FromSlash(rel))
 		dest := filepath.Join(projectDir, filepath.FromSlash(rel))
-		if mirrorDirErr := acfs.MirrorDir(ctx, src, dest, acfstypes.MirrorOptions{Preserve: preserve}); mirrorDirErr != nil {
+		if mirrorDirErr := (acfs.Root{Path: src}).MirrorTo(ctx, (acfs.Root{Path: dest}), acfstypes.MirrorOptions{Preserve: preserve}); mirrorDirErr != nil {
 			failures = append(failures, fmt.Errorf("restore project directory %s: %w", rel, mirrorDirErr))
 		}
 	}

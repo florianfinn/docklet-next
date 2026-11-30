@@ -1,8 +1,8 @@
 // Source: getarcaneapp/kit/acfs/internal/cli/run.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 // Package cli implements the acfs command-line protocol.
 package cli
@@ -26,6 +26,14 @@ import (
 	"go.getarcane.app/acfs"
 	"go.getarcane.app/acfs/internal/version"
 	acfstypes "go.getarcane.app/acfs/types"
+	kit "go.getarcane.app/kit/pkg"
+)
+
+type (
+	pathFlags struct {
+		root string
+		path string
+	}
 )
 
 const (
@@ -34,15 +42,10 @@ const (
 	exitUsage   = 2
 )
 
-type pathFlags struct {
-	root string
-	path string
-}
-
 // Run executes acfs and returns its process exit code.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		printUsage(stderr)
+		_, _ = fmt.Fprintln(stderr, "usage: acfs <list|walk|stat|read|write|mkdir|remove|apply|version> [options]")
 		return exitUsage
 	}
 
@@ -68,12 +71,20 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "version":
 		err = runVersion(args[1:], stdout)
 	default:
-		printUsage(stderr)
+		_, _ = fmt.Fprintln(stderr, "usage: acfs <list|walk|stat|read|write|mkdir|remove|apply|version> [options]")
 		return exitUsage
 	}
 
 	if err != nil {
-		writeErrorInternal(stderr, command, err)
+		applyErr, ok := errors.AsType[*acfstypes.ApplyError](err)
+		_ = encodeJSON(stderr, acfstypes.ErrorResponse{
+			Code:        errorCode(err),
+			Message:     err.Error(),
+			Operation:   command,
+			Path:        kit.FromPtr(applyErr).Path,
+			ChangeIndex: kit.Ternary(ok, new(kit.FromPtr(applyErr).Index), nil),
+			Version:     acfstypes.ProtocolVersion,
+		})
 		return exitFailure
 	}
 	return exitSuccess
@@ -119,6 +130,7 @@ func encodeJSON(destination io.Writer, value any) error {
 func runList(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlagSet("list")
 	values := addPathFlags(flags)
+	limit := flags.Int("limit", 0, "maximum entries to emit; zero is unlimited")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -128,42 +140,30 @@ func runList(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := validatePathFlags(values); err != nil {
 		return err
 	}
-	temporaryOutput, err := os.CreateTemp("", "acfs-list-*")
-	if err != nil {
-		return fmt.Errorf("create list output: %w", err)
+	if *limit < 0 {
+		return errors.New("--limit must be non-negative")
 	}
-	defer func() {
-		_ = temporaryOutput.Close()
-		_ = os.Remove(temporaryOutput.Name())
-	}()
-	bufferedOutput := bufio.NewWriterSize(temporaryOutput, 64*1024)
+	// Unflushed output is dropped on failure, so a list that fails early leaves stdout empty.
+	bufferedOutput := bufio.NewWriterSize(stdout, 64*1024)
 
 	started := false
-	firstEntry := true
 	var encodedEntry bytes.Buffer
 	entryEncoder := json.NewEncoder(&encodedEntry)
 	entryEncoder.SetEscapeHTML(false)
-	err = acfs.ListEach(ctx, values.root, values.path, func(entry acfstypes.Entry) error {
-		if !started {
-			if _, err := io.WriteString(bufferedOutput, `{"entries":[`); err != nil {
-				return fmt.Errorf("write list prefix: %w", err)
-			}
-			started = true
+	result, err := acfs.Root{Path: values.root}.ListEach(ctx, values.path, acfstypes.ListOptions{MaxEntries: *limit}, func(entry acfstypes.Entry) error {
+		separator := kit.Ternary(started, ",", `{"entries":[`)
+		if _, writeErr := io.WriteString(bufferedOutput, separator); writeErr != nil {
+			return fmt.Errorf("write list entry: %w", writeErr)
 		}
-		if !firstEntry {
-			if _, err := io.WriteString(bufferedOutput, ","); err != nil {
-				return fmt.Errorf("write list delimiter: %w", err)
-			}
-		}
-		firstEntry = false
+		started = true
 
 		encodedEntry.Reset()
-		if err := entryEncoder.Encode(entry); err != nil {
-			return fmt.Errorf("encode list entry: %w", err)
+		if encodeErr := entryEncoder.Encode(entry); encodeErr != nil {
+			return fmt.Errorf("encode list entry: %w", encodeErr)
 		}
 		encoded := bytes.TrimSuffix(encodedEntry.Bytes(), []byte{'\n'})
-		if _, err := bufferedOutput.Write(encoded); err != nil {
-			return fmt.Errorf("write list entry: %w", err)
+		if _, writeErr := bufferedOutput.Write(encoded); writeErr != nil {
+			return fmt.Errorf("write list entry: %w", writeErr)
 		}
 		return nil
 	})
@@ -171,21 +171,18 @@ func runList(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	if !started {
-		if _, err := io.WriteString(bufferedOutput, `{"entries":[`); err != nil {
+		_, err = io.WriteString(bufferedOutput, `{"entries":[`)
+		if err != nil {
 			return fmt.Errorf("write list prefix: %w", err)
 		}
 	}
-	if _, err := fmt.Fprintf(bufferedOutput, `],"version":%d}`+"\n", acfstypes.ProtocolVersion); err != nil {
+	_, err = fmt.Fprintf(bufferedOutput, `]%s,"version":%d}`+"\n", kit.Ternary(result.Truncated, `,"truncated":true`, ""), acfstypes.ProtocolVersion)
+	if err != nil {
 		return fmt.Errorf("write list suffix: %w", err)
 	}
-	if err := bufferedOutput.Flush(); err != nil {
+	err = bufferedOutput.Flush()
+	if err != nil {
 		return fmt.Errorf("flush list output: %w", err)
-	}
-	if _, err := temporaryOutput.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("rewind list output: %w", err)
-	}
-	if _, err := io.Copy(stdout, temporaryOutput); err != nil {
-		return fmt.Errorf("copy list output: %w", err)
 	}
 	return nil
 }
@@ -203,7 +200,7 @@ func runStat(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 
-	entry, err := acfs.Stat(ctx, values.root, values.path, false)
+	entry, err := acfs.Root{Path: values.root}.Stat(ctx, values.path, acfstypes.StatOptions{})
 	if err != nil {
 		return err
 	}
@@ -230,7 +227,7 @@ func runWalk(ctx context.Context, args []string, stdout io.Writer) error {
 
 	encoder := json.NewEncoder(stdout)
 	encoder.SetEscapeHTML(false)
-	result, err := acfs.WalkBounded(ctx, values.root, values.path, acfstypes.WalkOptions{
+	result, err := acfs.Root{Path: values.root}.Walk(ctx, values.path, acfstypes.WalkOptions{
 		MaxDepth:   *maxDepth,
 		MaxEntries: *maxEntries,
 	}, func(entry acfstypes.Entry) error {
@@ -267,7 +264,7 @@ func runRead(ctx context.Context, args []string, stdout io.Writer) error {
 		return errors.New("--limit must be non-negative")
 	}
 
-	reader, size, err := acfs.OpenRead(ctx, values.root, values.path, *limit)
+	reader, size, err := acfs.Root{Path: values.root}.OpenRead(ctx, values.path, *limit)
 	if err != nil {
 		return err
 	}
@@ -278,7 +275,8 @@ func runRead(ctx context.Context, args []string, stdout io.Writer) error {
 
 	// OpenRead obtains size from os.FileInfo and rejects directories, so the
 	// checked value is safe to represent in the protocol's unsigned field.
-	if err := acfs.WriteStreamHeader(stdout, uint64(size)); err != nil {
+	err = acfs.WriteStreamHeader(stdout, uint64(size))
+	if err != nil {
 		return err
 	}
 	written, err := io.Copy(stdout, reader)
@@ -313,7 +311,7 @@ func runWrite(ctx context.Context, args []string, stdin io.Reader) error {
 		return err
 	}
 
-	_, err = acfs.WriteFrom(ctx, values.root, values.path, stdin, *size, mode)
+	_, err = acfs.Root{Path: values.root}.WriteFrom(ctx, values.path, stdin, acfs.WriteFromOptions{Size: *size, Mode: mode})
 	return err
 }
 
@@ -334,7 +332,7 @@ func runMkdir(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return acfs.MkdirAll(ctx, values.root, values.path, mode)
+	return acfs.Root{Path: values.root}.MkdirAll(ctx, values.path, mode)
 }
 
 func runRemove(ctx context.Context, args []string) error {
@@ -349,7 +347,7 @@ func runRemove(ctx context.Context, args []string) error {
 	if err := validatePathFlags(values); err != nil {
 		return err
 	}
-	return acfs.RemoveAll(ctx, values.root, values.path)
+	return acfs.Root{Path: values.root}.RemoveAll(ctx, values.path)
 }
 
 func runApply(ctx context.Context, args []string, stdout io.Writer) error {
@@ -385,7 +383,7 @@ func runApply(ctx context.Context, args []string, stdout io.Writer) error {
 	decodeErr := decoder.Decode(&manifest)
 	if decodeErr == nil {
 		var extra any
-		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if extraErr := decoder.Decode(&extra); !errors.Is(extraErr, io.EOF) {
 			decodeErr = errors.New("apply manifest must contain one JSON value")
 		}
 	}
@@ -398,7 +396,7 @@ func runApply(ctx context.Context, args []string, stdout io.Writer) error {
 		return errors.Join(closeErr, rootCloseErr)
 	}
 
-	applied, err := acfs.Apply(ctx, *rootPath, *stagingPath, manifest)
+	applied, err := acfs.Root{Path: *rootPath}.Apply(ctx, acfs.Root{Path: *stagingPath}, manifest)
 	if err != nil {
 		return err
 	}
@@ -421,11 +419,7 @@ func runVersion(args []string, stdout io.Writer) error {
 	})
 }
 
-func printUsage(stderr io.Writer) {
-	_, _ = fmt.Fprintln(stderr, "usage: acfs <list|walk|stat|read|write|mkdir|remove|apply|version> [options]")
-}
-
-func errorCodeInternal(err error) acfstypes.ErrorCode {
+func errorCode(err error) acfstypes.ErrorCode {
 	switch {
 	case errors.Is(err, acfs.ErrInvalidPath):
 		return acfstypes.ErrorInvalidPath
@@ -454,18 +448,4 @@ func errorCodeInternal(err error) acfstypes.ErrorCode {
 	default:
 		return acfstypes.ErrorInternal
 	}
-}
-
-func writeErrorInternal(destination io.Writer, operation string, err error) {
-	response := acfstypes.ErrorResponse{
-		Version:   acfstypes.ProtocolVersion,
-		Code:      errorCodeInternal(err),
-		Message:   err.Error(),
-		Operation: operation,
-	}
-	if applyErr, ok := errors.AsType[*acfstypes.ApplyError](err); ok {
-		response.ChangeIndex = &applyErr.Index
-		response.Path = applyErr.Path
-	}
-	_ = encodeJSON(destination, response)
 }

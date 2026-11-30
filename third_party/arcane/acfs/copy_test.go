@@ -1,66 +1,23 @@
 // Source: getarcaneapp/kit/acfs/copy_test.go
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: Special-bit copy and mirror test extending the upstream test from
-// 8f0dd881b7759465cb520d1ba319b8af45d134bb, adapted to CopyDir and MirrorDir.
+// Deviations: Local module identity go.getarcane.app/acfs and adopted Kit import paths.
 
 package acfs
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"syscall"
+	"strings"
 	"testing"
 	"time"
 
 	acfstypes "go.getarcane.app/acfs/types"
 )
-
-func TestCopyDirSkipsSymlinksAndRecordsUncopyableEntries(t *testing.T) {
-	t.Parallel()
-
-	source := t.TempDir()
-	destination := t.TempDir()
-	ctx := t.Context()
-
-	if err := os.Mkdir(filepath.Join(source, "nested"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	writeFixtureFile(t, filepath.Join(source, "nested", "compose.yaml"), "services: {}", 0o640)
-	if err := os.Symlink("nested/compose.yaml", filepath.Join(source, "link.yaml")); err != nil {
-		t.Fatal(err)
-	}
-	// A socket or FIFO left behind by a running container has no copyable
-	// content: reading it fails with ENXIO, not a permission error (#3003).
-	if err := syscall.Mkfifo(filepath.Join(source, "runtime.sock"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	result, err := CopyDir(ctx, source, destination, acfstypes.CopyOptions{TolerateUnreadable: true})
-	if err != nil {
-		t.Fatalf("CopyDir: %v", err)
-	}
-	if result.Copied != 1 {
-		t.Fatalf("CopyDir copied = %d, want 1", result.Copied)
-	}
-	if !slices.Contains(result.Skipped, "runtime.sock") {
-		t.Fatalf("CopyDir skipped = %v, want it to contain runtime.sock", result.Skipped)
-	}
-
-	contents, err := os.ReadFile(filepath.Join(destination, "nested", "compose.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(contents) != "services: {}" {
-		t.Fatalf("copied contents = %q", contents)
-	}
-	if _, err := os.Lstat(filepath.Join(destination, "link.yaml")); err == nil {
-		t.Fatal("CopyDir recreated a symbolic link in the destination")
-	}
-}
 
 func TestCopyDirRecordsUnreadableFileOnlyWhenTolerant(t *testing.T) {
 	if os.Geteuid() == 0 {
@@ -79,9 +36,11 @@ func TestCopyDirRecordsUnreadableFileOnlyWhenTolerant(t *testing.T) {
 	if err := os.Chmod(locked, 0o000); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o640) })
+	t.Cleanup(func() {
+		_ = os.Chmod(locked, 0o640)
+	})
 
-	tolerant, err := CopyDir(ctx, source, t.TempDir(), acfstypes.CopyOptions{TolerateUnreadable: true})
+	tolerant, err := Root{Path: source}.CopyTo(ctx, Root{Path: t.TempDir()}, acfstypes.CopyOptions{TolerateUnreadable: true})
 	if err != nil {
 		t.Fatalf("tolerant CopyDir: %v", err)
 	}
@@ -89,7 +48,8 @@ func TestCopyDirRecordsUnreadableFileOnlyWhenTolerant(t *testing.T) {
 		t.Fatalf("tolerant CopyDir skipped = %v", tolerant.Skipped)
 	}
 
-	if _, err := CopyDir(ctx, source, t.TempDir(), acfstypes.CopyOptions{}); !errors.Is(err, os.ErrPermission) {
+	_, err = Root{Path: source}.CopyTo(ctx, Root{Path: t.TempDir()}, acfstypes.CopyOptions{})
+	if !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("strict CopyDir error = %v, want a permission error", err)
 	}
 }
@@ -110,14 +70,16 @@ func TestMirrorDirLeavesUnreadableDestinationSubtreeIntact(t *testing.T) {
 	if err := os.Chmod(locked, 0o000); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o750) })
+	t.Cleanup(func() {
+		_ = os.Chmod(locked, 0o750)
+	})
 
 	source := t.TempDir()
 	writeFixtureFile(t, filepath.Join(source, "compose.yaml"), "new", 0o640)
 
 	// The unreadable live-project subtree must be left intact rather than
 	// failing the whole mirror (#3509, #3085).
-	if err := MirrorDir(t.Context(), source, destination, acfstypes.MirrorOptions{Preserve: []string{"volumes"}}); err != nil {
+	if err := (Root{Path: source}).MirrorTo(t.Context(), (Root{Path: destination}), acfstypes.MirrorOptions{Preserve: []string{"volumes"}}); err != nil {
 		t.Fatalf("MirrorDir: %v", err)
 	}
 	if err := os.Chmod(locked, 0o750); err != nil {
@@ -137,7 +99,7 @@ func TestCopyDirRejectsNestedRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := CopyDir(t.Context(), source, nested, acfstypes.CopyOptions{}); err == nil {
+	if _, err := (Root{Path: source}).CopyTo(t.Context(), (Root{Path: nested}), acfstypes.CopyOptions{}); err == nil {
 		t.Fatal("CopyDir accepted a destination nested inside the source")
 	}
 }
@@ -155,7 +117,7 @@ func TestCopyDirAcceptsSiblingWithDotDotPrefix(t *testing.T) {
 	}
 	writeFixtureFile(t, filepath.Join(source, "compose.yaml"), "services: {}", 0o640)
 
-	result, err := CopyDir(t.Context(), source, destination, acfstypes.CopyOptions{})
+	result, err := Root{Path: source}.CopyTo(t.Context(), Root{Path: destination}, acfstypes.CopyOptions{})
 	if err != nil {
 		t.Fatalf("CopyDir rejected a sibling destination named ..dst: %v", err)
 	}
@@ -189,16 +151,19 @@ func TestMirrorDirPreservesListedEntriesAndDestinationInodes(t *testing.T) {
 	// Files the backup could not read (#3509) must survive the restore, along
 	// with the directory that still holds one.
 	options := acfstypes.MirrorOptions{Preserve: []string{"unreadable.txt", filepath.Join("data", "secret.db")}}
-	if err := MirrorDir(ctx, source, destination, options); err != nil {
+	err = Root{Path: source}.MirrorTo(ctx, Root{Path: destination}, options)
+	if err != nil {
 		t.Fatalf("MirrorDir: %v", err)
 	}
 
 	for _, kept := range []string{"unreadable.txt", filepath.Join("data", "secret.db")} {
-		if _, err := os.Stat(filepath.Join(destination, kept)); err != nil {
+		_, err = os.Stat(filepath.Join(destination, kept))
+		if err != nil {
 			t.Fatalf("preserved entry %q was pruned: %v", kept, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(destination, "stale.txt")); err == nil {
+	_, err = os.Stat(filepath.Join(destination, "stale.txt"))
+	if err == nil {
 		t.Fatal("MirrorDir kept an entry absent from the source")
 	}
 
@@ -236,7 +201,7 @@ func TestMirrorDirSkipsRewritingIdenticalDestinationFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := MirrorDir(ctx, source, destination, acfstypes.MirrorOptions{}); err != nil {
+	if err := (Root{Path: source}).MirrorTo(ctx, (Root{Path: destination}), acfstypes.MirrorOptions{}); err != nil {
 		t.Fatalf("MirrorDir: %v", err)
 	}
 
@@ -246,6 +211,50 @@ func TestMirrorDirSkipsRewritingIdenticalDestinationFiles(t *testing.T) {
 	}
 	if !info.ModTime().Equal(past) {
 		t.Fatal("MirrorDir rewrote a destination file whose content already matched the source")
+	}
+}
+
+func TestMirrorDirRewritesFileDifferingAfterFirstChunk(t *testing.T) {
+	t.Parallel()
+
+	source, destination := t.TempDir(), t.TempDir()
+	content := strings.Repeat("a", 3*compareChunkSize)
+	writeFixtureFile(t, filepath.Join(source, "data"), content+"new", 0o640)
+	writeFixtureFile(t, filepath.Join(destination, "data"), content+"old", 0o640)
+
+	if err := (Root{Path: source}).MirrorTo(t.Context(), Root{Path: destination}, acfstypes.MirrorOptions{}); err != nil {
+		t.Fatalf("MirrorTo: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(destination, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != content+"new" {
+		t.Fatalf("mirrored %d bytes ending %q, want source content", len(got), got[max(len(got)-3, 0):])
+	}
+}
+
+func TestEqualContent(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("x", 5)
+	tests := []struct {
+		name string
+		a    string
+		b    string
+		want bool
+	}{
+		{name: "empty", want: true},
+		{name: "equal across chunks", a: long, b: long, want: true},
+		{name: "differs in last chunk", a: long, b: long[:4] + "y"},
+		{name: "prefix", a: long, b: long[:4]},
+		{name: "chunk aligned prefix", a: long[:4], b: long[:2]},
+	}
+	for _, test := range tests {
+		got, err := equalContent(strings.NewReader(test.a), strings.NewReader(test.b), make([]byte, 4))
+		if err != nil || got != test.want {
+			t.Errorf("%s: equalContent = %v, %v, want %v", test.name, got, err, test.want)
+		}
 	}
 }
 
@@ -277,7 +286,7 @@ func TestMirrorDirToleratesUnwritableDestinationFiles(t *testing.T) {
 	writeFixtureFile(t, filepath.Join(destination, "secrets", "app.env"), "TOKEN=1", 0o440)
 	writeFixtureFile(t, filepath.Join(destination, "secrets", "stale.conf"), "stale", 0o440)
 
-	if err := MirrorDir(ctx, source, destination, acfstypes.MirrorOptions{}); err != nil {
+	if err := (Root{Path: source}).MirrorTo(ctx, (Root{Path: destination}), acfstypes.MirrorOptions{}); err != nil {
 		t.Fatalf("MirrorDir: %v", err)
 	}
 
@@ -296,56 +305,78 @@ func TestMirrorDirToleratesUnwritableDestinationFiles(t *testing.T) {
 	}
 }
 
-func TestCopyAndMirrorStripSpecialBits(t *testing.T) {
+func BenchmarkCopyTo(b *testing.B) {
+	// 8 directories of 25 files each: 200 files.
+	source := b.TempDir()
+	for directory := range 8 {
+		nested := filepath.Join(source, fmt.Sprintf("dir-%d", directory))
+		if err := os.Mkdir(nested, 0o755); err != nil {
+			b.Fatal(err)
+		}
+		for file := range 25 {
+			writeFixtureFile(b, filepath.Join(nested, fmt.Sprintf("file-%02d", file)), strings.Repeat("x", 1<<10), 0o644)
+		}
+	}
+	destination := b.TempDir()
+	b.ReportAllocs()
+	for b.Loop() {
+		result, err := Root{Path: source}.CopyTo(b.Context(), Root{Path: destination}, acfstypes.CopyOptions{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		if result.Copied != 200 {
+			b.Fatalf("CopyTo copied %d files, want 200", result.Copied)
+		}
+	}
+}
+
+func TestCopyToRefusesDestinationSymlinks(t *testing.T) {
 	t.Parallel()
 
-	modes := map[string]os.FileMode{
-		"setuid-setgid": os.ModeSetuid | os.ModeSetgid,
-		"sticky":        os.ModeSticky,
-		"sticky-setuid": os.ModeSticky | os.ModeSetuid,
-	}
-	run := map[string]func(t *testing.T, source, destination string) error{
-		"copy": func(t *testing.T, source, destination string) error {
-			_, err := CopyDir(t.Context(), source, destination, acfstypes.CopyOptions{TolerateUnreadable: true})
-			return err
-		},
-		"mirror": func(t *testing.T, source, destination string) error {
-			return MirrorDir(t.Context(), source, destination, acfstypes.MirrorOptions{Preserve: []string{"kept"}})
-		},
-	}
-	for modeName, special := range modes {
-		for runName, copyFn := range run {
-			t.Run(modeName+"/"+runName, func(t *testing.T) {
-				t.Parallel()
-				source, destination := t.TempDir(), t.TempDir()
-				// Empty, so no write clears the bits when tests run unprivileged.
-				writeFixtureFile(t, filepath.Join(source, "tool"), "", 0o755)
-				if err := os.Chmod(filepath.Join(source, "tool"), 0o755|special); err != nil {
-					t.Fatal(err)
-				}
-				info, err := os.Stat(filepath.Join(source, "tool"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if info.Mode()&special != special {
-					t.Skip("filesystem does not keep the special bits")
-				}
-				writeFixtureFile(t, filepath.Join(destination, "kept"), "kept", 0o600)
-
-				if err := copyFn(t, source, destination); err != nil {
-					t.Fatalf("%s: %v", runName, err)
-				}
-				copied, err := os.Stat(filepath.Join(destination, "tool"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if copied.Mode() != 0o755 {
-					t.Fatalf("copied mode = %v, want -rwxr-xr-x", copied.Mode())
-				}
-				if _, err := os.Stat(filepath.Join(destination, "kept")); runName == "mirror" && err != nil {
-					t.Fatalf("preserved entry: %v", err)
-				}
-			})
+	for _, link := range []string{"file", "nested"} {
+		source, destination, outside := t.TempDir(), t.TempDir(), t.TempDir()
+		if err := os.Mkdir(filepath.Join(source, "nested"), 0o755); err != nil {
+			t.Fatal(err)
 		}
+		writeFixtureFile(t, filepath.Join(source, "file"), "source", 0o644)
+		writeFixtureFile(t, filepath.Join(source, "nested", "file"), "source", 0o644)
+		writeFixtureFile(t, filepath.Join(outside, "file"), "victim", 0o644)
+		target := outside
+		if link == "file" {
+			target = filepath.Join(outside, "file")
+		}
+		if err := os.Symlink(target, filepath.Join(destination, link)); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := Root{Path: source}.CopyTo(t.Context(), Root{Path: destination}, acfstypes.CopyOptions{})
+		if !errors.Is(err, ErrSymlink) {
+			t.Fatalf("CopyTo through destination link %q = %v, want ErrSymlink", link, err)
+		}
+		if content, readErr := os.ReadFile(filepath.Join(outside, "file")); readErr != nil || string(content) != "victim" {
+			t.Fatalf("victim = %q, %v", content, readErr)
+		}
+	}
+}
+
+func TestMirrorToReplacesDestinationSymlinks(t *testing.T) {
+	t.Parallel()
+
+	source, destination, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	writeFixtureFile(t, filepath.Join(source, "file"), "source", 0o644)
+	writeFixtureFile(t, filepath.Join(outside, "file"), "victim", 0o644)
+	if err := os.Symlink(filepath.Join(outside, "file"), filepath.Join(destination, "file")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (Root{Path: source}).MirrorTo(t.Context(), Root{Path: destination}, acfstypes.MirrorOptions{}); err != nil {
+		t.Fatalf("MirrorTo: %v", err)
+	}
+	info, err := os.Lstat(filepath.Join(destination, "file"))
+	if err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("destination = %v, %v; want a regular file", info, err)
+	}
+	if content, readErr := os.ReadFile(filepath.Join(outside, "file")); readErr != nil || string(content) != "victim" {
+		t.Fatalf("victim = %q, %v", content, readErr)
 	}
 }

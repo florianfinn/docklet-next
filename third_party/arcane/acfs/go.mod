@@ -1,14 +1,18 @@
 // Source: getarcaneapp/kit/acfs/go.mod
-// Revision: 3da7cfd43c4da62bc06fd384b7da5f109ce010fb
-// Retrieved: 2026-10-13
+// Revision: 5abe520b6ee943c939de1bcc09b560138c2973b6
+// Retrieved: 2026-11-29
 // License: BSD-3-Clause
-// Deviations: Relative local helper replacements; functional cut: module tidy; M20 removes the unused sys/bytes replacement.
+// Deviations: Local module identity go.getarcane.app/acfs with the adopted Kit
+// (go.getarcane.app/kit) and relative local helper replacements; functional cut: module tidy.
 
 module go.getarcane.app/acfs
 
 go 1.27
 
-require go.getarcane.app/kit v0.1.0
+require (
+	go.getarcane.app/kit v0.1.0
+	golang.org/x/sys v0.50.0
+)
 
 replace (
 	go.getarcane.app/builds => ../builds
