@@ -19,6 +19,7 @@ it("builds the agreed quoted Compose commands", () => {
 it.each([
   { projectPath: undefined }, { projectPath: "" }, { projectPath: "/srv/example's app" },
   { projectPath: "/srv/example\napp" }, { projectPath: "/srv/example\rapp" },
+  { projectPath: "/srv/example\tapp" }, { projectPath: "/srv/example\u001bapp" }, { projectPath: "/srv/example\u0085app" }, { projectPath: "/srv/example\u2028app" },
   { project: "-example" }, { project: "Example" }, { project: "a".repeat(64) }, { project: "example\n" },
   { service: "-web" }, { service: "web app" }, { service: "a".repeat(256) }, { service: "web\n" },
   { source: "image" as const }, { source: "external" as const },

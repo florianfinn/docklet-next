@@ -115,6 +115,15 @@ it("drops advice on a non-local state and Compose outside container details", as
   expect(image?.updateObservation?.rebuildAdvice?.compose).toBeUndefined();
 });
 
+it("drops image-row advice that names another image ID", async () => {
+  const f = rebuildFixture();
+  const other = `sha256:${"f".repeat(64)}`;
+  f.inventory.images[0] = { ...f.inventory.images[0]!, updateInfo: { ...local, rebuildAdvice: { ...advice, imageId: other } } };
+  const [image] = await f.adapter.listImages();
+  expect(image?.updateObservation?.state).toBe("local");
+  expect(image?.updateObservation?.rebuildAdvice).toBeUndefined();
+});
+
 it("uses the actual container detail route for commands on the page", async () => {
   setAppLocale("en-US");
   const f = rebuildFixture();

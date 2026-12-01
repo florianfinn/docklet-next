@@ -36,7 +36,7 @@ export function RebuildAdviceDetails({ advice, stale, onNavigate }: { advice: Re
       </dl>
       {commands.length ? <>
         <p>{t("runOnHost")}</p>
-        <pre className="overflow-x-auto rounded-md bg-muted p-2 text-[11px]"><code>{commands.join("\n")}</code></pre>
+        <pre tabIndex={0} aria-label={t("runOnHost")} className="overflow-x-auto rounded-md bg-muted p-2 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring"><code>{commands.join("\n")}</code></pre>
       </> : <p>{compose?.source === "image" ? t("image") : compose?.source === "external" ? t("external", { project: compose.project, service: compose.service }) : t("generic")}</p>}
       {canReadSecurity && <Link className="self-start text-primary-text underline underline-offset-4" to="/security?tab=images" onClick={onNavigate}>{t("security")}</Link>}
     </div>
