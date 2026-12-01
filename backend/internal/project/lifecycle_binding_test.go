@@ -214,12 +214,17 @@ func TestVersionReferenceRefusalNamesService(t *testing.T) {
 	}
 }
 
+// withServiceKey adds one key to the fixture's app service.
+func withServiceKey(line string) string {
+	return strings.Replace(lifecycleOriginal, "    env_file: service.env\n", "    env_file: service.env\n    "+line+"\n", 1)
+}
+
 // #735: every outside-project producer names the input it refused.
 func TestOutsideProjectRefusalNamesInput(t *testing.T) {
 	for name, tc := range map[string]struct{ compose, want string }{
 		"env_file": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../shared.env", 1), want: "../shared.env"},
-		"configs":  {compose: lifecycleOriginal + "configs:\n  app_config:\n    file: ../shared.conf\n", want: "../shared.conf"},
-		"secrets":  {compose: lifecycleOriginal + "secrets:\n  app_secret:\n    file: ../shared.secret\n", want: "../shared.secret"},
+		"configs":  {compose: withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ../shared.conf\n", want: "../shared.conf"},
+		"secrets":  {compose: withServiceKey("secrets: [app_secret]") + "secrets:\n  app_secret:\n    file: ../shared.secret\n", want: "../shared.secret"},
 		// Resolved inputs may carry interpolated values or host paths, so they stay unnamed.
 		"resolved": {compose: strings.Replace(lifecycleOriginal, "    env_file:", "    label_file: ../shared.env\n    env_file:", 1)},
 		"too long": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../"+strings.Repeat("a", 510), 1)},
@@ -321,6 +326,60 @@ func TestOutsideProjectEnvFileFollowsProfiles(t *testing.T) {
 	}
 }
 
+// #757: Compose keeps only the configs and secrets that loaded services
+// reference (service configs and secrets, build secrets), so an outside file
+// of an unused definition is no input. A definition an active service uses
+// still refuses and names the path. References the scan cannot read
+// literally, an override file and a COMPOSE_FILE selection count every
+// definition.
+func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
+	const definitions = "configs:\n  app_config:\n    file: ../shared.conf\nsecrets:\n  app_secret:\n    file: ../shared.secret\n"
+	debug := func(key string) string {
+		return lifecycleOriginal + "  debug:\n    image: registry.example.com/debug:1.0.0\n    profiles: [debug]\n    " + key + "\n" + definitions
+	}
+	for name, tc := range map[string]struct {
+		compose, env, override, want string
+	}{
+		"unused definitions":      {compose: lifecycleOriginal + definitions},
+		"used config":             {compose: withServiceKey("configs: [app_config]") + definitions, want: "../shared.conf"},
+		"used secret long syntax": {compose: withServiceKey("secrets:\n      - source: app_secret\n        target: token") + definitions, want: "../shared.secret"},
+		"build secret":            {compose: withServiceKey("build:\n      context: .\n      secrets: [app_secret]") + definitions, want: "../shared.secret"},
+		"other definition used":   {compose: withServiceKey("configs: [local_config]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
+		"inactive profile user":   {compose: debug("secrets: [app_secret]")},
+		"active profile user":     {compose: debug("secrets: [app_secret]"), env: "COMPOSE_PROFILES=debug\n", want: "../shared.secret"},
+		"merged definition used":  {compose: "x-configs: &more\n  app_config:\n    file: ../shared.conf\n" + withServiceKey("configs: [app_config]") + "configs:\n  <<: *more\n", want: "../shared.conf"},
+		"aliased file used":       {compose: "x-path: &path ../shared.conf\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: *path\n", want: "../shared.conf"},
+		"interpolated reference":  {compose: withServiceKey("configs: [\"${APP_CONFIG:-local_config}\"]") + definitions, want: "../shared.conf"},
+		"tagged reference list":   {compose: withServiceKey("configs: !override [local_config]") + definitions, want: "../shared.conf"},
+		"override file":           {compose: lifecycleOriginal + definitions, override: "services:\n  app:\n    configs: [app_config]\n", want: "../shared.conf"},
+		"COMPOSE_FILE set":        {compose: lifecycleOriginal + definitions, env: "COMPOSE_FILE=compose.yaml\n", want: "../shared.conf"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			for _, file := range []string{"shared.conf", "shared.secret"} {
+				require.NoError(t, os.WriteFile(filepath.Join(f.root, file), []byte("EXAMPLE=public\n"), 0600))
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "local.conf"), []byte("EXAMPLE=public\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
+			if tc.env != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte(tc.env), 0600))
+			}
+			if tc.override != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.override.yaml"), []byte(tc.override), 0600))
+			}
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project", Path: tc.want}, *problem.Problem.Binding)
+		})
+	}
+}
+
 // #745 review R-4: the raw-node walk runs before Compose validates aliases, so
 // cyclic, exponentially expanding or repeatedly scanned wide aliases end the
 // walk as unparsable.
@@ -343,7 +402,7 @@ func TestOutsideProjectScanBoundsAliases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var document yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(compose), &document))
-			path, outside, err := outsideBindingInput(&document, "/srv/projects/app", nil)
+			path, outside, err := outsideBindingInput(&document, "/srv/projects/app", nil, true)
 			var problem *imageDTO.OperationError
 			require.ErrorAs(t, err, &problem)
 			require.Equal(t, "unparsable", problem.Problem.Binding.Reason)

@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles.
+// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references.
 
 package project
 
@@ -88,12 +88,10 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		return nil, bindingFailure("", "include-extends")
 	}
 	// The loader reads COMPOSE_PROFILES from this pinned input environment (no override here).
-	// A COMPOSE_FILE selection or an override file can change a service's profiles, so then every service is scanned.
-	profiles := []string{"*"}
-	if len(projects.ComposeFileEntriesFromEnv(input.Environment)) == 0 && projects.DetectComposeOverrideFile(p.Path) == "" {
-		profiles = projects.ComposeProfilesFromEnv(input.Environment)
-	}
-	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path, profiles); err != nil {
+	// A COMPOSE_FILE selection or an override file can change a service's profiles and references, so then every
+	// service and every config and secret is scanned.
+	narrow := len(projects.ComposeFileEntriesFromEnv(input.Environment)) == 0 && projects.DetectComposeOverrideFile(p.Path) == ""
+	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, outsideFailure(outside)

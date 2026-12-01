@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them.
 
 package project
 
@@ -207,9 +207,13 @@ func outsideMergeKey(key *yaml.Node) bool {
 
 // Compose rejects some external inputs before returning dependency metadata.
 // Classify those literal paths before loading, without reading their contents.
-// profiles is the loader's COMPOSE_PROFILES selection. A document whose aliases
-// exceed the walk's bounds is refused as unparsable.
-func outsideBindingInput(document *yaml.Node, projectPath string, profiles []string) (string, bool, error) {
+// profiles is the loader's COMPOSE_PROFILES selection; narrow reports that the
+// primary file alone is loaded, so profiles and references may narrow the scan.
+// A document whose aliases exceed the walk's bounds is refused as unparsable.
+func outsideBindingInput(document *yaml.Node, projectPath string, profiles []string, narrow bool) (string, bool, error) {
+	if !narrow {
+		profiles = []string{"*"}
+	}
 	found := ""
 	outside := func(value string) bool {
 		if value == "" || strings.Contains(value, "$") {
@@ -315,6 +319,51 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		}
 		return false
 	}
+	// Compose keeps only the configs and secrets that loaded services reference
+	// (service configs and secrets, build secrets). references records them for
+	// one service and reports false when an entry cannot be read literally; then
+	// every definition counts.
+	used := map[string]map[string]bool{"configs": {}, "secrets": {}}
+	references := func(service *yaml.Node) bool {
+		service = resolve(service, 2)
+		if service == nil || service.ShortTag() != "!!map" {
+			return false
+		}
+		lists := []struct {
+			kind string
+			node *yaml.Node
+		}{{"configs", field(service, "configs", 2)}, {"secrets", field(service, "secrets", 2)}}
+		if build := resolve(field(service, "build", 2), 2); build != nil && build.ShortTag() != "!!str" {
+			if build.ShortTag() != "!!map" {
+				return false
+			}
+			lists = append(lists, struct {
+				kind string
+				node *yaml.Node
+			}{"secrets", field(build, "secrets", 3)})
+		}
+		for _, list := range lists {
+			node := resolve(list.node, 3)
+			if node == nil {
+				continue
+			}
+			if node.ShortTag() != "!!seq" {
+				return false
+			}
+			for _, entry := range node.Content {
+				entry = resolve(entry, 4)
+				if entry != nil && entry.ShortTag() == "!!map" {
+					entry = resolve(field(entry, "source", 5), 5)
+				}
+				if entry == nil || !step(4) || entry.ShortTag() != "!!str" || strings.Contains(entry.Value, "$") {
+					return false
+				}
+				used[list.kind][entry.Value] = true
+			}
+		}
+		return true
+	}
+	all := !narrow
 	var values func(*yaml.Node, int) bool
 	values = func(node *yaml.Node, depth int) bool {
 		node = resolve(node, depth)
@@ -339,22 +388,34 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		// in through anchors; unused extension blocks such as x-* are never read.
 		services := field(document.Content[0], "services", 0)
 		if entries(services, 1, map[string]bool{}, func(_ string, service *yaml.Node) bool {
-			return active(service) && values(field(service, "env_file", 2), 2)
+			if !active(service) {
+				return false
+			}
+			if values(field(service, "env_file", 2), 2) {
+				return true
+			}
+			all = !references(service) || all
+			return false
 		}) {
 			return found, true, nil
 		}
 		if exhausted {
 			return "", false, bindingFailure("", "unparsable")
 		}
+		// Top-level configs and secrets count only when an active service uses them.
 		for _, kind := range []string{"configs", "secrets"} {
-			definitions := lifecycleYAMLField(document.Content[0], kind, 0)
-			if definitions != nil && definitions.Kind == yaml.MappingNode {
-				for i := 1; i < len(definitions.Content); i += 2 {
-					file := lifecycleYAMLField(definitions.Content[i], "file", 0)
-					if file != nil && outside(file.Value) {
-						return found, true, nil
-					}
+			definitions := field(document.Content[0], kind, 0)
+			if entries(definitions, 1, map[string]bool{}, func(name string, definition *yaml.Node) bool {
+				if !all && !used[kind][name] {
+					return false
 				}
+				file := resolve(field(definition, "file", 2), 2)
+				return file != nil && file.Kind == yaml.ScalarNode && outside(file.Value)
+			}) {
+				return found, true, nil
+			}
+			if exhausted {
+				return "", false, bindingFailure("", "unparsable")
 			}
 		}
 	}
