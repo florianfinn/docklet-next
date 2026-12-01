@@ -235,3 +235,32 @@ func TestOutsideProjectRefusalNamesInput(t *testing.T) {
 		})
 	}
 }
+
+// #745: only env_file entries Compose applies to a service count as inputs;
+// anchors and merge keys that a service uses still count.
+func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
+	for name, tc := range map[string]struct {
+		compose string
+		want    string
+	}{
+		"unused extension": {compose: "x-defaults:\n  env_file: ../shared.env\n" + lifecycleOriginal},
+		"unused anchor":    {compose: "x-defaults: &defaults\n  env_file:\n    - path: ../shared.env\n" + lifecycleOriginal},
+		"service level":    {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../shared.env", 1), want: "../shared.env"},
+		"merged anchor":    {compose: "x-defaults: &defaults\n  env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "    env_file: service.env\n", "    <<: *defaults\n", 1), want: "../shared.env"},
+		"aliased value":    {compose: "x-files: &files\n  - path: ../shared.env\n" + strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: *files", 1), want: "../shared.env"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("EXAMPLE=public\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project", Path: tc.want}, *problem.Problem.Binding)
+		})
+	}
+}

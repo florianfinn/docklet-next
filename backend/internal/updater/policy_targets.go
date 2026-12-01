@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-04
 // License: Apache-2.0
-// Deviations: Original complete inventory reads and read-only eligible target projection; #634 image-level fallback without build facts; #647 only on a proven equal platform.
+// Deviations: Original complete inventory reads and read-only eligible target projection; #634 image-level fallback without build facts; #647 only on a proven equal platform; #747 one hub-local container list per untracked observation pass.
 
 package updater
 
@@ -20,6 +20,7 @@ import (
 	containers "github.com/florianfinn/docklet-next/backend/internal/container"
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
@@ -275,6 +276,8 @@ func (s *UpdaterService) observeUntrackedComposeImages(ctx context.Context, env 
 	if s.deps.ImageUpdates == nil {
 		return
 	}
+	// Hub-local reads list containers once per pass; an agent lists per request.
+	ctx = identity.ShareContainerList(ctx)
 	seen := map[string]bool{}
 	for _, target := range targets {
 		if !target.ObserveLocal {

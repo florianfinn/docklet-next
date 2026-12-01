@@ -62,7 +62,11 @@ func TestRegistryProvenanceProducers(t *testing.T) {
 				descriptor = `"Descriptor":{"digest":"` + imageID + `","mediaType":"application/vnd.oci.image.manifest.v1+json"},`
 			}
 
-			infoCalls := 0
+			// One Info per operation; a failed read is retried once (#747).
+			infoCalls, perOperation := 0, 1
+			if tc.infoFail {
+				perOperation = 2
+			}
 			daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if strings.HasSuffix(r.URL.Path, "/info") {
@@ -107,12 +111,12 @@ func TestRegistryProvenanceProducers(t *testing.T) {
 				require.Equal(t, "current", result.State)
 				require.Positive(t, requests)
 			}
-			require.Equal(t, 1, infoCalls)
+			require.Equal(t, perOperation, infoCalls)
 			snapshot, err := svc.inspectLocalImageSnapshotInternal(t.Context(), ref, nil)
 			require.NoError(t, err)
 			// Legacy snapshot deliberately accepts any usable digest, even another repository's.
 			require.Equal(t, tc.wantsLocal && !tc.unmatched, snapshot.IsLocalBuild)
-			require.Equal(t, 2, infoCalls)
+			require.Equal(t, 2*perOperation, infoCalls)
 			_, nativeErr := svc.NativeObservation(t.Context(), ref, "", "linux/amd64")
 			_, serviceErr := svc.NativeServiceObservation(t.Context(), ref, "", "linux/amd64", "stack", "app")
 			if tc.wantsLocal {
@@ -122,7 +126,7 @@ func TestRegistryProvenanceProducers(t *testing.T) {
 				require.NoError(t, nativeErr)
 				require.NoError(t, serviceErr)
 			}
-			require.Equal(t, 4, infoCalls)
+			require.Equal(t, 4*perOperation, infoCalls)
 
 		})
 	}

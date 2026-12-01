@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services.
 
 package project
 
@@ -217,6 +217,9 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool)
 		if node == nil {
 			return false
 		}
+		if node.Kind == yaml.AliasNode {
+			return values(node.Alias)
+		}
 		if node.Kind == yaml.ScalarNode {
 			return outside(node.Value)
 		}
@@ -230,26 +233,20 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool)
 		}
 		return false
 	}
-	var scan func(*yaml.Node) bool
-	scan = func(node *yaml.Node) bool {
-		if node.Kind == yaml.MappingNode {
-			for i := 0; i+1 < len(node.Content); i += 2 {
-				if node.Content[i].Value == "env_file" && values(node.Content[i+1]) {
-					return true
+	if len(document.Content) == 1 {
+		// Compose applies env_file only per service, including keys merged in
+		// through anchors; unused extension blocks such as x-* are never read.
+		services := lifecycleYAMLField(document.Content[0], "services", 0)
+		if services != nil && services.Kind == yaml.AliasNode {
+			services = services.Alias
+		}
+		if services != nil && services.Kind == yaml.MappingNode {
+			for i := 1; i < len(services.Content); i += 2 {
+				if values(lifecycleYAMLField(services.Content[i], "env_file", 0)) {
+					return found, true
 				}
 			}
 		}
-		for _, child := range node.Content {
-			if scan(child) {
-				return true
-			}
-		}
-		return false
-	}
-	if scan(document) {
-		return found, true
-	}
-	if len(document.Content) == 1 {
 		for _, kind := range []string{"configs", "secrets"} {
 			definitions := lifecycleYAMLField(document.Content[0], kind, 0)
 			if definitions != nil && definitions.Kind == yaml.MappingNode {
