@@ -15,15 +15,16 @@ agent contract 29. There is no database migration.
 
 - **Rebuild advice (#736).**
   - Images without registry provenance get a typed `rebuildAdvice` when their latest completed
-    scan has fixable High or Critical findings, or known-exploited ones while threat intelligence
-    is enabled.
+    scan has unignored findings with a fixed version that are High or Critical, or known-exploited
+    while threat intelligence is enabled.
   - Image, container and project-service update results carry it, on Direct and Edge alike, only
     for callers with the vulnerability read right.
   - It never offers an update, pull or patch and never counts as an update.
   - Project advice needs a checked-local observation of the running image ID.
 - **Rebuild guidance in container details**, built only from Docklet-owned stack data:
   - Managed Compose builds get two host commands (`build --pull --no-cache` and
-    `up -d --no-deps`, with `--project-directory` and `-p`).
+    `up -d --no-deps`, with `--project-directory` and `-p`) when the inventory is current and the
+    stack's recorded build reference and directory are usable; otherwise the neutral text applies.
   - Prebuilt `image:` services get a prebuilt text.
   - Other Compose projects get neutral external text.
 - **Local observation coverage.**
@@ -58,12 +59,12 @@ Roles:
 | Closing review on `52a653be` | Failed with three blockers: project advice from configuration alone, a runtime-only chip losing a project-level update, and a 503 when the container list failed. Fixed in `d56a8ca4`. |
 | Fix-only verifies on `d56a8ca4` and `a0c1a111` | The first left V-1 open: shared images inflated the runtime-only count. Fixed in `a0c1a111`; the second passed. A fixture nit was fixed in `3ed6301f`. |
 
-Each fix carries a test that fails on an assertion under a targeted mutation.
+Each behavioural blocker fix carries a test that fails on an assertion under a targeted mutation.
 
 Decisions:
 
 - Maintainer, at kickoff (K-1 to K-5, on #739):
-  - Advice threshold: fixable High or Critical, or known-exploited.
+  - Advice threshold: fixable findings only, High or Critical or known-exploited.
   - UI only, with a typed hub wire field and a contract bump on 28.
   - #724 items 2 and 3 in scope.
   - The main thread sets the acceptance matrix.
@@ -83,8 +84,8 @@ UI in Chromium.
 | Run | Package | Verdict | Cells |
 | --- | --- | --- | --- |
 | Candidate 1 | `d3d7d2b8` | not accepted, 4/10 | Passed: L1, L2, U1, M2. Failed: R1–R4 (no producer observed build-only services or untracked Compose images, and the build tag mismatched), R5 (runner wait fault) and M1 (an agent per-container refusal hid the proven mismatch). |
-| Candidate 2 | `52a653be` | not accepted | Passed: R1–R5, M1, U1, L2. Failed: L1, where a retained arm64 fixture from M1 failed the host check because the preflight archive was missing. |
-| Candidate 3 | `52a653be` | accepted | L1 after the matrix preflight archive: 79/79 checked, 0 failed. |
+| Candidate 2 | `52a653be` | not accepted | Passed: R1–R5, M1, U1, L2; M2 carried from candidate 1. Failed: L1, where a retained arm64 fixture from M1 failed the host check because the preflight archive was missing. |
+| Candidate 3 | `52a653be` | accepted | L1 after the matrix preflight archive: 79/79 checked, 0 failed. R1–R5, M1, U1 and L2 carried from candidate 2, M2 from candidate 1. |
 | Exact-main | `8d372166` | accepted | Delta for the closing fixes: R1 (all surfaces, details source `build`), R5 (source `image`), U1 (chip count equals the API count), L1 (80/80 checked). R2, R3, R4, M1, M2 and L2 carried from the candidate runs. |
 
 No cell was excluded.
@@ -94,8 +95,8 @@ No cell was excluded.
 - Candidate runs used `run.sh <head>` on H, D and E. REG compared the registry-backed fixtures
   with a baseline captured on the contract-28 parent package. Sandbox screenshots stay private
   evidence.
-- The matrix preflight archives fixtures whose update rows are in error before an all-hosts
-  check. Non-default-platform containers still fail scheduled and host checks, which is
+- Before an all-hosts check, the matrix preflight reversibly archives the labelled fixtures,
+  matched by their current identity, whose update rows are in error. Non-default-platform containers still fail scheduled and host checks, which is
   unchanged behaviour. Only the manual check answers `unknown`.
 - The ambiguous-prefix case of the abbreviated container ID is covered by a handler test only.
 - Agents at contract 28 or lower omit rebuild advice, and their hosts show plain "Local" until
