@@ -177,6 +177,7 @@ func (s *UpdaterService) runUpdateCheckHost(ctx context.Context, p *imagePolicyS
 	if err := p.store.PruneAbsent(ctx, env, reg, present, time.Now().UTC()); err != nil {
 		return out, err
 	}
+	s.observeUntrackedComposeImages(ctx, env, targets, valid)
 	return checkResult(out), nil
 }
 

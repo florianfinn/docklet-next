@@ -15,7 +15,9 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/containerd/platforms"
+	composeapi "github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/client"
 
 	"github.com/florianfinn/docklet-next/backend/internal/image"
@@ -49,7 +51,7 @@ func (s *ProjectService) RebuildCompose(ctx context.Context, labels map[string]s
 	if err != nil || proj == nil || ref == "" {
 		return external
 	}
-	recorded := func(raw string) bool {
+	recorded := func(raw, ref string) bool {
 		for _, candidate := range projects.ParseImageRefsJSON(raw) {
 			if refs.NormalizeImageUpdateRef(candidate) == ref {
 				return true
@@ -57,13 +59,19 @@ func (s *ProjectService) RebuildCompose(ctx context.Context, labels map[string]s
 		}
 		return false
 	}
+	// A persisted Compose default identifies the build-only service that deploy
+	// names using Docklet's deterministic tag.
+	deployRef, _, _ := projects.EnsureServiceImage(proj.ID, composeProject, service, types.ServiceConfig{})
+	composeDefault := composeapi.GetImageNameOrDefault(types.ServiceConfig{Name: service}, composeProject)
+	buildMatch := proj.BuildImageRefsJSON != nil && (recorded(*proj.BuildImageRefsJSON, ref) ||
+		(ref == deployRef && recorded(*proj.BuildImageRefsJSON, refs.NormalizeImageUpdateRef(composeDefault))))
 	switch {
-	case proj.BuildImageRefsJSON != nil && recorded(*proj.BuildImageRefsJSON):
+	case buildMatch:
 		if dir := s.rebuildProjectPathInternal(ctx, proj.Path); dir != "" {
 			return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeBuild, Project: composeProject, Service: service, ProjectPath: dir}
 		}
 		return external
-	case recorded(proj.ImageRefsJSON):
+	case recorded(proj.ImageRefsJSON, ref):
 		return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeImage, Project: composeProject, Service: service}
 	default:
 		return external

@@ -11,6 +11,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
@@ -22,8 +23,9 @@ import (
 // The web fixture for #600 carries the hub's own list and get-project bytes for a stopped project with a build-only,
 // never-created service next to an ordinary stopped project. UPDATE_WEB_FIXTURES=1 regenerates it.
 func TestBuildOnlyProjectWebFixture(t *testing.T) {
+	const buildProjectID = "9c47d2ea-afa1-4552-873a-b7e4f352ba84"
 	svc, root := runtimeIdentityFixture(t)
-	runtimeIdentityProject(t, svc, root, "project-build", "builder", "services:\n  app:\n    build: ./app\n  cache:\n    image: registry.example.com/cache:7\n")
+	runtimeIdentityProject(t, svc, root, buildProjectID, "builder", "services:\n  app:\n    build: ./app\n  cache:\n    image: registry.example.com/cache:7\n")
 	runtimeIdentityProject(t, svc, root, "project-plain", "plain", "services:\n  web:\n    image: registry.example.com/web:1.2.3\n")
 	server := newProjectRuntimeDockerServer(t, nil)
 	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
@@ -34,7 +36,7 @@ func TestBuildOnlyProjectWebFixture(t *testing.T) {
 	require.Len(t, rows, 2)
 	var build dto.Details
 	for _, row := range rows {
-		if row.ID == "project-build" {
+		if row.ID == buildProjectID {
 			build = row
 		}
 	}
@@ -49,13 +51,14 @@ func TestBuildOnlyProjectWebFixture(t *testing.T) {
 		}
 	}
 	require.True(t, found, "build-only service must be listed")
-	detail, err := svc.GetProjectDetails(t.Context(), "project-build", dto.DetailsOptions{})
+	detail, err := svc.GetProjectDetails(t.Context(), buildProjectID, dto.DetailsOptions{})
 	require.NoError(t, err)
 	for i := range rows {
 		rows[i].CreatedAt, rows[i].UpdatedAt, rows[i].Path = "", "", "/srv/projects/"+rows[i].Name
+		slices.Sort(rows[i].UpdateInfo.ImageRefs)
 	}
 	detail.CreatedAt, detail.UpdatedAt, detail.Path = "", "", "/srv/projects/"+detail.Name
-	// A struct keeps the key order fixed; encoding/json/v2 does not order map keys.
+	// Keep timestamps, paths and unordered collections stable in the fixture.
 	writeBuildOnlyWebFixture(t, struct {
 		Projects []dto.Details `json:"projects"`
 		Detail   dto.Details   `json:"detail"`
@@ -65,7 +68,7 @@ func TestBuildOnlyProjectWebFixture(t *testing.T) {
 func writeBuildOnlyWebFixture(t *testing.T, value any) {
 	t.Helper()
 	// The hub's API options (backend/api/json_serializer.go).
-	body, err := json.Marshal(value, jsonv1.FormatDurationAsNano(true), jsontext.WithIndent("  "))
+	body, err := json.Marshal(value, jsonv1.FormatDurationAsNano(true), json.Deterministic(true), jsontext.WithIndent("  "))
 	require.NoError(t, err)
 	body = append(body, '\n')
 	path := "../../../web/src/data/http/testdata/build-only-project.json"

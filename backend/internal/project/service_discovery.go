@@ -126,12 +126,12 @@ func buildUpdateInfoSummary(
 	return summary
 }
 
-func (s *ProjectService) enrichComposeDetails(ctx context.Context, proj *Project, opts projecttypes.DetailsOptions, resp *projecttypes.Details) {
+func (s *ProjectService) enrichComposeDetails(ctx context.Context, proj *Project, opts projecttypes.DetailsOptions, resp *projecttypes.Details) string {
 	ctx = s.composeInputContext(ctx)
 	composeFile, err := s.ResolveProjectComposeFile(ctx, proj)
 	if err != nil {
 		if !errors.Is(err, common.ErrProjectEnvUnreadable) {
-			return
+			return ""
 		}
 		// The env is unreadable, so only the compose file's identity is known:
 		// name it for the UI and skip every enrichment that needs interpolation.
@@ -142,34 +142,35 @@ func (s *ProjectService) enrichComposeDetails(ctx context.Context, proj *Project
 		identified, detectErr := projects.DetectComposeFile(ctx, projectsDirectory, proj.Path)
 		if detectErr != nil && (!errors.Is(detectErr, common.ErrProjectEnvUnreadable) || identified == "") {
 			slog.WarnContext(ctx, "failed to identify project compose file", "projectId", proj.ID, "error", detectErr)
-			return
+			return ""
 		}
 		if identified != "" {
 			resp.ComposeFileName = filepath.Base(identified)
 		}
-		return
+		return ""
 	}
 	resp.ComposeFileName = filepath.Base(composeFile)
 	if opts.IncludeIncludeFiles {
 		resp.IncludeFiles = s.details.IncludeFiles(ctx, composeFile)
 	}
 	if !opts.IncludeServiceConfigs && !opts.IncludeUpdateInfo {
-		return
+		return ""
 	}
 
 	composeProj, loadErr := s.getCachedComposeProject(ctx, proj, nil)
 	if loadErr != nil {
 		slog.WarnContext(ctx, "failed to load compose service configs", "path", composeFile, "problem", projects.ClassifyLoadError(loadErr).String())
-		return
+		return ""
 	}
 
 	if composeProj == nil {
-		return
+		return ""
 	}
 
+	composeName := composeProj.Name
 	composeProj, loadErr = projects.ProjectServiceProjection(ctx, composeProj, projectsDirectoryForProjection(s, ctx), s.projectPathMapper(ctx))
 	if loadErr != nil {
-		return
+		return ""
 	}
 	// Convert map to slice
 	svcList := make([]types.ServiceConfig, 0, len(composeProj.Services))
@@ -182,6 +183,27 @@ func (s *ProjectService) enrichComposeDetails(ctx context.Context, proj *Project
 	}
 	resp.Services = svcList
 	resp.HasBuildDirective = resp.HasBuildDirective || hasBuildDirective
+	return composeName
+}
+
+// ProjectUpdateServices resolves the execution model used by deploy and by the
+// project update check. Callers project results from the effective image refs.
+func (s *ProjectService) ProjectUpdateServices(ctx context.Context, id string) (string, []types.ServiceConfig, error) {
+	ctx = s.composeInputContext(ctx)
+	proj, err := s.GetProjectFromDatabaseByID(ctx, id)
+	if err != nil {
+		return "", nil, err
+	}
+	model, err := s.getCachedComposeProject(ctx, proj, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	services := make([]types.ServiceConfig, 0, len(model.Services))
+	for name, svc := range model.Services {
+		effective, _, _ := projects.PrepareDeployServiceConfig(id, model.Name, name, svc)
+		services = append(services, effective)
+	}
+	return model.Name, services, nil
 }
 
 func (s *ProjectService) ListAllProjects(ctx context.Context) ([]Project, error) {

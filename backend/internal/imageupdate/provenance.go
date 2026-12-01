@@ -8,13 +8,16 @@ package imageupdate
 
 import (
 	"context"
-	"github.com/distribution/reference"
+
+	"github.com/florianfinn/docklet-next/backend/internal/image/guard"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func (s *ImageUpdateService) BeginCheck(ctx context.Context) context.Context {
@@ -24,30 +27,53 @@ func (s *ImageUpdateService) BeginCheck(ctx context.Context) context.Context {
 	return ctx
 }
 
-func (s *ImageUpdateService) saveLocalConsumerObservations(ctx context.Context, ref, inspectedID string, result *checkDTO.Response) error {
-	if s.db == nil {
-		return nil
+// ReadLocalUpdateInfo observes local provenance without reading a registry.
+func (s *ImageUpdateService) ReadLocalUpdateInfo(ctx context.Context, ref string) (*checkDTO.Response, error) {
+	if err := guard.ValidateReference(ref); err != nil {
+		return nil, err
 	}
-	if inspectedID == "" {
-		return s.invalidateConsumerObservations(ctx, ref, result)
-	}
-	named, err := reference.ParseNormalizedNamed(ref)
+	return s.readImageObservationAt(ctx, ref, "", nil, true)
+}
+
+func (s *ImageUpdateService) saveLocalObservation(ctx context.Context, c *client.Client, ref string, record ImageUpdateRecord) error {
+	listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
-		return err
+		return imageDTO.Failure("update.check-unavailable", 503)
 	}
-	tagged, ok := reference.TagNameOnly(named).(reference.Tagged)
-	if !ok {
-		return nil
+	consumers := make([]ImageUpdateRecord, 0, len(listed.Items))
+	for _, item := range listed.Items {
+		if item.ID == "" || item.ImageID != record.ImageID || !SameUpdateReference(ref, item.Image) || imageref.IsUpdateCheckDisabled(item.Labels) {
+			continue
+		}
+		consumers = append(consumers, ImageUpdateRecord{
+			ID: "container::" + item.ID, ContainerID: item.ID, ImageID: item.ImageID,
+			Repository: record.Repository, Tag: record.Tag, PolicyKey: imageref.UpdatePolicyKey(item.Image, item.Labels),
+			CheckTime: record.CheckTime, UpdateType: UpdateTypeLocal, AuthMethod: record.AuthMethod,
+		})
 	}
+
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		rows := tx.Model(&ImageUpdateRecord{}).Where("repository=? AND tag=? AND container_id <> ''", reference.TrimNamed(named).String(), tagged.Tag())
-		clear := map[string]any{"platform": nil, "has_update": false, "check_time": result.CheckTime, "current_created": nil, "latest_created": nil, "latest_manifest": nil, "current_digest": nil, "latest_digest": nil, "latest_version": nil}
+		if err := tx.Save(&record).Error; err != nil {
+			return err
+		}
+		rows := func() *gorm.DB {
+			return tx.Model(&ImageUpdateRecord{}).Where("repository = ? AND tag = ? AND container_id <> ''", record.Repository, record.Tag)
+		}
+		clear := map[string]any{"platform": nil, "has_update": false, "check_time": record.CheckTime, "current_created": nil, "latest_created": nil, "latest_manifest": nil, "current_digest": nil, "latest_digest": nil, "latest_version": nil}
 		clear["last_error"] = imageDTO.Failure("update.check-unavailable", 503).Error()
-		if err := rows.Where("image_id <> ? OR image_id IS NULL", inspectedID).Updates(clear).Error; err != nil {
+		// A checked-local observation belongs to the running image, even after the tag moves.
+		if err := rows().Where("(image_id <> ? OR image_id IS NULL) AND (COALESCE(update_type, '') <> ? OR last_error IS NOT NULL)", record.ImageID, UpdateTypeLocal).Updates(clear).Error; err != nil {
 			return err
 		}
 		clear["last_error"], clear["update_type"] = nil, UpdateTypeLocal
-		return tx.Model(&ImageUpdateRecord{}).Where("repository=? AND tag=? AND container_id <> '' AND image_id=?", reference.TrimNamed(named).String(), tagged.Tag(), inspectedID).Updates(clear).Error
+		if err := rows().Where("image_id = ?", record.ImageID).Updates(clear).Error; err != nil {
+			return err
+		}
+
+		if len(consumers) == 0 {
+			return nil
+		}
+		return tx.Clauses(clause.OnConflict{UpdateAll: true}).CreateInBatches(consumers, 100).Error
 	})
 	if err != nil {
 		return imageDTO.Failure("update.persistence-failed", 500)

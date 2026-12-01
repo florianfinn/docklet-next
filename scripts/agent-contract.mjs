@@ -81,6 +81,17 @@ export function agentFixture(spec, fixture) {
   manifest.imageSafety.ageObservationSchemas = Object.fromEntries(["ImageUpdateInfo","ImageupdateResponse","ProjectServiceUpdateInfo","SettingsUpdate"].map(name=>[name,{sha256:createHash("sha256").update(JSON.stringify(schemas[name])).digest("hex")}]));
   // ImageUpdateInfo with every schema it references: nested rebuild advice changes alter the fingerprint (#736).
   manifest.imageSafety.updateInfoGraph = schemaGraph(schemas, "ImageUpdateInfo");
+  const commands = readFileSync(new URL("../backend/pkg/libarcane/edge/commands.go", import.meta.url), "utf8");
+  const localCheckPath = "/environments/{id}/image-updates/check-local";
+  const localCheck = document.paths[localCheckPath].get;
+  const localCheckCommand = [...commands.matchAll(/Method:\s*http.MethodGet,\s*PathPattern:\s*"([^"]+)",\s*CommandName:\s*"([^"]+)"/g)]
+    .find(([, path]) => path === `/api${localCheckPath}`)?.[2];
+  if (!localCheckCommand) throw new Error("missing Edge local image check");
+  manifest.imageSafety.localCheck = {
+    method: "GET", path: localCheckPath, operationId: localCheck.operationId,
+    sha256: createHash("sha256").update(JSON.stringify(localCheck)).digest("hex"),
+    edgeCommand: localCheckCommand, minimumContract: 29,
+  };
   manifest.imageSafety.errorCodes = schemas.ImageProblem.properties.code.enum;
   // Referenced schemas are not hashed recursively: the binding detail an agent sends is hashed by name (#594).
   manifest.imageSafety.binding = { sha256: createHash("sha256").update(JSON.stringify(schemas.ImageBinding)).digest("hex") };
@@ -231,7 +242,6 @@ export function agentFixture(spec, fixture) {
   }
   for (const route of volumeRoutes) collectVolume(document.paths[route.path][route.method.toLowerCase()]);
   for (const name of ["BackupTargetSet", "BackupTargetSetReceipt", "BackupProblem"]) collectVolume({$ref:`#/components/schemas/${name}`});
-  const commands = readFileSync(new URL("../backend/pkg/libarcane/edge/commands.go", import.meta.url), "utf8");
   manifest.volumeBackups = {
     routes:volumeRoutes, schemas:volumeSchemas,
     edgeRoutes:[...commands.matchAll(/Method:\s*http.Method(\w+),\s*PathPattern:\s*"([^"]+)",\s*CommandName:\s*"([^"]+)"/g)]

@@ -26,7 +26,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/registryauth"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/runs"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
-	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"github.com/florianfinn/docklet-next/types/containerregistry"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
 	"github.com/florianfinn/docklet-next/types/system"
@@ -36,8 +35,6 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/samber/hot"
 
-	"go.getarcane.app/updater"
-	"go.getarcane.app/updater/pkg/utils/tagpolicy"
 	"golang.org/x/sync/errgroup"
 	"io"
 	"log/slog"
@@ -551,60 +548,6 @@ func (s *ImageService) cleanupImageUpdateRecordsInternal(ctx context.Context, id
 		slog.WarnContext(ctx, "failed to clean up image update records", "code", "update.persistence-failed")
 	}
 
-}
-
-// GetUpdateInfoByContainers prefers digest observations matching the live
-// container identity, reference and policy, with a same-reference image fallback.
-// Tag policies retain their policy-key lookup; opted-out containers are omitted.
-func (s *ImageService) GetUpdateInfoByContainers(ctx context.Context, containers []container.Summary) (map[string]*imagetypes.UpdateInfo, error) {
-	result := make(map[string]*imagetypes.UpdateInfo)
-	if s.db == nil || len(containers) == 0 {
-		return result, nil
-	}
-	live := make(map[string]container.Summary, len(containers))
-	ids, imageIDs := []string{}, []string{}
-	digest := map[string]bool{}
-	for _, cnt := range containers {
-		if cnt.ID == "" || imageref.IsUpdateCheckDisabled(cnt.Labels) {
-			continue
-		}
-		live[cnt.ID] = cnt
-		ids = append(ids, cnt.ID)
-		policy, err := tagpolicy.Resolve(cnt.Image, updater.DefaultLabelPolicy().TagPolicy(cnt.Labels))
-		if err == nil && policy.Strategy == "digest" {
-			digest[cnt.ID] = true
-			if strings.TrimSpace(cnt.ImageID) != "" {
-				imageIDs = append(imageIDs, cnt.ImageID)
-			}
-		}
-	}
-	if len(ids) == 0 {
-		return result, nil
-	}
-	var records []imageupdate.ImageUpdateRecord
-	if err := s.db.WithContext(ctx).Where("container_id IN ?", ids).Find(&records).Error; err != nil {
-		return nil, fmt.Errorf("failed to fetch container update records: %w", err)
-	}
-	for i := range records {
-		record := &records[i]
-		cnt := live[record.ContainerID]
-		if record.PolicyKey == imageref.UpdatePolicyKey(cnt.Image, cnt.Labels) && (!digest[cnt.ID] || (record.ID == "container::"+cnt.ID && cnt.ImageID != "" && record.ImageID == cnt.ImageID && imageupdate.SameUpdateReference(record.Repository+":"+record.Tag, cnt.Image))) {
-			result[cnt.ID] = record.UpdateInfo()
-		}
-	}
-	byImage, err := imageupdate.ImageRecords(s.db.WithContext(ctx), imageIDs)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch update records: %w", err)
-	}
-	for id := range digest {
-		cnt := live[id]
-		if result[id] == nil {
-			if record := byImage[cnt.ImageID]; record != nil && imageupdate.SameUpdateReference(record.Repository+":"+record.Tag, cnt.Image) {
-				result[id] = imageupdate.ScopeSharedObservation(record, cnt.ImageManifestDescriptor)
-			}
-		}
-	}
-	return result, nil
 }
 
 type imageRefUpdateLookup struct {

@@ -28,8 +28,7 @@ import (
 // tag policy. Only the final native observation is saved; discovery never applies updates.
 func (s *ImageUpdateService) ReadUpdateInfo(ctx context.Context, ref string) (*checkDTO.Response, error) {
 	ctx = s.BeginCheck(ctx)
-	var inspectedID string
-	result, err := s.readImageObservation(ctx, ref, &inspectedID)
+	result, err := s.readImageObservation(ctx, ref)
 	if err != nil {
 		return result, err
 	}
@@ -37,7 +36,7 @@ func (s *ImageUpdateService) ReadUpdateInfo(ctx context.Context, ref string) (*c
 		return result, s.saveFailedDigestObservations(ctx, ref, result)
 	}
 	if result.State == "local" {
-		return result, s.saveLocalConsumerObservations(ctx, ref, inspectedID, result)
+		return result, nil
 	}
 	if strings.Contains(ref, "@") || s.tags == nil {
 		return result, nil
@@ -107,7 +106,7 @@ func (s *ImageUpdateService) ReadUpdateInfo(ctx context.Context, ref string) (*c
 		}
 		policy, policyErr := tagpolicy.Resolve(consumerRows[id].Image, updater.DefaultLabelPolicy().TagPolicy(consumerLabels[id]))
 		if containerErr == nil && (policyErr != nil || policy.Strategy != "digest") {
-			base, e := s.readImageObservationAt(ctx, ref, local.Platform.String(), inspected.Container.ImageManifestDescriptor)
+			base, e := s.readImageObservationAt(ctx, ref, local.Platform.String(), inspected.Container.ImageManifestDescriptor, false)
 			if e == nil && base != nil {
 				projected = *base
 			} else {

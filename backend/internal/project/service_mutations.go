@@ -565,7 +565,7 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 		resp.EnvContent = effectiveEnvContent
 	}
 
-	s.enrichComposeDetails(ctx, proj, opts, &resp)
+	composeName := s.enrichComposeDetails(ctx, proj, opts, &resp)
 
 	// Refresh runtime status/counts even when callers do not request the full
 	// runtime service array. DB values are only a fallback when Docker lookup
@@ -587,7 +587,7 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 	s.fillDefinitionServices(ctx, []Project{*proj}, definitionRows, s.newProjectMetadataEnv(ctx, []Project{*proj}))
 	resp = definitionRows[0]
 	if opts.IncludeUpdateInfo {
-		s.enrichProjectUpdateInfo(ctx, &resp)
+		s.enrichProjectUpdateInfo(ctx, &resp, composeName)
 	}
 	if !opts.IncludeRuntimeServices {
 		resp.RuntimeServices = nil
@@ -599,12 +599,16 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 	return resp, nil
 }
 
-func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *projecttypes.Details) {
+func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *projecttypes.Details, composeName string) {
 	if resp == nil {
 		return
 	}
 
-	imageRefs := projects.ImageRefsFromComposeConfigs(resp.Services)
+	services := slices.Clone(resp.Services)
+	for i, service := range services {
+		services[i], _, _ = projects.PrepareDeployServiceConfig(resp.ID, composeName, service.Name, service)
+	}
+	imageRefs := projects.ImageRefsFromComposeConfigs(services)
 	if len(imageRefs) == 0 {
 		imageRefs = projects.ImageRefsFromRuntimeServices(resp.RuntimeServices)
 	}
@@ -620,9 +624,9 @@ func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *proj
 	}
 
 	scoped := s.details.ContainerUpdateInfo(ctx, []projecttypes.Details{*resp})
-	if len(resp.Services) > 0 {
+	if len(services) > 0 {
 		records := s.details.ServiceUpdateRecords(ctx, []string{resp.ID})
-		resp.UpdateInfo = BuildConfiguredUpdateInfo(resp.ID, resp.Services, updateInfoByRef, records, projectdetails.ConfiguredRuntimeServiceUpdateInfo(resp.Services, resp.RuntimeServices, scoped))
+		resp.UpdateInfo = BuildConfiguredUpdateInfo(resp.ID, services, updateInfoByRef, records, projectdetails.ConfiguredRuntimeServiceUpdateInfo(services, resp.RuntimeServices, scoped))
 	} else {
 		resp.UpdateInfo = runtimeUpdateSummary(imageRefs, updateInfoByRef, resp.RuntimeServices, scoped)
 	}
@@ -671,7 +675,8 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 			for _, service := range composeProject.Services {
 				hidden, _ := kit.ParseBool(service.Labels[libarcane.HiddenResourceLabel])
 				if includeHidden || (!hidden && !hiddenServicesByProjectID[proj.ID][service.Name]) {
-					services = append(services, service)
+					effective, _, _ := projects.PrepareDeployServiceConfig(proj.ID, composeProject.Name, service.Name, service)
+					services = append(services, effective)
 				}
 			}
 			refsByIndex[i], servicesByIndex[i] = projects.ImageRefsFromComposeConfigs(services), services
@@ -728,6 +733,7 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 }
 
 // BuildConfiguredUpdateInfo matches checks to current services and aggregates their results.
+// The service configs carry their effective deployment image references.
 func BuildConfiguredUpdateInfo(
 	projectID string,
 	services []types.ServiceConfig,
@@ -756,7 +762,7 @@ func BuildConfiguredUpdateInfo(
 		if record != nil && record.PolicyKey == imageref.UpdatePolicyKey(imageRef, service.Labels) {
 			info = record.UpdateInfo()
 			// A platform-only edit leaves the row eligible, but it observed another platform.
-			if service.Platform != "" && !imageupdate.SamePlatform(service.Platform, info.Platform) {
+			if (service.Build == nil || info.State != "local") && service.Platform != "" && !imageupdate.SamePlatform(service.Platform, info.Platform) {
 				info = nil
 			}
 		} else if policyErr == nil && policy.Strategy == "digest" && !imageref.IsUpdateCheckDisabled(service.Labels) {

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"github.com/florianfinn/docklet-next/types/features"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	"github.com/florianfinn/docklet-next/types/contract"
 	environmenttypes "github.com/florianfinn/docklet-next/types/environment"
+	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
 	"github.com/florianfinn/docklet-next/types/version"
 	"gorm.io/gorm"
 )
@@ -84,6 +86,12 @@ func (s *EnvironmentService) AgentAccess(ctx context.Context, id string, token *
 		if info, tunnel, err = s.checkAgentCompatibility(requestCtx, id, session, false); err != nil {
 			cleanup()
 			return nil, nil, err
+		}
+		if route, _, _ := strings.Cut(path, "?"); method == http.MethodGet && route == checkDTO.LocalCheckAgentPath {
+			if info == nil || info.AgentContractVersion < checkDTO.LocalCheckMinimumContract {
+				cleanup()
+				return nil, nil, ErrAgentUpdateRequired
+			}
 		}
 		if module, ok := features.ForPath(path); ok {
 			if info == nil || !contract.ModuleCompatible(info.AgentContractVersion, info.AgentContractFingerprint) || (env.IsEdge && (tunnel == nil || !edge.HasModuleCommands(tunnel.Capabilities, module.ID))) {

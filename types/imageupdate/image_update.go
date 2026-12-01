@@ -14,6 +14,12 @@ import (
 	"github.com/florianfinn/docklet-next/types/containerregistry"
 )
 
+// LocalCheckMinimumContract is the first agent contract with a local-only image check.
+const LocalCheckMinimumContract = 29
+
+// LocalCheckAgentPath is the local-only image check on an agent.
+const LocalCheckAgentPath = "/api/environments/0/image-updates/check-local"
+
 type Response struct {
 	State     string    `json:"state" enum:"unchecked,current,version,rebuild,local,unknown,error"`
 	CheckedAt time.Time `json:"checkedAt"`

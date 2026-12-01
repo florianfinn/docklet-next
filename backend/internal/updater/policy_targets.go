@@ -7,8 +7,11 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -18,17 +21,19 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/types/base"
 	containerDTO "github.com/florianfinn/docklet-next/types/container"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
+	"go.getarcane.app/updater/refs"
 )
 
 type updateTarget struct {
 	Kind, ID, Name, ContainerID, ImageRef, Platform string
-	Eligible, AutoExcluded                          bool
+	Eligible, AutoExcluded, ObserveLocal            bool
 }
 
 func (p *imagePolicyService) findContainerTarget(ctx context.Context, env, name string) (updateTarget, error) {
@@ -246,7 +251,9 @@ func imageCheckInfo(r *checkDTO.Response) *imageDTO.UpdateInfo {
 
 func projectUpdateTargets(stacks []projectDTO.Details, inventory []containerDTO.Summary) ([]updateTarget, error) {
 	out := make([]updateTarget, 0, len(stacks)+len(inventory))
+	tracked := make(map[string]bool, len(stacks))
 	for _, stack := range stacks {
+		tracked[projects.NormalizeProjectName(cmp.Or(stack.ComposeProjectName, stack.Name))] = true
 		out = append(out, updateTarget{Kind: "stack", ID: stack.ID, Name: stack.Name, Eligible: true})
 	}
 	for _, row := range inventory {
@@ -254,7 +261,36 @@ func projectUpdateTargets(stacks []projectDTO.Details, inventory []containerDTO.
 			return nil, imageDTO.Failure("update.check-unavailable", 503)
 		}
 		name := strings.TrimPrefix(row.Names[0], "/")
-		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled})
+		composeName := projects.NormalizeProjectName(row.Labels["com.docker.compose.project"])
+		observeLocal := row.Origin == containerDTO.OriginCompose && composeName != "" && !tracked[composeName] && row.Image != row.ImageID
+		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled, ObserveLocal: observeLocal})
 	}
 	return out, nil
+}
+
+// observeUntrackedComposeImages uses the same inventory as target planning
+// without emitting target progress or touching policy state.
+func (s *UpdaterService) observeUntrackedComposeImages(ctx context.Context, env string, targets []updateTarget, valid func() bool) {
+	if s.deps.ImageUpdates == nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, target := range targets {
+		if !target.ObserveLocal {
+			continue
+		}
+		ref := refs.NormalizeImageUpdateRef(target.ImageRef)
+		if ref == "" || seen[ref] {
+			continue
+		}
+		if ctx.Err() != nil || (valid != nil && !valid()) {
+			return
+		}
+		seen[ref] = true
+		if _, err := s.deps.ImageUpdates.ReadHostLocalUpdateInfo(ctx, env, target.ImageRef); err != nil {
+			if !errors.Is(err, environment.ErrAgentUpdateRequired) {
+				slog.WarnContext(ctx, "untracked Compose image observation failed", "code", policyCode(err, "update.check-unavailable"))
+			}
+		}
+	}
 }

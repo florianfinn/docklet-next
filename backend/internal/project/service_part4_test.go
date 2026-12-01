@@ -790,11 +790,11 @@ func TestBuildDiscoveredComposeProjectUpdateRows_FallsBackToImageID(t *testing.T
 			},
 		},
 	}
-	service.enrichProjectUpdateInfo(ctx, &detail)
+	service.enrichProjectUpdateInfo(ctx, &detail, detail.ComposeProjectName)
 	require.True(t, detail.UpdateInfo.HasUpdate)
 	assert.Equal(t, []string{"nginx:latest"}, detail.UpdateInfo.UpdatedImageRefs)
 	detail.RuntimeServices[0].Image = "registry.example.test/custom/media:latest"
-	service.enrichProjectUpdateInfo(ctx, &detail)
+	service.enrichProjectUpdateInfo(ctx, &detail, detail.ComposeProjectName)
 	require.False(t, detail.UpdateInfo.HasUpdate, "another reference of the same image inherits nothing")
 }
 

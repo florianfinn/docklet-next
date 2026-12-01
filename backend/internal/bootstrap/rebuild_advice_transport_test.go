@@ -14,6 +14,7 @@ import (
 	"path"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,7 +32,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability/children/query"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/cookie"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
-	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	authDTO "github.com/florianfinn/docklet-next/types/auth"
 	userDTO "github.com/florianfinn/docklet-next/types/user"
 	"github.com/labstack/echo/v5"
@@ -41,34 +41,47 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// mountAdviceAgentInternal serves the agent's container and image routes with the real
-// handlers and services over a fake daemon: c-old runs the scanned sha256:old, c-new the
-// rebuilt, unscanned sha256:new that the tag now names.
+const (
+	adviceOldImageID = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	adviceNewImageID = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+// mountAdviceAgentInternal serves the agent's real container and image routes.
+// c-old runs the scanned image while the tag moves to the unscanned image.
 func mountAdviceAgentInternal(t *testing.T, x *m15Transport) {
 	t.Helper()
 	db := m27DB(t)
 	settingsService := m27Settings(t, db)
-	labels := map[string]string{}
+	const ref = "demo-app:latest"
 	containers := []dockercontainer.Summary{
-		{ID: "c-old", Names: []string{"/old"}, Image: "demo-app:latest", ImageID: "sha256:old", State: "running", Labels: labels},
-		{ID: "c-new", Names: []string{"/new"}, Image: "demo-app:latest", ImageID: "sha256:new", State: "running", Labels: labels},
+		{ID: "c-old", Names: []string{"/old"}, Image: ref, ImageID: adviceOldImageID, State: "running"},
+		{ID: "c-new", Names: []string{"/new"}, Image: ref, ImageID: adviceNewImageID, State: "running"},
 	}
-	images := []dockerimage.Summary{{ID: "sha256:new", RepoTags: []string{"demo-app:latest"}, Created: 1764000000}, {ID: "sha256:old", RepoTags: []string{}, Created: 1763000000}}
-	checked := time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC)
-	for _, id := range []string{"old", "new"} {
-		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "sha256:" + id, ImageID: "sha256:" + id, Repository: "demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: checked}).Error)
-		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "container::c-" + id, ContainerID: "c-" + id, ImageID: "sha256:" + id, PolicyKey: imageref.UpdatePolicyKey("demo-app:latest", labels), Repository: "docker.io/library/demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: checked}).Error)
-	}
+	images := []dockerimage.Summary{{ID: adviceNewImageID, RepoTags: []string{ref}, Created: 1764000000}, {ID: adviceOldImageID, Created: 1763000000}}
+	var moved atomic.Bool
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		path := r.URL.Path
 		switch {
 		case strings.HasSuffix(path, "/containers/json"):
-			_ = json.NewEncoder(w).Encode(containers)
+			rows := append([]dockercontainer.Summary(nil), containers[0])
+			if moved.Load() {
+				rows[0].Image = rows[0].ImageID
+				rows = append(rows, containers[1])
+			}
+			_ = json.NewEncoder(w).Encode(rows)
 		case strings.HasSuffix(path, "/images/json"):
 			_ = json.NewEncoder(w).Encode(images)
 		case strings.Contains(path, "/images/") && strings.HasSuffix(path, "/json"):
-			_ = json.NewEncoder(w).Encode(dockerimage.InspectResponse{ID: "sha256:old", Created: "2026-11-13T00:00:00Z"})
+			id := adviceOldImageID
+			if moved.Load() {
+				if strings.HasSuffix(path, "/"+adviceOldImageID+"/json") {
+					http.NotFound(w, r)
+					return
+				}
+				id = adviceNewImageID
+			}
+			_ = json.NewEncoder(w).Encode(dockerimage.InspectResponse{ID: id, Created: "2026-11-13T00:00:00Z"})
 		case strings.Contains(path, "/containers/") && strings.HasSuffix(path, "/json"):
 			id := strings.TrimSuffix(path[strings.LastIndex(path, "/containers/")+len("/containers/"):], "/json")
 			for _, c := range containers {
@@ -91,8 +104,13 @@ func mountAdviceAgentInternal(t *testing.T, x *m15Transport) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cli.Close() })
 	dockerService := docker.NewDockerClientService(t.Context(), nil, nil, nil).WithClient(cli)
+	checks := imageupdate.NewImageUpdateService(db, settingsService, nil, dockerService, nil, nil, nil)
+	observed, err := checks.ReadLocalUpdateInfo(t.Context(), ref)
+	require.NoError(t, err)
+	require.Equal(t, "local", observed.State)
+	moved.Store(true)
 	evidence := func(context.Context, []string) (map[string]query.RebuildEvidence, error) {
-		return map[string]query.RebuildEvidence{"sha256:old": {Count: 2, HighestSeverity: "CRITICAL", CompletedAt: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)}}, nil
+		return map[string]query.RebuildEvidence{adviceOldImageID: {Count: 2, HighestSeverity: "CRITICAL", CompletedAt: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)}}, nil
 	}
 	imageService := image.NewImageService(db, dockerService, nil, nil, nil, nil, nil, nil).WithRebuildAdviceReaders(evidence, nil)
 	containerService := container.NewContainerService(nil, dockerService, imageService, settingsService, nil)
@@ -119,7 +137,9 @@ func mountAdviceAgentInternal(t *testing.T, x *m15Transport) {
 
 type adviceRow struct {
 	ID         string `json:"id"`
+	Image      string `json:"image"`
 	UpdateInfo *struct {
+		ImageRef      string          `json:"imageRef"`
 		State         string          `json:"state"`
 		RebuildAdvice json.RawMessage `json:"rebuildAdvice"`
 	} `json:"updateInfo"`
@@ -136,7 +156,7 @@ func hasAdviceInternal(raw json.RawMessage) bool {
 	if len(raw) == 0 || json.Unmarshal(raw, &advice) != nil {
 		return false
 	}
-	expected := map[string]int{"sha256:old": 2, "sha256:advised": 3}
+	expected := map[string]int{adviceOldImageID: 2, "sha256:advised": 3}
 	count, known := expected[advice.ImageID]
 	return known && advice.FindingCount == count && advice.HighestSeverity == "CRITICAL"
 }
@@ -168,13 +188,24 @@ func TestRebuildAdviceRealAgentInventoryDirectAndEdge(t *testing.T) {
 				return w.Body.String()
 			}
 			check := func(phase string) {
-				require.Equal(t, map[string]bool{"c-old": true, "c-new": false}, advisedRowsInternal(t, read("containers?limit=20")), phase+": container list through the origin overlay")
+				body := read("containers?limit=20")
+				require.Equal(t, map[string]bool{"c-old": true, "c-new": false}, advisedRowsInternal(t, body), phase+": container list through the origin overlay")
+				var list struct {
+					Data []adviceRow `json:"data"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(body), &list))
+				for _, row := range list.Data {
+					if row.ID == "c-old" {
+						require.Equal(t, adviceOldImageID, row.Image)
+						require.Equal(t, row.Image, row.UpdateInfo.ImageRef, phase+": list reference matches the observation")
+					}
+				}
 				var detail struct {
 					Data adviceRow `json:"data"`
 				}
 				require.NoError(t, json.Unmarshal([]byte(read("containers/c-old")), &detail))
 				require.True(t, hasAdviceInternal(detail.Data.UpdateInfo.RebuildAdvice), phase+": container details")
-				require.Equal(t, map[string]bool{"sha256:old": true, "sha256:new": false}, advisedRowsInternal(t, read("images?limit=20")), phase+": image list")
+				require.Equal(t, map[string]bool{adviceOldImageID: true, adviceNewImageID: false}, advisedRowsInternal(t, read("images?limit=20")), phase+": image list")
 			}
 			check("live")
 			// The agent becomes unavailable; the hub replays its last bodies.

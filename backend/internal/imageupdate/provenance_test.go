@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -132,11 +133,14 @@ func TestLocalConsumerRowsReplaceEarlierErrors(t *testing.T) {
 	id := "sha256:" + strings.Repeat("a", 64)
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if strings.HasSuffix(r.URL.Path, "/info") {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/info"):
 			_, _ = w.Write([]byte(`{"DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]]}`))
-			return
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			_, _ = w.Write([]byte(`{"Id":"` + id + `","RepoDigests":["registry.example.com/app@` + id + `"]}`))
 		}
-		_, _ = w.Write([]byte(`{"Id":"` + id + `","RepoDigests":["registry.example.com/app@` + id + `"]}`))
 	}))
 	t.Cleanup(daemon.Close)
 	cli, err := client.New(client.WithHost(daemon.URL), client.WithAPIVersion("1.53"))
@@ -170,4 +174,46 @@ func TestLocalConsumerRowsReplaceEarlierErrors(t *testing.T) {
 			require.Equal(t, "error", row.UpdateInfo().State)
 		}
 	}
+}
+
+func TestLocalOnlyInspectFailurePreservesRows(t *testing.T) {
+	db := setupImageUpdateRegistryTestDBInternal(t)
+	const repository = "registry.example.com/app"
+	const ref = repository + ":latest"
+	id := "sha256:" + strings.Repeat("a", 64)
+	checked := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&ImageUpdateRecord{
+		ID: id, ImageID: id, Repository: repository, Tag: "latest",
+		CheckTime: checked, UpdateType: UpdateTypeLocal,
+	}).Error)
+	var inspects atomic.Int32
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/info") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]]}`))
+			return
+		}
+		if strings.Contains(r.URL.Path, "/images/") {
+			inspects.Add(1)
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(daemon.Close)
+	cli, err := client.New(client.WithHost(daemon.URL), client.WithAPIVersion("1.53"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cli.Close() })
+	svc := NewImageUpdateService(db, nil, nil, &docker.DockerClientService{Client: cli}, nil, nil, nil)
+
+	result, err := svc.ReadLocalUpdateInfo(t.Context(), ref+"@"+id)
+	require.NoError(t, err)
+	require.Equal(t, "unchecked", result.State)
+	require.Zero(t, inspects.Load(), "digest references skip image inspection")
+
+	_, inspectErr := svc.ReadLocalUpdateInfo(t.Context(), ref)
+	var stored ImageUpdateRecord
+	require.NoError(t, db.First(&stored, "id = ?", id).Error)
+	require.Equal(t, "local", stored.UpdateInfo().State, "inspect failure leaves prior observations intact")
+	require.True(t, checked.Equal(stored.CheckTime))
+	require.Error(t, inspectErr)
+	require.EqualValues(t, 1, inspects.Load())
 }

@@ -5,18 +5,22 @@
       "tags": [],
       "updateInfo": {
         "serviceUpdates": {
+          "app": {
+            "imageRef": "arcane.local/builder-9c47d2ea/app:latest"
+          },
           "cache": {
             "imageRef": "registry.example.com/cache:7"
           }
         },
         "status": "unknown",
         "hasUpdate": false,
-        "imageCount": 1,
+        "imageCount": 2,
         "checkedImageCount": 0,
         "imagesWithUpdates": 0,
         "imagesNotPulled": 0,
         "errorCount": 0,
         "imageRefs": [
+          "arcane.local/builder-9c47d2ea/app:latest",
           "registry.example.com/cache:7"
         ]
       },
@@ -24,7 +28,7 @@
       "dirName": "builder",
       "name": "builder",
       "relativePath": "builder",
-      "id": "project-build",
+      "id": "9c47d2ea-afa1-4552-873a-b7e4f352ba84",
       "path": "/srv/projects/builder",
       "updatedAt": "",
       "createdAt": "",
@@ -101,7 +105,7 @@
     "composeFileName": "compose.yaml",
     "name": "builder",
     "relativePath": "builder",
-    "id": "project-build",
+    "id": "9c47d2ea-afa1-4552-873a-b7e4f352ba84",
     "path": "/srv/projects/builder",
     "updatedAt": "",
     "createdAt": "",

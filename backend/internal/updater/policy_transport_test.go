@@ -178,57 +178,9 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 				}
 				return c.JSON(200, base.ApiResponse[*projectDTO.UpdateInfo]{Success: true, Data: &projectDTO.UpdateInfo{Status: "has_update", HasUpdate: result.HasUpdate, ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{"app": {ImageRef: ref, UpdateInfo: imageCheckInfo(result)}}}})
 			})
-			endpoint := httptest.NewServer(router)
-			t.Cleanup(endpoint.Close)
-			env := "remote-example"
-			require.NoError(t, hub.db.Create(&environment.Environment{BaseModel: database.BaseModel{ID: env}, Name: "Remote", ApiUrl: endpoint.URL, Enabled: true}).Error)
-			keys := apikey.NewApiKeyService(hub.db, user.NewUserService(hub.db, role.NewRoleService(hub.db), nil), role.NewRoleService(hub.db))
-			key, e := keys.CreateEnvironmentApiKey(t.Context(), env)
-			require.NoError(t, e)
-			token := key.Key
-			agentConfig.AgentToken = token
-			tunnels := edge.NewTunnelRegistry()
-			prior := edge.GetRegistry()
-			edge.SetDefaultRegistry(tunnels)
-			t.Cleanup(func() { edge.SetDefaultRegistry(prior) })
-			address := endpoint.URL
-			if isEdge {
-				connected := make(chan struct{})
-				var once sync.Once
-				server := edge.NewTunnelServerWithRegistry(tunnels, func(context.Context, string) (string, error) { return env, nil }, func(_ context.Context, _ string, online bool) {
-					if online {
-						once.Do(func() { close(connected) })
-					}
-				})
-				server.SetSessionKeyResolver(func(context.Context, string, string) (string, error) { return key.ID, nil })
-				managerRouter := echo.New()
-				managerRouter.GET("/api/tunnel/connect", server.HandleConnect)
-				manager := httptest.NewServer(managerRouter)
-				t.Cleanup(manager.Close)
-				life, cancel := context.WithCancel(t.Context())
-				done := make(chan struct{})
-				client := edge.NewRuntimeTunnelClient(&edge.Config{EdgeTransport: edge.EdgeTransportWebSocket, ManagerApiUrl: manager.URL, AgentToken: token, EdgeReconnectInterval: 1}, router)
-				go func() { defer close(done); client.StartWithErrorChan(life, nil) }()
-				t.Cleanup(func() {
-					cancel()
-					tunnels.Unregister(env)
-					select {
-					case <-done:
-					case <-time.After(5 * time.Second):
-						t.Error("Edge client did not stop")
-					}
-				})
-				select {
-				case <-connected:
-				case <-time.After(5 * time.Second):
-					t.Fatal("Edge connection missing")
-				}
-				address = "edge://example"
-			}
-			require.NoError(t, hub.db.Model(&environment.Environment{}).Where("id=?", env).Updates(map[string]any{"api_url": address, "is_edge": isEdge, "access_token": token, "api_key_id": key.ID}).Error)
-			require.NoError(t, hub.db.Exec("UPDATE environments SET enabled=0 WHERE id='0'").Error)
+			env, endpoint := connectPolicyTestAgent(t, hub, router, agentConfig, isEdge)
 			configure := func() *environment.EnvironmentService {
-				keys = apikey.NewApiKeyService(hub.db, user.NewUserService(hub.db, role.NewRoleService(hub.db), nil), role.NewRoleService(hub.db))
+				keys := apikey.NewApiKeyService(hub.db, user.NewUserService(hub.db, role.NewRoleService(hub.db), nil), role.NewRoleService(hub.db))
 				envs := environment.NewEnvironmentService(hub.db, endpoint.Client(), nil, nil, hub.s.deps.Settings, keys)
 				hub.p.ports.targets = hub.s.policyTargets(envs, inventory)
 				hub.p.ports.checkContainer = hub.s.policyContainerCheck(envs)
@@ -349,4 +301,60 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 			require.Len(t, policies, 3)
 		})
 	}
+}
+
+// connectPolicyTestAgent starts the real environment proxy peer and, for Edge,
+// connects it through the production command tunnel.
+func connectPolicyTestAgent(t *testing.T, hub *policyFixture, router *echo.Echo, agentConfig *config.Config, isEdge bool) (string, *httptest.Server) {
+	t.Helper()
+	endpoint := httptest.NewServer(router)
+	t.Cleanup(endpoint.Close)
+	env := "remote-example"
+	require.NoError(t, hub.db.Create(&environment.Environment{BaseModel: database.BaseModel{ID: env}, Name: "Remote", ApiUrl: endpoint.URL, Enabled: true}).Error)
+	keys := apikey.NewApiKeyService(hub.db, user.NewUserService(hub.db, role.NewRoleService(hub.db), nil), role.NewRoleService(hub.db))
+	key, e := keys.CreateEnvironmentApiKey(t.Context(), env)
+	require.NoError(t, e)
+	token := key.Key
+	agentConfig.AgentToken = token
+	tunnels := edge.NewTunnelRegistry()
+	prior := edge.GetRegistry()
+	edge.SetDefaultRegistry(tunnels)
+	t.Cleanup(func() { edge.SetDefaultRegistry(prior) })
+	address := endpoint.URL
+	if isEdge {
+		connected := make(chan struct{})
+		var once sync.Once
+		server := edge.NewTunnelServerWithRegistry(tunnels, func(context.Context, string) (string, error) { return env, nil }, func(_ context.Context, _ string, online bool) {
+			if online {
+				once.Do(func() { close(connected) })
+			}
+		})
+		server.SetSessionKeyResolver(func(context.Context, string, string) (string, error) { return key.ID, nil })
+		managerRouter := echo.New()
+		managerRouter.GET("/api/tunnel/connect", server.HandleConnect)
+		manager := httptest.NewServer(managerRouter)
+		t.Cleanup(manager.Close)
+		life, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		client := edge.NewRuntimeTunnelClient(&edge.Config{EdgeTransport: edge.EdgeTransportWebSocket, ManagerApiUrl: manager.URL, AgentToken: token, EdgeReconnectInterval: 1}, router)
+		go func() { defer close(done); client.StartWithErrorChan(life, nil) }()
+		t.Cleanup(func() {
+			cancel()
+			tunnels.Unregister(env)
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Error("Edge client did not stop")
+			}
+		})
+		select {
+		case <-connected:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Edge connection missing")
+		}
+		address = "edge://example"
+	}
+	require.NoError(t, hub.db.Model(&environment.Environment{}).Where("id=?", env).Updates(map[string]any{"api_url": address, "is_edge": isEdge, "access_token": token, "api_key_id": key.ID}).Error)
+	require.NoError(t, hub.db.Exec("UPDATE environments SET enabled=0 WHERE id='0'").Error)
+	return env, endpoint
 }

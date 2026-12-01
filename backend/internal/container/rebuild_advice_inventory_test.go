@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability"
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability/children/query"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
-	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/sqlitestore"
 	"github.com/florianfinn/docklet-next/types/features"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
@@ -41,42 +42,70 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	adviceRef   = "demo-app:latest"
+	adviceOldID = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	adviceNewID = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
 type adviceInventory struct {
-	db         *database.DB
-	docker     *docker.DockerClientService
-	containers []dockercontainer.Summary
+	db     *database.DB
+	docker *docker.DockerClientService
+	checks *imageupdate.ImageUpdateService
+	moved  atomic.Bool
 }
 
-// newAdviceInventory models a rebuilt local image: the tag moved to sha256:new
-// (not scanned yet) while c-old still runs the scanned sha256:old.
-func newAdviceInventory(t *testing.T) *adviceInventory {
+// newAdviceInventory starts with no observations and exposes the daemon's
+// different reference spellings in list and inspect after a tag moves.
+func newAdviceInventory(t *testing.T, ref string) *adviceInventory {
 	t.Helper()
 	db, err := database.InitializeHub(t.Context(), sqlitestore.URL(filepath.Join(t.TempDir(), "advice.db")), database.MigrationOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	f := &adviceInventory{db: db, containers: []dockercontainer.Summary{
-		{ID: "c-old", Names: []string{"/old"}, Image: "demo-app:latest", ImageID: "sha256:old", State: "running", Labels: map[string]string{"com.docker.compose.project": "demo", "com.docker.compose.service": "app"}},
-		{ID: "c-new", Names: []string{"/new"}, Image: "demo-app:latest", ImageID: "sha256:new", State: "running", Labels: map[string]string{}},
-	}}
-	images := []dockerimage.Summary{{ID: "sha256:new", RepoTags: []string{"demo-app:latest"}, Created: 1764000000}, {ID: "sha256:old", RepoTags: []string{}, Created: 1763000000}}
-	checked := time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC)
-	for _, id := range []string{"old", "new"} {
-		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "sha256:" + id, ImageID: "sha256:" + id, Repository: "demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: checked}).Error)
-		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "container::c-" + id, ContainerID: "c-" + id, ImageID: "sha256:" + id, PolicyKey: imageref.UpdatePolicyKey("demo-app:latest", f.containers[0].Labels), Repository: "docker.io/library/demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: checked}).Error)
-	}
+	f := &adviceInventory{db: db}
+	old := dockercontainer.Summary{ID: "c-old", Names: []string{"/old"}, Image: ref, ImageID: adviceOldID, State: "running", Labels: map[string]string{"com.docker.compose.project": "demo", "com.docker.compose.service": "app"}}
+	latest := dockercontainer.Summary{ID: "c-new", Names: []string{"/new"}, Image: ref, ImageID: adviceNewID, State: "running", Labels: map[string]string{}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		path := r.URL.Path
+		moved := f.moved.Load()
 		switch {
+		case strings.HasSuffix(path, "/info"):
+			_, _ = w.Write([]byte(`{"DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]]}`))
 		case strings.HasSuffix(path, "/containers/json"):
-			_ = json.NewEncoder(w).Encode(f.containers)
+			listed := old
+			rows := []dockercontainer.Summary{listed}
+			if moved {
+				listed.Image = listed.ImageID
+				rows = []dockercontainer.Summary{listed, latest}
+			}
+			_ = json.NewEncoder(w).Encode(rows)
 		case strings.HasSuffix(path, "/images/json"):
-			_ = json.NewEncoder(w).Encode(images)
+			rows := []dockerimage.Summary{{ID: adviceOldID, RepoTags: []string{ref}, Created: 1763000000}}
+			if moved {
+				rows[0].RepoTags = nil
+				rows = append(rows, dockerimage.Summary{ID: adviceNewID, RepoTags: []string{ref}, Created: 1764000000})
+			}
+			_ = json.NewEncoder(w).Encode(rows)
 		case strings.Contains(path, "/images/") && strings.HasSuffix(path, "/json"):
-			_ = json.NewEncoder(w).Encode(dockerimage.InspectResponse{ID: "sha256:old", Created: "2026-11-13T00:00:00Z"})
+			queried := strings.TrimSuffix(strings.SplitN(path, "/images/", 2)[1], "/json")
+			id := adviceOldID
+			switch {
+			case queried == ref && moved || queried == adviceNewID && moved:
+				id = adviceNewID
+			case queried == ref || queried == adviceOldID && !moved:
+			default:
+				http.NotFound(w, r)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"Id": id, "RepoTags": []string{ref}, "RepoDigests": []string{strings.TrimSuffix(ref, ":latest") + "@" + id},
+				"Identity": map[string]any{"Build": []map[string]string{{"Ref": "example-build"}}},
+				"Created":  "2026-11-13T00:00:00Z",
+			})
 		case strings.Contains(path, "/containers/") && strings.HasSuffix(path, "/json"):
 			id := strings.TrimSuffix(path[strings.LastIndex(path, "/containers/")+len("/containers/"):], "/json")
-			for _, c := range f.containers {
+			for _, c := range []dockercontainer.Summary{old, latest} {
 				if c.ID == id {
 					_ = json.NewEncoder(w).Encode(dockercontainer.InspectResponse{ID: c.ID, Name: c.Names[0], Image: c.ImageID, Config: &dockercontainer.Config{Image: c.Image, Labels: c.Labels}, State: &dockercontainer.State{Status: c.State}})
 					return
@@ -92,11 +121,19 @@ func newAdviceInventory(t *testing.T) *adviceInventory {
 		}
 	}))
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	cli, err := client.New(client.WithHost(server.URL), client.WithAPIVersion("1.41"))
+	cli, err := client.New(client.WithHost(server.URL), client.WithAPIVersion("1.53"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cli.Close() })
 	f.docker = docker.NewDockerClientService(t.Context(), nil, nil, nil).WithClient(cli)
+	f.checks = imageupdate.NewImageUpdateService(db, nil, nil, f.docker, nil, nil, nil)
 	return f
+}
+
+func (f *adviceInventory) observe(t *testing.T, ref string) {
+	t.Helper()
+	checked, err := f.checks.ReadLocalUpdateInfo(t.Context(), ref)
+	require.NoError(t, err)
+	require.Equal(t, "local", checked.State)
 }
 
 func (f *adviceInventory) services(read func(context.Context, []string) (map[string]query.RebuildEvidence, error)) (*image.ImageService, *ContainerService) {
@@ -109,48 +146,82 @@ func (f *adviceInventory) services(read func(context.Context, []string) (map[str
 }
 
 func scannedOld(context.Context, []string) (map[string]query.RebuildEvidence, error) {
-	return map[string]query.RebuildEvidence{"sha256:old": {Count: 2, HighestSeverity: "CRITICAL", CompletedAt: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)}}, nil
+	return map[string]query.RebuildEvidence{adviceOldID: {Count: 2, HighestSeverity: "CRITICAL", CompletedAt: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)}}, nil
 }
 
 func TestRebuildAdviceFollowsTheRunningImageAfterATagMove(t *testing.T) {
-	f := newAdviceInventory(t)
+	ctx := t.Context()
+	f := newAdviceInventory(t, adviceRef)
+	f.observe(t, adviceRef)
 	images, containers := f.services(scannedOld)
 
-	rows, _, err := images.ListImagesPaginated(t.Context(), pagination.QueryParams{Limit: -1})
+	before, err := containers.GetContainerDetails(ctx, "c-old")
 	require.NoError(t, err)
-	byID := map[string]*bool{}
-	for _, row := range rows {
-		has := row.UpdateInfo != nil && row.UpdateInfo.RebuildAdvice != nil
-		byID[row.ID] = &has
-	}
-	require.NotNil(t, byID["sha256:new"])
-	require.False(t, *byID["sha256:new"], "the rebuilt image is not scanned yet")
-	require.NotNil(t, byID["sha256:old"])
-	require.True(t, *byID["sha256:old"], "the scanned image keeps its advice")
+	require.NotNil(t, before.UpdateInfo)
+	require.NotNil(t, before.UpdateInfo.RebuildAdvice)
+	checked := before.UpdateInfo.CheckedAt
+	require.False(t, checked.IsZero())
+	oldScan := before.UpdateInfo.RebuildAdvice.ScannedAt
+	require.NotNil(t, before.UpdateInfo.RebuildAdvice.ImageCreated)
 
-	listed, err := containers.ListContainersPaginated(t.Context(), pagination.QueryParams{Limit: -1, Filters: map[string]string{}}, true, true, true, "")
-	require.NoError(t, err)
-	for _, item := range listed.Items {
-		require.NotNil(t, item.UpdateInfo, item.ID)
-		require.Equal(t, "local", item.UpdateInfo.State, item.ID)
-		require.Equal(t, item.ID == "c-old", item.UpdateInfo.RebuildAdvice != nil, "advice follows the running image ID: %s", item.ID)
-		if item.UpdateInfo.RebuildAdvice != nil {
-			require.Nil(t, item.UpdateInfo.RebuildAdvice.Compose, "list rows carry no Compose mapping")
-		}
+	f.moved.Store(true)
+	for _, phase := range []string{"before recheck", "after recheck"} {
+		t.Run(phase, func(t *testing.T) {
+			rechecked := phase == "after recheck"
+			if rechecked {
+				f.observe(t, adviceRef)
+			}
+			rows, _, err := images.ListImagesPaginated(ctx, pagination.QueryParams{Limit: -1})
+			require.NoError(t, err)
+			require.Len(t, rows, 2)
+			for _, row := range rows {
+				if row.ID == adviceNewID {
+					if rechecked {
+						require.NotNil(t, row.UpdateInfo)
+						require.Equal(t, "local", row.UpdateInfo.State)
+						require.Nil(t, row.UpdateInfo.RebuildAdvice, "the current image has no completed scan")
+					} else {
+						require.Nil(t, row.UpdateInfo, "the new image has not been observed")
+					}
+				}
+			}
+
+			listed, err := containers.ListContainersPaginated(ctx, pagination.QueryParams{Limit: -1}, true, true, true, "")
+			require.NoError(t, err)
+			require.Len(t, listed.Items, 2)
+			for _, item := range listed.Items {
+				if item.ID != "c-old" {
+					require.False(t, item.UpdateInfo != nil && item.UpdateInfo.RebuildAdvice != nil)
+					continue
+				}
+				require.Equal(t, adviceOldID, item.Image, "Docker lists the old image ID as the reference")
+				require.NotNil(t, item.UpdateInfo, "list preserves the old local check")
+				require.Equal(t, item.Image, item.UpdateInfo.ImageRef, "the projected reference matches the list consumer")
+				require.Equal(t, "local", item.UpdateInfo.State)
+				require.True(t, checked.Equal(item.UpdateInfo.CheckedAt))
+				require.NotNil(t, item.UpdateInfo.RebuildAdvice)
+				require.Equal(t, adviceOldID, item.UpdateInfo.RebuildAdvice.ImageID)
+				require.True(t, oldScan.Equal(item.UpdateInfo.RebuildAdvice.ScannedAt))
+				require.Nil(t, item.UpdateInfo.RebuildAdvice.Compose)
+			}
+			details, err := containers.GetContainerDetails(ctx, "c-old")
+			require.NoError(t, err)
+			require.Equal(t, adviceRef, details.Image, "inspect still reports Config.Image")
+			require.NotNil(t, details.UpdateInfo, "detail preserves the old local check")
+			require.Equal(t, "local", details.UpdateInfo.State)
+			require.True(t, checked.Equal(details.UpdateInfo.CheckedAt))
+			require.NotNil(t, details.UpdateInfo.RebuildAdvice)
+			require.True(t, oldScan.Equal(details.UpdateInfo.RebuildAdvice.ScannedAt))
+			require.Nil(t, details.UpdateInfo.RebuildAdvice.ImageCreated, "inspect of the untagged old ID is unavailable")
+		})
 	}
-	details, err := containers.GetContainerDetails(t.Context(), "c-old")
-	require.NoError(t, err)
-	require.NotNil(t, details.UpdateInfo.RebuildAdvice)
-	require.Equal(t, 2, details.UpdateInfo.RebuildAdvice.FindingCount)
-	require.NotNil(t, details.UpdateInfo.RebuildAdvice.ImageCreated, "details read the image creation time")
-	require.Equal(t, &imagetypes.RebuildCompose{Source: "image", Project: "demo", Service: "app"}, details.UpdateInfo.RebuildAdvice.Compose, "details map the Compose service")
-	details, err = containers.GetContainerDetails(t.Context(), "c-new")
-	require.NoError(t, err)
-	require.Nil(t, details.UpdateInfo.RebuildAdvice)
 }
 
 func TestRebuildAdviceFailureLeavesInventoryIntact(t *testing.T) {
-	f := newAdviceInventory(t)
+	f := newAdviceInventory(t, adviceRef)
+	f.observe(t, adviceRef)
+	f.moved.Store(true)
+	f.observe(t, adviceRef)
 	var logs bytes.Buffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
@@ -164,7 +235,7 @@ func TestRebuildAdviceFailureLeavesInventoryIntact(t *testing.T) {
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
-	require.ElementsMatch(t, []string{"sha256:old", "sha256:new"}, ids)
+	require.ElementsMatch(t, []string{adviceOldID, adviceNewID}, ids)
 	for _, row := range rows {
 		require.NotNil(t, row.UpdateInfo, row.ID)
 		require.Equal(t, "local", row.UpdateInfo.State, "image %s keeps its base state", row.ID)
@@ -188,7 +259,9 @@ func TestRebuildAdviceFailureLeavesInventoryIntact(t *testing.T) {
 // Container details map a managed build stack through the real project resolver: the
 // project row and the image references its own model recorded.
 func TestContainerDetailsMapTheManagedBuildStack(t *testing.T) {
-	f := newAdviceInventory(t)
+	ref := projects.BuildLocalImageTag("demo-id", "demo", "app")
+	f := newAdviceInventory(t, ref)
+	f.observe(t, ref)
 	ctx := t.Context()
 	settingsService, err := settings.NewSettingsService(ctx, f.db)
 	require.NoError(t, err)
@@ -197,7 +270,7 @@ func TestContainerDetailsMapTheManagedBuildStack(t *testing.T) {
 	stack := filepath.Join(root, "demo")
 	require.NoError(t, os.MkdirAll(stack, 0o755))
 	require.NoError(t, settingsService.SetStringSetting(ctx, "projectsDirectory", root))
-	require.NoError(t, os.WriteFile(filepath.Join(stack, "compose.yaml"), []byte("services:\n  app:\n    build: .\n    image: demo-app:latest\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(stack, "compose.yaml"), []byte("services:\n  app:\n    build: .\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(stack, "Dockerfile"), []byte("FROM scratch\n"), 0o600))
 	dirName := "demo"
 	require.NoError(t, f.db.Create(&project.Project{ID: "demo-id", Name: "demo", DirName: &dirName, Path: stack, Status: project.ProjectStatusRunning}).Error)
@@ -215,14 +288,17 @@ func TestContainerDetailsMapTheManagedBuildStack(t *testing.T) {
 
 // Feature gate and deadline through the real evidence query behind the container list.
 func TestContainerListAdviceFollowsTheRealEvidenceQuery(t *testing.T) {
-	f := newAdviceInventory(t)
+	f := newAdviceInventory(t, adviceRef)
+	f.observe(t, adviceRef)
+	f.moved.Store(true)
+	f.observe(t, adviceRef)
 	ctx := t.Context()
 	settingsService, err := settings.NewSettingsService(ctx, f.db)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, settingsService.Stop(context.WithoutCancel(ctx))) })
 	completed := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
-	require.NoError(t, f.db.Create(&vulnerability.VulnerabilityScanRecord{ID: "sha256:old", Status: "completed", ScanTime: completed, CompletedAt: &completed}).Error)
-	require.NoError(t, f.db.Create(&vulnerability.VulnerabilityScanItem{ImageID: "sha256:old", VulnerabilityID: "CVE-2026-0001", PkgName: "openssl", InstalledVersion: "1", FixedVersion: "2", Severity: "HIGH", SeverityRank: 3}).Error)
+	require.NoError(t, f.db.Create(&vulnerability.VulnerabilityScanRecord{ID: adviceOldID, Status: "completed", ScanTime: completed, CompletedAt: &completed}).Error)
+	require.NoError(t, f.db.Create(&vulnerability.VulnerabilityScanItem{ImageID: adviceOldID, VulnerabilityID: "CVE-2026-0001", PkgName: "openssl", InstalledVersion: "1", FixedVersion: "2", Severity: "HIGH", SeverityRank: 3}).Error)
 	evidence := query.NewService(f.db, &config.Config{}, nil, settingsService, nil, nil, func(context.Context) vulnerabilitytypes.ThreatIntelStatus {
 		return vulnerabilitytypes.ThreatIntelStatus{}
 	}, nil)

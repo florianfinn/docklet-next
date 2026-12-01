@@ -67,7 +67,7 @@ func TestConsumerBoundReadKeepsImageLevelRow(t *testing.T) {
 	seeded := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	require.NoError(t, db.Create(&ImageUpdateRecord{ID: oldID.String(), ImageID: oldID.String(), Repository: host + "/app", Tag: "stable", CheckTime: seeded, UpdateType: "digest"}).Error)
 
-	bound, err := svc.readImageObservationAt(t.Context(), ref, "linux/amd64", nil)
+	bound, err := svc.readImageObservationAt(t.Context(), ref, "linux/amd64", nil, false)
 	require.NoError(t, err)
 	require.Equal(t, "rebuild", bound.State, "the consumer still gets its own result")
 	var row ImageUpdateRecord

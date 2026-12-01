@@ -18,6 +18,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability/children/query"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
@@ -32,7 +33,7 @@ func TestRebuildComposeUsesOnlyDockletProjects(t *testing.T) {
 	svc, db, projectsDir := setupProjectDestroyTestService(t)
 	projectPath := filepath.Join(projectsDir, "demo")
 	require.NoError(t, os.MkdirAll(projectPath, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte("services:\n  app:\n    build: .\n  db:\n    image: example.com/db:1\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte("services:\n  app:\n    build: .\n  db:\n    image: example.com/db:1\n  worker:\n    build: .\n    image: example.com/worker:2\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "Dockerfile"), []byte("FROM scratch\n"), 0o600))
 	dirName := "demo"
 	proj := Project{ID: "demo-id", Name: "demo", DirName: &dirName, Path: projectPath, Status: ProjectStatusRunning}
@@ -40,11 +41,19 @@ func TestRebuildComposeUsesOnlyDockletProjects(t *testing.T) {
 	// The real persister records the refs from the project's own model.
 	svc.refreshProjectImageRefs(ctx, &proj)
 
+	var stored Project
+	require.NoError(t, db.First(&stored, "id = ?", proj.ID).Error)
+	require.Equal(t, new(`["demo-app","example.com/worker:2"]`), stored.BuildImageRefsJSON, "the persisted row retains the Compose default")
+	deployRef := projects.BuildLocalImageTag(proj.ID, "demo", "app")
+
 	labels := func(project, service string) map[string]string {
 		// Label paths are present as on a real container but are never used.
 		return map[string]string{"com.docker.compose.project": project, "com.docker.compose.service": service, "com.docker.compose.project.working_dir": "/srv/elsewhere", "com.docker.compose.project.config_files": "/srv/elsewhere/compose.yaml"}
 	}
 	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: projectPath}, svc.RebuildCompose(ctx, labels("demo", "app"), "demo-app"), "Compose's default image name of a build service")
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: projectPath}, svc.RebuildCompose(ctx, labels("demo", "app"), deployRef), "the deterministic deploy tag matches the recorded build service")
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "external", Project: "demo", Service: "db"}, svc.RebuildCompose(ctx, labels("demo", "db"), projects.BuildLocalImageTag(proj.ID, "demo", "db")), "a deterministic-looking tag alone is not build evidence")
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "worker", ProjectPath: projectPath}, svc.RebuildCompose(ctx, labels("demo", "worker"), "example.com/worker:2"), "explicit build refs remain supported")
 	require.Equal(t, &imagetypes.RebuildCompose{Source: "image", Project: "demo", Service: "db"}, svc.RebuildCompose(ctx, labels("demo", "db"), "example.com/db:1"))
 	external := &imagetypes.RebuildCompose{Source: "external", Project: "demo", Service: "app"}
 	require.Equal(t, external, svc.RebuildCompose(ctx, labels("demo", "app"), "example.com/other:2"), "an image the project does not record gives no command")
@@ -144,7 +153,7 @@ func TestProjectDetailsMergeRebuildAdviceThroughTheRealEnrichment(t *testing.T) 
 	service := &ProjectService{db: db, settingsService: settingsService, imageService: image.NewImageService(db, nil, nil, nil, nil, nil, nil, nil).WithRebuildAdviceReaders(evidence, func(context.Context, string) *time.Time { return nil })}
 	service.initChildren(nil, nil)
 	detail := projecttypes.Details{ID: "demo", Services: []types.ServiceConfig{{Name: "web", Image: "demo-app:latest"}}, RuntimeServices: []projecttypes.RuntimeService{{Name: "web", ContainerID: "c1", ImageID: "img-web", Image: "demo-app:latest", ContainerLabels: runtimeLabels}}}
-	service.enrichProjectUpdateInfo(ctx, &detail)
+	service.enrichProjectUpdateInfo(ctx, &detail, detail.ComposeProjectName)
 
 	require.NotNil(t, detail.UpdateInfo)
 	web := detail.UpdateInfo.ServiceUpdates["web"].UpdateInfo
@@ -174,7 +183,7 @@ func TestRebuildComposeTranslatesWithoutWriting(t *testing.T) {
 	labels := map[string]string{"com.docker.compose.project": "demo", "com.docker.compose.service": "app"}
 
 	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", projectsDir+":/srv/host-projects"))
-	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: "/srv/host-projects/demo"}, svc.RebuildCompose(ctx, labels, "demo-app"), "the command names the host side of the mapped directory")
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: "/srv/host-projects/demo"}, svc.RebuildCompose(ctx, labels, projects.BuildLocalImageTag(proj.ID, "demo", "app")), "the command names the host side of the mapped directory")
 	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", projectsDir+" : /srv/host-projects "))
 	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: "/srv/host-projects/demo"}, svc.RebuildCompose(ctx, labels, "demo-app"), "a padded mapping resolves like the shared mapper")
 

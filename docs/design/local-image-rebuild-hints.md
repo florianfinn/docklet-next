@@ -31,8 +31,10 @@ contract 29. It folds the independent design review (findings DR-1 to DR-11).
 
 - Update state `local` comes from `UpdateType == "local"`, written by the
   image-level read, the legacy snapshot, the Compose service check (only for
-  `build:` services) and the native observation gates. Every other Compose
-  service goes to the vendored engine, which never looks at provenance.
+  `build:` services with an explicit image) and the native observation gates.
+  Blank-image build services were skipped by both the check and configured
+  update summary. Other Compose services went to the vendored engine, which
+  did not look at provenance.
 - A successful image-level `local` result wrote `update.check-unavailable` into
   every container row of that reference, so such containers showed an error.
 - Under Docker's containerd image store every image carries a repository digest
@@ -97,12 +99,27 @@ restart with a store switch is seen by the next operation.
 
 ### Consumer rows of a local image
 
-The `local` branch of `ReadUpdateInfo` no longer invalidates consumers with an
-error. Container rows of that reference whose `image_id` equals the inspected
-image ID are written as checked local (`update_type local`, no `last_error`,
-`has_update false`, check time). Container rows of the same reference that run
-another image ID keep today's invalidation. Failure results (`error`, `unknown`)
-keep their current handling; #724 item 4 stays out of scope.
+The image-level read and the local-only check share the same local persistence.
+The image row and checked-local consumer rows are saved in one transaction.
+Consumers of the reference running the inspected ID get a row keyed by
+container ID with `update_type local`, no `last_error`, `has_update false` and
+the observation time. For other image IDs, existing checked-local results
+keep their original check times and registry candidates are invalidated.
+Full-check failure handling stays as described in #724 item 4.
+
+### Local-only observation
+
+- A managed service with `build:` uses the image that deploy resolves through
+  `projects.EnsureServiceImage`, including the deterministic tag for a blank
+  `image:`. Its service check is local and also requests the local-only image
+  observation. Configured service summaries use the same effective reference.
+- After its targets, a host check observes each distinct reference of Compose
+  containers whose Compose project has no Docklet row. The hub calls the
+  producer locally or uses the contract 29 agent endpoint over Direct or Edge.
+  These observations add no targets or policies. A failed side observation
+  is logged and leaves the target outcome and counters intact.
+- A digest reference, failed inspect or registry-backed image yields no
+  observation write. The local-only producer never contacts a registry.
 
 ### Consequences and limits
 
@@ -224,7 +241,8 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
   - The container's Compose project label names a Docklet project row, and the
     container's configured image reference, normalised, is one of the build
     outputs that row recorded from the project's own model
-    (`build_image_refs_json`) → `source: build`, `project`, `service` and
+    (`build_image_refs_json`), or the deterministic deploy tag for its recorded
+    Compose-default build output → `source: build`, `project`, `service` and
     `projectPath` = the row's directory as seen on the host. The directory must
     exist and, where a path mapper is configured, translate; the translation
     only reads and never creates the projects root.
@@ -319,6 +337,9 @@ the field; the UI shows plain `local`.
   `backend/api/history_contract_test.go`, `tests/openapi-drift.test.mjs`,
   `tests/container-host-contract.test.mjs`, `tests/volume-backup-contract.test.mjs`,
   `types/contract/{active_summaries,container_host,images,minimum_age,modules,notification_version,proxy_v20,recovery,self_update}_test.go`.
+- `GET /environments/{id}/image-updates/check-local?imageRef=…` and Edge
+  command `image_update.check_local` use the existing image-check response.
+  Remote dispatch requires agent contract 29.
 - `api/openapi.json`, `web/src/api/generated/schema.ts`.
 - Docs: `docs/compatibility.md` (row 29, limits of Part A), `docs/design/api-contract.md`
   (advice field, vulnerabilities-hidden header, manual check 200 `unknown` and
@@ -335,7 +356,7 @@ the field; the UI shows plain `local`.
 | A3 | external data entry | classic store; API 1.52 on containerd; unknown store; legacy unmatched-digest case | today's rule per caller | store gate | separate table rows per gate and caller | remove each gate independently → its row fails |
 | A4 | external data entry | `Identity` with only `Build` | local | `registrySource` | table row through the Compose producer | count `Build` → registry request recorded, red |
 | A5 | transport parity | all-hosts check: loaded image on a managed Compose service and on a standalone container, H, D (HTTP) and E (tunnel) | each target succeeds, run not partial | `policy_service.go:130`, `policy_targets.go:143-163`, `update_check.go:140-163` | hub check through the real Direct HTTP proxy and the Edge tunnel harness to agent handlers backed by a fake daemon; managed and standalone separately | revert the Compose gate → managed target failed; revert the consumer-row change → standalone row error; each red alone |
-| A6 | persisted transitional state | earlier error rows (project service, image row, container rows of the image ID, a container row of another image ID) | rewritten local; other ID keeps invalidation | `service_part3.go:141-152`, `read_projection.go:59-69`, `read_policies.go:37-38` | seed rows, run the check, assert stored rows and the next emitted projection | keep old invalidation → container row error, red |
+| A6 | persisted transitional state | earlier error rows (project service, image row, container rows of the image ID, a container row of another image ID) | rewritten local; other ID keeps invalidation for non-local rows | `checkProjectServiceInternal`, `saveLocalObservation` | seed rows, run the check, assert stored rows and the next emitted projection | keep old invalidation → container row error, red |
 | A7 | resource read | store kind per operation | one `Info` per operation; failure → unknown → old rule, retried next operation; store change seen next operation | operation start | fake daemon counting `Info` calls, failing once, switching store | cache globally → store-switch test red; drop fallback → failure test red |
 | A8 | new route behaviour | manual check: proven mismatch / ordinary unknown / container observation overriding the mismatch / own platform | 200 unknown + candidates kept / 503 / own result / own result | `policy_targets.go:125-140`, `manual_checks.go:102-132` | route test with the remote check through the real proxied GET (Direct) and a seeded eligible policy with stored candidates | revert to 503 → status red; call bookkeeping → candidates wiped, red; flag on ordinary unknown → 503 control red |
 | A9 | external data entry | full ID; unique 12-hex prefix; ambiguous prefix; unmatched valid prefix; 11 chars; non-hex | exact / resolve / 404 / 404 / 404 / 404; resolved full ID dispatched | `manual_checks.go:74-89` | handler test on deterministic inventory, asserting the dispatched ID | accept any prefix → ambiguous resolves, red; skip exact-first → red |
@@ -355,6 +376,10 @@ the field; the UI shows plain `local`.
 | C1 | external data entry | discovered rows: malformed, `~` ID, tracked name collision on the same host, same name on another host | dropped / dropped / tracked wins / both shown | web reader | reader test with production-shaped rows | let discovered win → red |
 | C2 | scope gate | filter off, preselected by URL, leave filter, scope change with late response | no request / request / rows gone / late rows discarded | Stacks page query | page test | always enable → request asserted absent, red |
 | C3 | action isolation | runtime-only rows in select-all (list and hosts layout), hidden rows, bulk, row menu, links | excluded everywhere; service links go to containers | StacksPage, StackRow | page regression selecting all in both layouts, entering and leaving Updates | route the row through selection → bulk item count red |
+| D1 | external data entry and transport parity | managed build-only service with containerd Build identity | effective deploy ref is local in project, image and container observations | project check and configured inventory reads | `TestComposeLocalObservationsHubDirectAndEdge` | omit effective ref or local observation and lose the service or inventory state |
+| D2 | external data entry and contract boundary | CLI Compose project without a Docklet row or an existing working directory | one local-only check per distinct ref, unchanged run plan and outcome, no write for pulled refs, no request to agents below 29 | host check and image-check agent route | `TestComposeLocalObservationsHubDirectAndEdge` | suppress side observation or remove contract admission |
+| D3 | persisted metadata | legacy Compose-default build reference with deterministic runtime tag | build mapping and translated path for the recorded output | project mapping in container detail | `TestRebuildComposeUsesOnlyDockletProjects`, `TestContainerDetailsMapTheManagedBuildStack` | remove deterministic tag matching |
+| R3 | identity change and transport parity | a tag moves while the list shows the old running image ID and inspect still shows the configured ref | old check and scan time survive before and after the next local-only observation | container list and detail lookup | `TestRebuildAdviceFollowsTheRunningImageAfterATagMove`, `TestRebuildAdviceRealAgentInventoryDirectAndEdge` | remove image ID projection or invalidate the old local consumer row |
 
 ## Decisions (main thread, posted on #739)
 
@@ -379,6 +404,10 @@ the field; the UI shows plain `local`.
   (header and snapshot key as for peer names).
 - AUTO-9 Container rows of a local image are written as checked local for the
   inspected image ID instead of invalidated with an error.
+- AUTO-17 Managed builds and untracked Compose containers use the local-only
+  producer. A managed build accepts the deterministic deploy tag in its advice
+  mapping. Docker list rows that show the running image ID after a tag move
+  retain the checked-local result and present that ID as the observed reference.
 
 ## Acceptance
 

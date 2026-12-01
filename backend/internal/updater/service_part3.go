@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	"log/slog"
 
 	"strings"
 
@@ -123,19 +124,19 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 	if err := s.deps.Projects.UpdateLayoutRefusal(ctx, projectID); err != nil {
 		return nil, err
 	}
-	details, err := s.deps.Projects.GetProjectDetails(ctx, projectID, projecttypes.DetailsOptions{IncludeServiceConfigs: true})
+	projectName, services, err := s.deps.Projects.ProjectUpdateServices(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	if len(details.Services) == 0 {
+	if len(services) == 0 {
 		return nil, errors.New("project has no resolved Compose services to check")
 	}
-	records := make([]imageupdate.ImageUpdateRecord, 0, len(details.Services))
-	for _, service := range details.Services {
+	records := make([]imageupdate.ImageUpdateRecord, 0, len(services))
+	for _, service := range services {
 		if strings.TrimSpace(service.Image) == "" {
 			continue
 		}
-		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, details.Name))
+		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, projectName))
 	}
 	if transactionErr := s.deps.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if deleteProjectUpdatesErr := tx.Where("project_id = ?", projectID).Delete(&imageupdate.ImageUpdateRecord{}).Error; deleteProjectUpdatesErr != nil {
@@ -148,7 +149,7 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 	}); transactionErr != nil {
 		return nil, fmt.Errorf("save project update checks: %w", transactionErr)
 	}
-	return projectpkg.BuildConfiguredUpdateInfo(projectID, details.Services, nil, records), nil
+	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, records), nil
 }
 func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projectID string, service types.ServiceConfig, projectNames ...string) imageupdate.ImageUpdateRecord {
 	record := imageupdate.ImageUpdateRecord{
@@ -171,6 +172,11 @@ func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projec
 	record.CurrentVersion = parsed.Tag
 	if service.Build != nil {
 		record.UpdateType = imageupdate.UpdateTypeLocal
+		if s.deps.ImageUpdates != nil {
+			if _, err := s.deps.ImageUpdates.ReadLocalUpdateInfo(ctx, strings.TrimSpace(service.Image)); err != nil {
+				slog.WarnContext(ctx, "local build observation failed", "code", policyCode(err, "update.check-unavailable"))
+			}
+		}
 		return record
 	}
 	// Disabling automatic installation keeps the preview check; only the
