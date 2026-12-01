@@ -46,13 +46,14 @@ Roles:
 
 | Review | Outcome |
 | --- | --- |
-| Review of the whole range on `e5fb99ae` (step and closing review, AUTO-1) | Failed with seven blockers in the #743 lock and the #745 scan. Six were fixed in `e8d56bf6`. R-6, inactive Compose profiles, already existed on main and became #751. |
+| Review of the whole range on `e5fb99ae` (step and closing review, AUTO-1) | Failed with seven blockers in the #743 lock and the #745 scan. `e8d56bf6` attempted fixes for R-1 to R-5 and R-7; the next verify confirmed R-7, R-3 only for its original failure, and found the others incomplete. R-6, inactive Compose profiles, already existed on main and became #751. |
 | Fix-only verify on `e8d56bf6` | Failed with V-1 to V-6. Both error classes had now failed twice, so the main thread wrote root-cause tables and rules AUTO-4 and AUTO-5 (posted on #749) and rebuilt both fixes in `95f70c1e`. |
-| Fix-only verify on `95f70c1e` | Failed with W-1, a missing guard for the active-run lock, and W-2, no new read after a cancelled read. Both were fixed in `357cd85c`, together with two nonblockers. |
+| Fix-only verify on `95f70c1e` | Failed with four blockers, W-1 to W-4. W-1 (a missing guard for the active-run lock) and W-2 (no new read after a cancelled read) were fixed in `357cd85c` with red proofs. The main thread then classified W-3 (fence after an identity reset) and W-4 (scan termination after budget exhaustion) as nonblockers and fixed them in the same commit without red proofs. |
 | Final verify on `357cd85c` | Passed under a closed blocking criterion. Its nonblockers went to #754. |
 
-Each fix and each review blocker carries a test that fails on an assertion under a targeted
-mutation.
+The implementation and each fix round came with tests that fail on an assertion under targeted
+mutations; the reviews inspected those runs. The final verify confirmed the red proofs for W-1, W-2
+and the A5 badge fix. R-6 remains follow-up #751.
 
 Decisions:
 - Maintainer, at kickoff (in the #749 body): retry Info once per operation; list containers once
