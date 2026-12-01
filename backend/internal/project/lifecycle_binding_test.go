@@ -271,6 +271,56 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 	}
 }
 
+// #751: the pre-scan selects services as the loader does with the project's
+// COMPOSE_PROFILES. A service of an inactive profile is never loaded, so its
+// env_file is no input; an active one still refuses and names the path. A
+// profiles value the scan cannot read literally, an override file and a
+// COMPOSE_FILE selection keep every service in the scan.
+func TestOutsideProjectEnvFileFollowsProfiles(t *testing.T) {
+	debug := func(profiles string) string {
+		return lifecycleOriginal + "  debug:\n    image: registry.example.com/debug:1.0.0\n    profiles: " + profiles + "\n    env_file: ../shared.env\n"
+	}
+	for name, tc := range map[string]struct {
+		compose, env, override, want string
+	}{
+		"inactive profile":        {compose: debug("[debug]")},
+		"other profile active":    {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools\n"},
+		"merged inactive profile": {compose: "x-debug: &debug\n  profiles: [debug]\n" + lifecycleOriginal + "  debug:\n    <<: *debug\n    image: registry.example.com/debug:1.0.0\n    env_file: ../shared.env\n"},
+		"active profile":          {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools,debug\n", want: "../shared.env"},
+		"all profiles":            {compose: debug("[debug]"), env: "COMPOSE_PROFILES=*\n", want: "../shared.env"},
+		"empty profiles":          {compose: debug("[]"), want: "../shared.env"},
+		"interpolated profile":    {compose: debug("[\"${DEBUG_PROFILE:-debug}\"]"), want: "../shared.env"},
+		// Compose removes a !reset value before selecting profiles: the service is active.
+		"reset profile":    {compose: debug("!reset [debug]"), want: "../shared.env"},
+		"non-string entry": {compose: debug("[1]"), env: "COMPOSE_PROFILES=tools\n", want: "../shared.env"},
+		"tagged service":   {compose: strings.Replace(debug("[debug]"), "  debug:\n", "  debug: !override\n", 1), want: "../shared.env"},
+		// An override file or a COMPOSE_FILE selection can add an active profile to the service.
+		"override file":    {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools\n", override: "services:\n  debug:\n    profiles: [tools]\n", want: "../shared.env"},
+		"COMPOSE_FILE set": {compose: debug("[debug]"), env: "COMPOSE_FILE=compose.yaml\n", want: "../shared.env"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("EXAMPLE=public\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
+			if tc.env != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte(tc.env), 0600))
+			}
+			if tc.override != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.override.yaml"), []byte(tc.override), 0600))
+			}
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project", Path: tc.want}, *problem.Problem.Binding)
+		})
+	}
+}
+
 // #745 review R-4: the raw-node walk runs before Compose validates aliases, so
 // cyclic, exponentially expanding or repeatedly scanned wide aliases end the
 // walk as unparsable.
@@ -293,7 +343,7 @@ func TestOutsideProjectScanBoundsAliases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var document yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(compose), &document))
-			path, outside, err := outsideBindingInput(&document, "/srv/projects/app")
+			path, outside, err := outsideBindingInput(&document, "/srv/projects/app", nil)
 			var problem *imageDTO.OperationError
 			require.ErrorAs(t, err, &problem)
 			require.Equal(t, "unparsable", problem.Problem.Binding.Reason)

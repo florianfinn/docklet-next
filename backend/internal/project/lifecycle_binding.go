@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles.
 
 package project
 
@@ -207,8 +207,9 @@ func outsideMergeKey(key *yaml.Node) bool {
 
 // Compose rejects some external inputs before returning dependency metadata.
 // Classify those literal paths before loading, without reading their contents.
-// A document whose aliases exceed the walk's bounds is refused as unparsable.
-func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool, error) {
+// profiles is the loader's COMPOSE_PROFILES selection. A document whose aliases
+// exceed the walk's bounds is refused as unparsable.
+func outsideBindingInput(document *yaml.Node, projectPath string, profiles []string) (string, bool, error) {
 	found := ""
 	outside := func(value string) bool {
 		if value == "" || strings.Contains(value, "$") {
@@ -291,6 +292,29 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool,
 		})
 		return value
 	}
+	// active mirrors compose-go's profile selection: a service without profiles,
+	// or naming an active profile while "*" or that profile is active, is loaded.
+	// A value the scan cannot read literally counts as active: interpolation,
+	// non-string entries and tags such as !reset or !override that Compose
+	// processes before selecting profiles.
+	active := func(service *yaml.Node) bool {
+		service = resolve(service, 2)
+		if service == nil || service.ShortTag() != "!!map" {
+			return true
+		}
+		declared := resolve(field(service, "profiles", 2), 2)
+		if declared == nil || declared.ShortTag() != "!!seq" || len(declared.Content) == 0 {
+			return true
+		}
+		for _, entry := range declared.Content {
+			entry = resolve(entry, 3)
+			if entry == nil || !step(3) || entry.ShortTag() != "!!str" || strings.Contains(entry.Value, "$") ||
+				slices.Contains(profiles, "*") || slices.Contains(profiles, entry.Value) {
+				return true
+			}
+		}
+		return false
+	}
 	var values func(*yaml.Node, int) bool
 	values = func(node *yaml.Node, depth int) bool {
 		node = resolve(node, depth)
@@ -311,11 +335,11 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool,
 		return false
 	}
 	if len(document.Content) == 1 {
-		// Compose applies env_file only per service, including keys merged in
-		// through anchors; unused extension blocks such as x-* are never read.
+		// Compose applies env_file only per active service, including keys merged
+		// in through anchors; unused extension blocks such as x-* are never read.
 		services := field(document.Content[0], "services", 0)
 		if entries(services, 1, map[string]bool{}, func(_ string, service *yaml.Node) bool {
-			return values(field(service, "env_file", 2), 2)
+			return active(service) && values(field(service, "env_file", 2), 2)
 		}) {
 			return found, true, nil
 		}

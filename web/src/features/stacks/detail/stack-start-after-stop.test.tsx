@@ -118,3 +118,56 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
     expect(posts(f, "down")).toBe(1);
   } finally { gate?.resolve(); later.resolve(); view.unmount(); setAppLocale("de"); }
 });
+
+// Review V1-01: a read that started before the settlement and publishes while
+// the page is left looks fresh, so returning within the stale time starts no
+// read by itself. The fence requests one when the query is shown again; the
+// actions unlock after it and Start sends `up`.
+it("a pre-settlement read published while the page is left does not pin the lock on return", async () => {
+  setAppLocale("en-US");
+  const f = hardeningFixture(); f.inventory.state.hostIds = ["0"];
+  f.state.run = { ...f.state.run, status: "success", endedAt: "2026-12-01T00:00:00Z" };
+  let gate: ReturnType<typeof deferred<void>> | undefined;
+  let stopped = false;
+  let client: QueryClient | undefined;
+  const original = f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation(async (input, init = {}) => {
+    const path = new URL(String(input), "https://hub.example.com").pathname;
+    const read = (init.method ?? "GET") === "GET" && /\/environments\/0\/(projects|containers)(\/project)?$/.test(path);
+    if (read && gate) await gate.promise;
+    if (init.method === "POST" && path.endsWith("/projects/project/down")) {
+      stopped = true;
+      f.state.run = { ...f.state.run, id: RUN, status: "success", endedAt: "2026-12-01T00:00:01Z" };
+    }
+    if (read) f.state.stopped = stopped;
+    return original(input, init);
+  });
+  const view = renderRoutes([{ element: <AppShell />, children: [{ path: "/stacks/:stackId", element: <><StackPage /><Publications onPublish={() => undefined} onClient={(value) => { client = value; }} /></> }, { path: "/elsewhere", element: <h1>Elsewhere</h1> }] }], ["/stacks/0~project"], f.adapter);
+  try {
+    await screen.findByRole("heading", { name: "app", level: 1 });
+    await waitFor(() => expect(enabled("Stop")).toBe(true));
+    const ended = new Promise<void>((resolve) => { const off = f.adapter.subscribeStackTerminals!(() => { off(); resolve(); }); });
+    const first = deferred<void>(); gate = first;
+    void client!.refetchQueries({ queryKey: queryKeys.stack("0~project"), exact: true });
+    await userEvent.click(actions().getByRole("button", { name: "Stop" }));
+    await ended;
+    expect(anyEnabled()).toBe(false);
+    await act(async () => { await view.router.navigate("/elsewhere"); });
+    await screen.findByRole("heading", { name: "Elsewhere" });
+    // The pre-settlement read publishes while the page is left.
+    const published = client!.getQueryState(queryKeys.stack("0~project"))!.dataUpdatedAt;
+    gate = undefined; first.resolve();
+    await waitFor(() => expect(client!.getQueryState(queryKeys.stack("0~project"))!.dataUpdatedAt > published).toBe(true));
+    await waitFor(() => expect(client!.getQueryState(queryKeys.stack("0~project"))!.fetchStatus).toBe("idle"));
+    expect(client!.getQueryState(queryKeys.stack("0~project"))!.isInvalidated).toBe(false);
+    // Returning shows the query again: the fence starts a read at once.
+    const reads = f.calls.length;
+    await act(async () => { await view.router.navigate("/stacks/0~project"); });
+    await screen.findByRole("heading", { name: "app", level: 1 });
+    expect(f.calls.slice(reads).some((call) => /GET \/api\/environments\/0\/projects\/project$/.test(call))).toBe(true);
+    await waitFor(() => expect(enabled("Start")).toBe(true));
+    await userEvent.click(actions().getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(posts(f, "up")).toBe(1));
+    expect(posts(f, "down")).toBe(1);
+  } finally { gate?.resolve(); view.unmount(); setAppLocale("de"); }
+});
