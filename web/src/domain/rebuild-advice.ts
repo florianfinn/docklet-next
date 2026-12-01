@@ -11,9 +11,9 @@ const SERVICE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/;
 
 export function composeRebuildCommands({ source, project, service, projectPath }: RebuildCompose): string[] {
   if (source !== "build" || !projectPath || /['\r\n\0]/.test(projectPath) || !PROJECT.test(project) || !SERVICE.test(service)) return [];
-  const compose = `docker compose --project-directory '${projectPath}' -p ${project}`;
+  const compose = ["docker", "compose", "--project-directory", `'${projectPath}'`, "-p", project];
   return [
-    `${compose} build --pull --no-cache -- ${service}`,
-    `${compose} up -d --no-deps -- ${service}`,
+    [...compose, "build", "--pull", "--no-cache", "--", service].join(" "),
+    [...compose, "up", "-d", "--no-deps", "--", service].join(" "),
   ];
 }
