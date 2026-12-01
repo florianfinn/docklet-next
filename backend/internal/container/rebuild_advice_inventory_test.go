@@ -160,7 +160,11 @@ func TestRebuildAdviceFailureLeavesInventoryIntact(t *testing.T) {
 	})
 	rows, _, err := images.ListImagesPaginated(t.Context(), pagination.QueryParams{Limit: -1})
 	require.NoError(t, err)
-	require.Len(t, rows, 2)
+	ids := []string{}
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	require.ElementsMatch(t, []string{"sha256:old", "sha256:new"}, ids)
 	for _, row := range rows {
 		require.NotNil(t, row.UpdateInfo, row.ID)
 		require.Equal(t, "local", row.UpdateInfo.State, "image %s keeps its base state", row.ID)

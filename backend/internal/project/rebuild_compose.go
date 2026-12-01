@@ -138,9 +138,6 @@ func (s *ProjectService) attachRebuildAdviceInternal(ctx context.Context, detail
 	}
 }
 
-// serviceImageInternal returns the image ID and platform shared by every runtime
-// container of the service, or "" when there is none, replicas differ, or a
-// collapsed entry records that its replicas differ.
 // rebuildPathMapperInternal resolves the same mapping as projectPathMapper but only
 // reads: it never creates the configured projects root during an inventory read.
 func (s *ProjectService) rebuildPathMapperInternal(ctx context.Context) *projects.PathMapper {
@@ -149,15 +146,18 @@ func (s *ProjectService) rebuildPathMapperInternal(ctx context.Context) *project
 	if s.settingsService != nil {
 		configured = cmp.Or(strings.TrimSpace(s.settingsService.GetStringSetting(ctx, "projectsDirectory", defaultDir)), defaultDir)
 	}
-	containerDir := projects.ResolveConfiguredContainerDirectory(configured, defaultDir)
+	containerPart, host := configured, ""
 	if parts := strings.SplitN(configured, ":", 2); len(parts) == 2 && !projects.IsWindowsDrivePath(configured) && strings.HasPrefix(parts[0], "/") {
-		if host := strings.TrimSpace(parts[1]); host != "" {
-			mapper := projects.NewPathMapper(containerDir, filepath.Clean(host))
-			if mapper.IsNonMatchingMount() {
-				return mapper
-			}
-			return nil
+		containerPart, host = parts[0], strings.TrimSpace(parts[1])
+	}
+	// As projectPathMapper: the container side is trimmed after splitting.
+	containerDir := projects.ResolveConfiguredContainerDirectory(strings.TrimSpace(containerPart), defaultDir)
+	if host != "" {
+		mapper := projects.NewPathMapper(containerDir, filepath.Clean(host))
+		if mapper.IsNonMatchingMount() {
+			return mapper
 		}
+		return nil
 	}
 	var dockerClient *client.Client
 	if s.dockerService != nil {
@@ -174,6 +174,9 @@ func (s *ProjectService) rebuildPathMapperInternal(ctx context.Context) *project
 	return nil
 }
 
+// serviceImageInternal returns the image ID and platform shared by every runtime
+// container of the service, or "" when there is none, replicas differ, or a
+// collapsed entry records that its replicas differ.
 func serviceImageInternal(services []projecttypes.RuntimeService, name string) (string, string) {
 	id, platform, found := "", "", false
 	for _, service := range services {

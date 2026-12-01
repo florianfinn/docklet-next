@@ -175,6 +175,8 @@ func TestRebuildComposeTranslatesWithoutWriting(t *testing.T) {
 
 	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", projectsDir+":/srv/host-projects"))
 	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: "/srv/host-projects/demo"}, svc.RebuildCompose(ctx, labels, "demo-app"), "the command names the host side of the mapped directory")
+	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", projectsDir+" : /srv/host-projects "))
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: "/srv/host-projects/demo"}, svc.RebuildCompose(ctx, labels, "demo-app"), "a padded mapping resolves like the shared mapper")
 
 	missing := filepath.Join(t.TempDir(), "absent-root")
 	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", missing+":/srv/host-projects"))

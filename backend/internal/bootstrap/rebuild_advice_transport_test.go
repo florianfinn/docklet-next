@@ -125,6 +125,16 @@ type adviceRow struct {
 	} `json:"updateInfo"`
 }
 
+// hasAdviceInternal decodes the advice object; absent, null or an object without a
+// finding count is no advice.
+func hasAdviceInternal(raw json.RawMessage) bool {
+	var advice struct {
+		ImageID      string `json:"imageId"`
+		FindingCount int    `json:"findingCount"`
+	}
+	return len(raw) > 0 && json.Unmarshal(raw, &advice) == nil && advice.ImageID != "" && advice.FindingCount > 0
+}
+
 func advisedRowsInternal(t *testing.T, body string) map[string]bool {
 	t.Helper()
 	var list struct {
@@ -133,7 +143,7 @@ func advisedRowsInternal(t *testing.T, body string) map[string]bool {
 	require.NoError(t, json.Unmarshal([]byte(body), &list), body)
 	out := map[string]bool{}
 	for _, row := range list.Data {
-		out[row.ID] = row.UpdateInfo != nil && len(row.UpdateInfo.RebuildAdvice) > 0
+		out[row.ID] = row.UpdateInfo != nil && hasAdviceInternal(row.UpdateInfo.RebuildAdvice)
 	}
 	return out
 }
@@ -157,7 +167,7 @@ func TestRebuildAdviceRealAgentInventoryDirectAndEdge(t *testing.T) {
 					Data adviceRow `json:"data"`
 				}
 				require.NoError(t, json.Unmarshal([]byte(read("containers/c-old")), &detail))
-				require.NotEmpty(t, detail.Data.UpdateInfo.RebuildAdvice, phase+": container details")
+				require.True(t, hasAdviceInternal(detail.Data.UpdateInfo.RebuildAdvice), phase+": container details")
 				require.Equal(t, map[string]bool{"sha256:old": true, "sha256:new": false}, advisedRowsInternal(t, read("images?limit=20")), phase+": image list")
 			}
 			check("live")
@@ -193,7 +203,7 @@ func projectAdviceInternal(t *testing.T, body string) map[string]bool {
 		advised := false
 		if row.UpdateInfo != nil {
 			for _, service := range row.UpdateInfo.ServiceUpdates {
-				advised = advised || (service.UpdateInfo != nil && len(service.UpdateInfo.RebuildAdvice) > 0)
+				advised = advised || (service.UpdateInfo != nil && hasAdviceInternal(service.UpdateInfo.RebuildAdvice))
 			}
 		}
 		out[row.ID] = advised
