@@ -58,6 +58,9 @@ class SettlementFences {
     const fences = this.fences[source];
     const retire = () => { if (stackIds.map((id) => fences.delete(id)).includes(true)) this.emit(); };
     if (event.type === "removed") return retire();
+    // A query shown again may hold a fresh-looking publication of a read that started before the settlement (published
+    // while unshown), so mounting starts no read: request one for every fence of this source still waiting.
+    if (event.type === "observerAdded") { stackIds.forEach((stackId) => this.read(source, stackId)); return; }
     if (event.type !== "updated") return;
     const action = event.action;
     // A reset (identity change) leaves no data: the next user's first read starts unfenced.
