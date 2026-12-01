@@ -87,6 +87,10 @@ func TestManualPlatformMismatchPreservesCandidates(t *testing.T) {
 		{"invalid-observed-platform", "linux/arm64", checkDTO.Response{State: "current", Platform: "not-a-platform"}, false, ""},
 		{"own-platform", "linux/amd64", checkDTO.Response{State: "current", Platform: "linux/amd64"}, false, "current"},
 		{"override", "linux/arm64", checkDTO.Response{State: "current", Platform: "linux/amd64", ContainerUpdates: map[string]*checkDTO.Response{"instance": {State: "current", Platform: "linux/arm64"}}}, false, "current"},
+		// The agent's digest-consumer projection refuses another platform's result for this
+		// container (read_policies.go); that refusal does not hide the proven mismatch.
+		{"consumer-refusal", "linux/arm64", checkDTO.Response{State: "current", Platform: "linux/amd64", ContainerUpdates: map[string]*checkDTO.Response{"instance": {State: "unknown", Code: "update.check-unavailable", AuthState: "unknown"}}}, true, "unknown"},
+		{"consumer-error", "linux/arm64", checkDTO.Response{State: "current", Platform: "linux/amd64", ContainerUpdates: map[string]*checkDTO.Response{"instance": {State: "error", Code: "registry.unavailable"}}}, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPolicyFixture(t)

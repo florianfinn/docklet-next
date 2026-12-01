@@ -140,7 +140,8 @@ func projectContainerCheck(target updateTarget, response *checkDTO.Response) (co
 	}
 	if one := response.ContainerUpdates[target.ContainerID]; one != nil {
 		info = imageCheckInfo(one)
-		mismatch = false
+		// A consumer refusal (`unknown`) observes nothing; only a real container result replaces the proven mismatch.
+		mismatch = mismatch && one.State == "unknown"
 	}
 	status := "up_to_date"
 	if info.HasUpdate {
