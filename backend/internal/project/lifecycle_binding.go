@@ -193,9 +193,16 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 	return result, nil
 }
 
+// outsideScanBudget and outsideScanDepth bound the raw-node walk of outsideBindingInput.
+const (
+	outsideScanBudget = 100000
+	outsideScanDepth  = 64
+)
+
 // Compose rejects some external inputs before returning dependency metadata.
 // Classify those literal paths before loading, without reading their contents.
-func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool) {
+// A document whose aliases exceed the walk's bounds is refused as unparsable.
+func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool, error) {
 	found := ""
 	outside := func(value string) bool {
 		if value == "" || strings.Contains(value, "$") {
@@ -212,22 +219,80 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool)
 		}
 		return false
 	}
-	var values func(*yaml.Node) bool
-	values = func(node *yaml.Node) bool {
-		if node == nil {
+	// The raw document is not validated yet: aliases may be cyclic or expand
+	// exponentially, so a shared budget and a depth limit end the walk.
+	budget, exhausted := outsideScanBudget, false
+	step := func(depth int) bool {
+		budget--
+		exhausted = exhausted || budget < 0 || depth > outsideScanDepth
+		return !exhausted
+	}
+	resolve := func(node *yaml.Node, depth int) *yaml.Node {
+		for node != nil && node.Kind == yaml.AliasNode && step(depth) {
+			node, depth = node.Alias, depth+1
+		}
+		if node != nil && node.Kind == yaml.AliasNode {
+			return nil
+		}
+		return node
+	}
+	// entries visits a mapping's effective keys with YAML merge precedence:
+	// explicit keys first, then merged mappings in order; the first key wins.
+	var entries func(node *yaml.Node, depth int, seen map[string]bool, visit func(string, *yaml.Node) bool) bool
+	entries = func(node *yaml.Node, depth int, seen map[string]bool, visit func(string, *yaml.Node) bool) bool {
+		node = resolve(node, depth)
+		if node == nil || node.Kind != yaml.MappingNode || !step(depth) {
 			return false
 		}
-		if node.Kind == yaml.AliasNode {
-			return values(node.Alias)
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if key := node.Content[i].Value; key != "<<" && !seen[key] {
+				seen[key] = true
+				if visit(key, node.Content[i+1]) {
+					return true
+				}
+			}
 		}
-		if node.Kind == yaml.ScalarNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value != "<<" {
+				continue
+			}
+			merged := resolve(node.Content[i+1], depth+1)
+			if merged != nil && merged.Kind == yaml.SequenceNode {
+				for _, item := range merged.Content {
+					if entries(item, depth+1, seen, visit) {
+						return true
+					}
+				}
+			} else if entries(merged, depth+1, seen, visit) {
+				return true
+			}
+		}
+		return false
+	}
+	field := func(node *yaml.Node, key string, depth int) *yaml.Node {
+		var value *yaml.Node
+		entries(node, depth, map[string]bool{}, func(name string, candidate *yaml.Node) bool {
+			if name == key {
+				value = candidate
+			}
+			return name == key
+		})
+		return value
+	}
+	var values func(*yaml.Node, int) bool
+	values = func(node *yaml.Node, depth int) bool {
+		node = resolve(node, depth)
+		if node == nil || !step(depth) {
+			return false
+		}
+		switch node.Kind {
+		case yaml.ScalarNode:
 			return outside(node.Value)
-		}
-		if node.Kind == yaml.MappingNode {
-			return values(lifecycleYAMLField(node, "path", 0))
+		case yaml.MappingNode:
+			return values(field(node, "path", depth+1), depth+1)
 		}
 		for _, child := range node.Content {
-			if values(child) {
+			if values(child, depth+1) {
 				return true
 			}
 		}
@@ -236,16 +301,14 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool)
 	if len(document.Content) == 1 {
 		// Compose applies env_file only per service, including keys merged in
 		// through anchors; unused extension blocks such as x-* are never read.
-		services := lifecycleYAMLField(document.Content[0], "services", 0)
-		if services != nil && services.Kind == yaml.AliasNode {
-			services = services.Alias
+		services := field(document.Content[0], "services", 0)
+		if entries(services, 1, map[string]bool{}, func(_ string, service *yaml.Node) bool {
+			return values(field(service, "env_file", 2), 2)
+		}) {
+			return found, true, nil
 		}
-		if services != nil && services.Kind == yaml.MappingNode {
-			for i := 1; i < len(services.Content); i += 2 {
-				if values(lifecycleYAMLField(services.Content[i], "env_file", 0)) {
-					return found, true
-				}
-			}
+		if exhausted {
+			return "", false, bindingFailure("", "unparsable")
 		}
 		for _, kind := range []string{"configs", "secrets"} {
 			definitions := lifecycleYAMLField(document.Content[0], kind, 0)
@@ -253,11 +316,11 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool)
 				for i := 1; i < len(definitions.Content); i += 2 {
 					file := lifecycleYAMLField(definitions.Content[i], "file", 0)
 					if file != nil && outside(file.Value) {
-						return found, true
+						return found, true, nil
 					}
 				}
 			}
 		}
 	}
-	return "", false
+	return "", false, nil
 }

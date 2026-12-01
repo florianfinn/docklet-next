@@ -2,12 +2,13 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original reason producers and read-only eligibility regression proofs.
+// Deviations: Original reason producers and read-only eligibility regression proofs. #745 review: bounded alias walk and services-level merges.
 
 package project
 
 import (
 	"context"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -23,6 +24,7 @@ import (
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestImageUpdateEligibilityReadOnlyReasons(t *testing.T) {
@@ -248,6 +250,8 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 		"service level":    {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../shared.env", 1), want: "../shared.env"},
 		"merged anchor":    {compose: "x-defaults: &defaults\n  env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "    env_file: service.env\n", "    <<: *defaults\n", 1), want: "../shared.env"},
 		"aliased value":    {compose: "x-files: &files\n  - path: ../shared.env\n" + strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: *files", 1), want: "../shared.env"},
+		// A service merged in at the services level is a service Compose loads.
+		"merged service": {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  <<: *more\n", 1), want: "../shared.env"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
@@ -261,6 +265,30 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 			var problem *imageDTO.OperationError
 			require.ErrorAs(t, err, &problem)
 			require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project", Path: tc.want}, *problem.Problem.Binding)
+		})
+	}
+}
+
+// #745 review R-4: the raw-node walk runs before Compose validates aliases, so
+// cyclic or exponentially expanding aliases end the walk as unparsable.
+func TestOutsideProjectScanBoundsAliases(t *testing.T) {
+	bomb := "x-0: &a0 [./service.env]\n"
+	for i := 1; i <= 20; i++ {
+		bomb += fmt.Sprintf("x-%d: &a%d [*a%d, *a%d]\n", i, i, i-1, i-1)
+	}
+	for name, compose := range map[string]string{
+		"cyclic":      "services:\n  app:\n    image: registry.example.com/app:1.0.0\n    env_file: &loop [*loop]\n",
+		"exponential": bomb + "services:\n  app:\n    image: registry.example.com/app:1.0.0\n    env_file: *a20\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var document yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(compose), &document))
+			path, outside, err := outsideBindingInput(&document, "/srv/projects/app")
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.Equal(t, "unparsable", problem.Problem.Binding.Reason)
+			require.False(t, outside)
+			require.Empty(t, path)
 		})
 	}
 }

@@ -55,8 +55,10 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const stopMode = useStackStopMode();
   const stopText = useTranslations("stacks.stopMode");
   const busy = !!stack.busyActionId;
-  // Start, Stop and Restart wait for the stack's run and the read after it (#743).
-  const locked = useStackRunLock(stack);
+  // Start, Stop and Restart wait for a fresh stack read after each settled run (#743).
+  const lock = useStackRunLock(stack.id);
+  const locked = busy || lock.locked;
+  const lifecycle = (command: "start" | "stop" | "restart") => () => { if (!lock.blocked()) void cmd.run(stack.id, command); };
   const updateTimes = useStackUpdateTimes(stack);
   const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
   const blockedReason = eligibility.blocksAll ? t("actions.updateUnsupported") : eligibility.checking ? t("actions.checkingSupport") : undefined;
@@ -96,12 +98,12 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           }} />
           {allStopped ? (
             <>
-              <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "start")}>
+              <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={lifecycle("start")}>
                 <Play data-icon="inline-start" /> {t("actions.start")}
               </Button>
               {failed && (
                 <HelpTarget topic="action.stop">
-                  <Button size="sm" variant="outline" disabled={locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
+                  <Button size="sm" variant="outline" disabled={locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={lifecycle("stop")}>
                     <Square data-icon="inline-start" /> {t("actions.stop")}
                   </Button>
                 </HelpTarget>
@@ -110,12 +112,12 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           ) : (
             <>
               <HelpTarget topic="action.stop">
-                <Button size="sm" variant="outline" disabled={locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
+                <Button size="sm" variant="outline" disabled={locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={lifecycle("stop")}>
                   <Square data-icon="inline-start" /> {t("actions.stop")}
                 </Button>
               </HelpTarget>
               <HelpTarget topic="action.restart">
-                <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "restart")} className="group">
+                <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={lifecycle("restart")} className="group">
                   <RotateCw data-icon="inline-start" className="spin-on-hover" /> {t("actions.restart")}
                 </Button>
               </HelpTarget>

@@ -87,7 +87,9 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if lifecycleYAMLHas(&sourceDocument, "include") || lifecycleYAMLHas(&sourceDocument, "extends") {
 		return nil, bindingFailure("", "include-extends")
 	}
-	if outside, ok := outsideBindingInput(&sourceDocument, p.Path); ok {
+	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path); err != nil {
+		return nil, err
+	} else if ok {
 		return nil, outsideFailure(outside)
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
