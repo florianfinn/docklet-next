@@ -125,14 +125,20 @@ type adviceRow struct {
 	} `json:"updateInfo"`
 }
 
-// hasAdviceInternal decodes the advice object; absent, null or an object without a
-// finding count is no advice.
+// hasAdviceInternal is true only for the exact advice the fixtures produce: the real
+// agent producer for sha256:old and the project wire DTO for sha256:advised.
 func hasAdviceInternal(raw json.RawMessage) bool {
 	var advice struct {
-		ImageID      string `json:"imageId"`
-		FindingCount int    `json:"findingCount"`
+		ImageID         string `json:"imageId"`
+		FindingCount    int    `json:"findingCount"`
+		HighestSeverity string `json:"highestSeverity"`
 	}
-	return len(raw) > 0 && json.Unmarshal(raw, &advice) == nil && advice.ImageID != "" && advice.FindingCount > 0
+	if len(raw) == 0 || json.Unmarshal(raw, &advice) != nil {
+		return false
+	}
+	expected := map[string]int{"sha256:old": 2, "sha256:advised": 3}
+	count, known := expected[advice.ImageID]
+	return known && advice.FindingCount == count && advice.HighestSeverity == "CRITICAL"
 }
 
 func advisedRowsInternal(t *testing.T, body string) map[string]bool {
