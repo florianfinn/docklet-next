@@ -122,6 +122,8 @@ func TestContainerTagChecksPersistIndependentPoliciesInternal(t *testing.T) {
 	dockerServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/info"):
+			_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"amd64"}`))
 		case strings.HasSuffix(r.URL.Path, "/containers/json"):
 			if !assert.NoError(
 				t,
