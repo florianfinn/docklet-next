@@ -17,7 +17,7 @@ import (
 
 func TestContainerDetailsComposeMappingOnlyWithAdvice(t *testing.T) {
 	calls := 0
-	s := &ContainerService{rebuildCompose: func(_ context.Context, labels map[string]string) *imagetypes.RebuildCompose {
+	s := &ContainerService{rebuildCompose: func(_ context.Context, labels map[string]string, _ string) *imagetypes.RebuildCompose {
 		calls++
 		return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeBuild, Project: labels["com.docker.compose.project"], Service: labels["com.docker.compose.service"], ProjectPath: "/srv/projects/demo"}
 	}}

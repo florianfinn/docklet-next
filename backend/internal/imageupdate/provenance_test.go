@@ -145,7 +145,7 @@ func TestLocalConsumerRowsReplaceEarlierErrors(t *testing.T) {
 	svc := NewImageUpdateService(db, nil, nil, &docker.DockerClientService{Client: cli}, nil, nil, nil)
 	old := time.Now().UTC().Add(-time.Hour)
 	for _, pair := range [][2]string{{"same", id}, {"other", "sha256:" + strings.Repeat("b", 64)}} {
-		require.NoError(t, db.Create(&ImageUpdateRecord{ID: "container::" + pair[0], ContainerID: pair[0], ImageID: pair[1], Repository: "registry.example.com/app", Tag: "latest", CheckTime: old, LastError: new("earlier error"), Platform: new("native-v1:classic:linux/amd64"), HasUpdate: true, CurrentCreated: &old, LatestCreated: &old, LatestManifest: new(id)}).Error)
+		require.NoError(t, db.Create(&ImageUpdateRecord{ID: "container::" + pair[0], ContainerID: pair[0], ImageID: pair[1], Repository: "registry.example.com/app", Tag: "latest", CheckTime: old, LastError: new("earlier error"), Platform: new("native-v1:classic:linux/amd64"), HasUpdate: true, CurrentCreated: &old, LatestCreated: &old, LatestManifest: new(id), CurrentDigest: new(id), LatestDigest: new("sha256:" + strings.Repeat("c", 64)), LatestVersion: new("2.0")}).Error)
 	}
 	result, err := svc.ReadUpdateInfo(t.Context(), "registry.example.com/app:latest")
 	require.NoError(t, err)
@@ -159,6 +159,9 @@ func TestLocalConsumerRowsReplaceEarlierErrors(t *testing.T) {
 		require.Nil(t, row.CurrentCreated)
 		require.Nil(t, row.LatestCreated)
 		require.Nil(t, row.LatestManifest)
+		require.Nil(t, row.CurrentDigest, "no registry evidence survives a local or invalidated row")
+		require.Nil(t, row.LatestDigest)
+		require.Nil(t, row.LatestVersion)
 		if key == "same" {
 			require.Nil(t, row.LastError)
 			require.Equal(t, "local", row.UpdateInfo().State)

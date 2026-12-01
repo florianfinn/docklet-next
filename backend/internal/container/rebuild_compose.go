@@ -28,7 +28,7 @@ func (s *ContainerService) attachRebuildComposeInternal(ctx context.Context, det
 	if resolve == nil {
 		return
 	}
-	mapped := resolve(ctx, details.Labels)
+	mapped := resolve(ctx, details.Labels, details.Image)
 	if mapped == nil {
 		return
 	}

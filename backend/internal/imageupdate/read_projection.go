@@ -167,10 +167,10 @@ func (s *ImageUpdateService) ReadUpdateByID(ctx context.Context, id string) (*ch
 	return s.ReadUpdateInfo(ctx, public[0])
 }
 func (s *ImageUpdateService) ReadMultiple(ctx context.Context, imageRefs []string) (checkDTO.BatchResponse, error) {
-	ctx = s.BeginCheck(ctx)
 	if len(imageRefs) > 256 {
 		return nil, imageDTO.Failure("update.invalid-target", 400)
 	}
+	ctx = s.BeginCheck(ctx)
 	out := checkDTO.BatchResponse{}
 	checked := map[string]*checkDTO.Response{}
 	for _, ref := range imageRefs {

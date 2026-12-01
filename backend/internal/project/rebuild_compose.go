@@ -7,97 +7,83 @@
 package project
 
 import (
-	"path/filepath"
-	"slices"
-	"strings"
-
 	"context"
-	"github.com/florianfinn/docklet-next/backend/pkg/projects"
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 
-	"github.com/florianfinn/docklet-next/backend/internal/image"
+	"github.com/containerd/platforms"
 
+	"github.com/florianfinn/docklet-next/backend/internal/image"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/platformmatch"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"go.getarcane.app/updater/refs"
 )
 
 var (
 	rebuildProjectNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	rebuildServiceNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$`)
-	// Relative file names that a shell command can carry without quoting surprises.
-	rebuildFilePattern = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$`)
 )
 
-// RebuildCompose maps a container's Compose labels to rebuild guidance. A build
-// command is offered only for a Docklet project whose host directory equals the
-// container's recorded working directory and whose recorded Compose and env files lie
-// inside it; the command then names exactly those files. Label paths are compared as
-// strings and never opened. Other Compose containers get named guidance without a
-// path; invalid names or a managed service without a definition give none.
-func (s *ProjectService) RebuildCompose(ctx context.Context, labels map[string]string) *imagetypes.RebuildCompose {
+// RebuildCompose maps a container's Compose labels and configured image reference to
+// rebuild guidance from Docklet-owned data only: the project row named by the Compose
+// project label, and the image references its own model recorded for build and image
+// services, compared as strings. No model is loaded and no label path is used. A
+// container whose image is not recorded for that project, or a build stack whose host
+// directory cannot be named, gets guidance without a path; invalid names give none.
+func (s *ProjectService) RebuildCompose(ctx context.Context, labels map[string]string, imageRef string) *imagetypes.RebuildCompose {
 	composeProject, service := labels["com.docker.compose.project"], labels["com.docker.compose.service"]
 	if !rebuildProjectNamePattern.MatchString(composeProject) || !rebuildServiceNamePattern.MatchString(service) {
 		return nil
 	}
 	external := &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeExternal, Project: composeProject, Service: service}
 	proj, err := s.GetProjectByComposeName(ctx, composeProject)
-	if err != nil || proj == nil {
+	ref := refs.NormalizeImageUpdateRef(imageRef)
+	if err != nil || proj == nil || ref == "" {
 		return external
 	}
-	details, err := s.GetProjectDetails(ctx, proj.ID, projecttypes.DetailsOptions{IncludeServiceConfigs: true})
-	if err != nil || len(details.Services) == 0 {
-		// A tracked project whose files are missing or moved: named guidance only.
-		return external
-	}
-	for _, config := range details.Services {
-		if config.Name != service {
-			continue
-		}
-		if config.Build == nil {
-			return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeImage, Project: composeProject, Service: service}
-		}
-		host := details.Path
-		if mapper := s.projectPathMapper(ctx); mapper != nil {
-			if mapped, ok, mapErr := mapper.ContainerToHost(host); mapErr == nil && ok {
-				host = mapped
+	recorded := func(raw string) bool {
+		for _, candidate := range projects.ParseImageRefsJSON(raw) {
+			if refs.NormalizeImageUpdateRef(candidate) == ref {
+				return true
 			}
 		}
-		configFiles, ok := relativeLabelFilesInternal(host, labels["com.docker.compose.project.config_files"])
-		if !ok || len(configFiles) == 0 || host == "" || filepath.Clean(labels["com.docker.compose.project.working_dir"]) != filepath.Clean(host) {
-			return external
-		}
-		envFiles, ok := relativeLabelFilesInternal(host, labels[projects.EnvironmentFileLabel])
-		if !ok {
-			return external
-		}
-		if slices.Equal(envFiles, []string{".env"}) {
-			envFiles = nil
-		}
-		return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeBuild, Project: composeProject, Service: service, ProjectPath: filepath.Clean(host), ConfigFiles: configFiles, EnvFiles: envFiles}
+		return false
 	}
-	return nil
+	switch {
+	case proj.BuildImageRefsJSON != nil && recorded(*proj.BuildImageRefsJSON):
+		if dir := s.rebuildProjectPathInternal(ctx, proj.Path); dir != "" {
+			return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeBuild, Project: composeProject, Service: service, ProjectPath: dir}
+		}
+		return external
+	case recorded(proj.ImageRefsJSON):
+		return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeImage, Project: composeProject, Service: service}
+	default:
+		return external
+	}
 }
 
-// relativeLabelFilesInternal turns a comma-separated label path list into paths
-// relative to dir; any entry outside dir, relative, or unsafe for a command fails.
-func relativeLabelFilesInternal(dir, raw string) ([]string, bool) {
-	if strings.TrimSpace(raw) == "" {
-		return nil, true
+// rebuildProjectPathInternal names the stack directory (a Docklet-owned path) as seen on
+// the host, or nothing when it is gone or a configured mapper cannot translate it.
+func (s *ProjectService) rebuildProjectPathInternal(ctx context.Context, dir string) string {
+	if dir == "" || !filepath.IsAbs(dir) {
+		return ""
 	}
-	out := []string{}
-	for _, entry := range strings.Split(raw, ",") {
-		if !filepath.IsAbs(entry) {
-			return nil, false
-		}
-		rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(entry))
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || !rebuildFilePattern.MatchString(rel) {
-			return nil, false
-		}
-		out = append(out, rel)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return ""
 	}
-	return out, true
+	if mapper := s.projectPathMapper(ctx); mapper != nil {
+		mapped, ok, err := mapper.ContainerToHost(dir)
+		if err != nil || !ok {
+			return ""
+		}
+		dir = mapped
+	}
+	return filepath.Clean(dir)
 }
 
 // attachRebuildAdviceInternal decorates the final service envelopes: only
@@ -159,7 +145,7 @@ func serviceImageInternal(services []projecttypes.RuntimeService, name string) (
 			continue
 		}
 		current := descriptorPlatformInternal(service.ImageManifestDescriptor)
-		if service.ImageIdentityMixed || service.ImageID == "" || (found && (id != service.ImageID || platform != current)) {
+		if service.ImageIdentityMixed || service.ImageID == "" || (found && (id != service.ImageID || !samePlatformInternal(platform, current))) {
 			return "", ""
 		}
 		id, platform, found = service.ImageID, current, true
@@ -167,13 +153,19 @@ func serviceImageInternal(services []projecttypes.RuntimeService, name string) (
 	return id, platform
 }
 
+// descriptorPlatformInternal formats a known platform canonically; unknown is "".
 func descriptorPlatformInternal(d *ocispec.Descriptor) string {
 	if d == nil || d.Platform == nil || d.Platform.OS == "" || d.Platform.Architecture == "" {
 		return ""
 	}
-	value := d.Platform.OS + "/" + d.Platform.Architecture
-	if d.Platform.Variant != "" {
-		value += "/" + d.Platform.Variant
+	return platforms.Format(platformmatch.Normalize(*d.Platform))
+}
+
+func samePlatformInternal(a, b string) bool {
+	if a == "" || b == "" {
+		return a == b
 	}
-	return value
+	x, errA := platforms.Parse(a)
+	y, errB := platforms.Parse(b)
+	return errA == nil && errB == nil && platformmatch.Equal(x, y)
 }

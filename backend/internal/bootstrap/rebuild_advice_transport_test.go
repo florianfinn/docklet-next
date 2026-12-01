@@ -1,0 +1,171 @@
+// Source: docklet-next/issues/736
+// Revision: 2c982038d3673a0ceb21b3c13e30d0ecdb61f769
+// Retrieved: 2026-12-01
+// License: Apache-2.0
+// Deviations: Original rebuild advice parity through real agent inventory handlers over Direct and Edge.
+
+package bootstrap
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/florianfinn/docklet-next/backend/internal/auth"
+	"github.com/florianfinn/docklet-next/backend/internal/config"
+	"github.com/florianfinn/docklet-next/backend/internal/container"
+	"github.com/florianfinn/docklet-next/backend/internal/container/children/origin"
+	"github.com/florianfinn/docklet-next/backend/internal/docker"
+	"github.com/florianfinn/docklet-next/backend/internal/image"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
+	"github.com/florianfinn/docklet-next/backend/internal/middleware"
+	"github.com/florianfinn/docklet-next/backend/internal/vulnerability/children/query"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/cookie"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
+	"github.com/labstack/echo/v5"
+	dockercontainer "github.com/moby/moby/api/types/container"
+	dockerimage "github.com/moby/moby/api/types/image"
+	"github.com/moby/moby/client"
+	"github.com/stretchr/testify/require"
+)
+
+// mountAdviceAgentInternal serves the agent's container and image routes with the real
+// handlers and services over a fake daemon: c-old runs the scanned sha256:old, c-new the
+// rebuilt, unscanned sha256:new that the tag now names.
+func mountAdviceAgentInternal(t *testing.T, x *m15Transport) {
+	t.Helper()
+	db := m27DB(t)
+	settingsService := m27Settings(t, db)
+	labels := map[string]string{}
+	containers := []dockercontainer.Summary{
+		{ID: "c-old", Names: []string{"/old"}, Image: "demo-app:latest", ImageID: "sha256:old", State: "running", Labels: labels},
+		{ID: "c-new", Names: []string{"/new"}, Image: "demo-app:latest", ImageID: "sha256:new", State: "running", Labels: labels},
+	}
+	images := []dockerimage.Summary{{ID: "sha256:new", RepoTags: []string{"demo-app:latest"}, Created: 1764000000}, {ID: "sha256:old", RepoTags: []string{}, Created: 1763000000}}
+	checked := time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC)
+	for _, id := range []string{"old", "new"} {
+		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "sha256:" + id, ImageID: "sha256:" + id, Repository: "demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: checked}).Error)
+		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "container::c-" + id, ContainerID: "c-" + id, ImageID: "sha256:" + id, PolicyKey: imageref.UpdatePolicyKey("demo-app:latest", labels), Repository: "docker.io/library/demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: checked}).Error)
+	}
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		path := r.URL.Path
+		switch {
+		case strings.HasSuffix(path, "/containers/json"):
+			_ = json.NewEncoder(w).Encode(containers)
+		case strings.HasSuffix(path, "/images/json"):
+			_ = json.NewEncoder(w).Encode(images)
+		case strings.Contains(path, "/images/") && strings.HasSuffix(path, "/json"):
+			_ = json.NewEncoder(w).Encode(dockerimage.InspectResponse{ID: "sha256:old", Created: "2026-11-13T00:00:00Z"})
+		case strings.Contains(path, "/containers/") && strings.HasSuffix(path, "/json"):
+			id := strings.TrimSuffix(path[strings.LastIndex(path, "/containers/")+len("/containers/"):], "/json")
+			for _, c := range containers {
+				if c.ID == id {
+					_ = json.NewEncoder(w).Encode(dockercontainer.InspectResponse{ID: c.ID, Name: c.Names[0], Image: c.ImageID, Config: &dockercontainer.Config{Image: c.Image, Labels: c.Labels}, State: &dockercontainer.State{Status: c.State}})
+					return
+				}
+			}
+			http.NotFound(w, r)
+		case strings.HasSuffix(path, "/networks"):
+			_, _ = w.Write([]byte(`[]`))
+		case strings.HasSuffix(path, "/volumes"):
+			_, _ = w.Write([]byte(`{"Volumes":[],"Warnings":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(func() { daemon.CloseClientConnections(); daemon.Close() })
+	cli, err := client.New(client.WithHost(daemon.URL), client.WithAPIVersion("1.41"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cli.Close() })
+	dockerService := docker.NewDockerClientService(t.Context(), nil, nil, nil).WithClient(cli)
+	evidence := func(context.Context, []string) (map[string]query.RebuildEvidence, error) {
+		return map[string]query.RebuildEvidence{"sha256:old": {Count: 2, HighestSeverity: "CRITICAL", CompletedAt: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)}}, nil
+	}
+	imageService := image.NewImageService(db, dockerService, nil, nil, nil, nil, nil, nil).WithRebuildAdviceReaders(evidence, nil)
+	containerService := container.NewContainerService(nil, dockerService, imageService, settingsService, nil)
+
+	agent := echo.New()
+	agentConfig := huma.DefaultConfig("advice agent", "test")
+	agentConfig.Security = handlerutil.DefaultOperationSecurity()
+	// Container and image DTOs share short names; the production namer separates them by package.
+	agentConfig.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
+		return path.Base(t.PkgPath()) + huma.DefaultSchemaNamer(t, hint)
+	})
+	api := humaecho.NewWithGroup(agent, agent.Group("/api"), agentConfig)
+	cfg := &config.Config{AgentMode: true, AgentToken: "example"}
+	api.UseMiddleware(auth.NewHumaMiddleware(api, &auth.AuthService{}, nil, nil, nil, cfg))
+	api.UseMiddleware(middleware.AccessMiddleware(api))
+	appCtx := handlerutil.NewActivityAppContext(t.Context())
+	container.RegisterContainers(api, containerService, dockerService, settingsService, nil, appCtx)
+	image.RegisterImages(api, dockerService, imageService, nil, settingsService, nil, nil, appCtx)
+	var handler http.Handler = agent
+	x.inventory.Store(&handler)
+	overlay := (&origin.Store{DB: x.fixture.db.DB, LocalRegistration: "hub"}).Overlay
+	x.overlay.Store(&overlay)
+}
+
+type adviceRow struct {
+	ID         string `json:"id"`
+	UpdateInfo *struct {
+		State         string          `json:"state"`
+		RebuildAdvice json.RawMessage `json:"rebuildAdvice"`
+	} `json:"updateInfo"`
+}
+
+func advisedRowsInternal(t *testing.T, body string) map[string]bool {
+	t.Helper()
+	var list struct {
+		Data []adviceRow `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &list), body)
+	out := map[string]bool{}
+	for _, row := range list.Data {
+		out[row.ID] = row.UpdateInfo != nil && len(row.UpdateInfo.RebuildAdvice) > 0
+	}
+	return out
+}
+
+func TestRebuildAdviceRealAgentInventoryDirectAndEdge(t *testing.T) {
+	for _, mode := range []string{"direct", "edge"} {
+		t.Run(mode, func(t *testing.T) {
+			x := newM15Transport(t, mode)
+			mountAdviceAgentInternal(t, x)
+			read := func(path string) string {
+				r := httptest.NewRequest("GET", "/api/environments/example/"+path, nil)
+				r.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: x.fixture.tokens.BrowserToken})
+				w := httptest.NewRecorder()
+				x.hub.ServeHTTP(w, r)
+				require.Equal(t, 200, w.Code, path+": "+w.Body.String())
+				return w.Body.String()
+			}
+			check := func(phase string) {
+				require.Equal(t, map[string]bool{"c-old": true, "c-new": false}, advisedRowsInternal(t, read("containers?limit=20")), phase+": container list through the origin overlay")
+				var detail struct {
+					Data adviceRow `json:"data"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(read("containers/c-old")), &detail))
+				require.NotEmpty(t, detail.Data.UpdateInfo.RebuildAdvice, phase+": container details")
+				require.Equal(t, map[string]bool{"sha256:old": true, "sha256:new": false}, advisedRowsInternal(t, read("images?limit=20")), phase+": image list")
+			}
+			check("live")
+			// The agent becomes unavailable; the hub replays its last bodies.
+			var down http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(503)
+				_, _ = w.Write([]byte(`{"success":false,"code":"agent.unavailable"}`))
+			})
+			x.inventory.Store(&down)
+			check("replay")
+		})
+	}
+}

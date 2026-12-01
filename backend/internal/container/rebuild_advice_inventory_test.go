@@ -14,20 +14,27 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/florianfinn/docklet-next/backend/internal/config"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
 	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
+	"github.com/florianfinn/docklet-next/backend/internal/project"
+	"github.com/florianfinn/docklet-next/backend/internal/settings"
+	"github.com/florianfinn/docklet-next/backend/internal/vulnerability"
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability/children/query"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/sqlitestore"
+	"github.com/florianfinn/docklet-next/types/features"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
+	vulnerabilitytypes "github.com/florianfinn/docklet-next/types/vulnerability"
 	dockercontainer "github.com/moby/moby/api/types/container"
 	dockerimage "github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
@@ -95,7 +102,7 @@ func newAdviceInventory(t *testing.T) *adviceInventory {
 func (f *adviceInventory) services(read func(context.Context, []string) (map[string]query.RebuildEvidence, error)) (*image.ImageService, *ContainerService) {
 	images := image.NewImageService(f.db, f.docker, nil, nil, nil, nil, nil, nil).WithRebuildAdviceReaders(read, nil)
 	containers := NewContainerService(nil, f.docker, images, nil, nil)
-	containers.rebuildCompose = func(_ context.Context, labels map[string]string) *imagetypes.RebuildCompose {
+	containers.rebuildCompose = func(_ context.Context, labels map[string]string, _ string) *imagetypes.RebuildCompose {
 		return &imagetypes.RebuildCompose{Source: imagetypes.RebuildComposeImage, Project: labels["com.docker.compose.project"], Service: labels["com.docker.compose.service"]}
 	}
 	return images, containers
@@ -161,6 +168,83 @@ func TestRebuildAdviceFailureLeavesInventoryIntact(t *testing.T) {
 		require.Equal(t, "local", item.UpdateInfo.State)
 		require.Nil(t, item.UpdateInfo.RebuildAdvice)
 	}
+	details, err := containers.GetContainerDetails(t.Context(), "c-old")
+	require.NoError(t, err, "container details survive a failing evidence read")
+	require.Equal(t, "local", details.UpdateInfo.State)
+	require.Nil(t, details.UpdateInfo.RebuildAdvice)
 	require.Contains(t, logs.String(), "rebuild advice unavailable")
 	require.NotContains(t, logs.String(), "/srv/private", "the failure log carries no dynamic error text")
+}
+
+// Container details map a managed build stack through the real project resolver: the
+// project row and the image references its own model recorded.
+func TestContainerDetailsMapTheManagedBuildStack(t *testing.T) {
+	f := newAdviceInventory(t)
+	ctx := t.Context()
+	settingsService, err := settings.NewSettingsService(ctx, f.db)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, settingsService.Stop(context.WithoutCancel(ctx))) })
+	root := filepath.Join(t.TempDir(), "projects")
+	stack := filepath.Join(root, "demo")
+	require.NoError(t, os.MkdirAll(stack, 0o755))
+	require.NoError(t, settingsService.SetStringSetting(ctx, "projectsDirectory", root))
+	require.NoError(t, os.WriteFile(filepath.Join(stack, "compose.yaml"), []byte("services:\n  app:\n    build: .\n    image: demo-app:latest\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(stack, "Dockerfile"), []byte("FROM scratch\n"), 0o600))
+	dirName := "demo"
+	require.NoError(t, f.db.Create(&project.Project{ID: "demo-id", Name: "demo", DirName: &dirName, Path: stack, Status: project.ProjectStatusRunning}).Error)
+	projects := project.NewProjectService(f.db, settingsService, nil, nil, nil, nil, nil, &config.Config{ProjectsDirectory: root}, nil, nil)
+	_, err = projects.BackfillProjectImageRefs(ctx)
+	require.NoError(t, err)
+	images := image.NewImageService(f.db, f.docker, nil, nil, nil, nil, nil, nil).WithRebuildAdviceReaders(scannedOld, nil)
+	containers := NewContainerService(nil, f.docker, images, settingsService, projects)
+
+	details, err := containers.GetContainerDetails(ctx, "c-old")
+	require.NoError(t, err)
+	require.NotNil(t, details.UpdateInfo.RebuildAdvice)
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: stack}, details.UpdateInfo.RebuildAdvice.Compose)
+}
+
+// Feature gate and deadline through the real evidence query behind the container list.
+func TestContainerListAdviceFollowsTheRealEvidenceQuery(t *testing.T) {
+	f := newAdviceInventory(t)
+	ctx := t.Context()
+	settingsService, err := settings.NewSettingsService(ctx, f.db)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, settingsService.Stop(context.WithoutCancel(ctx))) })
+	completed := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	require.NoError(t, f.db.Create(&vulnerability.VulnerabilityScanRecord{ID: "sha256:old", Status: "completed", ScanTime: completed, CompletedAt: &completed}).Error)
+	require.NoError(t, f.db.Create(&vulnerability.VulnerabilityScanItem{ImageID: "sha256:old", VulnerabilityID: "CVE-2026-0001", PkgName: "openssl", InstalledVersion: "1", FixedVersion: "2", Severity: "HIGH", SeverityRank: 3}).Error)
+	evidence := query.NewService(f.db, &config.Config{}, nil, settingsService, nil, nil, func(context.Context) vulnerabilitytypes.ThreatIntelStatus {
+		return vulnerabilitytypes.ThreatIntelStatus{}
+	}, nil)
+	_, containers := f.services(evidence.RebuildEvidence)
+	advised := func() map[string]bool {
+		listed, listErr := containers.ListContainersPaginated(ctx, pagination.QueryParams{Limit: -1, Filters: map[string]string{}}, true, true, true, "")
+		require.NoError(t, listErr)
+		out := map[string]bool{}
+		for _, item := range listed.Items {
+			out[item.ID] = item.UpdateInfo.RebuildAdvice != nil
+		}
+		return out
+	}
+	require.NoError(t, settingsService.SetBoolSetting(ctx, features.VulnerabilityManagementSettingKey, false))
+	require.Equal(t, map[string]bool{"c-old": false, "c-new": false}, advised(), "vulnerability management off: no advice")
+	require.NoError(t, settingsService.SetBoolSetting(ctx, features.VulnerabilityManagementSettingKey, true))
+	require.Equal(t, map[string]bool{"c-old": true, "c-new": false}, advised())
+
+	_, blocked := f.services(func(blockCtx context.Context, _ []string) (map[string]query.RebuildEvidence, error) {
+		select {
+		case <-blockCtx.Done():
+			return nil, blockCtx.Err()
+		case <-time.After(6 * time.Second): // only reached without the decorator's deadline
+			return nil, errors.New("unbounded evidence read")
+		}
+	})
+	started := time.Now()
+	listed, err := blocked.ListContainersPaginated(ctx, pagination.QueryParams{Limit: -1, Filters: map[string]string{}}, true, true, true, "")
+	require.NoError(t, err)
+	require.Less(t, time.Since(started), 5*time.Second, "a stalled evidence read is bounded")
+	for _, item := range listed.Items {
+		require.Nil(t, item.UpdateInfo.RebuildAdvice)
+	}
 }

@@ -11,6 +11,7 @@ package listing
 import (
 	"cmp"
 	"context"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/platformmatch"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"log/slog"
 	"maps"
@@ -647,12 +648,14 @@ func Page(items []project.Details, params pagination.QueryParams, tracked func(i
 	return result, pageIndexes
 }
 
+// sameDescriptorPlatformInternal compares canonically (linux/arm64 equals linux/arm64/v8);
+// two unknown platforms agree, an unknown and a known one do not.
 func sameDescriptorPlatformInternal(a, b *ocispec.Descriptor) bool {
-	platform := func(d *ocispec.Descriptor) string {
-		if d == nil || d.Platform == nil {
-			return ""
-		}
-		return d.Platform.OS + "/" + d.Platform.Architecture + "/" + d.Platform.Variant
+	known := func(d *ocispec.Descriptor) bool {
+		return d != nil && d.Platform != nil && d.Platform.OS != "" && d.Platform.Architecture != ""
 	}
-	return platform(a) == platform(b)
+	if !known(a) || !known(b) {
+		return known(a) == known(b)
+	}
+	return platformmatch.Equal(*a.Platform, *b.Platform)
 }

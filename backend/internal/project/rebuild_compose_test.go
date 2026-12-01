@@ -32,43 +32,30 @@ func TestRebuildComposeUsesOnlyDockletProjects(t *testing.T) {
 	svc, db, projectsDir := setupProjectDestroyTestService(t)
 	projectPath := filepath.Join(projectsDir, "demo")
 	require.NoError(t, os.MkdirAll(projectPath, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte("services:\n  app:\n    build: .\n    image: demo-app:latest\n  db:\n    image: example.com/db:1\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte("services:\n  app:\n    build: .\n  db:\n    image: example.com/db:1\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "Dockerfile"), []byte("FROM scratch\n"), 0o600))
 	dirName := "demo"
-	require.NoError(t, db.Create(&Project{ID: "demo-id", Name: "demo", DirName: &dirName, Path: projectPath, Status: ProjectStatusRunning}).Error)
+	proj := Project{ID: "demo-id", Name: "demo", DirName: &dirName, Path: projectPath, Status: ProjectStatusRunning}
+	require.NoError(t, db.Create(&proj).Error)
+	// The real persister records the refs from the project's own model.
+	svc.refreshProjectImageRefs(ctx, &proj)
 
-	labels := func(project, service, workDir, configs, env string) map[string]string {
-		out := map[string]string{"com.docker.compose.project": project, "com.docker.compose.service": service, "com.docker.compose.project.working_dir": workDir, "com.docker.compose.project.config_files": configs}
-		if env != "" {
-			out["com.docker.compose.project.environment_file"] = env
-		}
-		return out
+	labels := func(project, service string) map[string]string {
+		// Label paths are present as on a real container but are never used.
+		return map[string]string{"com.docker.compose.project": project, "com.docker.compose.service": service, "com.docker.compose.project.working_dir": "/srv/elsewhere", "com.docker.compose.project.config_files": "/srv/elsewhere/compose.yaml"}
 	}
-	compose := filepath.Join(projectPath, "compose.yaml")
-	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: projectPath, ConfigFiles: []string{"compose.yaml"}}, svc.RebuildCompose(ctx, labels("demo", "app", projectPath, compose, filepath.Join(projectPath, ".env"))))
-	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: projectPath, ConfigFiles: []string{"compose.yaml", "compose.prod.yaml"}, EnvFiles: []string{"prod.env"}},
-		svc.RebuildCompose(ctx, labels("demo", "app", projectPath, compose+","+filepath.Join(projectPath, "compose.prod.yaml"), filepath.Join(projectPath, "prod.env"))), "the command names the files the container was created with")
-	require.Equal(t, &imagetypes.RebuildCompose{Source: "image", Project: "demo", Service: "db"}, svc.RebuildCompose(ctx, labels("demo", "db", projectPath, compose, "")))
-	require.Nil(t, svc.RebuildCompose(ctx, labels("demo", "gone", projectPath, compose, "")), "a managed project without the service gives no guidance")
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: projectPath}, svc.RebuildCompose(ctx, labels("demo", "app"), "demo-app"), "Compose's default image name of a build service")
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "image", Project: "demo", Service: "db"}, svc.RebuildCompose(ctx, labels("demo", "db"), "example.com/db:1"))
 	external := &imagetypes.RebuildCompose{Source: "external", Project: "demo", Service: "app"}
-	for name, unverified := range map[string]map[string]string{
-		"other working directory":   labels("demo", "app", "/srv/elsewhere/demo", "/srv/elsewhere/demo/compose.yaml", ""),
-		"working directory differs": labels("demo", "app", "/srv/elsewhere/demo", compose, ""),
-		"config file outside":       labels("demo", "app", projectPath, "/srv/shared/compose.yaml", ""),
-		"env file outside":          labels("demo", "app", projectPath, compose, "/srv/shared/prod.env"),
-		"relative config file":      labels("demo", "app", projectPath, "compose.yaml", ""),
-		"unsafe config file name":   labels("demo", "app", projectPath, filepath.Join(projectPath, "a b;rm.yaml"), ""),
-		"no recorded config files":  labels("demo", "app", projectPath, "", ""),
-	} {
-		require.Equal(t, external, svc.RebuildCompose(ctx, unverified), name)
-	}
-	require.Equal(t, &imagetypes.RebuildCompose{Source: "external", Project: "elsewhere", Service: "web"}, svc.RebuildCompose(ctx, labels("elsewhere", "web", "/srv/elsewhere", "/srv/elsewhere/compose.yaml", "")), "labels without a Docklet project name no path")
+	require.Equal(t, external, svc.RebuildCompose(ctx, labels("demo", "app"), "example.com/other:2"), "an image the project does not record gives no command")
+	require.Equal(t, external, svc.RebuildCompose(ctx, labels("demo", "app"), ""))
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "external", Project: "elsewhere", Service: "web"}, svc.RebuildCompose(ctx, labels("elsewhere", "web"), "demo-app"), "labels without a Docklet project name no path")
 	for _, names := range [][2]string{{"Demo Project", "app"}, {"demo", "-app"}, {"demo;rm", "app"}, {"demo", "app $(id)"}, {"", "app"}} {
-		require.Nil(t, svc.RebuildCompose(ctx, labels(names[0], names[1], projectPath, compose, "")), names)
+		require.Nil(t, svc.RebuildCompose(ctx, labels(names[0], names[1]), "demo-app"), names)
 	}
 	// The tracked project's directory moved away: named guidance, no command.
 	require.NoError(t, os.Rename(projectPath, projectPath+"-moved"))
-	require.Equal(t, external, svc.RebuildCompose(ctx, labels("demo", "app", projectPath, compose, "")))
+	require.Equal(t, external, svc.RebuildCompose(ctx, labels("demo", "app"), "demo-app"))
 }
 
 func TestProjectRebuildAdviceOnFinalServiceEnvelope(t *testing.T) {
@@ -114,6 +101,8 @@ func TestDiscoveredRowsMarkReplicasOnDifferentImages(t *testing.T) {
 		{ID: "cron-1", Image: "demo-cron:latest", ImageID: "img-c", Labels: map[string]string{"com.docker.compose.project": "mixed", "com.docker.compose.service": "cron"}, ImageManifestDescriptor: amd},
 		{ID: "cron-2", Image: "demo-cron:latest", ImageID: "img-c", Labels: map[string]string{"com.docker.compose.project": "mixed", "com.docker.compose.service": "cron"}, ImageManifestDescriptor: arm},
 		{ID: "one", Image: "demo-one:latest", ImageID: "img-d", Labels: map[string]string{"com.docker.compose.project": "mixed", "com.docker.compose.service": "one"}, ImageManifestDescriptor: amd},
+		{ID: "edge-1", Image: "demo-edge:latest", ImageID: "img-e", Labels: map[string]string{"com.docker.compose.project": "mixed", "com.docker.compose.service": "edge"}, ImageManifestDescriptor: arm},
+		{ID: "edge-2", Image: "demo-edge:latest", ImageID: "img-e", Labels: map[string]string{"com.docker.compose.project": "mixed", "com.docker.compose.service": "edge"}, ImageManifestDescriptor: &ocispec.Descriptor{Platform: &ocispec.Platform{OS: "linux", Architecture: "arm64", Variant: "v8"}}},
 	}
 	rows := discoveryListingForTest(image.NewImageService(db, nil, nil, nil, nil, nil, nil, nil)).DiscoveredUpdateRows(t.Context(), containers, nil, "")
 	require.Len(t, rows, 1)
@@ -132,6 +121,14 @@ func TestDiscoveredRowsMarkReplicasOnDifferentImages(t *testing.T) {
 	id, platform := serviceImageInternal(rows[0].RuntimeServices, "one")
 	require.Equal(t, "img-d", id)
 	require.Equal(t, "linux/amd64", platform, "the platform witness travels with the project target")
+	require.False(t, byName["edge"].ImageIdentityMixed, "linux/arm64 and linux/arm64/v8 are one platform")
+	id, platform = serviceImageInternal(rows[0].RuntimeServices, "edge")
+	require.Equal(t, "img-e", id)
+	require.Equal(t, "linux/arm64", platform)
+	// Managed services carry every replica; aliases agree there as well.
+	managed := []projecttypes.RuntimeService{{Name: "edge", ContainerID: "a", ImageID: "img-e", ImageManifestDescriptor: arm}, {Name: "edge", ContainerID: "b", ImageID: "img-e", ImageManifestDescriptor: &ocispec.Descriptor{Platform: &ocispec.Platform{OS: "linux", Architecture: "arm64", Variant: "v8"}}}}
+	id, _ = serviceImageInternal(managed, "edge")
+	require.Equal(t, "img-e", id, "canonical aliases of one platform keep the advice")
 }
 
 func TestProjectDetailsMergeRebuildAdviceThroughTheRealEnrichment(t *testing.T) {

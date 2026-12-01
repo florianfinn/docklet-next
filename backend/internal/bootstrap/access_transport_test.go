@@ -62,6 +62,10 @@ type m15Transport struct {
 	wsQuery atomic.Value
 	// baselineBody is the agent's exact baseline response.
 	baselineBody atomic.Value
+	// inventory, when set, serves container and image reads with real agent handlers.
+	inventory atomic.Pointer[http.Handler]
+	// overlay, when set, is the hub's origin overlay for container inventory.
+	overlay atomic.Pointer[func(context.Context, string, []byte) ([]byte, error)]
 }
 
 // A named handler keeps the transport fixture independent of Echo context internals.
@@ -81,6 +85,10 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 		}
 		require.Empty(t, r.Header.Get("Cookie"))
 		require.Empty(t, r.Header.Get("Authorization"))
+		if inventory := x.inventory.Load(); inventory != nil && (strings.HasPrefix(r.URL.Path, "/api/environments/0/containers") || strings.HasPrefix(r.URL.Path, "/api/environments/0/images")) {
+			(*inventory).ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/api/app-version" {
 			_ = json.NewEncoder(w).Encode(version.Info{AgentContractVersion: contract.AgentHubVersion, AgentContractFingerprint: contract.AgentHubFingerprint})
 			return
@@ -217,7 +225,12 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 	matcher.CollectFromHumaAPI(api.SetupAPIForSpec())
 	ws.AddProxiedPermissions(matcher)
 	authMiddleware := auth.NewAuthMiddleware(f.svc, f.cfg).WithApiKeyValidator(f.keys).WithPermissionResolver(f.roles)
-	router.Use(middleware.NewEnvProxyMiddlewareWithParamAndRegistry("0", "id", func(context.Context, string) (string, *string, bool, error) { return endpoint, &token, true, nil }, createAuthValidatorInternal(deps), matcher, registry, middleware.WebSocketOriginValidator(f.cfg, authMiddleware.ValidateNonCookieCredential), middleware.EnvironmentProxySecurity{Snapshots: hosts.ReadSnapshots(), VulnerabilityEnabled: func(context.Context) bool { return true }, VulnerabilityIgnoreUnfixed: func() bool { return false }}))
+	router.Use(middleware.NewEnvProxyMiddlewareWithParamAndRegistry("0", "id", func(context.Context, string) (string, *string, bool, error) { return endpoint, &token, true, nil }, createAuthValidatorInternal(deps), matcher, registry, middleware.WebSocketOriginValidator(f.cfg, authMiddleware.ValidateNonCookieCredential), middleware.EnvironmentProxySecurity{Snapshots: hosts.ReadSnapshots(), VulnerabilityEnabled: func(context.Context) bool { return true }, VulnerabilityIgnoreUnfixed: func() bool { return false }, OriginOverlay: func(ctx context.Context, host string, body []byte) ([]byte, error) {
+		if overlay := x.overlay.Load(); overlay != nil {
+			return (*overlay)(ctx, host, body)
+		}
+		return body, nil
+	}}))
 	router.Any("/api/environments/:id/*", func(c *echo.Context) error { return c.NoContent(599) })
 	x.hub = &echoRouterForM15{router}
 	return x

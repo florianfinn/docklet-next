@@ -41,7 +41,7 @@ func (s *ImageUpdateService) saveLocalConsumerObservations(ctx context.Context, 
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		rows := tx.Model(&ImageUpdateRecord{}).Where("repository=? AND tag=? AND container_id <> ''", reference.TrimNamed(named).String(), tagged.Tag())
-		clear := map[string]any{"platform": nil, "has_update": false, "check_time": result.CheckTime, "current_created": nil, "latest_created": nil, "latest_manifest": nil}
+		clear := map[string]any{"platform": nil, "has_update": false, "check_time": result.CheckTime, "current_created": nil, "latest_created": nil, "latest_manifest": nil, "current_digest": nil, "latest_digest": nil, "latest_version": nil}
 		clear["last_error"] = imageDTO.Failure("update.check-unavailable", 503).Error()
 		if err := rows.Where("image_id <> ? OR image_id IS NULL", inspectedID).Updates(clear).Error; err != nil {
 			return err
