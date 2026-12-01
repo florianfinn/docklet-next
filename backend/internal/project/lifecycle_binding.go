@@ -350,23 +350,34 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		})
 		return found
 	}
-	field := func(node *yaml.Node, key string, depth int) *yaml.Node {
-		if found := fields(node, key, depth); len(found) > 0 {
-			return found[len(found)-1]
+	last := func(values []*yaml.Node) *yaml.Node {
+		if len(values) == 0 {
+			return nil
 		}
-		return nil
+		return values[len(values)-1]
+	}
+	field := func(node *yaml.Node, key string, depth int) *yaml.Node {
+		return last(fields(node, key, depth))
+	}
+	// collect walks a mapping once and returns the winning values of every key,
+	// so the lookups on one service or mount entry share one bounded walk.
+	collect := func(node *yaml.Node, depth int) map[string][]*yaml.Node {
+		found := map[string][]*yaml.Node{}
+		entries(node, depth, map[string]bool{}, func(name string, candidate *yaml.Node) bool {
+			if name != "" {
+				found[name] = append(found[name], candidate)
+			}
+			return false
+		})
+		return found
 	}
 	// active mirrors compose-go's profile selection: a service without profiles,
 	// or naming an active profile while "*" or that profile is active, is loaded.
 	// A value the scan cannot read literally counts as active: interpolation,
 	// non-string entries and tags such as !reset or !override that Compose
 	// processes before selecting profiles.
-	active := func(service *yaml.Node) bool {
-		service = resolve(service, 2)
-		if service == nil || service.ShortTag() != "!!map" {
-			return true
-		}
-		declared := resolve(field(service, "profiles", 2), 2)
+	active := func(service map[string][]*yaml.Node) bool {
+		declared := resolve(last(service["profiles"]), 2)
 		if declared == nil || declared.ShortTag() != "!!seq" || len(declared.Content) == 0 {
 			return true
 		}
@@ -384,16 +395,12 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 	// one service and reports false when an entry cannot be read literally; then
 	// every definition counts.
 	used := map[string]map[string]bool{"configs": {}, "secrets": {}}
-	references := func(service *yaml.Node) bool {
-		service = resolve(service, 2)
-		if service == nil || service.ShortTag() != "!!map" {
-			return false
-		}
+	references := func(service map[string][]*yaml.Node) bool {
 		lists := []struct {
 			kind string
 			node *yaml.Node
-		}{{"configs", field(service, "configs", 2)}, {"secrets", field(service, "secrets", 2)}}
-		if build := resolve(field(service, "build", 2), 2); build != nil && build.ShortTag() != "!!str" {
+		}{{"configs", last(service["configs"])}, {"secrets", last(service["secrets"])}}
+		if build := resolve(last(service["build"]), 2); build != nil && build.ShortTag() != "!!str" {
 			if build.ShortTag() != "!!map" {
 				return false
 			}
@@ -423,7 +430,8 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 				}
 				source, target := entry, (*yaml.Node)(nil)
 				if entry.ShortTag() == "!!map" {
-					source, target = resolve(field(entry, "source", 5), 5), resolve(field(entry, "target", 5), 5)
+					mount := collect(entry, 5)
+					source, target = resolve(last(mount["source"]), 5), resolve(last(mount["target"]), 5)
 				}
 				if !literal(source) || target != nil && !literal(target) {
 					return false
@@ -479,16 +487,23 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		// Compose applies env_file only per active service, including keys merged
 		// in through anchors; unused extension blocks such as x-* are never read.
 		for _, services := range fields(document.Content[0], "services", 0) {
-			if entries(services, 1, map[string]bool{}, func(_ string, service *yaml.Node) bool {
-				if !active(service) {
+			if entries(services, 1, map[string]bool{}, func(_ string, node *yaml.Node) bool {
+				// A service the scan cannot read as a plain mapping (a tag such as
+				// !override, or no mapping) is active and its references are unknown.
+				node = resolve(node, 2)
+				plain := node != nil && node.ShortTag() == "!!map"
+				service := collect(node, 2)
+				if plain && !active(service) {
 					return false
 				}
-				for _, files := range fields(service, "env_file", 2) {
+				for _, files := range service["env_file"] {
 					if exhausted || values(files, 2) {
 						return !exhausted
 					}
 				}
-				if !all {
+				if !plain {
+					all = true
+				} else if !all {
 					all = !references(service)
 				}
 				return false
@@ -498,6 +513,10 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 			if exhausted {
 				return "", false, bindingFailure("", "unparsable")
 			}
+		}
+		// A lookup can exhaust the walk before it yields any value.
+		if exhausted {
+			return "", false, bindingFailure("", "unparsable")
 		}
 		// Top-level configs and secrets count only when an active service uses them.
 		for _, kind := range []string{"configs", "secrets"} {
@@ -518,6 +537,9 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 				if exhausted {
 					return "", false, bindingFailure("", "unparsable")
 				}
+			}
+			if exhausted {
+				return "", false, bindingFailure("", "unparsable")
 			}
 		}
 	}

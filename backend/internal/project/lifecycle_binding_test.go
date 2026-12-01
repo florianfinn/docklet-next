@@ -395,6 +395,26 @@ func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
 	}
 }
 
+// Review V3-01: one walk per service serves the profile, env_file and
+// reference checks, so a valid generated project with many services and
+// fields stays within the scan budget.
+func TestOutsideProjectScanBudgetFitsGeneratedProject(t *testing.T) {
+	var compose strings.Builder
+	compose.WriteString("services:\n")
+	for i := 0; i < 1000; i++ {
+		fmt.Fprintf(&compose, "  s%d:\n    profiles: [p]\n    env_file: ./service.env\n    configs: []\n    secrets: []\n    build: .\n    image: registry.example.com/app:1.0.0\n", i)
+		for j := 0; j < 18; j++ {
+			fmt.Fprintf(&compose, "    x-%d: v\n", j)
+		}
+	}
+	var document yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(compose.String()), &document))
+	path, outside, err := outsideBindingInput(&document, "/srv/projects/app", []string{"p"}, true)
+	require.NoError(t, err)
+	require.False(t, outside)
+	require.Empty(t, path)
+}
+
 // #745 review R-4: the raw-node walk runs before Compose validates aliases, so
 // cyclic, exponentially expanding or repeatedly scanned wide aliases end the
 // walk as unparsable.
@@ -413,6 +433,8 @@ func TestOutsideProjectScanBoundsAliases(t *testing.T) {
 		"wide merge":  wide.String() + "services:\n  app:\n    <<: *wide\n    image: registry.example.com/app:1.0.0\n  web:\n    <<: *wide\n    image: registry.example.com/web:1.0.0\n",
 		"cyclic":      "services:\n  app:\n    image: registry.example.com/app:1.0.0\n    env_file: &loop [*loop]\n",
 		"exponential": bomb + "services:\n  app:\n    image: registry.example.com/app:1.0.0\n    env_file: *a20\n",
+		// Review V3-02: a lookup that exhausts the walk before its first value still refuses.
+		"exhausted before services": wide.String() + "<<: [*wide, *wide, {services: {app: {image: registry.example.com/app:1.0.0, env_file: ../shared.env}}}]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			var document yaml.Node
