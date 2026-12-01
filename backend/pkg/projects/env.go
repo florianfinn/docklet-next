@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; nested COMPOSE_FILE base classified (#406). M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs.
+// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; nested COMPOSE_FILE base classified (#406). M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs. #751: shared COMPOSE_PROFILES parsing.
 
 package projects
 
@@ -368,9 +368,7 @@ func ParseComposeEnvOptions(workdir string, env EnvMap) (ComposeEnvOptions, erro
 	}
 	opts.ConfigFiles = files
 
-	if raw := strings.TrimSpace(env[consts.ComposeProfiles]); raw != "" {
-		opts.Profiles = kit.TrimNonEmpty(strings.Split(raw, ","))
-	}
+	opts.Profiles = ComposeProfilesFromEnv(env)
 
 	for _, entry := range ComposeEnvFileEntriesFromEnv(env) {
 		resolved, resErr := ResolvePathWithinDir(workdir, entry)
