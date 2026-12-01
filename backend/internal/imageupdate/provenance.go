@@ -2,7 +2,7 @@
 // Revision: d5a34706618a2747080233279d44053774c44664
 // Retrieved: 2026-12-01
 // License: Apache-2.0
-// Deviations: Original operation entry and checked-local consumer persistence.
+// Deviations: Original operation entry and checked-local consumer persistence; #747 reuses a pass-shared container list.
 
 package imageupdate
 
@@ -36,7 +36,7 @@ func (s *ImageUpdateService) ReadLocalUpdateInfo(ctx context.Context, ref string
 }
 
 func (s *ImageUpdateService) saveLocalObservation(ctx context.Context, c *client.Client, ref string, record ImageUpdateRecord) error {
-	listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true})
+	listed, err := identity.ListContainers(ctx, c)
 	if err != nil {
 		// The inspected image is proven local; consumers stay as they were until they can be enumerated.
 		if e := s.db.WithContext(ctx).Save(&record).Error; e != nil {

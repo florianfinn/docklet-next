@@ -2,7 +2,7 @@
 // Revision: eb71e97b06087e5fc80b4fe82b820e87c0810631
 // Retrieved: 2026-12-01
 // License: Apache-2.0
-// Deviations: Original read-only rebuild advice facts and guidance.
+// Deviations: Original read-only rebuild advice facts and guidance; #747 guidance waits for a pending source.
 
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
@@ -13,7 +13,8 @@ import type { RebuildAdvice } from "@/domain/model";
 import { composeRebuildCommands } from "@/domain/rebuild-advice";
 import { ToneBadge } from "../tone";
 
-export function RebuildAdviceDetails({ advice, stale, onNavigate }: { advice: RebuildAdvice; stale?: boolean; onNavigate?: () => void }) {
+/** `sourcePending`: the Compose mapping is still being read, so neither commands nor guidance show yet. */
+export function RebuildAdviceDetails({ advice, stale, sourcePending, onNavigate }: { advice: RebuildAdvice; stale?: boolean; sourcePending?: boolean; onNavigate?: () => void }) {
   const t = useTranslations("common.updates.rebuildAdvice");
   const security = useTranslations("security");
   const canReadSecurity = useCapability("getSecurity").available;
@@ -34,7 +35,7 @@ export function RebuildAdviceDetails({ advice, stale, onNavigate }: { advice: Re
           <dt>{t("creationTime")}</dt><dd><time dateTime={advice.imageCreated}>{formatInstant(advice.imageCreated)}</time></dd>
         </>}
       </dl>
-      {commands.length ? <>
+      {sourcePending ? null : commands.length ? <>
         <p>{t("runOnHost")}</p>
         <pre tabIndex={0} aria-label={t("runOnHost")} className="overflow-x-auto rounded-md bg-muted p-2 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring"><code>{commands.join("\n")}</code></pre>
       </> : <p>{compose?.source === "image" ? t("image") : compose?.source === "external" ? t("external", { project: compose.project, service: compose.service }) : t("generic")}</p>}

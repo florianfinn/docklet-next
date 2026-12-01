@@ -2,7 +2,7 @@
 // Revision: 2c982038d3673a0ceb21b3c13e30d0ecdb61f769
 // Retrieved: 2026-12-01
 // License: Apache-2.0
-// Deviations: Original managed build and untracked Compose observation regressions.
+// Deviations: Original managed build and untracked Compose observation regressions; #747 one hub-local container list per pass.
 
 package updater
 
@@ -187,6 +187,25 @@ func TestComposeLocalObservationsHubDirectAndEdge(t *testing.T) {
 	}
 }
 
+// #747: two untracked local references in one hub-local pass list the
+// daemon's containers once; each reference still records its consumers.
+func TestUntrackedComposeObservationListsContainersOncePerPass(t *testing.T) {
+	node := newPolicyFixture(t)
+	services := newObservationServices(t, node)
+	targets := []updateTarget{
+		{Kind: "container", ID: "external-app", ImageRef: acceptanceExternalRef, ObserveLocal: true},
+		{Kind: "container", ID: "managed-app", ImageRef: acceptanceDeployRef, ObserveLocal: true},
+	}
+	before := services.containerLists.Load()
+	node.s.observeUntrackedComposeImages(t.Context(), "0", targets, nil)
+	require.EqualValues(t, 1, services.containerLists.Load()-before, "one container list for the whole pass")
+	for _, id := range []string{"container::external-app", "container::managed-app"} {
+		var row imageupdate.ImageUpdateRecord
+		require.NoError(t, node.db.First(&row, "id = ?", id).Error, id)
+		require.Equal(t, "local", row.UpdateInfo().State, id)
+	}
+}
+
 type observationServices struct {
 	docker                             *docker.DockerClientService
 	projects                           *projectpkg.ProjectService
@@ -195,6 +214,7 @@ type observationServices struct {
 	checks                             *imageupdate.ImageUpdateService
 	buildID, pulledID                  string
 	registryRequests, externalInspects atomic.Int32
+	containerLists                     atomic.Int32
 }
 
 type rejectingRegistryTransport struct {
@@ -250,6 +270,7 @@ func newObservationServices(t *testing.T, f *policyFixture) *observationServices
 		case strings.HasSuffix(path, "/info"):
 			_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"amd64","DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]]}`))
 		case strings.HasSuffix(path, "/containers/json"):
+			s.containerLists.Add(1)
 			_ = json.NewEncoder(w).Encode(rows)
 		case strings.HasSuffix(path, "/images/json"):
 			_ = json.NewEncoder(w).Encode(listedImages)

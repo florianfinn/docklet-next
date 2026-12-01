@@ -2,7 +2,7 @@
 // Revision: 13a7ac760fa7be93eef992a9af0160a821915fd9cb12f70aff53cdbc187fe339
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups.
+// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details.
 
 import { UpdateSplitButton } from "./update-split-button";
 import { useIsUser } from "@/data/use-principal";
@@ -196,7 +196,7 @@ function DemoActionFooter({ actions, pending }: { actions: UpdateActions; pendin
  * Rich panel for a single image (container or service). `updatedAt` is the
  * caller's recorded last update; without it only the last check is shown.
  */
-export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate }: { update: UpdateInfo; actions?: UpdateActions; updatedAt?: string | null; onNavigate?: () => void }) {
+export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, adviceSourcePending }: { update: UpdateInfo; actions?: UpdateActions; updatedAt?: string | null; onNavigate?: () => void; adviceSourcePending?: boolean }) {
   const t = useTranslations("common.updates");
   const copy = useUpdateCopy()(update);
   const tone = UPDATE_TONE[copy.visual];
@@ -230,7 +230,7 @@ export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate }: { u
           </>
         )}
       </div>
-      {update.state === "local" && update.rebuildAdvice && <RebuildAdviceDetails advice={update.rebuildAdvice} stale={update.stale} onNavigate={onNavigate} />}
+      {update.state === "local" && update.rebuildAdvice && <RebuildAdviceDetails advice={update.rebuildAdvice} stale={update.stale} sourcePending={adviceSourcePending} onNavigate={onNavigate} />}
       {update.incomplete && <p className="px-4 pb-3 text-muted-foreground">{t("incomplete")}</p>}
       {update.stale && <p className="px-4 pb-3 text-muted-foreground">{t("stale")}</p>}
       <TimesList times={{ ...checkTimes([update]), updatedAt: updatedAt ?? undefined }} local={update.state === "local"} showUpdated={updatedAt !== undefined} />

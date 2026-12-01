@@ -2,7 +2,7 @@
 // Revision: eb71e97b06087e5fc80b4fe82b820e87c0810631
 // Retrieved: 2026-12-01
 // License: Apache-2.0
-// Deviations: Original HTTP-to-UI regressions for local image rebuild advice.
+// Deviations: Original HTTP-to-UI regressions for local image rebuild advice; #747 image badge without pointer.
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ import { summarizeUpdates } from "@/domain/updates";
 import { StackUpdateIndicator, UpdateIndicator } from "@/shared/components/updates/update-indicator";
 import { StackUpdatePanel, UpdateChip, UpdatePanel } from "@/shared/components/updates/update-panel";
 import { renderRoutes, renderWithApp } from "@/test/render";
+import { deferred } from "./activity-reader.test-support";
 import { observation } from "./update-observation.test-support";
 import { advice, build, imageId, local, rebuildFixture } from "./rebuild-advice.test-support";
 
@@ -41,6 +42,10 @@ it.each([
     const chip = within(screen.getByTestId(id)).getByText(title);
     expect(chip.getAttribute("data-tone")).toBe("warn");
     expect(chip.querySelector("svg.lucide-hammer") !== null).toBe(true);
+    // #747: nothing opens from the image row, so its badge shows no pointer.
+    expect(chip.classList.contains("cursor-pointer")).toBe(id !== "image-chip");
+    // Sandbox A5: the image row is clickable, so the badge sets its own default cursor.
+    expect(chip.classList.contains("cursor-default")).toBe(id === "image-chip");
     if (id === "container-chip" || id === "stack-chip") expect(within(screen.getByTestId(id)).getByRole("button").getAttribute("aria-label")).toContain(title);
   }
   view.unmount();
@@ -225,4 +230,21 @@ it("does not grant a denied pull or security link to an advised image", async ()
   expect(within(dialog).getByText("Neubau empfohlen") !== null).toBe(true);
   expect(within(dialog).getByRole("button", { name: "Erneut ziehen" }).hasAttribute("disabled")).toBe(true);
   expect(within(dialog).queryAllByRole("link").some((link) => link.getAttribute("href")?.startsWith("/security"))).toBe(false);
+});
+
+// #747: the list advice carries no Compose mapping, so the page shows no
+// guidance sentence until the container details have answered.
+it("shows no generic guidance on the container page while the details are pending", async () => {
+  setAppLocale("en-US");
+  const f = rebuildFixture();
+  const held = deferred<void>();
+  const hold = f.state.hold;
+  f.state.hold = (path, init) => path.endsWith("/containers/web") ? held.promise.then(() => hold!(path, init)!) : hold!(path, init);
+  renderRoutes([{ path: "/containers/:containerId", element: <ContainerPage /> }], ["/containers/direct~web"], f.adapter);
+  await screen.findByText("Rebuild recommended");
+  await waitFor(() => expect(f.calls.some((c) => c.path === "/api/environments/direct/containers/web")).toBe(true));
+  expect(screen.queryByText("Rebuild the image with a fresh base image.") === null).toBe(true);
+  held.resolve();
+  await screen.findByText("Run these commands on the host of the stack.");
+  expect(screen.queryByText("Rebuild the image with a fresh base image.") === null).toBe(true);
 });
