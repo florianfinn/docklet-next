@@ -2,7 +2,7 @@
 // Revision: 579ca3a12d93da7c7a6e68686d20425a642423fc
 // Retrieved: 2026-10-17
 // License: Apache-2.0
-// Deviations: Original multi-host inventory reader using existing agent forwarding. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. C1 #383: target container reads with exact ownership fallback. C2 #271: recover transient stale-success host batches without discarding snapshot rows. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M35 #556: results name the hosts that answered.
+// Deviations: Original multi-host inventory reader using existing agent forwarding. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. C1 #383: target container reads with exact ownership fallback. C2 #271: recover transient stale-success host batches without discarding snapshot rows. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M35 #556: results name the hosts that answered. M52 #724: runtime-only stacks read for Stacks → Updates.
 
 import { mergeInventoryObservations } from "./inventory-observations";
 import { inventoryRecovery } from "../inventory-recovery";
@@ -34,7 +34,7 @@ function isUnreadable(error: unknown): boolean {
   return error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.code === "get-project.unreadable";
 }
 
-export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, hosts: () => Promise<Host[]>, requireCapability: (operation: string) => Promise<void>, onState: (hostId: string, state: InventoryObservation) => void, readConditions: ConditionReader = createConditionReader(baseUrl, fetcher).read): Pick<DockletAdapter, "listStacks" | "listContainers" | "getStack"> {
+export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, hosts: () => Promise<Host[]>, requireCapability: (operation: string) => Promise<void>, onState: (hostId: string, state: InventoryObservation) => void, readConditions: ConditionReader = createConditionReader(baseUrl, fetcher).read): Pick<DockletAdapter, "listStacks" | "listContainers" | "getStack" | "listRuntimeOnlyStacks"> {
   const { read, list } = createInventoryTransport(baseUrl, fetcher, onState);
   function fail(code: string): never { throw new AdapterOutcomeError({ kind: "error", code }); }
   async function hostInventory(host: Host, signal?: AbortSignal) {
@@ -98,7 +98,16 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
       return batch;
     })) };
   }
+  // A separate read for Stacks → Updates; it never changes the host's shared inventory state.
+  const runtimeOnly = createInventoryTransport(baseUrl, fetcher, () => {});
   return {
+    async listRuntimeOnlyStacks(hostId, signal) {
+      await requireCapability("listStacks");
+      const projects = await runtimeOnly.list("list-projects", hostId, "projects", { updates: "has_update" }, signal);
+      const discovered = (projects.rows as ProjectRow[]).filter((row) => row?.isDiscovered === true);
+      // One malformed row never hides the others; tracked stacks are never part of this read.
+      return withoutSystem(rowCollector("stacks").each(discovered, (row) => ({ ...mapStack(row, hostId, [], projects.observation), runtimeOnly: true as const }), (row) => row?.name));
+    },
     async listStacks(onPartial, signal) { const { recovery, batches } = await aggregate("listStacks", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.stacks))), signal); return recovery.result(batches.flatMap((batch) => batch.stacks)); },
     async listContainers(onPartial, signal) { const { recovery, batches } = await aggregate("listContainers", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.containers))), signal); return recovery.result(batches.flatMap((batch) => batch.containers)); },
     async getStack(id) {

@@ -14,6 +14,7 @@ import { summarizeUpdates } from "@/domain/updates";
 import { BulkActionBar } from "@/shared/component-set/bulk-action-bar";
 import { StatStrip } from "@/shared/component-set/stat-strip";
 import { useMetrics } from "@/data/live";
+import { useRuntimeOnlyStacks } from "@/data/queries";
 import { useCapability } from "@/data/use-capability";
 import { useIsUser } from "@/data/use-principal";
 import { HostBlocks } from "@/shared/components/host-blocks";
@@ -37,6 +38,7 @@ import { splitHidden, useHiddenIds } from "@/shared/preferences/hidden-store";
 
 import { StackStatusBadge } from "../StackStatusBadge";
 import { allLabels, DEFAULT_STACK_SORT, filterStacks, sortStacks, stackSortDefaultDir, type StackSort, type StackSortKey, type StatusFilter } from "./stack-filters";
+import { RuntimeOnlyStackRow } from "./RuntimeOnlyStackRow";
 import { StackRow } from "./StackRow";
 import { StacksToolbar } from "./StacksToolbar";
 
@@ -76,10 +78,14 @@ export default function StacksPage() {
   const snapshot = useMetrics((snap) => (sort.key === "load" ? snap : undefined));
 
   const hiddenIds = useHiddenIds("stacks");
-  const { shown: rows, hidden } = useMemo(
-    () => splitHidden(sortStacks(filterStacks(stacks.visible, hosts.byId, { query, status, labels }), hosts.byId, sort, { snapshot, metric }), hiddenIds),
-    [stacks.visible, hosts.byId, query, status, labels, sort, snapshot, metric, hiddenIds],
-  );
+  const onlineHosts = useMemo(() => hosts.visible.filter((h) => h.status === "online").map((h) => h.id), [hosts.visible]);
+  // Runtime-only Compose projects join only the Updates filter, for administrators, as read-only rows (#724).
+  const runtimeStacks = useRuntimeOnlyStacks(onlineHosts, status === "updates" && !isUser, stacks.visible);
+  const { shown: rows, hidden } = useMemo(() => {
+    const split = splitHidden(sortStacks(filterStacks(stacks.visible, hosts.byId, { query, status, labels }), hosts.byId, sort, { snapshot, metric }), hiddenIds);
+    const runtime = filterStacks(runtimeStacks, hosts.byId, { query, status, labels });
+    return runtime.length ? { ...split, shown: sortStacks([...split.shown, ...runtime], hosts.byId, sort, { snapshot, metric }) } : split;
+  }, [stacks.visible, runtimeStacks, hosts.byId, query, status, labels, sort, snapshot, metric, hiddenIds]);
   const hiddenTotal = stacks.visible.filter((s) => hiddenIds.includes(s.id)).length;
   const hiddenEntries = (list: Stack[], withHost: boolean): HiddenEntry[] =>
     list.map((s) => ({
@@ -113,7 +119,9 @@ export default function StacksPage() {
   }, [stacks.visible, hosts.byId]);
 
   const visibleSelected = selected.filter((id) => rows.some((r) => r.id === id));
-  const selectAll = (list: { id: string }[], label: string) => {
+  const selectAll = (rows: Stack[], label: string) => {
+    // Runtime-only rows never take part in selection.
+    const list = rows.filter((r) => !r.runtimeOnly);
     const all = list.length > 0 && list.every((r) => selected.includes(r.id));
     return (
       <Checkbox
@@ -125,7 +133,7 @@ export default function StacksPage() {
   };
   const filtersActive = !!query.trim() || status !== "all" || labels.length > 0;
   const bulkRun = useBulkRun();
-  const items: BulkItem[] = rows.filter((row) => visibleSelected.includes(row.id)).map((row) => ({ kind: "stack", id: row.id, name: row.name, host: hosts.byId.get(row.hostId)?.name ?? row.hostId, stale: row.inventory?.stale }));
+  const items: BulkItem[] = rows.filter((row) => !row.runtimeOnly && visibleSelected.includes(row.id)).map((row) => ({ kind: "stack", id: row.id, name: row.name, host: hosts.byId.get(row.hostId)?.name ?? row.hostId, stale: row.inventory?.stale }));
   const commandCapability = useBulkCapabilities(items, "start"), redeploy = useBulkCapabilities(items, "redeploy"), update = useBulkCapabilities(items, "update");
   const [updateItems, setUpdateItems] = useState<BulkItem[]>();
   const closeUpdates = useCallback(() => setUpdateItems(undefined), []);
@@ -260,7 +268,9 @@ export default function StacksPage() {
             {...headProps}
           >
             {(h, own, view, cols) =>
-              own.map((s) => (
+              own.map((s) => s.runtimeOnly ? (
+                <RuntimeOnlyStackRow key={s.id} stack={s} host={h} mode={mode} view={view} columns={cols} selecting={selecting} inBlock />
+              ) : (
                 <StackRow key={s.id} stack={s} host={h} mode={mode} view={view} columns={cols} selecting={selecting} selected={selected.includes(s.id)} onSelect={onSelect} memLimitMb={memLimits.get(s.id) ?? 0} inBlock />
               ))
             }
@@ -269,7 +279,9 @@ export default function StacksPage() {
           <>
             <OverviewTable fitKey={`${fitKey}|${rows.length}`} columns={columns(false)} select={selectAll(rows, t("select.all"))} listLabel={t("title")} liveSort={sort.key === "load"} {...headProps}>
               {(view, cols) =>
-                rows.map((s) => (
+                rows.map((s) => s.runtimeOnly ? (
+                  <RuntimeOnlyStackRow key={s.id} stack={s} host={hosts.byId.get(s.hostId)} mode={mode} view={view} columns={cols} selecting={selecting} />
+                ) : (
                   <StackRow key={s.id} stack={s} host={hosts.byId.get(s.hostId)} mode={mode} view={view} columns={cols} selecting={selecting} selected={selected.includes(s.id)} onSelect={onSelect} memLimitMb={memLimits.get(s.id) ?? 0} />
                 ))
               }
@@ -278,7 +290,7 @@ export default function StacksPage() {
           </>
         )}
         {!totalsPending && !stacks.isError && (
-          <p className="px-1 text-xs text-muted-foreground">{t("footer", { shown: rows.length, total: stacks.visible.length, hidden: hiddenTotal })}</p>
+          <p className="px-1 text-xs text-muted-foreground">{t("footer", { shown: rows.filter((r) => !r.runtimeOnly).length, total: stacks.visible.length, hidden: hiddenTotal })}</p>
         )}
       </Card>
       {updateItems && <BulkUpdateDialog items={updateItems} onClose={closeUpdates} install={(eligible, revisions, skipped) => { clearSelection(); return bulkRun.run(eligible, "update", revisions, skipped); }} />}

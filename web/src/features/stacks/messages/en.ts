@@ -50,6 +50,7 @@ export const enStacks = {
   emptyAll: { title: "No stacks yet", description: "Create a stack from Compose, docker run or a one-time import." },
   footer: "{shown} of {total} stacks{hidden, plural, =0 {} other { · # hidden}} · Row opens the stack, right-click shows the actions, hover or focus on services and updates shows details.",
   rowOpen: "Open stack {name}",
+  runtimeOnly: { badge: "Runtime only", hint: "Docklet does not track this Compose project; it shows here because it has updates.", service: "Open container of service {name}" },
   menu: {
     open: "Open",
     edit: "Open in editor",

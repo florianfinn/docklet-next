@@ -51,6 +51,7 @@ export const deStacks: typeof enStacks = {
   emptyAll: { title: "Noch keine Stacks", description: "Lege einen Stack aus Compose, docker run oder einem einmaligen Import an." },
   footer: "{shown} von {total} Stacks{hidden, plural, =0 {} other { · # ausgeblendet}} · Zeile öffnet den Stack, Rechtsklick zeigt die Aktionen, Hover oder Fokus auf Services und Updates zeigt Details.",
   rowOpen: "Stack {name} öffnen",
+  runtimeOnly: { badge: "Nur zur Laufzeit", hint: "Docklet verwaltet dieses Compose-Projekt nicht; es erscheint hier, weil Updates vorliegen.", service: "Container des Dienstes {name} öffnen" },
   menu: {
     open: "Öffnen",
     edit: "Im Editor öffnen",

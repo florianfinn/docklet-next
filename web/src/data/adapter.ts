@@ -135,6 +135,8 @@ export interface DockletAdapter extends LogsApi, VulnerabilityCandidatesApi, Vul
   listNetworkSummaries(signal?: AbortSignal, tag?: ReadTag): Promise<{ id: string; hostId: string }[]>;
   subscribeStackTerminals?(listener: (target: { stackId: string; hostId: string }) => void): Unsubscribe;
   listStacks(onPartial?: (rows: Stack[]) => void, signal?: AbortSignal, tag?: ReadTag): Promise<Stack[]>;
+  /** Runtime-only Compose projects of one host with a pending update; absent where the source has none. */
+  listRuntimeOnlyStacks?(hostId: string, signal?: AbortSignal): Promise<Stack[]>;
   getStack(id: string): Promise<CodedStackDetail>;
   listNavInventory(onPartial?: (rows: import("./nav-inventory").NavInventory[]) => void, signal?: AbortSignal, tag?: ReadTag): Promise<import("./nav-inventory").NavInventory[]>;
   listContainers(onPartial?: (rows: ContainerInfo[]) => void, signal?: AbortSignal, tag?: ReadTag): Promise<ContainerInfo[]>;
