@@ -360,7 +360,10 @@ func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
 		"aliased definition key":    {compose: "x-key: &config_key app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  *config_key :\n    file: ../shared.conf\n", want: "../shared.conf"},
 		// An alias key named like a direct key still decodes to its own definition.
 		"alias key collides with direct key": {compose: "x-key: &app_config extra_config\nx-more: &more\n  *app_config :\n    file: ../shared.conf\n" + withServiceKey("configs: [extra_config]") + "configs:\n  <<: *more\n  app_config:\n    file: ./local.conf\n", want: "../shared.conf"},
-		"reset merge source":                 {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
+		// Repeated keys in one mapping: the decoder assigns them in order, so the later one is used.
+		"later repeated definition key": {compose: "x-key: &k app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./local.conf\n  *k :\n    file: ../shared.conf\n", want: "../shared.conf"},
+		"later repeated file key":       {compose: "x-file: &f file\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./local.conf\n    *f : ../shared.conf\n", want: "../shared.conf"},
+		"reset merge source":            {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
 		// Review R1-04: service mounts are unique by target and the last entry wins.
 		"later local mount same target":   {compose: withServiceKey("configs:\n      - source: app_config\n        target: /etc/app.conf\n      - source: local_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
 		"short and long same target":      {compose: withServiceKey("configs:\n      - app_config\n      - source: local_config\n        target: /app_config") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},

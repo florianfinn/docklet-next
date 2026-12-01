@@ -291,6 +291,10 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 			return false
 		}
 		var directive *yaml.Node
+		// Keys of this mapping yield only to keys of mappings that take precedence
+		// (seen); repeated keys within it are all visited, and a field takes the
+		// last one, as the decoder assigns them in order.
+		local := map[string]bool{}
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			if !step(depth) {
 				return false
@@ -305,16 +309,19 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 			if key = resolve(key, depth+1); key == nil {
 				return false
 			}
-			if key.Kind != yaml.ScalarNode {
-				if visit("", node.Content[i+1]) {
-					return true
+			name := ""
+			if key.Kind == yaml.ScalarNode {
+				if name = key.Value; seen[name] {
+					continue
 				}
-			} else if !seen[key.Value] {
-				seen[key.Value] = true
-				if visit(key.Value, node.Content[i+1]) {
-					return true
-				}
+				local[name] = true
 			}
+			if visit(name, node.Content[i+1]) {
+				return true
+			}
+		}
+		for name := range local {
+			seen[name] = true
 		}
 		if directive == nil {
 			return false
@@ -330,15 +337,24 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		}
 		return false
 	}
-	field := func(node *yaml.Node, key string, depth int) *yaml.Node {
-		var value *yaml.Node
+	// fields returns every value of a key that wins precedence: repeated keys of
+	// one mapping all count for path checks, as Compose rejects literal repeats.
+	// field returns the last of them, the one the decoder keeps.
+	fields := func(node *yaml.Node, key string, depth int) []*yaml.Node {
+		var found []*yaml.Node
 		entries(node, depth, map[string]bool{}, func(name string, candidate *yaml.Node) bool {
 			if name == key {
-				value = candidate
+				found = append(found, candidate)
 			}
-			return name == key
+			return false
 		})
-		return value
+		return found
+	}
+	field := func(node *yaml.Node, key string, depth int) *yaml.Node {
+		if found := fields(node, key, depth); len(found) > 0 {
+			return found[len(found)-1]
+		}
+		return nil
 	}
 	// active mirrors compose-go's profile selection: a service without profiles,
 	// or naming an active profile while "*" or that profile is active, is loaded.
@@ -445,7 +461,12 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		case yaml.ScalarNode:
 			return outside(node.Value)
 		case yaml.MappingNode:
-			return values(field(node, "path", depth+1), depth+1)
+			for _, path := range fields(node, "path", depth+1) {
+				if exhausted || values(path, depth+1) {
+					return !exhausted
+				}
+			}
+			return false
 		}
 		for _, child := range node.Content {
 			if exhausted || values(child, depth+1) {
@@ -457,38 +478,46 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 	if len(document.Content) == 1 {
 		// Compose applies env_file only per active service, including keys merged
 		// in through anchors; unused extension blocks such as x-* are never read.
-		services := field(document.Content[0], "services", 0)
-		if entries(services, 1, map[string]bool{}, func(_ string, service *yaml.Node) bool {
-			if !active(service) {
-				return false
-			}
-			if values(field(service, "env_file", 2), 2) {
-				return true
-			}
-			if !all {
-				all = !references(service)
-			}
-			return false
-		}) {
-			return found, true, nil
-		}
-		if exhausted {
-			return "", false, bindingFailure("", "unparsable")
-		}
-		// Top-level configs and secrets count only when an active service uses them.
-		for _, kind := range []string{"configs", "secrets"} {
-			definitions := field(document.Content[0], kind, 0)
-			if entries(definitions, 1, map[string]bool{}, func(name string, definition *yaml.Node) bool {
-				if !all && !used[kind][name] {
+		for _, services := range fields(document.Content[0], "services", 0) {
+			if entries(services, 1, map[string]bool{}, func(_ string, service *yaml.Node) bool {
+				if !active(service) {
 					return false
 				}
-				file := resolve(field(definition, "file", 2), 2)
-				return file != nil && file.Kind == yaml.ScalarNode && outside(file.Value)
+				for _, files := range fields(service, "env_file", 2) {
+					if exhausted || values(files, 2) {
+						return !exhausted
+					}
+				}
+				if !all {
+					all = !references(service)
+				}
+				return false
 			}) {
 				return found, true, nil
 			}
 			if exhausted {
 				return "", false, bindingFailure("", "unparsable")
+			}
+		}
+		// Top-level configs and secrets count only when an active service uses them.
+		for _, kind := range []string{"configs", "secrets"} {
+			for _, definitions := range fields(document.Content[0], kind, 0) {
+				if entries(definitions, 1, map[string]bool{}, func(name string, definition *yaml.Node) bool {
+					if !all && !used[kind][name] {
+						return false
+					}
+					for _, file := range fields(definition, "file", 2) {
+						if file = resolve(file, 2); file != nil && file.Kind == yaml.ScalarNode && outside(file.Value) {
+							return true
+						}
+					}
+					return false
+				}) {
+					return found, true, nil
+				}
+				if exhausted {
+					return "", false, bindingFailure("", "unparsable")
+				}
 			}
 		}
 	}
