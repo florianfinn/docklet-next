@@ -83,6 +83,8 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
     await userEvent.click(actions().getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(posts(f, "down")).toBe(1));
     if (terminal === "stream") {
+      // K-6: while the run is observed active, no lifecycle action is offered.
+      await waitFor(() => expect(anyEnabled()).toBe(false));
       f.state.run = { ...f.state.run, status: "success", endedAt: "2026-12-01T00:00:01Z" };
       act(() => { f.source.onmessage?.({ data: JSON.stringify({ channel: "activities", timestamp: f.state.run.endedAt, activity: { type: "activity", activityId: RUN, activity: { ...f.state.run, resourceType: "stack" } } }), lastEventId: "" } as MessageEvent); });
     }
@@ -102,6 +104,9 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
     await screen.findByRole("heading", { name: "Elsewhere" });
     await act(async () => { await view.router.navigate("/stacks/0~project"); });
     await screen.findByRole("heading", { name: "app", level: 1 });
+    expect(anyEnabled()).toBe(false);
+    // An optimistic write cancels the pending stack read; the fence requests a new one instead of waiting forever.
+    await act(async () => { await client!.cancelQueries({ queryKey: queryKeys.stack("0~project"), exact: true }); });
     expect(anyEnabled()).toBe(false);
 
     // A read started after that publication answers with the removed containers.

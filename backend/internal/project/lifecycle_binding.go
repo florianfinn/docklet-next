@@ -304,8 +304,8 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool,
 			return values(field(node, "path", depth+1), depth+1)
 		}
 		for _, child := range node.Content {
-			if values(child, depth+1) {
-				return true
+			if exhausted || values(child, depth+1) {
+				return !exhausted
 			}
 		}
 		return false

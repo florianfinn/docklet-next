@@ -46,13 +46,18 @@ class SettlementFences {
       if (!fence) return;
       const action = event.action;
       if (action.type === "fetch") { fence.fetchGeneration = fence.generation; return; }
+      // A reset (identity change) leaves no data: the next user's first read starts unfenced.
+      if (action.type === "setState" && event.query.state.data === undefined) { this.fences.delete(stackId); this.emit(); return; }
       if (!fence.fenced) return;
       const current = fence.fetchGeneration === fence.generation;
       if (action.type === "success" && !action.manual) {
         if (current) { fence.fenced = false; this.emit(); } else this.read(stackId);
       } else if (action.type === "error") {
         if (!current) this.read(stackId);
-        else if (fence.retries++ < READ_RETRIES) setTimeout(() => this.read(stackId), RETRY_MS);
+        else if (fence.retries++ < READ_RETRIES) { const generation = fence.generation; setTimeout(() => this.read(stackId, generation), RETRY_MS); }
+      } else if (action.type === "setState" && event.query.state.fetchStatus === "idle") {
+        // A cancelled read (an optimistic write cancels the stack query) reverts without publishing.
+        this.read(stackId);
       }
     });
   }
@@ -70,9 +75,9 @@ class SettlementFences {
   }
 
   /** Requests a stack read unless one is in flight; its completion is handled by the cache events above. */
-  private read(stackId: string) {
+  private read(stackId: string, generation?: number) {
     const fence = this.fences.get(stackId);
-    if (!fence?.fenced || this.client.getQueryState(queryKeys.stack(stackId))?.fetchStatus === "fetching") return;
+    if (!fence?.fenced || (generation !== undefined && fence.generation !== generation) || this.client.getQueryState(queryKeys.stack(stackId))?.fetchStatus === "fetching") return;
     void this.client.refetchQueries({ queryKey: queryKeys.stack(stackId), exact: true }, { cancelRefetch: false });
   }
 
