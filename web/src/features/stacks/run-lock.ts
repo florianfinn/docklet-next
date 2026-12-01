@@ -2,74 +2,111 @@
 // Revision: 415aab944aab16ebb25aac1abc6572c2c181720c
 // Retrieved: 2026-12-01
 // License: Apache-2.0
-// Deviations: Original settlement lock for stack lifecycle actions.
+// Deviations: Original settlement fence for stack lifecycle actions.
 
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore } from "react";
+import type { DockletAdapter } from "@/data/adapter";
+import { useActionRuns } from "@/data/live";
 import { queryKeys } from "@/data/query-keys";
 import { useAdapter } from "@/data/use-adapter";
+import type { ActionStatus } from "@/domain/model";
 
-/** Post-settlement reads requested before the lock waits for any later publication. */
-const READ_ATTEMPTS = 3;
+const ACTIVE: ReadonlySet<ActionStatus> = new Set<ActionStatus>(["queued", "running"]);
+/** Failed post-settlement reads retried before the fence waits for any later qualifying read. */
+const READ_RETRIES = 3;
 const RETRY_MS = 1_000;
+/** An observed active run is re-confirmed at this interval, so a lost observation cannot pin the lock. */
+const CONFIRM_MS = 30_000;
 
-type Settlement = { id: string; settling: boolean; after?: number };
+type Fence = { generation: number; fenced: boolean; fetchGeneration: number; retries: number };
 
 /**
- * A stack read taken while a run stops or removes containers can still be
- * published after the run settles (a read joined at settlement, or a refresh
- * owner's last repeat) and flip Start and Stop. After each settled run of the
- * stack, Start, Stop and Restart stay locked until a stack read that started
- * after the settlement has published and no read is in flight. While a run is
- * active, the run gate already joins or refuses lifecycle starts.
- * `blocked()` answers synchronously, so a click in the same task as the
- * settlement notice cannot slip through before the disabled state renders.
+ * Settlement fences per stack, owned outside the header so a remount or a
+ * later route visit sees them. A terminal notice starts a new generation and
+ * fences the stack. Only a non-manual successful publication of a stack fetch
+ * that started in the current generation releases it: a fetch that started
+ * before the settlement (joined at the notice, or published by a refresh
+ * owner's last repeat) cannot, nor can an optimistic cache write.
+ */
+class SettlementFences {
+  private readonly fences = new Map<string, Fence>();
+  private readonly listeners = new Set<() => void>();
+  private readonly client: QueryClient;
+
+  constructor(client: QueryClient, adapter: DockletAdapter) {
+    this.client = client;
+    adapter.subscribeStackTerminals?.(({ stackId }) => this.settle(stackId));
+    client.getQueryCache().subscribe((event) => {
+      const [root, stackId] = event.query.queryKey as unknown[];
+      if (root !== "stack" || typeof stackId !== "string") return;
+      if (event.type === "removed") { if (this.fences.delete(stackId)) this.emit(); return; }
+      if (event.type !== "updated") return;
+      const fence = this.fences.get(stackId);
+      if (!fence) return;
+      const action = event.action;
+      if (action.type === "fetch") { fence.fetchGeneration = fence.generation; return; }
+      if (!fence.fenced) return;
+      const current = fence.fetchGeneration === fence.generation;
+      if (action.type === "success" && !action.manual) {
+        if (current) { fence.fenced = false; this.emit(); } else this.read(stackId);
+      } else if (action.type === "error") {
+        if (!current) this.read(stackId);
+        else if (fence.retries++ < READ_RETRIES) setTimeout(() => this.read(stackId), RETRY_MS);
+      }
+    });
+  }
+
+  fenced(stackId: string): boolean { return this.fences.get(stackId)?.fenced ?? false; }
+
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+
+  private settle(stackId: string) {
+    const previous = this.fences.get(stackId);
+    const fence: Fence = { generation: (previous?.generation ?? 0) + 1, fenced: true, fetchGeneration: previous?.fetchGeneration ?? 0, retries: 0 };
+    this.fences.set(stackId, fence);
+    this.emit();
+    if (this.client.getQueryState(queryKeys.stack(stackId))?.fetchStatus !== "fetching") this.read(stackId);
+  }
+
+  /** Requests a stack read unless one is in flight; its completion is handled by the cache events above. */
+  private read(stackId: string) {
+    const fence = this.fences.get(stackId);
+    if (!fence?.fenced || this.client.getQueryState(queryKeys.stack(stackId))?.fetchStatus === "fetching") return;
+    void this.client.refetchQueries({ queryKey: queryKeys.stack(stackId), exact: true }, { cancelRefetch: false });
+  }
+
+  private emit() { this.listeners.forEach((listener) => listener()); }
+}
+
+const owners = new WeakMap<QueryClient, WeakMap<DockletAdapter, SettlementFences>>();
+function fencesFor(client: QueryClient, adapter: DockletAdapter): SettlementFences {
+  let byAdapter = owners.get(client);
+  if (!byAdapter) owners.set(client, byAdapter = new WeakMap());
+  let fences = byAdapter.get(adapter);
+  if (!fences) byAdapter.set(adapter, fences = new SettlementFences(client, adapter));
+  return fences;
+}
+
+/**
+ * Start, Stop and Restart of a stack are locked while one of its runs is
+ * observed active and, after each settled run, until a stack read that started
+ * after the settlement has published. `blocked()` answers synchronously at
+ * click time, so a click in the task of a settlement notice cannot slip
+ * through before the disabled state renders.
  */
 export function useStackRunLock(stackId: string): { locked: boolean; blocked: () => boolean } {
   const client = useQueryClient();
   const adapter = useAdapter();
-  const fetching = useIsFetching({ queryKey: queryKeys.stack(stackId), exact: true }) > 0;
-  const updatedAt = client.getQueryState(queryKeys.stack(stackId))?.dataUpdatedAt ?? 0;
-  const [settlement, setSettlement] = useState<Settlement>({ id: stackId, settling: false });
-  const pending = useRef<Settlement>(settlement);
-  let current = settlement;
-  if (current.id !== stackId) current = { id: stackId, settling: false };
-  else if (current.settling && current.after !== undefined && updatedAt > current.after && !fetching) current = { id: stackId, settling: false };
-  if (current !== settlement) setSettlement(current);
-
+  const fences = fencesFor(client, adapter);
+  const fenced = useSyncExternalStore(fences.subscribe, () => fences.fenced(stackId), () => fences.fenced(stackId));
+  const active = useActionRuns().find((run) => run.stackId === stackId && ACTIVE.has(run.status));
+  const runId = active?.id, hostId = active?.hostId;
   useEffect(() => {
-    pending.current = current;
-  });
-
-  useEffect(() => adapter.subscribeStackTerminals?.((target) => {
-    if (target.stackId !== stackId) return;
-    const next = { id: stackId, settling: true };
-    pending.current = next;
-    setSettlement(next);
-  }), [adapter, stackId]);
-
-  const settling = current.settling;
-  const reading = current.after === undefined;
-  useEffect(() => {
-    if (!settling || !reading) return;
-    let live = true;
-    const key = queryKeys.stack(stackId);
-    void (async () => {
-      // Joins whatever read is in flight now; it may have started before the settlement.
-      await client.refetchQueries({ queryKey: key, exact: true }, { cancelRefetch: false });
-      if (!live) return;
-      // Every read started from here on began after the settlement.
-      const after = Date.now();
-      setSettlement((state) => (state.id === stackId && state.settling ? { ...state, after } : state));
-      for (let attempt = 0; attempt < READ_ATTEMPTS && live; attempt++) {
-        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-        if (!live) return;
-        await client.refetchQueries({ queryKey: key, exact: true }, { cancelRefetch: false });
-        if ((client.getQueryState(key)?.dataUpdatedAt ?? 0) > after) return;
-      }
-    })();
-    return () => { live = false; };
-  }, [client, stackId, settling, reading]);
-
-  return { locked: settling, blocked: () => pending.current.id === stackId && pending.current.settling };
+    if (!runId || !hostId || !adapter.confirmRun) return;
+    const timer = setInterval(() => { void adapter.confirmRun!(hostId, runId).catch(() => undefined); }, CONFIRM_MS);
+    return () => clearInterval(timer);
+  }, [adapter, runId, hostId]);
+  const locked = fenced || !!active;
+  return { locked, blocked: () => fences.fenced(stackId) || !!active };
 }

@@ -6,7 +6,7 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { expect, it } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
@@ -25,19 +25,20 @@ const enabled = (name: string) => actions().queryAllByRole("button", { name }).s
 const anyEnabled = () => enabled("Stop") || enabled("Start") || enabled("Restart");
 
 /** Reports each published stack detail synchronously, before the fetch's promise resolves. */
-function Publications({ onPublish }: { onPublish: (stack: StackDetail) => void }) {
+function Publications({ onPublish, onClient }: { onPublish: (stack: StackDetail) => void; onClient: (client: QueryClient) => void }) {
   const client = useQueryClient();
+  onClient(client);
   useEffect(() => client.getQueryCache().subscribe((event) => {
     if (event.type === "updated" && event.action.type === "success" && JSON.stringify(event.query.queryKey) === JSON.stringify(queryKeys.stack("0~project"))) onPublish(event.query.state.data as StackDetail);
   }), [client, onPublish]);
   return null;
 }
 
-// #743: a stack read taken while `down` removes containers can be published
-// after the run settled and show a running member again. Start, Stop and
-// Restart stay locked until a read that started after the settlement has
-// published, also when the admission receipt is already terminal; the next
-// click then sends `up`, never a second `down`.
+// #743: a stack read that started before the run settled (here: while `down`
+// removes containers) can be published after the settlement and show a running
+// member again. Start, Stop and Restart stay locked until a read that started
+// after the settlement has published, also when the admission receipt is
+// already terminal; the next click then sends `up`, never a second `down`.
 it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settled Stop, never a second down (%s terminal)", async (terminal) => {
   setAppLocale("en-US");
   const f = hardeningFixture(); f.inventory.state.hostIds = ["0"];
@@ -47,6 +48,7 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
   let gate: ReturnType<typeof deferred<void>> | undefined;
   const later = deferred<void>();
   let stalePublished = false;
+  let client: QueryClient | undefined;
   // The first publication of the removing state holds every read that starts after it.
   const onPublish = (stack: StackDetail) => {
     if (mode !== "removing" || stalePublished || !stack.services.some((service) => service.state === "unknown")) return;
@@ -70,13 +72,14 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
     body.data = body.data.map((row: Record<string, unknown>) => ({ ...row, state: "removing" }));
     return Response.json(body);
   });
-  const view = renderRoutes([{ element: <AppShell />, children: [{ path: "/stacks/:stackId", element: <><StackPage /><Publications onPublish={onPublish} /></> }] }], ["/stacks/0~project"], f.adapter);
+  const view = renderRoutes([{ element: <AppShell />, children: [{ path: "/stacks/:stackId", element: <><StackPage /><Publications onPublish={onPublish} onClient={(value) => { client = value; }} /></> }, { path: "/elsewhere", element: <h1>Elsewhere</h1> }] }], ["/stacks/0~project"], f.adapter);
   try {
     await screen.findByRole("heading", { name: "app", level: 1 });
     await waitFor(() => expect(enabled("Stop")).toBe(true));
     const ended = new Promise<void>((resolve) => { const off = f.adapter.subscribeStackTerminals!(() => { off(); resolve(); }); });
-    // Reads requested from now on wait until the settlement has been observed.
+    // A stack read that starts before the settlement waits; its answer is published after it.
     const first = deferred<void>(); gate = first;
+    void client!.refetchQueries({ queryKey: queryKeys.stack("0~project"), exact: true });
     await userEvent.click(actions().getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(posts(f, "down")).toBe(1));
     if (terminal === "stream") {
@@ -86,10 +89,19 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
     await ended;
     await waitFor(() => expect(anyEnabled()).toBe(false));
 
-    // The reads joined at the settlement answer while containers are still being removed, and publish.
+    // The read that started before the settlement answers while containers are still being removed, and publishes.
     mode = "removing"; gate = undefined; first.resolve();
     await waitFor(() => expect(stalePublished).toBe(true));
     await waitFor(() => expect(screen.getAllByText("Unknown").length > 0).toBe(true));
+    expect(anyEnabled()).toBe(false);
+    // An optimistic cache write (labels, auto-update) is no stack read and cannot release the fence.
+    act(() => { client!.setQueryData(queryKeys.stack("0~project"), (old: unknown) => old && { ...(old as object) }); });
+    expect(anyEnabled()).toBe(false);
+    // Leaving and returning while the post-settlement read is pending keeps the fence.
+    await act(async () => { await view.router.navigate("/elsewhere"); });
+    await screen.findByRole("heading", { name: "Elsewhere" });
+    await act(async () => { await view.router.navigate("/stacks/0~project"); });
+    await screen.findByRole("heading", { name: "app", level: 1 });
     expect(anyEnabled()).toBe(false);
 
     // A read started after that publication answers with the removed containers.

@@ -199,6 +199,12 @@ const (
 	outsideScanDepth  = 64
 )
 
+// outsideMergeKey mirrors the YAML decoder's merge-key predicate: a scalar key
+// tagged !!merge, which a plain unquoted "<<" resolves to.
+func outsideMergeKey(key *yaml.Node) bool {
+	return key.Kind == yaml.ScalarNode && key.ShortTag() == "!!merge"
+}
+
 // Compose rejects some external inputs before returning dependency metadata.
 // Classify those literal paths before loading, without reading their contents.
 // A document whose aliases exceed the walk's bounds is refused as unparsable.
@@ -236,35 +242,41 @@ func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool,
 		}
 		return node
 	}
-	// entries visits a mapping's effective keys with YAML merge precedence:
-	// explicit keys first, then merged mappings in order; the first key wins.
+	// entries visits a mapping's effective keys as the Compose YAML decoder
+	// merges them: explicit keys first, then the sources of the last merge
+	// directive in order; the first occurrence of a key wins. Every inspected
+	// key and source is charged, and the walk stops as soon as it is exhausted.
 	var entries func(node *yaml.Node, depth int, seen map[string]bool, visit func(string, *yaml.Node) bool) bool
 	entries = func(node *yaml.Node, depth int, seen map[string]bool, visit func(string, *yaml.Node) bool) bool {
 		node = resolve(node, depth)
 		if node == nil || node.Kind != yaml.MappingNode || !step(depth) {
 			return false
 		}
+		var directive *yaml.Node
 		for i := 0; i+1 < len(node.Content); i += 2 {
-			if key := node.Content[i].Value; key != "<<" && !seen[key] {
-				seen[key] = true
-				if visit(key, node.Content[i+1]) {
+			if !step(depth) {
+				return false
+			}
+			key := node.Content[i]
+			if outsideMergeKey(key) {
+				directive = node.Content[i+1]
+			} else if !seen[key.Value] {
+				seen[key.Value] = true
+				if visit(key.Value, node.Content[i+1]) {
 					return true
 				}
 			}
 		}
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			if node.Content[i].Value != "<<" {
-				continue
-			}
-			merged := resolve(node.Content[i+1], depth+1)
-			if merged != nil && merged.Kind == yaml.SequenceNode {
-				for _, item := range merged.Content {
-					if entries(item, depth+1, seen, visit) {
-						return true
-					}
-				}
-			} else if entries(merged, depth+1, seen, visit) {
-				return true
+		if directive == nil {
+			return false
+		}
+		sources := []*yaml.Node{resolve(directive, depth+1)}
+		if sources[0] != nil && sources[0].Kind == yaml.SequenceNode {
+			sources = sources[0].Content
+		}
+		for _, source := range sources {
+			if exhausted || !step(depth+1) || entries(source, depth+1, seen, visit) {
+				return !exhausted
 			}
 		}
 		return false

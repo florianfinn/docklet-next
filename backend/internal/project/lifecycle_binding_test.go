@@ -251,6 +251,8 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 		"merged anchor":    {compose: "x-defaults: &defaults\n  env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "    env_file: service.env\n", "    <<: *defaults\n", 1), want: "../shared.env"},
 		"aliased value":    {compose: "x-files: &files\n  - path: ../shared.env\n" + strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: *files", 1), want: "../shared.env"},
 		// A service merged in at the services level is a service Compose loads.
+		// The YAML decoder merges any key tagged !!merge, not only a plain "<<".
+		"tagged merge":   {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  !!merge more: *more\n", 1), want: "../shared.env"},
 		"merged service": {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  <<: *more\n", 1), want: "../shared.env"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -270,13 +272,21 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 }
 
 // #745 review R-4: the raw-node walk runs before Compose validates aliases, so
-// cyclic or exponentially expanding aliases end the walk as unparsable.
+// cyclic, exponentially expanding or repeatedly scanned wide aliases end the
+// walk as unparsable.
 func TestOutsideProjectScanBoundsAliases(t *testing.T) {
 	bomb := "x-0: &a0 [./service.env]\n"
 	for i := 1; i <= 20; i++ {
 		bomb += fmt.Sprintf("x-%d: &a%d [*a%d, *a%d]\n", i, i, i-1, i-1)
 	}
+	var wide strings.Builder
+	wide.WriteString("x-wide: &wide\n")
+	for i := 0; i < 60000; i++ {
+		fmt.Fprintf(&wide, "  k%d: v\n", i)
+	}
 	for name, compose := range map[string]string{
+		// Every inspected key counts: two services merging one wide source exceed the budget.
+		"wide merge":  wide.String() + "services:\n  app:\n    <<: *wide\n    image: registry.example.com/app:1.0.0\n  web:\n    <<: *wide\n    image: registry.example.com/web:1.0.0\n",
 		"cyclic":      "services:\n  app:\n    image: registry.example.com/app:1.0.0\n    env_file: &loop [*loop]\n",
 		"exponential": bomb + "services:\n  app:\n    image: registry.example.com/app:1.0.0\n    env_file: *a20\n",
 	} {
