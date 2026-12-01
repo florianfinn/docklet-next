@@ -53,7 +53,7 @@ export interface UpdateJobTarget {
 
 type WireEligibility = import("@/api/generated/schema").components["schemas"]["UpdaterUpdateEligibility"];
 export type UpdateEligibility = Omit<WireEligibility, "services"> & { services: NonNullable<WireEligibility["services"]> };
-export interface UpdateCheckResult { hasUpdate: boolean; version?: string }
+export interface UpdateCheckResult { hasUpdate: boolean; version?: string; state?: import("./model").UpdateInfo["state"] }
 export interface UpdatesApi {
   getUpdateEligibility?(stackId: string): Promise<UpdateEligibility>;
   checkContainerUpdate?(id: string): Promise<UpdateCheckResult>;

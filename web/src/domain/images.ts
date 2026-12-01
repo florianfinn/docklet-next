@@ -1,7 +1,7 @@
 // Docker images per host. Consumers are derived from the containers that
 // reference an image, so stacks, containers and images always agree.
 
-import type { ContainerState, InventoryObservation, SecurityCounts, UpdateInfo } from "./model";
+import type { ContainerState, InventoryObservation, RebuildAdvice, SecurityCounts, UpdateInfo } from "./model";
 
 export interface ImageConsumer {
   containerId: string;
@@ -113,6 +113,7 @@ export interface ImagePruneHostReport {
 }
 export interface ImagePruneResult { hosts: ImagePruneHostReport[] }
 export interface ImageUpdateObservation {
+  rebuildAdvice?: RebuildAdvice;
   state: "unchecked" | "current" | "version" | "rebuild" | "local" | "unknown" | "error";
   checkedAt?: string;
   currentVersion?: string;

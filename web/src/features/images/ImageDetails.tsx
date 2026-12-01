@@ -160,9 +160,9 @@ export function ImageDetails({ id, image, host, onClose, onPull, onRemove }: Ima
                 </Section>
                 <Separator />
                 <Section title={td("update")}>
-                  {image.updateObservation ? <ImageUpdate image={image} detail /> : image.update ? (
+                  {image.updateObservation ? <ImageUpdate image={image} detail onNavigate={onClose} /> : image.update ? (
                     <div className="overflow-hidden rounded-xl border">
-                      <UpdatePanel update={image.update} />
+                      <UpdatePanel update={image.update} onNavigate={onClose} />
                       {hasUpdate(image.update) && user && (
                         <div className="border-t bg-muted/30 p-2.5">
                           <Button asChild size="sm" variant="secondary" className="w-full">
@@ -208,9 +208,10 @@ export function ImageDetails({ id, image, host, onClose, onPull, onRemove }: Ima
 
 function SecurityDetails({ image, onClose }: { image: DockerImage; onClose: () => void }) {
   const live = useImageSecurity(image), td = useTranslations("images.details"), ts = useTranslations("security");
+  const canReadSecurity = useCapability("getSecurity").available;
   return <div className="flex flex-col gap-2">
     {live.unavailable ? <p>{ts("scanUnavailable")}</p> : live.counts ? <div className="flex flex-wrap gap-2">{(["critical", "high", "medium", "low", "unknown"] as const).map((k) => <ToneBadge key={k} tone={k === "critical" ? "err" : k === "high" ? "orange" : "gray"}>{ts(`severities.${k}`)} {live.counts?.[k] ?? 0}</ToneBadge>)}</div> : <p>{live.notScanned ? ts("notScanned") : td("securityNone")}</p>}
     {live.platform && <p className="text-xs">{ts("scannedPlatform", { platform: live.platform })}</p>}<p className="text-xs text-muted-foreground">{ts("notCovered")}</p>
-    <ScanImageButton image={image} /><Link to="/security?tab=images" onClick={onClose}>{td("securityOpen")}</Link>
+    <ScanImageButton image={image} />{canReadSecurity && <Link to="/security?tab=images" onClick={onClose}>{td("securityOpen")}</Link>}
   </div>;
 }

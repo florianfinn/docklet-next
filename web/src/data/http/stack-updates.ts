@@ -56,7 +56,7 @@ export function createStackUpdates({ baseUrl, client, capability, generation, ch
     async getContainerUpdatePolicy(id) { const s = stack(id); return policy(await request("getAutoUpdatePolicy", { kind: "container", id }, `policies/container/${s.path}`), s.host, s.raw, "container"); },
     async saveContainerUpdatePolicy(id, mode, expectedRevision, window) { const s = stack(id); return save(async () => policy(await request(mode === "scheduled" ? "setAutoUpdateApply" : "setAutoUpdate", { kind: "container", id }, `policies/container/${s.path}`, "PUT", { mode, expectedRevision, ...(mode === "scheduled" ? { window } : {}) }, ["getAutoUpdatePolicy"]), s.host, s.raw, "container")); },
     async getSystemImageHints(host) { return hints(await request("listSystemComponents", { kind: "host", id: host }, "system-image-hints")); },
-    async checkContainerUpdate(id) { const s = stack(id); try { const info = observation(await request("installContainerUpdate", { kind: "container", id }, `containers/${s.path}/check`, "POST")); return { hasUpdate: info.hasUpdate, version: info.latestVersion || info.currentVersion }; } finally { changed(); } },
+    async checkContainerUpdate(id) { const s = stack(id); try { const info = observation(await request("installContainerUpdate", { kind: "container", id }, `containers/${s.path}/check`, "POST")); return { state: info.state, hasUpdate: info.hasUpdate, version: info.latestVersion || info.currentVersion }; } finally { changed(); } },
     async checkStackUpdates(id) { const s = stack(id); try { return checkResult(await request("checkUpdates", s.ref, `projects/${s.path}/check`, "POST")); } finally { changed(); } },
   };
 }

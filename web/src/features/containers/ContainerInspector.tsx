@@ -13,7 +13,7 @@ import { ContainerMemory } from "@/shared/components/container-memory";
 import { Meter } from "@/shared/components/meter";
 import { SimulationBadge } from "@/shared/components/simulation-badge";
 import { IconTile, ToneBadge } from "@/shared/components/tone";
-import { UpdatePanel } from "@/shared/components/updates/update-panel";
+import { ContainerUpdatePanel } from "./ContainerUpdatePanel";
 import { Button } from "@/shared/ui/button";
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Separator } from "@/shared/ui/separator";
@@ -100,12 +100,7 @@ export function ContainerInspector({ container: c, host, onClose }: InspectorPro
                   </div>
                 </section>
                 <section className="overflow-hidden rounded-xl border">
-                  <UpdatePanel
-                    update={c.update}
-                    actions={
-                      {}
-                    }
-                  />
+                  <ContainerUpdatePanel container={c} onNavigate={onClose} />
                 </section>
                 <Separator />
                 <ContainerFacts c={c} host={host} />
