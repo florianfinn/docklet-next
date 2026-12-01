@@ -44,6 +44,8 @@ it.each([
     expect(chip.querySelector("svg.lucide-hammer") !== null).toBe(true);
     // #747: nothing opens from the image row, so its badge shows no pointer.
     expect(chip.classList.contains("cursor-pointer")).toBe(id !== "image-chip");
+    // Sandbox A5: the image row is clickable, so the badge sets its own default cursor.
+    expect(chip.classList.contains("cursor-default")).toBe(id === "image-chip");
     if (id === "container-chip" || id === "stack-chip") expect(within(screen.getByTestId(id)).getByRole("button").getAttribute("aria-label")).toContain(title);
   }
   view.unmount();
