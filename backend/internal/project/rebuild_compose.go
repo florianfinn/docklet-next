@@ -7,13 +7,16 @@
 package project
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/containerd/platforms"
+	"github.com/moby/moby/client"
 
 	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
@@ -76,7 +79,7 @@ func (s *ProjectService) rebuildProjectPathInternal(ctx context.Context, dir str
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		return ""
 	}
-	if mapper := s.projectPathMapper(ctx); mapper != nil {
+	if mapper := s.rebuildPathMapperInternal(ctx); mapper != nil {
 		mapped, ok, err := mapper.ContainerToHost(dir)
 		if err != nil || !ok {
 			return ""
@@ -138,6 +141,39 @@ func (s *ProjectService) attachRebuildAdviceInternal(ctx context.Context, detail
 // serviceImageInternal returns the image ID and platform shared by every runtime
 // container of the service, or "" when there is none, replicas differ, or a
 // collapsed entry records that its replicas differ.
+// rebuildPathMapperInternal resolves the same mapping as projectPathMapper but only
+// reads: it never creates the configured projects root during an inventory read.
+func (s *ProjectService) rebuildPathMapperInternal(ctx context.Context) *projects.PathMapper {
+	const defaultDir = "/app/data/projects"
+	configured := defaultDir
+	if s.settingsService != nil {
+		configured = cmp.Or(strings.TrimSpace(s.settingsService.GetStringSetting(ctx, "projectsDirectory", defaultDir)), defaultDir)
+	}
+	containerDir := projects.ResolveConfiguredContainerDirectory(configured, defaultDir)
+	if parts := strings.SplitN(configured, ":", 2); len(parts) == 2 && !projects.IsWindowsDrivePath(configured) && strings.HasPrefix(parts[0], "/") {
+		if host := strings.TrimSpace(parts[1]); host != "" {
+			mapper := projects.NewPathMapper(containerDir, filepath.Clean(host))
+			if mapper.IsNonMatchingMount() {
+				return mapper
+			}
+			return nil
+		}
+	}
+	var dockerClient *client.Client
+	if s.dockerService != nil {
+		dockerClient, _ = s.dockerService.GetClient(ctx)
+	}
+	mounts, err := projects.GetCurrentContainerMounts(ctx, dockerClient)
+	if err != nil || len(mounts) == 0 {
+		return nil
+	}
+	mapper := projects.NewPathMapperFromMounts(mounts)
+	if mapper.IsNonMatchingMount() {
+		return mapper
+	}
+	return nil
+}
+
 func serviceImageInternal(services []projecttypes.RuntimeService, name string) (string, string) {
 	id, platform, found := "", "", false
 	for _, service := range services {

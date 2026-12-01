@@ -157,3 +157,28 @@ func TestProjectDetailsMergeRebuildAdviceThroughTheRealEnrichment(t *testing.T) 
 		require.Nil(t, info.RebuildAdvice, ref)
 	}
 }
+
+// The stack directory is translated to the host side without creating anything: a
+// configured projects root that is missing stays missing after the guidance read.
+func TestRebuildComposeTranslatesWithoutWriting(t *testing.T) {
+	ctx := t.Context()
+	svc, db, projectsDir := setupProjectDestroyTestService(t)
+	projectPath := filepath.Join(projectsDir, "demo")
+	require.NoError(t, os.MkdirAll(projectPath, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte("services:\n  app:\n    build: .\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "Dockerfile"), []byte("FROM scratch\n"), 0o600))
+	dirName := "demo"
+	proj := Project{ID: "demo-id", Name: "demo", DirName: &dirName, Path: projectPath, Status: ProjectStatusRunning}
+	require.NoError(t, db.Create(&proj).Error)
+	svc.refreshProjectImageRefs(ctx, &proj)
+	labels := map[string]string{"com.docker.compose.project": "demo", "com.docker.compose.service": "app"}
+
+	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", projectsDir+":/srv/host-projects"))
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "build", Project: "demo", Service: "app", ProjectPath: "/srv/host-projects/demo"}, svc.RebuildCompose(ctx, labels, "demo-app"), "the command names the host side of the mapped directory")
+
+	missing := filepath.Join(t.TempDir(), "absent-root")
+	require.NoError(t, svc.settingsService.SetStringSetting(ctx, "projectsDirectory", missing+":/srv/host-projects"))
+	require.Equal(t, &imagetypes.RebuildCompose{Source: "external", Project: "demo", Service: "app"}, svc.RebuildCompose(ctx, labels, "demo-app"), "a directory outside the mapping gets no path")
+	_, err := os.Stat(missing)
+	require.True(t, os.IsNotExist(err), "the guidance read creates no directory")
+}

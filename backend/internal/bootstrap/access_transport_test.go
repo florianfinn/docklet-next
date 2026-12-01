@@ -64,6 +64,10 @@ type m15Transport struct {
 	baselineBody atomic.Value
 	// inventory, when set, serves container and image reads with real agent handlers.
 	inventory atomic.Pointer[http.Handler]
+	// listFailure makes the project list answer like an unavailable agent.
+	listFailure atomic.Bool
+	// discovered adds a runtime-only stack row with advice to the project list.
+	discovered atomic.Bool
 	// overlay, when set, is the hub's origin overlay for container inventory.
 	overlay atomic.Pointer[func(context.Context, string, []byte) ([]byte, error)]
 }
@@ -109,7 +113,17 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 		if r.URL.Path == "/api/environments/0/projects" {
 			advised := &imageDTO.UpdateInfo{State: "local", RebuildAdvice: &imageDTO.RebuildAdvice{ImageID: "sha256:advised", FindingCount: 3, HighestSeverity: "CRITICAL"}}
 			updates := &projectDTO.UpdateInfo{Status: "up_to_date", ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{"web": {ImageRef: "example-app:latest", UpdateInfo: advised}}}
-			_ = json.NewEncoder(w).Encode(base.Paginated[projectDTO.Details]{Success: true, Data: []projectDTO.Details{{ID: "foreign", Name: "Alpha"}, {ID: "project-uuid", Name: "Zebra", ComposeNamePeers: []string{"foreign-private-name"}, UpdateInfo: updates}}})
+			if x.listFailure.Load() {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(503)
+				_, _ = w.Write([]byte(`{"success":false,"code":"agent.unavailable"}`))
+				return
+			}
+			rows := []projectDTO.Details{{ID: "foreign", Name: "Alpha"}, {ID: "project-uuid", Name: "Zebra", ComposeNamePeers: []string{"foreign-private-name"}, UpdateInfo: updates}}
+			if x.discovered.Load() {
+				rows = append(rows, projectDTO.Details{ID: "compose:runtime-only", Name: "runtime-only", IsDiscovered: true, UpdateInfo: updates})
+			}
+			_ = json.NewEncoder(w).Encode(base.Paginated[projectDTO.Details]{Success: true, Data: rows})
 			return
 		}
 		if r.URL.Path == "/api/environments/0/projects/project-uuid" {

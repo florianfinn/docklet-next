@@ -215,7 +215,9 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
   middleware sets the same flag from the caller's permissions. The decorator
   attaches nothing when the flag is set. The inventory snapshot key includes the
   flag for every inventory suffix, so a restricted caller never receives a body
-  produced for an administrator, live or replayed. Agents up to contract 28 never
+  produced for an administrator, live or replayed. The assigned-project list of
+  simple users strips advice and has no snapshot: during an agent outage it
+  fails closed with `access.unavailable`. Agents up to contract 28 never
   emit advice, so they need no header support.
 - **Compose mapping**, attached only in container details, from Docklet-owned
   data only (no model load, no label path, no file read):
@@ -224,7 +226,8 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
     outputs that row recorded from the project's own model
     (`build_image_refs_json`) → `source: build`, `project`, `service` and
     `projectPath` = the row's directory as seen on the host. The directory must
-    exist and, where a path mapper is configured, translate.
+    exist and, where a path mapper is configured, translate; the translation
+    only reads and never creates the projects root.
   - Same row, image reference among the row's recorded image references →
     `source: image`.
   - No matching row, an image reference the row does not record, or a build
@@ -369,6 +372,9 @@ the field; the UI shows plain `local`.
   references its model recorded, compared as strings with the container's
   image reference; the command carries no file arguments.
 - AUTO-14 Replica platforms are compared canonically.
+- AUTO-15 The assigned-project list keeps failing closed during an agent
+  outage; it has no snapshot to replay.
+- AUTO-16 The advice path resolves the host mapping read-only.
 - AUTO-8 Advice is hidden from callers without `vulnerabilities:read`
   (header and snapshot key as for peer names).
 - AUTO-9 Container rows of a local image are written as checked local for the

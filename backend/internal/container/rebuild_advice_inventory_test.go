@@ -161,6 +161,11 @@ func TestRebuildAdviceFailureLeavesInventoryIntact(t *testing.T) {
 	rows, _, err := images.ListImagesPaginated(t.Context(), pagination.QueryParams{Limit: -1})
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
+	for _, row := range rows {
+		require.NotNil(t, row.UpdateInfo, row.ID)
+		require.Equal(t, "local", row.UpdateInfo.State, "image %s keeps its base state", row.ID)
+		require.Nil(t, row.UpdateInfo.RebuildAdvice, "image %s carries no advice after a failed evidence read", row.ID)
+	}
 	listed, err := containers.ListContainersPaginated(t.Context(), pagination.QueryParams{Limit: -1, Filters: map[string]string{}}, true, true, true, "")
 	require.NoError(t, err)
 	require.Len(t, listed.Items, 2)

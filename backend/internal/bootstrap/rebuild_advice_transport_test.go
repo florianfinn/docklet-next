@@ -27,10 +27,13 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
+	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability/children/query"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/cookie"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
+	authDTO "github.com/florianfinn/docklet-next/types/auth"
+	userDTO "github.com/florianfinn/docklet-next/types/user"
 	"github.com/labstack/echo/v5"
 	dockercontainer "github.com/moby/moby/api/types/container"
 	dockerimage "github.com/moby/moby/api/types/image"
@@ -166,6 +169,74 @@ func TestRebuildAdviceRealAgentInventoryDirectAndEdge(t *testing.T) {
 			})
 			x.inventory.Store(&down)
 			check("replay")
+		})
+	}
+}
+
+func projectAdviceInternal(t *testing.T, body string) map[string]bool {
+	t.Helper()
+	var list struct {
+		Data []struct {
+			ID         string `json:"id"`
+			UpdateInfo *struct {
+				ServiceUpdates map[string]struct {
+					UpdateInfo *struct {
+						RebuildAdvice json.RawMessage `json:"rebuildAdvice"`
+					} `json:"updateInfo"`
+				} `json:"serviceUpdates"`
+			} `json:"updateInfo"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &list), body)
+	out := map[string]bool{}
+	for _, row := range list.Data {
+		advised := false
+		if row.UpdateInfo != nil {
+			for _, service := range row.UpdateInfo.ServiceUpdates {
+				advised = advised || (service.UpdateInfo != nil && len(service.UpdateInfo.RebuildAdvice) > 0)
+			}
+		}
+		out[row.ID] = advised
+	}
+	return out
+}
+
+// The project list carries managed and runtime-only rows with advice live and on
+// replay; the assigned list strips advice live and fails closed while the agent is
+// away, because it has no snapshot to serve.
+func TestRebuildAdviceProjectListReplayDirectAndEdge(t *testing.T) {
+	for _, mode := range []string{"direct", "edge"} {
+		t.Run(mode, func(t *testing.T) {
+			x := newM15Transport(t, mode)
+			x.discovered.Store(true)
+			f := x.fixture
+			u, err := f.users.CreateUser(t.Context(), &user.User{Username: "viewer"})
+			require.NoError(t, err)
+			require.NoError(t, f.users.SetAppAssignments(t.Context(), u.ID, []userDTO.AppAssignment{{EnvironmentID: "example", ProjectID: "project-uuid", Level: "restricted"}}))
+			tokens, err := f.svc.CompleteLogin(t.Context(), u, authDTO.SessionMeta{}, "local")
+			require.NoError(t, err)
+			list := func(browserToken string) *httptest.ResponseRecorder {
+				r := httptest.NewRequest("GET", "/api/environments/example/projects?limit=5", nil)
+				r.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: browserToken})
+				w := httptest.NewRecorder()
+				x.hub.ServeHTTP(w, r)
+				return w
+			}
+			admin := list(f.tokens.BrowserToken)
+			require.Equal(t, 200, admin.Code)
+			require.Equal(t, map[string]bool{"foreign": false, "project-uuid": true, "compose:runtime-only": true}, projectAdviceInternal(t, admin.Body.String()), "live: managed and runtime-only rows")
+			assigned := list(tokens.BrowserToken)
+			require.Equal(t, 200, assigned.Code)
+			require.Equal(t, map[string]bool{"project-uuid": false}, projectAdviceInternal(t, assigned.Body.String()), "live: the assigned list strips advice")
+
+			x.listFailure.Store(true)
+			replay := list(f.tokens.BrowserToken)
+			require.Equal(t, 200, replay.Code, replay.Body.String())
+			require.Equal(t, map[string]bool{"foreign": false, "project-uuid": true, "compose:runtime-only": true}, projectAdviceInternal(t, replay.Body.String()), "replay keeps the advice of both row kinds")
+			closed := list(tokens.BrowserToken)
+			require.Equal(t, 503, closed.Code)
+			require.Contains(t, closed.Body.String(), `"code":"access.unavailable"`)
+			require.NotContains(t, closed.Body.String(), "rebuildAdvice", "the assigned list never falls back to a stored body")
 		})
 	}
 }

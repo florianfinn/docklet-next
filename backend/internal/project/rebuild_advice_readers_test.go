@@ -117,6 +117,17 @@ func labelFilteredContainersInternal(containers []container.Summary, next http.H
 	})
 }
 
+func localState(rows []projecttypes.Details, id, service string) string {
+	for _, row := range rows {
+		if row.ID == id && row.UpdateInfo != nil {
+			if info := row.UpdateInfo.ServiceUpdates[service].UpdateInfo; info != nil {
+				return info.State
+			}
+		}
+	}
+	return ""
+}
+
 func serviceAdvice(rows []projecttypes.Details, id, service string) (found, advised bool) {
 	for _, row := range rows {
 		if row.ID != id {
@@ -172,6 +183,13 @@ func TestProjectReadersSurviveEvidenceFailure(t *testing.T) {
 		found, advised := serviceAdvice(rows, "demo-id", "app")
 		require.True(t, found, name)
 		require.False(t, advised, name)
+		require.Equal(t, "local", localState(rows, "demo-id", "app"), "%s: the managed service keeps its base state", name)
+		if name == "updates filtered" {
+			found, advised = serviceAdvice(rows, "compose:rt", "app")
+			require.True(t, found, "the runtime-only stack still joins the updates view")
+			require.False(t, advised, "the discovered local service carries no advice after a failed evidence read")
+			require.Equal(t, "local", localState(rows, "compose:rt", "app"))
+		}
 	}
 	details, err := svc.GetProjectDetails(ctx, "demo-id", projecttypes.DetailsOptions{IncludeUpdateInfo: true})
 	require.NoError(t, err)
