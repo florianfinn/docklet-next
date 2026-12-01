@@ -8,6 +8,7 @@ package updater
 
 import (
 	"context"
+	"strings"
 
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
@@ -71,17 +72,14 @@ func (s *UpdaterService) CheckPolicyContainer(ctx context.Context, env, containe
 	if err != nil {
 		return nil, err
 	}
+	if env == "0" {
+		ctx = s.beginLocalImageCheck(ctx)
+	}
 	rows, err := p.ports.targets(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	var target updateTarget
-	for _, row := range rows {
-		if row.Kind == "container" && row.ContainerID == container {
-			target = row
-			break
-		}
-	}
+	target := resolveManualContainer(rows, container)
 	if target.ContainerID == "" {
 		return nil, imageDTO.Failure("update.target-not-found", 404)
 	}
@@ -99,9 +97,22 @@ func (s *UpdaterService) CheckPolicyContainer(ctx context.Context, env, containe
 		one.TargetIdentity = target.Name
 		one, fenceErr = p.store.EnsureObservedPolicy(ctx, one)
 	}
-	check, err := p.ports.checkContainer(ctx, env, target)
+	var check *projectDTO.UpdateInfo
+	mismatch := false
+	if p.ports.manualCheckContainer != nil {
+		var projected containerCheckResult
+		projected, err = p.ports.manualCheckContainer(ctx, env, target)
+		check, mismatch = projected.UpdateInfo, projected.PlatformMismatch
+	} else {
+		check, err = p.ports.checkContainer(ctx, env, target)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if mismatch && check != nil {
+		if row, ok := check.ServiceUpdates[target.Name]; ok && row.UpdateInfo != nil {
+			return row.UpdateInfo, nil
+		}
 	}
 	if check == nil || check.Status == "failed" || check.Status == "unknown" || check.Status == "error" || check.Status == "not_pulled" {
 		return nil, imageDTO.Failure("update.check-unavailable", 503)
@@ -130,4 +141,31 @@ func (h *UpdaterHandler) CheckContainerUpdate(ctx context.Context, in *dto.Check
 		return nil, err
 	}
 	return &handlerutil.Out[*imageDTO.UpdateInfo]{Body: base.ApiResponse[*imageDTO.UpdateInfo]{Success: true, Data: info}}, nil
+}
+
+// Exact instance identities win before bounded, unambiguous hexadecimal prefixes.
+func resolveManualContainer(rows []updateTarget, id string) updateTarget {
+	for _, row := range rows {
+		if row.Kind == "container" && row.ContainerID == id {
+			return row
+		}
+	}
+	if len(id) < 12 || len(id) > 63 {
+		return updateTarget{}
+	}
+	for _, ch := range id {
+		if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
+			return updateTarget{}
+		}
+	}
+	var found updateTarget
+	for _, row := range rows {
+		if row.Kind == "container" && strings.HasPrefix(row.ContainerID, id) {
+			if found.ContainerID != "" {
+				return updateTarget{}
+			}
+			found = row
+		}
+	}
+	return found
 }
