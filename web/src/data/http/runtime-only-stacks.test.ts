@@ -43,3 +43,16 @@ it("fails on its own without touching the host's shared inventory state", async 
   await expect(r.read.listRuntimeOnlyStacks!("direct")).rejects.toThrow();
   expect(r.onState).not.toHaveBeenCalled();
 });
+
+it("drops a discovered row whose ID is not its Compose name or whose services are malformed, keeping valid siblings", async () => {
+  const bad = [
+    { id: "tracked-uuid", name: "renamed", status: "running", isDiscovered: true, runtimeServices: [runtime] },
+    { id: "compose:objects", name: "objects", status: "running", isDiscovered: true, runtimeServices: [{ ...runtime, name: { text: "web" } }] },
+    { id: "compose:ids", name: "ids", status: "running", isDiscovered: true, runtimeServices: [{ ...runtime, containerId: 7 }] },
+    { id: "compose:names", name: "names", status: "running", isDiscovered: true, runtimeServices: [{ ...runtime, containerName: 7 }] },
+    rows[0],
+  ];
+  const r = reader(() => Response.json({ success: true, data: bad, pagination: { totalItems: bad.length } }));
+  const stacks = await r.read.listRuntimeOnlyStacks!("direct");
+  expect(stacks.map((s) => s.id)).toEqual(["direct~compose:edge"]);
+});

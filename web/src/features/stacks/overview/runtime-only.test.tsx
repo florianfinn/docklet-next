@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original runtime-only stack regressions for Stacks → Updates (#724 item 1).
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -60,20 +60,20 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks"], f.adapter);
     await screen.findByRole("link", { name: `Stack ${f.template.name} öffnen` });
     expect(f.read).not.toHaveBeenCalled();
-    expect(badges()).toEqual([]);
+    expect(badges().length).toBe(0);
   });
 
   it("joins the preselected Updates filter; tracked names win on the same host only, and leaving the filter drops the rows", async () => {
     const f = await fixture();
     renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
-    expect(await screen.findByText("edge-tools")).not.toBe(null);
+    expect((await screen.findByText("edge-tools")) !== null).toBe(true);
     await waitFor(() => expect(badges().length).toBe(2));
     // The collision on the template's host is dropped; the same name on another host stays.
-    expect(screen.queryByText(f.template.name.toUpperCase())).toBe(null);
+    expect(screen.queryByText(f.template.name.toUpperCase()) === null).toBe(true);
     expect(f.read.mock.calls.map((call) => call[0])).toContain(f.otherHost);
     await userEvent.click(within(screen.getByRole("radiogroup", { name: "Statusfilter" })).getByRole("radio", { name: "Alle" }));
-    await waitFor(() => expect(badges()).toEqual([]));
-    expect(screen.queryByText("edge-tools")).toBe(null);
+    await waitFor(() => expect(badges().length).toBe(0));
+    expect(screen.queryByText("edge-tools") === null).toBe(true);
   });
 
   it.each([["keeps", false], ["discards", true]] as const)("%s a late answer depending on whether its host is still in scope", async (_, leave) => {
@@ -86,15 +86,52 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
     await waitFor(() => expect(f.read).toHaveBeenCalledWith(f.template.hostId, expect.anything()));
     if (leave) preferencesStore.set((p) => ({ ...p, hostSelection: [f.otherHost] }));
-    release([{ ...f.template, id: `${f.template.hostId}~compose:late`, name: "late-project", labels: [], runtimeOnly: true }]);
-    await late;
-    if (!leave) expect(await screen.findByText("late-project")).not.toBe(null);
-    else {
-      // The scoped list stays rendered: the other host's tracked stacks with updates are shown.
-      await waitFor(() => expect(screen.getAllByRole("link", { name: /^Stack .* öffnen$/ }).length > 0).toBe(true));
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(screen.queryByText("late-project")).toBe(null);
+    // The scoped list stays rendered: the remaining hosts' tracked stacks with updates are shown.
+    await waitFor(() => expect(screen.getAllByRole("link", { name: /^Stack .* öffnen$/ }).length > 0).toBe(true));
+    // act flushes the answer and every render it causes before the assertion.
+    await act(async () => { release([{ ...f.template, id: `${f.template.hostId}~compose:late`, name: "late-project", labels: [], runtimeOnly: true }]); await late; });
+    if (!leave) expect((await screen.findByText("late-project")) !== null).toBe(true);
+    else expect(screen.queryByText("late-project") === null).toBe(true);
+  });
+
+  it.each([["table", false], ["hosts", false], ["table", true]] as const)("shows runtime-only rows where no managed stack is in scope (%s layout, stale host %s)", async (layout, stale) => {
+    preferencesStore.set((p) => ({ ...p, stacksLayout: layout }));
+    const f = await fixture();
+    f.adapter.listStacks = async () => [];
+    if (stale) {
+      const listHosts = f.adapter.listHosts.bind(f.adapter);
+      f.adapter.listHosts = async (...args) => (await listHosts(...args)).map((h) => (h.id === f.template.hostId ? { ...h, inventory: { ...h.inventory, stale: true } } : h));
     }
+    renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
+    await waitFor(() => expect(f.read).toHaveBeenCalledWith(f.template.hostId, expect.anything()));
+    await waitFor(() => expect(screen.queryByText("edge-tools") !== null).toBe(true));
+    expect(screen.queryByText("Noch keine Stacks") === null).toBe(true);
+  });
+
+  it("compares effective Compose names and admits rows by the project's update summary", async () => {
+    const f = await fixture();
+    const tracked = await f.adapter.listStacks();
+    // The tracked stack shows its display name but runs as Compose project "beta_stack".
+    f.adapter.listStacks = async () => tracked.map((s) => (s.id === f.template.id ? { ...s, composeName: "beta_stack" } : s));
+    const quiet = tracked.find((s) => summarizeUpdates(s.services).pending === 0)!;
+    const runtime = (name: string, services = f.template.services): Stack => ({ ...f.template, id: `${f.template.hostId}~compose:${name}`, name, services, labels: [], runtimeOnly: true });
+    f.read.mockImplementation(async (hostId: string) => (hostId === f.template.hostId ? [runtime(f.template.name), runtime("beta_stack"), runtime("unproven", quiet.services)] : []));
+    renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
+    await waitFor(() => expect(f.read).toHaveBeenCalled());
+    // Same display name, different Compose project: shown. Same Compose project: the tracked stack wins.
+    await waitFor(() => expect(badges().length).toBe(2));
+    expect(screen.queryByText("unproven") !== null).toBe(true);
+    expect(screen.queryByText("beta_stack") === null).toBe(true);
+  });
+
+  it("aborts a running read when the filter is left", async () => {
+    const signals: AbortSignal[] = [];
+    const f = await fixture();
+    f.read.mockImplementation((_hostId: string, signal?: AbortSignal) => { if (signal) signals.push(signal); return new Promise<Stack[]>(() => {}); });
+    renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
+    await waitFor(() => expect(signals.length > 0).toBe(true));
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Statusfilter" })).getByRole("radio", { name: "Alle" }));
+    await waitFor(() => expect(signals.every((signal) => signal.aborted)).toBe(true));
   });
 
   it.each(["table", "hosts"] as const)("never selects, hides or acts on a runtime-only row (%s layout)", async (layout) => {
@@ -103,11 +140,11 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
     const name = await screen.findByText("edge-tools");
     const row = (name.closest("tr") ?? name.closest("li")) as HTMLElement;
-    expect(within(row).queryByRole("checkbox")).toBe(null);
-    expect(within(row).queryByRole("button", { name: /Weitere Aktionen/ })).toBe(null);
-    expect(within(row).queryByRole("link", { name: "Stack edge-tools öffnen" })).toBe(null);
+    expect(within(row).queryByRole("checkbox") === null).toBe(true);
+    expect(within(row).queryByRole("button", { name: /Weitere Aktionen/ }) === null).toBe(true);
+    expect(within(row).queryByRole("link", { name: "Stack edge-tools öffnen" }) === null).toBe(true);
     const service = f.template.services.find((s) => s.containerId)!;
-    expect(within(row).getByRole("link", { name: `Container des Dienstes ${service.name} öffnen` }).getAttribute("href")).toBe(`/containers/${encodeURIComponent(service.containerId!)}`);
+    expect(within(row).getByRole("link", { name: `Container ${service.containerName ?? service.name} des Dienstes ${service.name} öffnen` }).getAttribute("href")).toBe(`/containers/${encodeURIComponent(service.containerId!)}`);
 
     // Select all rows of the scope that contains the runtime-only row: exactly its tracked rows are selected.
     const block = layout === "hosts" ? (row.closest("[data-host-block]") as HTMLElement) : document.body;
@@ -116,7 +153,11 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     const trackedRows = within(block).getAllByRole("link", { name: /^Stack .* öffnen$/ }).length;
     const bar = await screen.findByText(/Stacks? ausgewählt$/);
     expect(Number(/^(\d+)/.exec(bar.textContent ?? "")?.[1])).toBe(trackedRows);
-    expect(within(row).queryByRole("checkbox")).toBe(null);
+    expect(within(row).queryByRole("checkbox") === null).toBe(true);
+    if (layout === "hosts") {
+      // The block counts its managed stacks only.
+      expect(within(block).getByText(/Stacks? · \d+ laufen$/).textContent?.startsWith(`${trackedRows} Stack`)).toBe(true);
+    }
     expect(hiddenStore.get().stacks.some((id) => id.includes("compose:"))).toBe(false);
   });
 });

@@ -48,9 +48,9 @@ export const enStacks = {
   empty: { title: "No stacks for these filters", description: "Reset the filters or create a new stack.", reset: "Reset filters" },
   emptyUnreadable: { title: "Stacks could not be read", description: "The notice above names the host and the entries Docklet could not read. The other hosts are shown as usual." },
   emptyAll: { title: "No stacks yet", description: "Create a stack from Compose, docker run or a one-time import." },
-  footer: "{shown} of {total} stacks{hidden, plural, =0 {} other { · # hidden}} · Row opens the stack, right-click shows the actions, hover or focus on services and updates shows details.",
+  footer: "{shown} of {total} stacks{hidden, plural, =0 {} other { · # hidden}} · A managed stack's row opens it, right-click shows its actions, hover or focus on services and updates shows details.",
   rowOpen: "Open stack {name}",
-  runtimeOnly: { badge: "Runtime only", hint: "Docklet does not track this Compose project; it shows here because it has updates.", service: "Open container of service {name}" },
+  runtimeOnly: { badge: "Runtime only", hint: "Docklet does not track this Compose project; it shows here because it has updates.", service: "Open container {container} of service {name}" },
   menu: {
     open: "Open",
     edit: "Open in editor",

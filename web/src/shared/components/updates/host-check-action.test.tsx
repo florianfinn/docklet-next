@@ -18,6 +18,7 @@ import { renderWithApp } from "@/test/render";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { registerIdentityLifetime } from "@/data/identity-lifetime";
 import { queryKeys } from "@/data/query-keys";
+import { useRuntimeOnlyStacks } from "@/data/queries";
 import { ActivityCenter } from "@/features/activity/ActivityCenter";
 import { activityStore } from "@/features/activity/activity-store";
 import { HostCheckAction } from "./host-check-action";
@@ -174,4 +175,16 @@ it("excludes rebuild advice from the finished host check's stack and container c
   await waitFor(() => expect(success).toHaveBeenCalledWith("0 Stacks und 0 Container haben Updates"));
   expect(f.client().getQueryData<Stack[]>(queryKeys.stacks)?.[0]?.services[0]?.update).toMatchObject({ state: "local", rebuildAdvice: { findingCount: 3 } });
   expect(f.client().getQueryData<ContainerInfo[]>(queryKeys.containers)?.find((c) => c.origin === "standalone")?.update).toMatchObject({ state: "local", rebuildAdvice: { findingCount: 3 } });
+});
+
+// The Updates filter observes runtime-only stacks; a completed manual check refreshes them.
+it("refetches observed runtime-only stacks after a completed check", async () => {
+  const f = fixture(); vi.spyOn(toast, "success").mockImplementation(() => "example");
+  const read = vi.fn(async () => [] as Stack[]); f.adapter.listRuntimeOnlyStacks = read;
+  function Observer() { useRuntimeOnlyStacks(["example-host"], true, []); return null; }
+  renderWithApp(<><f.Surface /><Observer /></>, f.adapter);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await userEvent.click(await screen.findByRole("button", { name: "Auf Updates prüfen" }));
+  act(() => f.publish("succeeded"));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
 });

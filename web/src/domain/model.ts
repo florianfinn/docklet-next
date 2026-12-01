@@ -208,6 +208,8 @@ export interface Stack {
  definitionVariable?: string;
  /** Other stacks with the same effective Compose name; a warning only. */
  composeNamePeers?: string[];
+  /** Effective Compose project name when it differs from the display name. */
+  composeName?: string;
   path?: string;
   reportedStatus?: string;
   serviceCount?: number;

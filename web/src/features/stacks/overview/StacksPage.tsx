@@ -83,7 +83,8 @@ export default function StacksPage() {
   const runtimeStacks = useRuntimeOnlyStacks(onlineHosts, status === "updates" && !isUser, stacks.visible);
   const { shown: rows, hidden } = useMemo(() => {
     const split = splitHidden(sortStacks(filterStacks(stacks.visible, hosts.byId, { query, status, labels }), hosts.byId, sort, { snapshot, metric }), hiddenIds);
-    const runtime = filterStacks(runtimeStacks, hosts.byId, { query, status, labels });
+    // The hub admitted these rows by the project's update summary; only text and labels filter them here.
+    const runtime = filterStacks(runtimeStacks, hosts.byId, { query, status: "all", labels });
     return runtime.length ? { ...split, shown: sortStacks([...split.shown, ...runtime], hosts.byId, sort, { snapshot, metric }) } : split;
   }, [stacks.visible, runtimeStacks, hosts.byId, query, status, labels, sort, snapshot, metric, hiddenIds]);
   const hiddenTotal = stacks.visible.filter((s) => hiddenIds.includes(s.id)).length;
@@ -210,10 +211,10 @@ export default function StacksPage() {
           <OverviewSkeleton mode={mode} />
         ) : stacks.isError ? (
           <QueryError error={stacks.error} onRetry={() => void stacks.refetch()} />
-        ) : stacks.visible.length === 0 && hosts.visible.some((h) => unreadableRows(h.inventory, ["stacks"]).count > 0 || !!h.inventory?.stale) ? (
+        ) : stacks.visible.length === 0 && !rows.some((r) => r.runtimeOnly) && hosts.visible.some((h) => unreadableRows(h.inventory, ["stacks"]).count > 0 || !!h.inventory?.stale) ? (
           // A host whose stacks could not be read is never shown as "no stacks yet" (#600).
           <EmptyState icon={<AlertTriangle />} title={t("emptyUnreadable.title")} description={t("emptyUnreadable.description")} />
-        ) : stacks.visible.length === 0 ? (
+        ) : stacks.visible.length === 0 && !rows.some((r) => r.runtimeOnly) ? (
           <EmptyState
             icon={<Layers />}
             title={t("emptyAll.title")}
@@ -255,7 +256,7 @@ export default function StacksPage() {
             onHostDir={setHostDir}
             hideEmpty={filtersActive}
             labels={{ region: t("blocks.region"), order: t("blocks.order"), asc: t("blocks.asc"), desc: t("blocks.desc"), empty: t("blocks.empty"), status: (h) => tc(h.status) }}
-            summary={(h, own) => t("blocks.summary", { count: own.length, running: own.filter((s) => stackStatus(s, h) === "running").length })}
+            summary={(h, rowsOfHost) => { const own = rowsOfHost.filter((s) => !s.runtimeOnly); return t("blocks.summary", { count: own.length, running: own.filter((s) => stackStatus(s, h) === "running").length }); }}
             minWidth={mode === "advanced" ? "46rem" : "36rem"}
             maxColumns={mode === "advanced" ? 2 : 3}
             maxBlockWidth={mode === "advanced" ? "84rem" : "56rem"}

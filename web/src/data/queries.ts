@@ -63,20 +63,22 @@ const NO_STACKS: Stack[] = [];
 
 /**
  * Runtime-only stacks of the given hosts; each host answers on its own and a failed host adds
- * nothing. A tracked stack with the same normalised Compose name on the same host always wins.
+ * nothing. A tracked stack with the same effective, normalised Compose name on the same host always wins.
  */
 export function useRuntimeOnlyStacks(hostIds: string[], enabled: boolean, tracked: Stack[]): Stack[] {
   const adapter = useAdapter();
   const read = adapter.listRuntimeOnlyStacks;
   const combine = useCallback((results: { data?: Stack[] }[]) => (enabled ? results.flatMap((result) => result.data ?? NO_STACKS) : NO_STACKS), [enabled]);
   const rows = useQueries({
-    queries: hostIds.map((hostId) => ({ queryKey: queryKeys.runtimeOnlyStacks(hostId), enabled: enabled && !!read, retry: false, queryFn: ({ signal }: { signal: AbortSignal }) => read!.call(adapter, hostId, signal) })),
+    // Without the filter the hook observes nothing, so a running paginated read is aborted.
+    queries: (enabled ? hostIds : []).map((hostId) => ({ queryKey: queryKeys.runtimeOnlyStacks(hostId), enabled: enabled && !!read, retry: false, queryFn: ({ signal }: { signal: AbortSignal }) => read!.call(adapter, hostId, signal) })),
     combine,
   });
   return useMemo(() => {
     if (rows.length === 0) return NO_STACKS;
-    const names = new Set(tracked.map((stack) => `${stack.hostId}\u0000${normalizeProjectName(stack.name)}`));
-    return rows.filter((stack) => !names.has(`${stack.hostId}\u0000${normalizeProjectName(stack.name)}`));
+    const key = (stack: Stack) => `${stack.hostId}\u0000${normalizeProjectName(stack.composeName || stack.name)}`;
+    const names = new Set(tracked.map(key));
+    return rows.filter((stack) => !names.has(key(stack)));
   }, [rows, tracked]);
 }
 

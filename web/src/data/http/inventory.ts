@@ -19,6 +19,15 @@ import { inventoryId, mapContainer, mapStack, splitInventoryId, type ContainerRo
 import { isMaintenanceError } from "../maintenance-retry";
 import { rowCollector, withUnreadable } from "./row-isolation";
 
+/** A discovered row is `compose:<name>` with plain service entries; anything else is not rendered. */
+function runtimeOnlyRow(row: ProjectRow): ProjectRow {
+  const text = (value: unknown) => value === undefined || value === null || typeof value === "string";
+  const valid = typeof row.name === "string" && row.name !== "" && row.id === `compose:${row.name}`
+    && (row.runtimeServices ?? []).every((service) => typeof service?.name === "string" && service.name !== "" && text(service.containerId) && text(service.containerName) && text(service.image) && text(service.status));
+  if (!valid) throw new Error("inventory.invalid-project");
+  return row;
+}
+
 /** A successful host answer whose body or pages cannot be read, as opposed to a transport or host failure. */
 function malformedSuccess(error: unknown): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return false;
@@ -106,7 +115,7 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
       const projects = await runtimeOnly.list("list-projects", hostId, "projects", { updates: "has_update" }, signal);
       const discovered = (projects.rows as ProjectRow[]).filter((row) => row?.isDiscovered === true);
       // One malformed row never hides the others; tracked stacks are never part of this read.
-      return withoutSystem(rowCollector("stacks").each(discovered, (row) => ({ ...mapStack(row, hostId, [], projects.observation), runtimeOnly: true as const }), (row) => row?.name));
+      return withoutSystem(rowCollector("stacks").each(discovered, (row) => ({ ...mapStack(runtimeOnlyRow(row), hostId, [], projects.observation), runtimeOnly: true as const }), (row) => row?.name));
     },
     async listStacks(onPartial, signal) { const { recovery, batches } = await aggregate("listStacks", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.stacks))), signal); return recovery.result(batches.flatMap((batch) => batch.stacks)); },
     async listContainers(onPartial, signal) { const { recovery, batches } = await aggregate("listContainers", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.containers))), signal); return recovery.result(batches.flatMap((batch) => batch.containers)); },

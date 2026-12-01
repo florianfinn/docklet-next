@@ -41,9 +41,9 @@ export const RuntimeOnlyStackRow = memo(function RuntimeOnlyStackRow({ stack, ho
   const services = (
     <ul className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
       {stack.services.map((service) => (
-        <li key={service.name}>
+        <li key={service.containerId ?? `${service.name}|${service.image.repository}:${service.image.tag}`}>
           {service.containerId ? (
-            <Link to={containerHref(service.containerId)} onClick={(event) => event.stopPropagation()} className="rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("runtimeOnly.service", { name: service.name })}>
+            <Link to={containerHref(service.containerId)} onClick={(event) => event.stopPropagation()} className="rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("runtimeOnly.service", { name: service.name, container: service.containerName ?? service.name })}>
               {service.name}
             </Link>
           ) : (
@@ -87,5 +87,5 @@ export const RuntimeOnlyStackRow = memo(function RuntimeOnlyStackRow({ stack, ho
     deploy: none,
     details: none,
   };
-  return <OverviewRowView view={view} columns={columns} cells={cells} menuTitle={stack.name} pad={pad} hostColor={host?.color} select={selecting ? <span aria-hidden /> : undefined} actions={null} />;
+  return <OverviewRowView view={view} columns={columns} cells={cells} menuTitle={stack.name} pad={pad} hostColor={host?.color} className="cursor-default" select={selecting ? <span aria-hidden /> : undefined} actions={null} />;
 });
