@@ -358,7 +358,9 @@ func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
 		// Review R1-01..R1-03: what the raw scan cannot read as the loader does keeps every definition.
 		"second document reference": {compose: lifecycleOriginal + definitions + "---\nservices:\n  app:\n    configs: [app_config]\n", want: "../shared.conf"},
 		"aliased definition key":    {compose: "x-key: &config_key app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  *config_key :\n    file: ../shared.conf\n", want: "../shared.conf"},
-		"reset merge source":        {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
+		// An alias key named like a direct key still decodes to its own definition.
+		"alias key collides with direct key": {compose: "x-key: &app_config extra_config\nx-more: &more\n  *app_config :\n    file: ../shared.conf\n" + withServiceKey("configs: [extra_config]") + "configs:\n  <<: *more\n  app_config:\n    file: ./local.conf\n", want: "../shared.conf"},
+		"reset merge source":                 {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
 		// Review R1-04: service mounts are unique by target and the last entry wins.
 		"later local mount same target":   {compose: withServiceKey("configs:\n      - source: app_config\n        target: /etc/app.conf\n      - source: local_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
 		"short and long same target":      {compose: withServiceKey("configs:\n      - app_config\n      - source: local_config\n        target: /app_config") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},

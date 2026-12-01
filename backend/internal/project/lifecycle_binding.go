@@ -298,6 +298,17 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 			key := node.Content[i]
 			if outsideMergeKey(key) {
 				directive = node.Content[i+1]
+				continue
+			}
+			// An alias key decodes to its anchored value, not to the anchor name; a
+			// key that is no scalar is visited without taking part in precedence.
+			if key = resolve(key, depth+1); key == nil {
+				return false
+			}
+			if key.Kind != yaml.ScalarNode {
+				if visit("", node.Content[i+1]) {
+					return true
+				}
 			} else if !seen[key.Value] {
 				seen[key.Value] = true
 				if visit(key.Value, node.Content[i+1]) {
