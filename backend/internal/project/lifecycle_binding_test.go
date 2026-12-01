@@ -211,3 +211,27 @@ func TestVersionReferenceRefusalNamesService(t *testing.T) {
 		require.Equal(t, want, *problem.Problem.Binding)
 	}
 }
+
+// #735: every outside-project producer names the input it refused.
+func TestOutsideProjectRefusalNamesInput(t *testing.T) {
+	for name, tc := range map[string]struct{ compose, want string }{
+		"env_file": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../shared.env", 1), want: "../shared.env"},
+		"configs":  {compose: lifecycleOriginal + "configs:\n  app_config:\n    file: ../shared.conf\n", want: "../shared.conf"},
+		"secrets":  {compose: lifecycleOriginal + "secrets:\n  app_secret:\n    file: ../shared.secret\n", want: "../shared.secret"},
+		// Resolved inputs may carry interpolated values or host paths, so they stay unnamed.
+		"resolved": {compose: strings.Replace(lifecycleOriginal, "    env_file:", "    label_file: ../shared.env\n    env_file:", 1)},
+		"too long": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../"+strings.Repeat("a", 510), 1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			for _, file := range []string{"shared.env", "shared.conf", "shared.secret"} {
+				require.NoError(t, os.WriteFile(filepath.Join(f.root, file), []byte("EXAMPLE=public\n"), 0600))
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project", Path: tc.want}, *problem.Problem.Binding)
+		})
+	}
+}

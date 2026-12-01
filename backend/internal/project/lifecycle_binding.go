@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input.
 
 package project
 
@@ -27,6 +27,16 @@ func bindingFailure(service, reason string) *imageDTO.OperationError {
 		scope = "service"
 	}
 	problem.Problem.Binding = &imageDTO.Binding{Scope: scope, Service: service, Reason: reason}
+	return problem
+}
+
+// outsideFailure names an input as written in the Compose file. Resolved paths may
+// carry interpolated values or host translations, so callers pass "" for them.
+func outsideFailure(path string) *imageDTO.OperationError {
+	problem := bindingFailure("", "outside-project")
+	if len(path) <= 512 {
+		problem.Problem.Binding.Path = path
+	}
 	return problem
 }
 
@@ -185,7 +195,8 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 
 // Compose rejects some external inputs before returning dependency metadata.
 // Classify those literal paths before loading, without reading their contents.
-func outsideBindingInput(document *yaml.Node, projectPath string) bool {
+func outsideBindingInput(document *yaml.Node, projectPath string) (string, bool) {
+	found := ""
 	outside := func(value string) bool {
 		if value == "" || strings.Contains(value, "$") {
 			return false
@@ -195,7 +206,11 @@ func outsideBindingInput(document *yaml.Node, projectPath string) bool {
 			path = filepath.Join(projectPath, path)
 		}
 		rel, err := filepath.Rel(projectPath, path)
-		return err != nil || rel == ".." || strings.HasPrefix(rel, "../")
+		if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+			found = value
+			return true
+		}
+		return false
 	}
 	var values func(*yaml.Node) bool
 	values = func(node *yaml.Node) bool {
@@ -232,7 +247,7 @@ func outsideBindingInput(document *yaml.Node, projectPath string) bool {
 		return false
 	}
 	if scan(document) {
-		return true
+		return found, true
 	}
 	if len(document.Content) == 1 {
 		for _, kind := range []string{"configs", "secrets"} {
@@ -241,11 +256,11 @@ func outsideBindingInput(document *yaml.Node, projectPath string) bool {
 				for i := 1; i < len(definitions.Content); i += 2 {
 					file := lifecycleYAMLField(definitions.Content[i], "file", 0)
 					if file != nil && outside(file.Value) {
-						return true
+						return found, true
 					}
 				}
 			}
 		}
 	}
-	return false
+	return "", false
 }

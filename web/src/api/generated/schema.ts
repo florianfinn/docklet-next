@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 845b7d011be585ab324b0fda6e68e5247ab602c274536282f7c06078ee796c9a
+// Revision: a078b68d5b6bdd0ec786484c3d71881138e1d7d4f331214355431b2f09f8a936
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -11003,6 +11003,7 @@ export interface components {
             name: string;
         };
         ImageBinding: {
+            path?: string;
             /** @enum {string} */
             reason: "variable-reference" | "digest-pinned" | "build-service" | "include-extends" | "multiple-compose-files" | "outside-project" | "shared-image-anchor" | "nested-compose-file" | "unwritable-file" | "unparsable" | "file-missing";
             /** @enum {string} */

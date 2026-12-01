@@ -71,7 +71,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	primaryRel, relErr := filepath.Rel(p.Path, path)
 	if relErr != nil || primaryRel == ".." || strings.HasPrefix(primaryRel, "../") {
-		return nil, bindingFailure("", "outside-project")
+		return nil, outsideFailure("")
 	}
 	source, readErr := (acfs.Root{Path: p.Path}).ReadFile(ctx, "/"+filepath.ToSlash(primaryRel))
 	if errors.Is(readErr, os.ErrNotExist) {
@@ -87,8 +87,8 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if lifecycleYAMLHas(&sourceDocument, "include") || lifecycleYAMLHas(&sourceDocument, "extends") {
 		return nil, bindingFailure("", "include-extends")
 	}
-	if outsideBindingInput(&sourceDocument, p.Path) {
-		return nil, bindingFailure("", "outside-project")
+	if outside, ok := outsideBindingInput(&sourceDocument, p.Path); ok {
+		return nil, outsideFailure(outside)
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
 	root, err := s.GetProjectsDirectory(ctx)
@@ -108,7 +108,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	for _, selected := range model.ComposeFiles {
 		rel, e := filepath.Rel(p.Path, selected)
 		if e != nil || rel == ".." || strings.HasPrefix(rel, "../") {
-			return nil, bindingFailure("", "outside-project")
+			return nil, outsideFailure("")
 		}
 		if filepath.Dir(rel) != "." {
 			return nil, bindingFailure("", "nested-compose-file")
@@ -143,7 +143,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		for _, path := range paths {
 			rel, e := filepath.Rel(p.Path, path)
 			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-				return nil, bindingFailure("", "outside-project")
+				return nil, outsideFailure("")
 			}
 			content, e := (acfs.Root{Path: p.Path}).ReadFile(ctx, "/"+filepath.ToSlash(rel))
 			present := true

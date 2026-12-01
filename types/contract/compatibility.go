@@ -36,8 +36,14 @@ const AgentHubV25Fingerprint = "3e0217be385b6cfe40199727ef6f5fbe61c8cd4df5882543
 // AgentHubV26Fingerprint preserves the released surface before the additive attribution refusal.
 const AgentHubV26Fingerprint = "1d239d41206123e793e80366c78f926a345313113ed533abd53d19eb1834f7d4"
 
+// AgentHubV27Fingerprint preserves the released surface before the additive binding path (#735).
+const AgentHubV27Fingerprint = "11cd114b5d8d0a051899b146b6bdf0df85aee3e7653e42539ae069071803d814"
+
 // AgentCompatible rejects older contracts and a changed schema at the same version.
 func AgentCompatible(version int, fingerprint string) bool {
+	if version == 27 {
+		return fingerprint == AgentHubV27Fingerprint
+	}
 	if version == 26 {
 		return fingerprint == AgentHubV26Fingerprint
 	}
@@ -86,5 +92,5 @@ func AgentRecoveryRoute(method, path string) bool {
 func ModuleCompatible(version int, fingerprint string) bool {
 	// Proxy module requests changed in contract 20 (M28: resolvers, certificate check,
 	// operation kind), so v19 agents get update-required for every module request.
-	return (version == 20 && fingerprint == AgentHubV20Fingerprint) || (version == 21 && fingerprint == AgentHubV21Fingerprint) || (version == 22 && fingerprint == AgentHubV22Fingerprint) || (version == 23 && fingerprint == AgentHubV23Fingerprint) || (version == 24 && fingerprint == AgentHubV24Fingerprint) || (version == 25 && fingerprint == AgentHubV25Fingerprint) || (version == 26 && fingerprint == AgentHubV26Fingerprint) || (version >= 27 && fingerprint == AgentHubFingerprint)
+	return (version == 20 && fingerprint == AgentHubV20Fingerprint) || (version == 21 && fingerprint == AgentHubV21Fingerprint) || (version == 22 && fingerprint == AgentHubV22Fingerprint) || (version == 23 && fingerprint == AgentHubV23Fingerprint) || (version == 24 && fingerprint == AgentHubV24Fingerprint) || (version == 25 && fingerprint == AgentHubV25Fingerprint) || (version == 26 && fingerprint == AgentHubV26Fingerprint) || (version == 27 && fingerprint == AgentHubV27Fingerprint) || (version >= 28 && fingerprint == AgentHubFingerprint)
 }

@@ -439,3 +439,12 @@ HTTP runtime failures and lifecycle result reasons. Deploy/redeploy keep the
 terminal `runtime.failed` message code and carry the safe 503 refusal in
 `imageLifecycle.code`. The minimum agent contract remains 18; older agents
 retain their previous behaviour. Historical v26 manifest bytes remain frozen.
+
+## Outside-project binding path
+
+Contract v28 adds an optional `path` to `ImageProblem.binding`. Only the
+`outside-project` reason sets it, and only for a literal `env_file`, `configs`
+or `secrets` path as written in the Compose file of at most 512 bytes. Resolved
+inputs may carry interpolated values or host translations, so they stay
+unnamed. The UI names the input and otherwise keeps the generic text. The minimum
+agent contract remains 18; historical v27 manifest bytes remain frozen.

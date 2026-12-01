@@ -2,9 +2,9 @@
 // Revision: dfdfa084478d327818d8c57b0973d638f80861f6
 // Retrieved: 2026-10-15
 // License: Apache-2.0
-// Deviations: Original implementation for issue 38; network contract v6 boundary for #203; M16 bind mounts and backup completion; M17 runtime history and personal preferences; M19 backend contracts and target identity integration; unreleased v17 Compose self-update recovery contract. M21 #437: advisory detail. M23 #435: active image summaries. M24 recovery evidence, validation and reason contracts. M26 volume collection routes and target identity code; optional-module foundation (#472). M36 #568 no-baseline deploy point reason (v21). M37 #586 tailnet setup test and candidate run read (v22). M38: proxy adoption, binding detail, update eligibility, onboarding IDs (v23). M41 #626: check plans, target names and the missing-local-image reason (v24). M44 #663: proxy metadata-loss acknowledgement (v25).
+// Deviations: Original implementation for issue 38; network contract v6 boundary for #203; M16 bind mounts and backup completion; M17 runtime history and personal preferences; M19 backend contracts and target identity integration; unreleased v17 Compose self-update recovery contract. M21 #437: advisory detail. M23 #435: active image summaries. M24 recovery evidence, validation and reason contracts. M26 volume collection routes and target identity code; optional-module foundation (#472). M36 #568 no-baseline deploy point reason (v21). M37 #586 tailnet setup test and candidate run read (v22). M38: proxy adoption, binding detail, update eligibility, onboarding IDs (v23). M41 #626: check plans, target names and the missing-local-image reason (v24). M44 #663: proxy metadata-loss acknowledgement (v25). #735: outside-project binding path (v28).
 package contract
 
-const AgentHubVersion = 27
+const AgentHubVersion = 28
 const MinimumAgentVersion = 18
-const AgentHubFingerprint = "11cd114b5d8d0a051899b146b6bdf0df85aee3e7653e42539ae069071803d814"
+const AgentHubFingerprint = "390ba313cbc107813a4e3da66f4c156586d2104514d2ddf20798de1c39159112"
