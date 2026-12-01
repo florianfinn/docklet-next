@@ -7,11 +7,14 @@
 package project
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
@@ -193,6 +196,36 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 	return result, nil
 }
 
+// narrowableSource reports whether the scan reads the primary file as the loader
+// does, so profiles and references may narrow it: a single YAML document, no
+// alias or collection used as a mapping key, and no local tag such as !reset or
+// !override, which Compose applies before merging. The walk is bounded.
+func narrowableSource(source []byte, document *yaml.Node) bool {
+	decoder := yaml.NewDecoder(bytes.NewReader(source))
+	var first, second yaml.Node
+	if decoder.Decode(&first) != nil || !errors.Is(decoder.Decode(&second), io.EOF) {
+		return false
+	}
+	budget, stack := outsideScanBudget, []*yaml.Node{document}
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if budget--; budget < 0 || node.Tag != "" && !strings.HasPrefix(node.ShortTag(), "!!") {
+			return false
+		}
+		if node.Kind == yaml.AliasNode {
+			continue
+		}
+		for i := 0; node.Kind == yaml.MappingNode && i < len(node.Content); i += 2 {
+			if node.Content[i].Kind != yaml.ScalarNode {
+				return false
+			}
+		}
+		stack = append(stack, node.Content...)
+	}
+	return true
+}
+
 // outsideScanBudget and outsideScanDepth bound the raw-node walk of outsideBindingInput.
 const (
 	outsideScanBudget = 100000
@@ -342,7 +375,10 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 				node *yaml.Node
 			}{"secrets", field(build, "secrets", 3)})
 		}
-		for _, list := range lists {
+		literal := func(node *yaml.Node) bool {
+			return node != nil && node.ShortTag() == "!!str" && !strings.Contains(node.Value, "$")
+		}
+		for i, list := range lists {
 			node := resolve(list.node, 3)
 			if node == nil {
 				continue
@@ -350,15 +386,39 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 			if node.ShortTag() != "!!seq" {
 				return false
 			}
-			for _, entry := range node.Content {
+			// Service mounts are unique by target and the last entry wins (Compose's
+			// EnforceUnicity); build secrets are not deduplicated.
+			mounts, order := map[string]string{}, []string{}
+			for j, entry := range node.Content {
 				entry = resolve(entry, 4)
-				if entry != nil && entry.ShortTag() == "!!map" {
-					entry = resolve(field(entry, "source", 5), 5)
-				}
-				if entry == nil || !step(4) || entry.ShortTag() != "!!str" || strings.Contains(entry.Value, "$") {
+				if entry == nil || !step(4) {
 					return false
 				}
-				used[list.kind][entry.Value] = true
+				source, target := entry, (*yaml.Node)(nil)
+				if entry.ShortTag() == "!!map" {
+					source, target = resolve(field(entry, "source", 5), 5), resolve(field(entry, "target", 5), 5)
+				}
+				if !literal(source) || target != nil && !literal(target) {
+					return false
+				}
+				key := strconv.Itoa(j)
+				if i < 2 {
+					// Default targets: /<name> for configs, /run/secrets/<name> for secrets.
+					key = "/" + source.Value
+					if list.kind != "configs" {
+						key = "/run/" + list.kind + key
+					}
+					if target != nil {
+						key = target.Value
+					}
+				}
+				if _, seen := mounts[key]; !seen {
+					order = append(order, key)
+				}
+				mounts[key] = source.Value
+			}
+			for _, key := range order {
+				used[list.kind][mounts[key]] = true
 			}
 		}
 		return true
@@ -394,7 +454,9 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 			if values(field(service, "env_file", 2), 2) {
 				return true
 			}
-			all = !references(service) || all
+			if !all {
+				all = !references(service)
+			}
 			return false
 		}) {
 			return found, true, nil

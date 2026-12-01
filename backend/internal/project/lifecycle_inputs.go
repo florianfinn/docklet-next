@@ -90,7 +90,8 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	// The loader reads COMPOSE_PROFILES from this pinned input environment (no override here).
 	// A COMPOSE_FILE selection or an override file can change a service's profiles and references, so then every
 	// service and every config and secret is scanned.
-	narrow := len(projects.ComposeFileEntriesFromEnv(input.Environment)) == 0 && projects.DetectComposeOverrideFile(p.Path) == ""
+	narrow := len(projects.ComposeFileEntriesFromEnv(input.Environment)) == 0 && projects.DetectComposeOverrideFile(p.Path) == "" &&
+		narrowableSource(source, &sourceDocument)
 	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
 		return nil, err
 	} else if ok {

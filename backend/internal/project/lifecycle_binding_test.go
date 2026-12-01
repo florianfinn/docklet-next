@@ -302,6 +302,8 @@ func TestOutsideProjectEnvFileFollowsProfiles(t *testing.T) {
 		// An override file or a COMPOSE_FILE selection can add an active profile to the service.
 		"override file":    {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools\n", override: "services:\n  debug:\n    profiles: [tools]\n", want: "../shared.env"},
 		"COMPOSE_FILE set": {compose: debug("[debug]"), env: "COMPOSE_FILE=compose.yaml\n", want: "../shared.env"},
+		// A later YAML document can add an active profile to the service.
+		"second document": {compose: debug("[debug]") + "---\nservices:\n  debug:\n    profiles: [tools]\n", env: "COMPOSE_PROFILES=tools\n", want: "../shared.env"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
@@ -353,6 +355,14 @@ func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
 		"tagged reference list":   {compose: withServiceKey("configs: !override [local_config]") + definitions, want: "../shared.conf"},
 		"override file":           {compose: lifecycleOriginal + definitions, override: "services:\n  app:\n    configs: [app_config]\n", want: "../shared.conf"},
 		"COMPOSE_FILE set":        {compose: lifecycleOriginal + definitions, env: "COMPOSE_FILE=compose.yaml\n", want: "../shared.conf"},
+		// Review R1-01..R1-03: what the raw scan cannot read as the loader does keeps every definition.
+		"second document reference": {compose: lifecycleOriginal + definitions + "---\nservices:\n  app:\n    configs: [app_config]\n", want: "../shared.conf"},
+		"aliased definition key":    {compose: "x-key: &config_key app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  *config_key :\n    file: ../shared.conf\n", want: "../shared.conf"},
+		"reset merge source":        {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
+		// Review R1-04: service mounts are unique by target and the last entry wins.
+		"later local mount same target":   {compose: withServiceKey("configs:\n      - source: app_config\n        target: /etc/app.conf\n      - source: local_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
+		"short and long same target":      {compose: withServiceKey("configs:\n      - app_config\n      - source: local_config\n        target: /app_config") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
+		"later outside mount same target": {compose: withServiceKey("configs:\n      - source: local_config\n        target: /etc/app.conf\n      - source: app_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
