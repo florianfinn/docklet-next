@@ -234,7 +234,10 @@ func newObservationServices(t *testing.T, f *policyFixture) *observationServices
 		makeContainer("external-replica", "external-compose", "docker.io/library/"+acceptanceExternalRef, externalID, absentDir),
 		makeContainer("pulled-app", "external-pulled", pulledRef, s.pulledID, absentDir),
 		makeContainer("missing-app", "external-missing", "missing-app:latest", "sha256:"+strings.Repeat("d", 64), absentDir),
+		makeContainer("opted-out-app", "external-opted-out", "opted-out-app:latest", "sha256:"+strings.Repeat("e", 64), absentDir),
 	}
+	// The update-check opt-out also excludes the side observation (AF-2).
+	rows[len(rows)-1].Labels[imageref.UpdateCheckLabel] = "false"
 	listedImages := []dockerimage.Summary{
 		{ID: s.buildID, RepoTags: []string{acceptanceDeployRef}},
 		{ID: externalID, RepoTags: []string{acceptanceExternalRef}},

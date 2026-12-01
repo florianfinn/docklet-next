@@ -22,6 +22,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"github.com/florianfinn/docklet-next/types/base"
 	containerDTO "github.com/florianfinn/docklet-next/types/container"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -262,7 +263,7 @@ func projectUpdateTargets(stacks []projectDTO.Details, inventory []containerDTO.
 		}
 		name := strings.TrimPrefix(row.Names[0], "/")
 		composeName := projects.NormalizeProjectName(row.Labels["com.docker.compose.project"])
-		observeLocal := row.Origin == containerDTO.OriginCompose && composeName != "" && !tracked[composeName] && row.Image != row.ImageID
+		observeLocal := row.Origin == containerDTO.OriginCompose && composeName != "" && !tracked[composeName] && row.Image != row.ImageID && !imageref.IsUpdateCheckDisabled(row.Labels)
 		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled, ObserveLocal: observeLocal})
 	}
 	return out, nil
