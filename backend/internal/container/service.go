@@ -57,7 +57,7 @@ type ContainerService struct {
 	iconMetaCache   *hot.HotCache[string, projects.ArcaneComposeMetadata]
 	stats           *stats.Service
 	// rebuildCompose replaces the project mapping in tests only.
-	rebuildCompose func(context.Context, string, string) *imagetypes.RebuildCompose
+	rebuildCompose func(context.Context, map[string]string) *imagetypes.RebuildCompose
 	// observationClock replaces the real observation clock in tests only.
 	observationClock stability.Clock
 }

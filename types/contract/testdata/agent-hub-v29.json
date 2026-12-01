@@ -190,7 +190,7 @@
     },
     "updateInfoGraph": {
       "ImageRebuildAdvice": {"sha256":"e052f89f89ca5ff112afd24e6f8f22c8a0bf269db96aba35766658cad2e167b7"},
-      "ImageRebuildCompose": {"sha256":"fb8bcac3d15247da911f4f74b66d866d2631c8d6e8c3c5ee296c8e9cf549c528"},
+      "ImageRebuildCompose": {"sha256":"9e5f2c436847653f2cbcf5102f75ae1d514aca6baf53a4aa3dd42bc2e3367f9b"},
       "ImageUpdateInfo": {"sha256":"66449b10b596176b9adb64a9043a258c8e3a2990e410ef796fb95678b5ff4329"}
     }
   },

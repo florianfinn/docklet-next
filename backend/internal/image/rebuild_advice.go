@@ -28,7 +28,8 @@ type rebuildAdviceHooks struct {
 const rebuildAdviceBound = 2 * time.Second
 
 // RebuildAdviceTarget is one serialised update result and the image it describes.
-// Platform, when known, must match the scanned platform; Created may be preset.
+// A known Platform must match the scan's recorded platform (a scan without one does
+// not qualify); Created may be preset.
 type RebuildAdviceTarget struct {
 	Info     **imagetypes.UpdateInfo
 	ImageID  string
@@ -69,13 +70,14 @@ func (s *ImageService) AttachRebuildAdvice(ctx context.Context, targets []Rebuil
 	defer cancel()
 	evidence, err := read(bounded, ids)
 	if err != nil {
-		slog.WarnContext(ctx, "rebuild advice unavailable", "error", err)
+		// The error text may carry database or path details; log a stable message only.
+		slog.WarnContext(ctx, "rebuild advice unavailable")
 		return
 	}
 	created := map[string]*time.Time{}
 	for _, target := range eligible {
 		found, ok := evidence[target.ImageID]
-		if !ok || found.Count < 1 || (target.Platform != "" && found.CompletedPlatform != "" && !imageupdate.SamePlatform(target.Platform, found.CompletedPlatform)) {
+		if !ok || found.Count < 1 || (target.Platform != "" && !imageupdate.SamePlatform(target.Platform, found.CompletedPlatform)) {
 			continue
 		}
 		when := target.Created

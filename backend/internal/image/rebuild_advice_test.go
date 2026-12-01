@@ -97,8 +97,13 @@ func TestRebuildAdviceRequiresTheScannedPlatform(t *testing.T) {
 	arm := &imagetypes.UpdateInfo{State: "local"}
 	amd := &imagetypes.UpdateInfo{State: "local"}
 	unknown := &imagetypes.UpdateInfo{State: "local"}
-	s.AttachRebuildAdvice(t.Context(), []RebuildAdviceTarget{{Info: &arm, ImageID: "img", Platform: "linux/arm64"}, {Info: &amd, ImageID: "img", Platform: "linux/amd64"}, {Info: &unknown, ImageID: "img"}})
+	legacy := &imagetypes.UpdateInfo{State: "local"}
+	s.rebuildEvidence = func(context.Context, []string) (map[string]query.RebuildEvidence, error) {
+		return map[string]query.RebuildEvidence{"img": {Count: 1, HighestSeverity: "HIGH", CompletedAt: adviceScan, CompletedPlatform: "linux/amd64"}, "old": {Count: 1, HighestSeverity: "HIGH", CompletedAt: adviceScan}}, nil
+	}
+	s.AttachRebuildAdvice(t.Context(), []RebuildAdviceTarget{{Info: &arm, ImageID: "img", Platform: "linux/arm64"}, {Info: &amd, ImageID: "img", Platform: "linux/amd64"}, {Info: &unknown, ImageID: "img"}, {Info: &legacy, ImageID: "old", Platform: "linux/amd64"}})
 	require.Nil(t, arm.RebuildAdvice, "another platform's findings are not this container's")
 	require.NotNil(t, amd.RebuildAdvice)
 	require.NotNil(t, unknown.RebuildAdvice)
+	require.Nil(t, legacy.RebuildAdvice, "a scan without a recorded platform does not prove a known platform")
 }

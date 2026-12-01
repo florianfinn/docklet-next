@@ -725,7 +725,6 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 		}
 		details[i].UpdateInfo = runtimeUpdateSummary(refs, updateInfoByRef, details[i].RuntimeServices, scoped)
 	}
-	s.attachRebuildAdviceInternal(ctx, details)
 }
 
 // BuildConfiguredUpdateInfo matches checks to current services and aggregates their results.

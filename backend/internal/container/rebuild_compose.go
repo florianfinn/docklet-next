@@ -18,8 +18,7 @@ func (s *ContainerService) attachRebuildComposeInternal(ctx context.Context, det
 	if details.UpdateInfo == nil || details.UpdateInfo.RebuildAdvice == nil {
 		return
 	}
-	project, service := details.Labels["com.docker.compose.project"], details.Labels["com.docker.compose.service"]
-	if project == "" || service == "" {
+	if details.Labels["com.docker.compose.project"] == "" || details.Labels["com.docker.compose.service"] == "" {
 		return
 	}
 	resolve := s.rebuildCompose
@@ -29,7 +28,7 @@ func (s *ContainerService) attachRebuildComposeInternal(ctx context.Context, det
 	if resolve == nil {
 		return
 	}
-	mapped := resolve(ctx, project, service)
+	mapped := resolve(ctx, details.Labels)
 	if mapped == nil {
 		return
 	}

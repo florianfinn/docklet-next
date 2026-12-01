@@ -261,6 +261,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 		}
 		s.fillDefinitionServices(ctx, projectsArray, result, env)
 		s.enrichProjectsWithUpdateInfo(ctx, projectsArray, result, true, env)
+		s.attachRebuildAdviceInternal(ctx, result)
 		slog.DebugContext(ctx, "Completed ListProjects request", "resultCount", len(result))
 		return result, paginationResp, nil
 	}
@@ -291,6 +292,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	}
 	if updatesFilter != "" {
 		s.enrichProjectsWithUpdateInfo(ctx, projectsArray, items, true, env)
+		s.attachRebuildAdviceInternal(ctx, items)
 		// Untracked compose projects only join an unfiltered-by-tag has_update view.
 		if strings.EqualFold(updatesFilter, "has_update") && strings.TrimSpace(params.Filters["tags"]) == "" {
 			if snapshot.Err != nil {
@@ -322,6 +324,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	}
 	if updatesFilter == "" {
 		s.enrichProjectsWithUpdateInfo(ctx, pageProjects, pageDetails, true, env)
+		s.attachRebuildAdviceInternal(ctx, pageDetails)
 	}
 	metas := make([]projects.ArcaneComposeMetadata, len(pageProjects))
 	var metaGroup errgroup.Group

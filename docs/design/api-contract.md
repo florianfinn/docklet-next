@@ -457,11 +457,12 @@ time and image creation time. It appears only on results with state `local`
 whose latest completed scan of that image ID (and platform) has fixable findings
 that are not ignored and are High, Critical or, with threat intelligence
 enabled, KEV-listed. Container details may add `compose` (`build`, `image` or
-`external`) from Docklet's own projects; no path from container labels is read.
+`external`). Only `build` carries a path: the Docklet project's host directory,
+and the recorded Compose and env files relative to it, when the container's
+recorded inputs match that directory. Label paths are compared, never opened.
 The node that owns the scan data produces the field; the hub transports it
 unchanged. Callers without `vulnerabilities:read` never receive it: the hub
 marks forwarded requests with `X-Docklet-Vulnerabilities-Hidden` and keeps their
 inventory snapshots apart. The nested advice schemas are part of the
 fingerprint. The minimum agent contract remains 18; historical v28 manifest
 bytes remain frozen.
-

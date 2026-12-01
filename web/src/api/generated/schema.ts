@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 882db10d45f9b4eb2457486194a3e2ed8101d853d8560459bf7f1cf173248281
+// Revision: a444c3c947ca2cbeb69312c3727af46568b3bb9414cac182432a03ab94aa04e7
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -11146,6 +11146,8 @@ export interface components {
             scannedAt: string;
         };
         ImageRebuildCompose: {
+            configFiles?: string[] | null;
+            envFiles?: string[] | null;
             project: string;
             projectPath?: string;
             service: string;

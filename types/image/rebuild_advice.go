@@ -24,12 +24,15 @@ type RebuildAdvice struct {
 }
 
 // RebuildCompose names the Compose service behind a container. Source build carries
-// the Docklet project directory; image and external carry no path.
+// the verified host directory of the Docklet project and the Compose and env files the
+// container was created with, relative to it; image and external carry no path.
 type RebuildCompose struct {
-	Source      string `json:"source" enum:"build,image,external"`
-	Project     string `json:"project"`
-	Service     string `json:"service"`
-	ProjectPath string `json:"projectPath,omitempty"`
+	Source      string   `json:"source" enum:"build,image,external"`
+	Project     string   `json:"project"`
+	Service     string   `json:"service"`
+	ProjectPath string   `json:"projectPath,omitempty"`
+	ConfigFiles []string `json:"configFiles,omitempty"`
+	EnvFiles    []string `json:"envFiles,omitempty"`
 }
 
 const (

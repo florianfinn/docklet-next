@@ -42,8 +42,10 @@ func ProjectList(ctx context.Context, p Principal, env string, q url.Values) (ba
 	out := []projectDTO.Details{}
 	for _, r := range rows {
 		if slices.Contains(ids, r.ID) {
-			// Peer names would reveal unassigned stacks.
+			// Peer names would reveal unassigned stacks; assigned users lack
+			// vulnerabilities:read, so agent-produced rebuild advice is removed too.
 			r.ComposeNamePeers = nil
+			r.UpdateInfo = r.UpdateInfo.WithoutRebuildAdvice()
 			out = append(out, r)
 		}
 	}

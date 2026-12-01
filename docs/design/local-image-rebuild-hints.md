@@ -163,7 +163,9 @@ type RebuildCompose struct {
     Source      string `json:"source" enum:"build,image,external"`
     Project     string `json:"project"`               // Compose project name
     Service     string `json:"service"`
-    ProjectPath string `json:"projectPath,omitempty"` // build only: Docklet project directory
+    ProjectPath string   `json:"projectPath,omitempty"` // build only: verified host directory
+    ConfigFiles []string `json:"configFiles,omitempty"` // build only: recorded Compose files, relative
+    EnvFiles    []string `json:"envFiles,omitempty"`    // build only: recorded env files, relative
 }
 ```
 
@@ -184,7 +186,8 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
   those with state `local` and a non-empty image ID, queries once, and replaces
   `*holder` with a copy that carries the advice. It never writes into an info it
   did not copy. A known target platform must match the scan's completed
-  platform. The evidence read is bounded by a 2-second deadline; an error or
+  platform; a scan without a recorded platform qualifies only a target whose
+  platform is unknown. The evidence read is bounded by a 2-second deadline; an error or
   timeout leaves the envelope without advice and logs no dynamic content. It runs
   last, on the envelope that is serialised:
   1. image list rows (`service_reads.go:84-87,435-458`; image ID = row ID;
@@ -195,8 +198,10 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
   3. project service envelopes after the summary merge
      (`project/service_mutations.go:625,706,750-814`, update-only endpoint
      `project/handler.go:567-573`, discovered rows `listing/service.go:438-478`):
-     only `ServiceUpdates[service]`, image ID = the image ID shared by all of the
-     service's runtime containers. Differing replica image IDs → no advice.
+     only `ServiceUpdates[service]`, image ID and platform = those shared by all
+     of the service's runtime containers. Replicas on differing image IDs or
+     platforms → no advice; discovered rows mark such a service when they
+     collapse its replicas. The dashboard's pending count reads no advice.
      `UpdateInfoByRef` never carries advice.
   `ImageCreated` for 2 and 3 comes from one `ImageInspect` per advised image.
 - **Out of the decorator, by design:** control replies (image-check DTO
@@ -213,18 +218,22 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
   flag for every inventory suffix, so a restricted caller never receives a body
   produced for an administrator, live or replayed. Agents up to contract 28 never
   emit advice, so they need no header support.
-- **Compose mapping**, attached only in container details and only from data
-  Docklet already owns. No file is read from label-provided paths.
-  - The container's Compose project maps to a Docklet project through the
-    existing project-container matching (`listing/service.go:120-155`), and that
-    project's loaded model has the service with `build:` → `source: build`,
-    `project` = the project's Compose name, `service`, `projectPath` = the
-    Docklet project directory.
-  - Same, service without `build:` → `source: image`.
-  - Compose labels present but no Docklet project (runtime-only, moved or deleted
-    directory) → `source: external` with project and service from the labels, no
+- **Compose mapping**, attached only in container details. Label paths are
+  compared as strings and never opened.
+  - The container's Compose project name maps to a Docklet project, its loaded
+    model has the service with `build:`, the container's recorded working
+    directory equals the project's host directory, and every recorded Compose
+    and env file lies inside it → `source: build`, `project`, `service`,
+    `projectPath` = the host directory, `configFiles` and `envFiles` relative to
+    it (a sole default `.env` is omitted). The command then names exactly the
+    inputs the container was created with.
+  - Same project, service without `build:` → `source: image`.
+  - Compose labels without a matching Docklet project, a tracked project whose
+    files are missing or moved, or recorded inputs that do not match the project
+    directory → `source: external` with project and service from the labels, no
     path.
-  - No Compose labels → no `compose`.
+  - A managed project whose loaded model lacks the service, or no Compose
+    labels → no `compose`.
   Project and service names are validated (Compose rules
   `[a-z0-9][a-z0-9_-]*` and `[a-zA-Z0-9][a-zA-Z0-9_.-]*`, at most 63 and 255
   characters); a name that fails validation drops `compose` entirely.
@@ -234,10 +243,10 @@ or Critical or KEV-listed with intel enabled. `FindingCount` counts distinct
 A scan is evidence only for its own image ID (and platform). After a rebuild the
 tag points to a new image ID without a scan, so it shows no advice until scanned;
 a container still running the old image ID keeps the advice for what it runs. No
-age cutoff: vulnerability data only adds fixed versions over time, so an older
-completed scan of the same immutable image can under-report but not invent a fix.
-The detail shows the scan time and says the scan found fixes, not that a rebuild
-is guaranteed to pick them up.
+age cutoff: the scan is dated evidence about an immutable image. Advisory data can
+change after the scan in either direction, so the detail shows the scan time and
+says the scan found fixes, not that a rebuild is guaranteed to pick them up; a new
+scan replaces the evidence.
 
 ### Direct/Edge and old agents
 
@@ -258,14 +267,14 @@ the field; the UI shows plain `local`.
 - Detail (image detail, container page, container inspector): count, highest
   severity, KEV badge, scan time, image creation time. By source:
   - `build`: two lines as copyable text, built only from validated fields:
-    `docker compose --project-directory <path> -p <project> build --pull --no-cache -- <service>`
-    and `docker compose --project-directory <path> -p <project> up -d --no-deps -- <service>`
-    (path single-quoted). The text says to run it on the host of the stack.
+    `docker compose --project-directory <path> -p <project> -f <file>… [--env-file <file>…] build --pull --no-cache -- <service>`
+    and the same prefix with `up -d --no-deps -- <service>` (paths
+    single-quoted). The text says to run it on the host of the stack.
   - `image`: "This service uses a prebuilt image; rebuild or reload it from its
     source."
   - `external`: "This container belongs to Compose project <project>, service
-    <service>, which Docklet does not manage. Rebuild it with a fresh base image
-    where it was created."
+    <service>. Rebuild it with a fresh base image from the files it was created
+    with." The text makes no claim about whether Docklet tracks the project.
   - no `compose`: generic text.
   - While the inventory is stale (agent unavailable, replayed body) the advice
     stays visible with its scan time, and the command lines are hidden.
@@ -336,7 +345,7 @@ the field; the UI shows plain `local`.
 | B6 | new wire field | absent, valid, invalid nested advice; v28 agent | field optional; v28 compatible in both functions | contract scripts, decoders | contract tests incl. a nested-property mutation changing the fingerprint; v28 registration over Direct and Edge; web decoder keeps the base row | revert `$ref` traversal → nested mutation leaves fingerprint unchanged, red; drop v28 freeze → compatibility red |
 | B7 | consumer writes shared read result | one `*UpdateInfo` shared by two consumers with different image IDs; project merge copies | copies only; no leak to `UpdateInfoByRef`, replicas or other rows | decorator, project merge | test sharing one pointer deliberately; project list/detail test asserting by-ref and replica cases | write in place → second consumer carries advice, red |
 | B8 | transport parity | container list/details, image list, managed and discovered project rows from D and E; origin overlay; snapshot replay | same advice as local | `inventory.go:103-122`, `container/origin.go:56` | through the real inventory proxy (Direct HTTP, Edge tunnel harness) with agent-produced bodies, then replay | overlay drops unknown fields → red |
-| B9 | external data entry | container details: managed project with `build:`, without, labels without project, invalid names, no labels | build / image / external / no compose / no compose | container details mapping | handler test with real project rows and loaded models | map by label path → external case gets a path, red; skip validation → invalid name passes, red |
+| B9 | external data entry | container details: managed project with `build:` and matching recorded inputs, without `build:`, labels without project, moved directory, mismatching working directory or files, invalid names, no labels | build with files / image / external / external / external / no compose / no compose | container details mapping | handler test with real project rows and loaded models | map by label path → external case gets a path, red; skip validation → invalid name passes, red |
 | B10 | failure isolation | evidence query fails, times out, feature disabled | inventory succeeds without advice within the bound | decorator | real image/container/project handlers with a failing and a blocking store | propagate the error → handler fails, red; no deadline → test exceeds bound, red |
 | B11 | UI must not mislead | advice chip, detail, counts, actions | no pending count, no advice-driven pull/update action; existing pull affordances unchanged | web visual, counts | inventory JSON through `update-mapping.ts` into chips, details, dashboard count, `host-check-action` count, EN and DE | map advice to pending → count assertion red; render command while stale → red |
 | B12 | authorization | caller without `vulnerabilities:read`, live and replayed, local and Direct/Edge | no advice | header, context flag, snapshot key | admin read then restricted read (live) and restricted replay after agent loss | drop the header or the key part → restricted read gets advice, red |
@@ -355,8 +364,9 @@ the field; the UI shows plain `local`.
 - AUTO-5 Abbreviated IDs: 12 to 63 lowercase hex characters, unique prefix.
 - AUTO-6 One read-only evidence query in the vulnerability query package.
 - AUTO-7 Copyable commands only for Docklet-managed projects with a `build:`
-  service; external Compose projects get named guidance without a command, and
-  no label-provided path is read.
+  service whose recorded inputs match the project directory; other Compose
+  containers get named guidance without a command, and no label-provided path
+  is opened.
 - AUTO-8 Advice is hidden from callers without `vulnerabilities:read`
   (header and snapshot key as for peer names).
 - AUTO-9 Container rows of a local image are written as checked local for the

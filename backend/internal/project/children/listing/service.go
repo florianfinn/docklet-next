@@ -11,6 +11,7 @@ package listing
 import (
 	"cmp"
 	"context"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"log/slog"
 	"maps"
 	"os"
@@ -447,15 +448,22 @@ func (s *Service) DiscoveredUpdateRows(
 	for projectName, projectContainers := range containersByProject {
 		// One runtime service per distinct service name and image.
 		runtimeServices := make([]project.RuntimeService, 0, len(projectContainers))
-		seenServices := make(map[string]struct{}, len(projectContainers))
+		seenServices := make(map[string]int, len(projectContainers))
 		for _, c := range projectContainers {
 			imageRef := strings.TrimSpace(c.Image)
 			serviceName := cmp.Or(docker.ComposeServiceLabel(c.Labels), c.ID)
 			key := serviceName + "\x00" + imageRef
-			if _, exists := seenServices[key]; exists || imageRef == "" {
+			if imageRef == "" {
 				continue
 			}
-			seenServices[key] = struct{}{}
+			if at, exists := seenServices[key]; exists {
+				// The collapsed entry stands for every replica: record when they disagree.
+				if kept := &runtimeServices[at]; kept.ImageID != c.ImageID || !sameDescriptorPlatformInternal(kept.ImageManifestDescriptor, c.ImageManifestDescriptor) {
+					kept.ImageIdentityMixed = true
+				}
+				continue
+			}
+			seenServices[key] = len(runtimeServices)
 			resolvedIcon := iconcatalog.Resolve(iconCatalog, projects.FindArcaneIconSet(c.Labels))
 			runtimeServices = append(runtimeServices, project.RuntimeService{
 				Name:            serviceName,
@@ -465,9 +473,11 @@ func (s *Service) DiscoveredUpdateRows(
 				ImageID:         c.ImageID,
 				ContainerLabels: c.Labels,
 				ContainerName:   docker.ContainerNameFromNames(c.Names),
-				Ports:           projects.FormatDockerPorts(c.Ports),
-				IconLightURL:    resolvedIcon.IconLightURL,
-				IconDarkURL:     resolvedIcon.IconDarkURL,
+
+				ImageManifestDescriptor: c.ImageManifestDescriptor,
+				Ports:                   projects.FormatDockerPorts(c.Ports),
+				IconLightURL:            resolvedIcon.IconLightURL,
+				IconDarkURL:             resolvedIcon.IconDarkURL,
 			})
 		}
 		imageRefs := projects.ImageRefsFromRuntimeServices(runtimeServices)
@@ -635,4 +645,14 @@ func Page(items []project.Details, params pagination.QueryParams, tracked func(i
 		}
 	}
 	return result, pageIndexes
+}
+
+func sameDescriptorPlatformInternal(a, b *ocispec.Descriptor) bool {
+	platform := func(d *ocispec.Descriptor) string {
+		if d == nil || d.Platform == nil {
+			return ""
+		}
+		return d.Platform.OS + "/" + d.Platform.Architecture + "/" + d.Platform.Variant
+	}
+	return platform(a) == platform(b)
 }
