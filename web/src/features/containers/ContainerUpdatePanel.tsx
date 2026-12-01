@@ -2,7 +2,7 @@
 // Revision: eb71e97b06087e5fc80b4fe82b820e87c0810631
 // Retrieved: 2026-12-01
 // License: Apache-2.0
-// Deviations: Original projection of container-specific rebuild guidance.
+// Deviations: Original projection of container-specific rebuild guidance; #747 source line after the details.
 
 import { inventoryId } from "@/data/http/inventory-mapping";
 import { useContainerHealth } from "@/data/queries";
@@ -19,5 +19,6 @@ export function ContainerUpdatePanel({ container, onNavigate }: { container: Con
   const shown = update.state === "local"
     ? { ...update, stale, rebuildAdvice: detailAdvice ?? update.rebuildAdvice }
     : update;
-  return <UpdatePanel update={shown} onNavigate={onNavigate} />;
+  // The list advice has no Compose mapping, so the source line waits for the details (#747).
+  return <UpdatePanel update={shown} onNavigate={onNavigate} adviceSourcePending={update.state === "local" && detail.isPending} />;
 }
