@@ -12,7 +12,7 @@ import type { DockletAdapter } from "@/data/adapter";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { simulationStore } from "@/data/demo/simulation";
 import type { Stack } from "@/domain/model";
-import { summarizeUpdates } from "@/domain/updates";
+import { hasUpdate, summarizeUpdates } from "@/domain/updates";
 import { hiddenStore } from "@/shared/preferences/hidden-store";
 import { preferencesStore } from "@/shared/preferences/preferences-store";
 import { renderRoutes } from "@/test/render";
@@ -171,5 +171,19 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     // The name tie-breaker alone would put "alpha" first.
     const rows = [{ ...quiet, id: "h~compose:alpha", name: "alpha", runtimeOnly: true as const }, { ...quiet, id: "h~compose:zulu", name: "zulu", runtimeOnly: true as const, projectPending: 2 }];
     expect(sortStacks(rows, new Map(), { key: "updates", dir: "desc" }).map((s) => s.name)).toEqual(["zulu", "alpha"]);
+  });
+
+  it("counts a runtime-only row's updates by pending image references, as the hub does", async () => {
+    const f = await fixture();
+    const pending = f.template.services.find((s) => hasUpdate(s.update))!;
+    // Three services share one pending image; a second pending image has no observed replica.
+    const shared = ["a", "b", "c"].map((name) => ({ ...pending, name }));
+    const row: Stack = { ...f.template, id: `${f.template.hostId}~compose:mixed`, name: "mixed", services: shared, labels: [], runtimeOnly: true, projectPending: 2 };
+    f.read.mockImplementation(async (hostId: string) => (hostId === f.template.hostId ? [row] : []));
+    renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
+    const chip = await screen.findByRole("button", { name: /^Update-Status für mixed: / });
+    expect(chip.textContent?.includes("2 Updates")).toBe(true);
+    const three = { ...row, id: "h~compose:three", name: "three", projectPending: 3 };
+    expect(sortStacks([row, three], new Map(), { key: "updates", dir: "desc" }).map((s) => s.name)).toEqual(["three", "mixed"]);
   });
 });

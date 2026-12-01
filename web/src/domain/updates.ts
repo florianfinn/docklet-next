@@ -84,10 +84,10 @@ export function summarizeUpdates(services: Pick<Service, "name" | "update">[]): 
   return { pending, visual, errors, items: services.map((s) => ({ service: s.name, update: s.update })) };
 }
 
-/** A project-level count of images with updates (runtime-only rows) raises a summary whose
- * service envelopes could not attribute every update, e.g. replicas without one observation. */
+/** Runtime-only rows count pending image references as the hub does: its project-level count
+ * replaces the per-service count, which neither attributes unobserved replicas nor dedupes shared images. */
 export function withProjectPending(summary: UpdateSummary, projectPending?: number): UpdateSummary {
-  if (!projectPending || projectPending <= summary.pending) return summary;
+  if (!projectPending) return summary;
   return { ...summary, pending: projectPending, visual: PRIORITY[summary.visual] < PRIORITY.rebuild ? "rebuild" : summary.visual };
 }
 
