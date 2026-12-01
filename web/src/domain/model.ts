@@ -122,6 +122,9 @@ export interface ImageVersion {
   deployed?: string;
 }
 
+export type RebuildAdvice = import("@/api/generated/schema").components["schemas"]["ImageRebuildAdvice"];
+export type RebuildCompose = NonNullable<RebuildAdvice["compose"]>;
+
 export type UpdateLevel = "major" | "minor" | "patch";
 
 export type UpdateInfo = { code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
@@ -142,7 +145,7 @@ export type UpdateInfo = { code?: string; authState?: string; stale?: boolean; i
       checkedAt: string;
       registry: string;
     }
-  | { state: "local"; current: ImageVersion }
+  | { state: "local"; current: ImageVersion; rebuildAdvice?: RebuildAdvice }
   | { state: "error"; current: ImageVersion; message: string; checkedAt: string }
   | { state: "unchecked"; current: ImageVersion }
   | { state: "unknown"; current: ImageVersion; checkedAt?: string });

@@ -1,0 +1,19 @@
+// Source: docklet-next/docs/design/local-image-rebuild-hints.md
+// Revision: eb71e97b06087e5fc80b4fe82b820e87c0810631
+// Retrieved: 2026-12-01
+// License: Apache-2.0
+// Deviations: Original Compose guidance command builder.
+
+import type { RebuildCompose } from "./model";
+
+const PROJECT = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+const SERVICE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/;
+
+export function composeRebuildCommands({ source, project, service, projectPath }: RebuildCompose): string[] {
+  if (source !== "build" || !projectPath || /['\r\n\0]/.test(projectPath) || !PROJECT.test(project) || !SERVICE.test(service)) return [];
+  const compose = `docker compose --project-directory '${projectPath}' -p ${project}`;
+  return [
+    `${compose} build --pull --no-cache -- ${service}`,
+    `${compose} up -d --no-deps -- ${service}`,
+  ];
+}

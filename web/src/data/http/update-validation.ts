@@ -6,6 +6,7 @@
 
 import { AdapterOutcomeError } from "../capability";
 import type { components } from "@/api/generated/schema";
+import { representableId } from "./row-isolation";
 import { UPDATE_REASON_KEYS } from "../wire-catalogue-update";
 export const updateReasons = new Set<string>(Object.keys(UPDATE_REASON_KEYS));
 
@@ -28,6 +29,39 @@ export function reason(value: unknown): string | undefined {
   const code = text(value);
   return updateReasons.has(code) ? code : "http.error";
 }
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+function adviceDate(value: unknown): string {
+  const instant = date(value);
+  if (!RFC3339.test(instant)) throw invalidUpdate();
+  return instant;
+}
+
+export function decodeRebuildAdvice(value: unknown, includeCompose = false): components["schemas"]["ImageRebuildAdvice"] | undefined {
+  if (value === undefined) return undefined;
+  try {
+    const row = record(value);
+    const findingCount = revision(row.findingCount);
+    if (!representableId(row.imageId) || !row.imageId.trim() || findingCount === 0) throw invalidUpdate();
+    const compose = !includeCompose || row.compose === undefined ? undefined : record(row.compose);
+    return {
+      imageId: row.imageId,
+      findingCount,
+      highestSeverity: choice(row.highestSeverity, ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]),
+      knownExploited: bool(row.knownExploited),
+      scannedAt: adviceDate(row.scannedAt),
+      imageCreated: row.imageCreated === undefined ? undefined : adviceDate(row.imageCreated),
+      compose: compose && {
+        source: choice(compose.source, ["build", "image", "external"]),
+        project: id(compose.project),
+        service: id(compose.service),
+        projectPath: compose.projectPath === undefined ? undefined : text(compose.projectPath),
+      },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export type Observation = components["schemas"]["ImageUpdateInfo"];
 export function observation(value: unknown): Observation {
   const o = record(value);
@@ -40,5 +74,5 @@ export function observation(value: unknown): Observation {
   if (o.platform !== undefined) text(o.platform);
   if (o.authRegistry !== undefined) text(o.authRegistry);
   optionalDate(o.currentCreated); optionalDate(o.latestCreated);
-  return { ...o, code: reason(o.code), error: "" } as unknown as Observation;
+  return { ...o, code: reason(o.code), error: "", rebuildAdvice: o.state === "local" ? decodeRebuildAdvice(o.rebuildAdvice) : undefined } as unknown as Observation;
 }

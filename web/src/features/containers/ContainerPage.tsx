@@ -26,7 +26,7 @@ import { Meter } from "@/shared/components/meter";
 import { EmptyState, PageHeader, QueryError } from "@/shared/components/page";
 import { SimulationBadge } from "@/shared/components/simulation-badge";
 import { ToneBadge } from "@/shared/components/tone";
-import { UpdatePanel } from "@/shared/components/updates/update-panel";
+import { ContainerUpdatePanel } from "./ContainerUpdatePanel";
 import { HelpTarget } from "@/shared/help/help-tooltip";
 import { HealthDetails } from "@/shared/health/HealthDetails";
 import { ContainerHistory } from "@/shared/history/HistorySection";
@@ -219,12 +219,7 @@ function Body({ c, host, onEdit, onUpdate }: { c: ContainerInfo; host: Host | un
             </CardContent>
           </Card>
           <Card className="gap-0 overflow-hidden py-0">
-            <UpdatePanel
-              update={c.update}
-              actions={
-                {}
-              }
-            />
+            <ContainerUpdatePanel container={c} />
           </Card>
         </div>
         <Card className="min-w-0 gap-3 py-4">

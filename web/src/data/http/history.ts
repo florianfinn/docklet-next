@@ -113,7 +113,7 @@ function mapDocument(wire: components["schemas"]["PreferencesDocument"]): UiPref
   return { revision: wire.revision, sections: Object.fromEntries(Object.entries(wire.sections).filter(([key]) => isUiSection(key))) };
 }
 
-async function request<T>(client: CsrfClient, url: string, init: RequestInit = {}): Promise<T> {
+async function requestEnvelope<T>(client: CsrfClient, url: string, init: RequestInit = {}) {
   let response: Response;
   try {
     response = await client.fetch(url, { credentials: "same-origin", cache: "no-store", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}) } });
@@ -123,7 +123,11 @@ async function request<T>(client: CsrfClient, url: string, init: RequestInit = {
   if (!response.ok) throw failure(body, response.status);
   const envelope = body as { success?: unknown; data?: unknown };
   if (envelope?.success !== true || !("data" in envelope)) throw failure({ code: "history.invalid-response" }, response.status);
-  return envelope.data as T;
+  return { data: envelope.data as T, response };
+}
+
+async function request<T>(client: CsrfClient, url: string, init?: RequestInit): Promise<T> {
+  return (await requestEnvelope<T>(client, url, init)).data;
 }
 
 /** History and current health share the hub's enveloped container reads. */
@@ -138,10 +142,10 @@ export function createHttpHistory(baseUrl: string, client: CsrfClient): HistoryA
     },
     async getContainerHealth(containerId) {
       const [hostId, raw] = splitInventoryId(containerId);
-      const details = await request<WireDetails>(client, `${host(hostId)}/containers/${encodeURIComponent(raw)}`);
+      const { data: details, response } = await requestEnvelope<WireDetails>(client, `${host(hostId)}/containers/${encodeURIComponent(raw)}`);
       // A recreated container answers under a new id; its health belongs to another container.
       if (details.id !== raw) throw new AdapterOutcomeError({ kind: "error", code: "update.target-changed" });
-      return mapContainerHealth(containerId, details);
+      return mapContainerHealth(containerId, details, response.headers.has("X-Docklet-Host-Reason"));
     },
     async getStackHistory(stackId, range) {
       const [hostId, projectId] = splitInventoryId(stackId);

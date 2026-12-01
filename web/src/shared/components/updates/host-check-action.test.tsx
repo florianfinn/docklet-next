@@ -10,6 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
+import { rebuildFixture } from "@/data/http/rebuild-advice.test-support";
 import { mapActivityDetail } from "@/data/http/map-dto";
 import type { CodedActionRun } from "@/data/message-code";
 import { deferred } from "@/data/http/activity-reader.test-support";
@@ -159,4 +160,18 @@ it("is busy while an all-hosts check runs", async () => {
   act(() => f.listeners.forEach((listen) => listen([{ ...mapActivityDetail({ activity: { ...activity, id: "example-all", resourceId: "update-check", metadata: {} }, stepTrace: [], messages: [], output: [], outputTruncated: false } as never), status: "running", hostId: "0", jobRef: undefined, stackId: undefined, containerId: undefined, kind: "check-updates" }])));
   expect(button.getAttribute("aria-busy")).toBe("true");
   expect(button.hasAttribute("disabled")).toBe(true);
+});
+
+it("excludes rebuild advice from the finished host check's stack and container counts", async () => {
+  const f = fixture();
+  const { adapter } = rebuildFixture();
+  f.adapter.listStacks = () => adapter.listStacks();
+  f.adapter.listContainers = () => adapter.listContainers();
+  const success = vi.spyOn(toast, "success").mockImplementation(() => "example");
+  renderWithApp(<f.Surface hostId="direct" />, f.adapter);
+  await userEvent.click(await screen.findByRole("button", { name: "Auf Updates prüfen" }));
+  act(() => f.publish("succeeded"));
+  await waitFor(() => expect(success).toHaveBeenCalledWith("0 Stacks und 0 Container haben Updates"));
+  expect(f.client().getQueryData<Stack[]>(queryKeys.stacks)?.[0]?.services[0]?.update).toMatchObject({ state: "local", rebuildAdvice: { findingCount: 3 } });
+  expect(f.client().getQueryData<ContainerInfo[]>(queryKeys.containers)?.find((c) => c.origin === "standalone")?.update).toMatchObject({ state: "local", rebuildAdvice: { findingCount: 3 } });
 });

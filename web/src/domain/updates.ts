@@ -27,24 +27,32 @@ export function updateVisual(update: UpdateInfo): UpdateVisual {
   }
 }
 
-export const UPDATE_TONE: Record<UpdateVisual, Tone> = {
+export type UpdateChipVisual = UpdateVisual | "local-advice";
+
+export function updateChipVisual(update: UpdateInfo): UpdateChipVisual {
+  return update.state === "local" && update.rebuildAdvice ? "local-advice" : updateVisual(update);
+}
+
+export const UPDATE_TONE: Record<UpdateChipVisual, Tone> = {
   current: "ok",
   major: "orange",
   minor: "warn",
   patch: "warn",
   rebuild: "cyan",
   error: "err",
+  "local-advice": "warn",
   local: "gray",
   unchecked: "gray",
   unknown: "gray",
 };
 
-const PRIORITY: Record<UpdateVisual, number> = {
-  error: 6,
-  major: 5,
-  minor: 4,
-  patch: 3,
-  rebuild: 2,
+const PRIORITY: Record<UpdateChipVisual, number> = {
+  error: 7,
+  major: 6,
+  minor: 5,
+  patch: 4,
+  rebuild: 3,
+  "local-advice": 2,
   unchecked: 1,
   unknown: 1,
   local: 1,
@@ -57,17 +65,17 @@ export function hasUpdate(update: UpdateInfo): boolean {
 
 export interface UpdateSummary {
   pending: number;
-  visual: UpdateVisual;
+  visual: UpdateChipVisual;
   errors: number;
   items: { service: string; update: UpdateInfo }[];
 }
 
 export function summarizeUpdates(services: Pick<Service, "name" | "update">[]): UpdateSummary {
-  let visual: UpdateVisual = services.length ? "current" : "unchecked";
+  let visual: UpdateChipVisual = services.length ? "current" : "unchecked";
   let pending = 0;
   let errors = 0;
   for (const s of services) {
-    const observed = updateVisual(s.update);
+    const observed = updateChipVisual(s.update);
     const v = s.update.incomplete && observed === "current" ? "unchecked" : observed;
     if (hasUpdate(s.update)) pending++;
     if (v === "error") errors++;
