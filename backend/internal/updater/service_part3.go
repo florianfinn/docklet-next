@@ -172,11 +172,7 @@ func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projec
 	record.CurrentVersion = parsed.Tag
 	if service.Build != nil {
 		record.UpdateType = imageupdate.UpdateTypeLocal
-		if s.deps.ImageUpdates != nil {
-			if _, err := s.deps.ImageUpdates.ReadLocalUpdateInfo(ctx, strings.TrimSpace(service.Image)); err != nil {
-				slog.WarnContext(ctx, "local build observation failed", "code", policyCode(err, "update.check-unavailable"))
-			}
-		}
+		s.observeLocalServiceImageInternal(ctx, service.Image)
 		return record
 	}
 	// Disabling automatic installation keeps the preview check; only the
@@ -185,6 +181,9 @@ func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projec
 		return record
 	}
 	if s.classifyLocalProjectImage(ctx, service.Image, &record) {
+		if record.UpdateType == imageupdate.UpdateTypeLocal {
+			s.observeLocalServiceImageInternal(ctx, service.Image)
+		}
 		return record
 	}
 	check, err := s.engine.CheckImageUpdate(ctx, updatertypes.CheckRequest{ImageRef: service.Image, Platform: service.Platform, Policy: updater.DefaultLabelPolicy().TagPolicy(service.Labels)})
@@ -262,4 +261,15 @@ func (s *UpdaterService) ActiveUpdateActivityIDs(ctx context.Context) ([]string,
 // ReconcilePending resumes only frozen targets whose original container is unchanged.
 func (s *UpdaterService) ReconcilePending(ctx context.Context, run scheduler.Run) (scheduler.Outcome, error) {
 	return s.recovery.ReconcilePending(ctx, run)
+}
+
+// observeLocalServiceImageInternal records the image-level local observation that
+// rebuild advice requires for the running image ID; registry-backed images stay untouched.
+func (s *UpdaterService) observeLocalServiceImageInternal(ctx context.Context, ref string) {
+	if s.deps.ImageUpdates == nil {
+		return
+	}
+	if _, err := s.deps.ImageUpdates.ReadLocalUpdateInfo(ctx, strings.TrimSpace(ref)); err != nil {
+		slog.WarnContext(ctx, "local service image observation failed", "code", policyCode(err, "update.check-unavailable"))
+	}
 }

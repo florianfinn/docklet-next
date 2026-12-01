@@ -217,3 +217,38 @@ func TestLocalOnlyInspectFailurePreservesRows(t *testing.T) {
 	require.Error(t, inspectErr)
 	require.EqualValues(t, 1, inspects.Load())
 }
+
+// A failed container list keeps the proven image-level local result and leaves consumer rows untouched.
+func TestLocalCheckSurvivesAFailedContainerList(t *testing.T) {
+	db := setupImageUpdateRegistryTestDBInternal(t)
+	id := "sha256:" + strings.Repeat("a", 64)
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/info"):
+			_, _ = w.Write([]byte(`{"DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]]}`))
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"message":"daemon busy"}`))
+		default:
+			_, _ = w.Write([]byte(`{"Id":"` + id + `","RepoDigests":["registry.example.com/app@` + id + `"]}`))
+		}
+	}))
+	t.Cleanup(daemon.Close)
+	cli, err := client.New(client.WithHost(daemon.URL), client.WithAPIVersion("1.53"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cli.Close() })
+	svc := NewImageUpdateService(db, nil, nil, &docker.DockerClientService{Client: cli}, nil, nil, nil)
+	old := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&ImageUpdateRecord{ID: "container::other", ContainerID: "other", ImageID: "sha256:" + strings.Repeat("b", 64), Repository: "registry.example.com/app", Tag: "latest", CheckTime: old, LastError: new("earlier error")}).Error)
+
+	result, err := svc.ReadUpdateInfo(t.Context(), "registry.example.com/app:latest")
+	require.NoError(t, err)
+	require.Equal(t, "local", result.State)
+	var stored ImageUpdateRecord
+	require.NoError(t, db.First(&stored, "id = ?", id).Error)
+	require.Equal(t, "local", stored.UpdateInfo().State)
+	var consumer ImageUpdateRecord
+	require.NoError(t, db.First(&consumer, "id = ?", "container::other").Error)
+	require.True(t, old.Equal(consumer.CheckTime), "consumer rows stay untouched without an enumeration")
+}

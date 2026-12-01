@@ -21,6 +21,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/florianfinn/docklet-next/backend/internal/image"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/platformmatch"
 	imagetypes "github.com/florianfinn/docklet-next/types/image"
@@ -124,9 +125,31 @@ func (s *ProjectService) attachRebuildAdviceInternal(ctx context.Context, detail
 		return
 	}
 	targets := make([]image.RebuildAdviceTarget, 0, len(holders))
+	ids := make([]string, 0, len(holders))
+	for _, h := range holders {
+		id, _ := serviceImageInternal(details[h.row].RuntimeServices, h.service)
+		ids = append(ids, id)
+	}
+	// A configured `local` service (e.g. `build:`) proves nothing about the running image;
+	// advice needs a checked-local image or container observation of that image ID.
+	checked := map[string]bool{}
+	if s.db != nil {
+		var proven []string
+		if err := s.db.WithContext(ctx).Model(&imageupdate.ImageUpdateRecord{}).Where("image_id IN ? AND update_type = ? AND last_error IS NULL", ids, imageupdate.UpdateTypeLocal).Distinct().Pluck("image_id", &proven).Error; err == nil {
+			for _, id := range proven {
+				checked[id] = true
+			}
+		}
+	}
 	for _, h := range holders {
 		id, platform := serviceImageInternal(details[h.row].RuntimeServices, h.service)
+		if !checked[id] {
+			continue
+		}
 		targets = append(targets, image.RebuildAdviceTarget{Info: &h.info, ImageID: id, Platform: platform})
+	}
+	if len(targets) == 0 {
+		return
 	}
 	s.imageService.AttachRebuildAdvice(ctx, targets)
 	copied := map[int]bool{}

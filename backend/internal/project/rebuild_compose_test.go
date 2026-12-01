@@ -72,7 +72,12 @@ func TestProjectRebuildAdviceOnFinalServiceEnvelope(t *testing.T) {
 	images := (&image.ImageService{}).WithRebuildAdviceReaders(func(context.Context, []string) (map[string]query.RebuildEvidence, error) {
 		return map[string]query.RebuildEvidence{"img-web": {Count: 2, HighestSeverity: "HIGH", CompletedAt: scanned}, "img-a": {Count: 1, HighestSeverity: "HIGH", CompletedAt: scanned}, "img-b": {Count: 1, HighestSeverity: "HIGH", CompletedAt: scanned}}, nil
 	}, func(context.Context, string) *time.Time { return nil })
-	svc := &ProjectService{imageService: images}
+	db := setupProjectTestDB(t)
+	// The producers' checked-local observations of the running image IDs.
+	for _, id := range []string{"img-web", "img-a", "img-b"} {
+		require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: id, ImageID: id, Repository: "docker.io/library/demo-app", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: scanned}).Error)
+	}
+	svc := &ProjectService{db: db, imageService: images}
 	shared := &imagetypes.UpdateInfo{State: "local", ImageRef: "demo-app:latest"}
 	original := &projecttypes.UpdateInfo{
 		ServiceUpdates:  map[string]projecttypes.ServiceUpdateInfo{"web": {ImageRef: "demo-app:latest", UpdateInfo: shared}, "worker": {ImageRef: "demo-app:latest", UpdateInfo: shared}},
@@ -192,4 +197,32 @@ func TestRebuildComposeTranslatesWithoutWriting(t *testing.T) {
 	require.Equal(t, &imagetypes.RebuildCompose{Source: "external", Project: "demo", Service: "app"}, svc.RebuildCompose(ctx, labels, "demo-app"), "a directory outside the mapping gets no path")
 	_, err := os.Stat(missing)
 	require.True(t, os.IsNotExist(err), "the guidance read creates no directory")
+}
+
+// A configured `local` service (`build:` with an explicit, pulled `image:`) gives no advice
+// unless the running image ID itself was observed checked-local (closing review C-1).
+func TestProjectAdviceNeedsTheRunningImagesLocalObservation(t *testing.T) {
+	scanned := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	images := (&image.ImageService{}).WithRebuildAdviceReaders(func(context.Context, []string) (map[string]query.RebuildEvidence, error) {
+		return map[string]query.RebuildEvidence{"img-pulled": {Count: 4, HighestSeverity: "CRITICAL", CompletedAt: scanned}, "img-built": {Count: 4, HighestSeverity: "CRITICAL", CompletedAt: scanned}, "img-errored": {Count: 4, HighestSeverity: "CRITICAL", CompletedAt: scanned}}, nil
+	}, func(context.Context, string) *time.Time { return nil })
+	db := setupProjectTestDB(t)
+	// The project row is local by configuration; only the built image has its own observation.
+	require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "project::demo::web", ProjectID: "demo", ServiceName: "web", Repository: "registry.example.com/app", Tag: "1.0", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: scanned}).Error)
+	require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "container::c2", ContainerID: "c2", ImageID: "img-built", Repository: "docker.io/library/demo-worker", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, CheckTime: scanned}).Error)
+	require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{ID: "img-errored", ImageID: "img-errored", Repository: "registry.example.com/other", Tag: "latest", UpdateType: imageupdate.UpdateTypeLocal, LastError: new("earlier error"), CheckTime: scanned}).Error)
+	svc := &ProjectService{db: db, imageService: images}
+	local := func() *imagetypes.UpdateInfo { return &imagetypes.UpdateInfo{State: "local"} }
+	details := []projecttypes.Details{{ID: "demo", UpdateInfo: &projecttypes.UpdateInfo{ServiceUpdates: map[string]projecttypes.ServiceUpdateInfo{
+		"web": {UpdateInfo: local()}, "worker": {UpdateInfo: local()}, "errored": {UpdateInfo: local()},
+	}}, RuntimeServices: []projecttypes.RuntimeService{
+		{Name: "web", ContainerID: "c1", ImageID: "img-pulled"},
+		{Name: "worker", ContainerID: "c2", ImageID: "img-built"},
+		{Name: "errored", ContainerID: "c3", ImageID: "img-errored"},
+	}}}
+	svc.attachRebuildAdviceInternal(t.Context(), details)
+	got := details[0].UpdateInfo.ServiceUpdates
+	require.Nil(t, got["web"].UpdateInfo.RebuildAdvice, "a pulled image under a build service is not proven local")
+	require.Nil(t, got["errored"].UpdateInfo.RebuildAdvice, "an errored observation proves nothing")
+	require.NotNil(t, got["worker"].UpdateInfo.RebuildAdvice, "a checked-local container observation of the running image proves it")
 }

@@ -38,7 +38,11 @@ func (s *ImageUpdateService) ReadLocalUpdateInfo(ctx context.Context, ref string
 func (s *ImageUpdateService) saveLocalObservation(ctx context.Context, c *client.Client, ref string, record ImageUpdateRecord) error {
 	listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
-		return imageDTO.Failure("update.check-unavailable", 503)
+		// The inspected image is proven local; consumers stay as they were until they can be enumerated.
+		if e := s.db.WithContext(ctx).Save(&record).Error; e != nil {
+			return imageDTO.Failure("update.persistence-failed", 500)
+		}
+		return nil
 	}
 	consumers := make([]ImageUpdateRecord, 0, len(listed.Items))
 	for _, item := range listed.Items {

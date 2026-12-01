@@ -1,7 +1,7 @@
 import { useTranslations } from "use-intl";
 
 import type { Service, UpdateGaps, UpdateInfo } from "@/domain/model";
-import { summarizeUpdates } from "@/domain/updates";
+import { summarizeUpdates, withProjectPending } from "@/domain/updates";
 
 import { InteractiveHoverCard } from "../interactive-hover-card";
 import { StackUpdateChip, StackUpdatePanel, UpdateChip, UpdatePanel, type UpdateActions } from "./update-panel";
@@ -26,6 +26,7 @@ export function StackUpdateIndicator({
   side,
   times,
   gaps,
+  projectPending,
 }: {
   name: string;
   services: Pick<Service, "name" | "update">[];
@@ -33,13 +34,14 @@ export function StackUpdateIndicator({
   side?: "top" | "bottom" | "left" | "right";
   times?: UpdateTimes;
   gaps?: UpdateGaps;
+  projectPending?: number;
 }) {
   const t = useTranslations("common.updates");
-  const s = summarizeUpdates(services);
+  const s = withProjectPending(summarizeUpdates(services), projectPending);
   const state = useStackUpdateLabel()(s);
   return (
     <InteractiveHoverCard label={t("triggerLabel", { name, state })} side={side} contentClassName="w-96 max-w-[calc(100vw-1rem)]" content={<StackUpdatePanel services={services} actions={actions} times={times} gaps={gaps} />}>
-      <StackUpdateChip services={services} />
+      <StackUpdateChip services={services} projectPending={projectPending} />
     </InteractiveHoverCard>
   );
 }

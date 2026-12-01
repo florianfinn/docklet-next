@@ -17,6 +17,7 @@ import { hiddenStore } from "@/shared/preferences/hidden-store";
 import { preferencesStore } from "@/shared/preferences/preferences-store";
 import { renderRoutes } from "@/test/render";
 
+import { sortStacks } from "./stack-filters";
 import StacksPage from "./StacksPage";
 
 beforeEach(() => {
@@ -115,12 +116,15 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     f.adapter.listStacks = async () => tracked.map((s) => (s.id === f.template.id ? { ...s, composeName: "beta_stack" } : s));
     const quiet = tracked.find((s) => summarizeUpdates(s.services).pending === 0)!;
     const runtime = (name: string, services = f.template.services): Stack => ({ ...f.template, id: `${f.template.hostId}~compose:${name}`, name, services, labels: [], runtimeOnly: true });
-    f.read.mockImplementation(async (hostId: string) => (hostId === f.template.hostId ? [runtime(f.template.name), runtime("beta_stack"), runtime("unproven", quiet.services)] : []));
+    f.read.mockImplementation(async (hostId: string) => (hostId === f.template.hostId ? [runtime(f.template.name), runtime("beta_stack"), { ...runtime("unproven", quiet.services), projectPending: 1 }] : []));
     renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
     await waitFor(() => expect(f.read).toHaveBeenCalled());
     // Same display name, different Compose project: shown. Same Compose project: the tracked stack wins.
     await waitFor(() => expect(badges().length).toBe(2));
     expect(screen.queryByText("unproven") !== null).toBe(true);
+    // The chip shows the hub's project-level update even where no service envelope attributes it (C-2).
+    const chip = screen.getByRole("button", { name: "Update-Status für unproven: 1 Update. Eingabetaste öffnet Details." });
+    expect(chip.textContent?.includes("1 Update")).toBe(true);
     expect(screen.queryByText("beta_stack") === null).toBe(true);
   });
 
@@ -159,5 +163,13 @@ describe("runtime-only stacks under Stacks → Updates", () => {
       expect(within(block).getByText(/Stacks? · \d+ laufen$/).textContent?.startsWith(`${trackedRows} Stack`)).toBe(true);
     }
     expect(hiddenStore.get().stacks.some((id) => id.includes("compose:"))).toBe(false);
+  });
+
+  it("sorts a runtime-only row by the project's update count", async () => {
+    const f = await fixture();
+    const quiet = (await f.adapter.listStacks()).find((s) => summarizeUpdates(s.services).pending === 0)!;
+    // The name tie-breaker alone would put "alpha" first.
+    const rows = [{ ...quiet, id: "h~compose:alpha", name: "alpha", runtimeOnly: true as const }, { ...quiet, id: "h~compose:zulu", name: "zulu", runtimeOnly: true as const, projectPending: 2 }];
+    expect(sortStacks(rows, new Map(), { key: "updates", dir: "desc" }).map((s) => s.name)).toEqual(["zulu", "alpha"]);
   });
 });

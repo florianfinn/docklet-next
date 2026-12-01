@@ -201,6 +201,8 @@ export interface UpdateGaps { missing: number; notPulled: number }
 export interface Stack {
   /** A running Compose project Docklet does not track, read only under Stacks → Updates; never selectable or editable. */
   runtimeOnly?: true;
+  /** Runtime-only rows: the hub's count of images with updates for the whole project. */
+  projectPending?: number;
   definitionHint?: "definition-invalid";
  definitionReason?: "compose.identity-unreadable" | "compose.selection-unsupported" | "compose.env-file-missing" | "compose.variable-missing" | "compose.env-label-invalid" | "compose.env-label-conflict";
  definitionFile?: string;

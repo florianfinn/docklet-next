@@ -56,3 +56,10 @@ it("drops a discovered row whose ID is not its Compose name or whose services ar
   const stacks = await r.read.listRuntimeOnlyStacks!("direct");
   expect(stacks.map((s) => s.id)).toEqual(["direct~compose:edge"]);
 });
+
+it("carries the project's count of images with updates for the runtime-only chip", async () => {
+  const counted = [{ ...rows[0], updateInfo: { status: "has_update", hasUpdate: true, imageCount: 2, checkedImageCount: 1, imagesWithUpdates: 1, errorCount: 0, imagesNotPulled: 0 } }];
+  const r = reader(() => Response.json({ success: true, data: counted, pagination: { totalItems: 1 } }));
+  const stacks = await r.read.listRuntimeOnlyStacks!("direct");
+  expect(stacks.map((s) => s.projectPending)).toEqual([1]);
+});

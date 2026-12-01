@@ -109,6 +109,10 @@ func TestComposeProvenanceGate(t *testing.T) {
 				require.Equal(t, "local", record.UpdateInfo().State)
 				require.Nil(t, record.LastError)
 				require.Zero(t, registryRequests)
+				// Rebuild advice needs the running image's own observation, not only the service row.
+				var observed imageupdate.ImageUpdateRecord
+				require.NoError(t, f.db.First(&observed, "id = ?", id).Error, "the local image gets its own observation")
+				require.Equal(t, "local", observed.UpdateInfo().State)
 			} else {
 				if tc.unmatched {
 					require.Equal(t, "local", record.UpdateInfo().State)

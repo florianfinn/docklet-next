@@ -15,7 +15,7 @@ import { useTranslations } from "use-intl";
 
 import { formatDate, formatDateTime, formatDistinctDate, formatInstant, formatRelative } from "@/domain/format";
 import type { ImageVersion, Service, UpdateGaps, UpdateInfo } from "@/domain/model";
-import { hasUpdate, summarizeUpdates, updateChipVisual } from "@/domain/updates";
+import { hasUpdate, summarizeUpdates, updateChipVisual, withProjectPending } from "@/domain/updates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
@@ -317,9 +317,9 @@ export function UpdateChip({ update }: { update: UpdateInfo }) {
   );
 }
 
-export function StackUpdateChip({ services }: { services: Pick<Service, "name" | "update">[] }) {
+export function StackUpdateChip({ services, projectPending }: { services: Pick<Service, "name" | "update">[]; projectPending?: number }) {
   const label = useStackUpdateLabel();
-  const s = summarizeUpdates(services);
+  const s = withProjectPending(summarizeUpdates(services), projectPending);
   const Icon = UPDATE_ICON[s.visual];
   const text = label(s);
   return (

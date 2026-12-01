@@ -115,7 +115,7 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
       const projects = await runtimeOnly.list("list-projects", hostId, "projects", { updates: "has_update" }, signal);
       const discovered = (projects.rows as ProjectRow[]).filter((row) => row?.isDiscovered === true);
       // One malformed row never hides the others; tracked stacks are never part of this read.
-      return withoutSystem(rowCollector("stacks").each(discovered, (row) => ({ ...mapStack(runtimeOnlyRow(row), hostId, [], projects.observation), runtimeOnly: true as const }), (row) => row?.name));
+      return withoutSystem(rowCollector("stacks").each(discovered, (row) => ({ ...mapStack(runtimeOnlyRow(row), hostId, [], projects.observation), runtimeOnly: true as const, ...(row.updateInfo?.imagesWithUpdates ? { projectPending: row.updateInfo.imagesWithUpdates } : {}) }), (row) => row?.name));
     },
     async listStacks(onPartial, signal) { const { recovery, batches } = await aggregate("listStacks", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.stacks))), signal); return recovery.result(batches.flatMap((batch) => batch.stacks)); },
     async listContainers(onPartial, signal) { const { recovery, batches } = await aggregate("listContainers", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.containers))), signal); return recovery.result(batches.flatMap((batch) => batch.containers)); },
