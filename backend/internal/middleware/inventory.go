@@ -60,10 +60,15 @@ func (m *EnvironmentMiddleware) recoverInventoryTunnel(c *echo.Context, hostID, 
 
 // inventoryKey keeps project reads of callers restricted to assigned stacks apart:
 // administrator bytes carry other stacks' names and never answer such a caller.
+// Callers without vulnerabilities:read get their own key for every inventory list.
 func inventoryKey(c *echo.Context, hostID, suffix string) hoststate.Key {
 	list := suffix + "?" + c.Request().URL.Query().Encode()
 	if c.Request().Header.Get(HeaderPeerNamesHidden) == "1" && strings.HasPrefix(strings.Trim(suffix, "/"), "projects") {
 		list = "peer-names-hidden:" + list
+	}
+	// Bodies with vulnerability-derived fields never answer a caller without that right.
+	if c.Request().Header.Get(HeaderVulnerabilitiesHidden) == "1" {
+		list = "vulnerabilities-hidden:" + list
 	}
 	return hoststate.Key{HostID: hostID, List: list}
 }

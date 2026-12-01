@@ -1,6 +1,6 @@
 import type { Host, MetricsSnapshot, Stack } from "@/domain/model";
 import { stackStatus, type StackStatus } from "@/domain/status";
-import { summarizeUpdates } from "@/domain/updates";
+import { summarizeUpdates, withProjectPending } from "@/domain/updates";
 import { loadValue, type LoadMetric } from "@/shared/lib/load-sort";
 import { sortRows, type SortDir, type SortState } from "@/shared/lib/table-sort";
 
@@ -77,7 +77,7 @@ export function sortStacks(stacks: Stack[], hosts: Map<string, Host>, sort: Stac
         case "services":
           return s.serviceCount ?? s.services.length;
         case "updates":
-          return summarizeUpdates(s.services).pending;
+          return withProjectPending(summarizeUpdates(s.services), s.projectPending).pending;
         case "load":
           return hosts.get(s.hostId)?.status === "online" ? loadValue(load?.snapshot, stackContainerIds(s), load?.metric ?? "cpu") : null;
         case "auto":

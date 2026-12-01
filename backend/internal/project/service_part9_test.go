@@ -407,7 +407,7 @@ func TestConfiguredProjectUsesScheduledRuntimeChecks(t *testing.T) {
 			service := &ProjectService{db: db, settingsService: settingsService, imageService: image.NewImageService(db, nil, nil, nil, nil, nil, nil, nil)}
 			service.initChildren(nil, nil)
 			detail := projecttypes.Details{ID: proj.ID, Services: []types.ServiceConfig{{Name: "web", Image: tt.sourceRef, Labels: sourceLabels}}, RuntimeServices: runtimeServices}
-			service.enrichProjectUpdateInfo(ctx, &detail)
+			service.enrichProjectUpdateInfo(ctx, &detail, detail.ComposeProjectName)
 			require.Equal(t, tt.wantUpdate, detail.UpdateInfo.HasUpdate)
 			list := []projecttypes.Details{{ID: proj.ID, RuntimeServices: runtimeServices}}
 			service.enrichProjectsWithUpdateInfo(ctx, []Project{proj}, list, true, nil)

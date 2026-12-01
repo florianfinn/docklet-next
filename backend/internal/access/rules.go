@@ -101,6 +101,7 @@ var Rules = map[string]Rule{
 	"check-image-update":                           Rule{Kind: Admin},
 	"check-image-update-by-id":                     Rule{Kind: Admin},
 	"check-image-update-by-id-post":                Rule{Kind: Admin},
+	"check-local-image-update":                     Rule{Kind: Admin},
 	"check-multiple-images":                        Rule{Kind: Admin},
 	"check-project-updates":                        Rule{Kind: App, Ref: ProjectPath, Level: Full},
 	"check-upgrade":                                Rule{Kind: Admin},

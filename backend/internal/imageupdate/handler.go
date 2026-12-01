@@ -77,6 +77,16 @@ func (h *ImageUpdateHandler) CheckImageUpdate(ctx context.Context, input *CheckI
 	}, nil
 }
 
+func (h *ImageUpdateHandler) CheckLocalImageUpdate(ctx context.Context, input *CheckImageUpdateInput) (*handlerutil.Out[imageupdate.Response], error) {
+	result, err := h.imageUpdateService.ReadHostLocalUpdateInfo(utils.ActivityRuntimeContext(ctx, h.appCtx), input.EnvironmentID, input.ImageRef)
+	if err != nil {
+		return nil, image.Neutral(err, "update.check-unavailable", 503)
+	}
+	return &handlerutil.Out[imageupdate.Response]{
+		Body: base.ApiResponse[imageupdate.Response]{Success: true, Data: *result},
+	}, nil
+}
+
 func (h *ImageUpdateHandler) CheckImageUpdateByID(ctx context.Context, input *CheckImageUpdateByIDInput) (*handlerutil.Out[imageupdate.Response], error) {
 	if input.ImageID == "" {
 		return nil, huma.Error400BadRequest("imageId parameter is required")

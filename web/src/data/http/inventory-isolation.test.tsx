@@ -53,7 +53,7 @@ describe("#600 per-row inventory isolation", () => {
   it("maps the hub's build-only, never-created service and keeps every row of the host", async () => {
     const f = isolationFixture("second", [], { projects: produced.projects });
     const stacks = await f.adapter.listStacks();
-    const builder = stacks.find((s) => s.id === inventoryId("second", "project-build"));
+    const builder = stacks.find((s) => s.id === inventoryId("second", produced.detail.id));
     expect(builder?.services.find((s) => s.name === "app")).toMatchObject({ buildOnly: true, state: "stopped", update: { state: "local" } });
     expect(builder?.services.find((s) => s.name === "cache")).toMatchObject({ image: { repository: "registry.example.com/cache", tag: "7" } });
     expect(builder?.services.find((s) => s.name === "cache")?.buildOnly).toBeUndefined();
@@ -69,10 +69,10 @@ describe("#600 per-row inventory isolation", () => {
     const original = f.fetcher.getMockImplementation()!;
     f.fetcher.mockImplementation(async (input) => {
       const url = new URL(String(input), "https://hub.example.com");
-      if (url.pathname === "/api/environments/second/projects/project-build") return new Response(JSON.stringify({ success: true, data: produced.detail }), { headers: { "Content-Type": "application/json", "X-Docklet-Observed-At": "2026-10-17T12:00:00Z" } });
+      if (url.pathname === `/api/environments/second/projects/${produced.detail.id}`) return new Response(JSON.stringify({ success: true, data: produced.detail }), { headers: { "Content-Type": "application/json", "X-Docklet-Observed-At": "2026-10-17T12:00:00Z" } });
       return original(input);
     });
-    const detail = await f.adapter.getStack(inventoryId("second", "project-build"));
+    const detail = await f.adapter.getStack(inventoryId("second", produced.detail.id));
     expect(detail.name).toBe("builder");
     expect(detail.services.find((s) => s.name === "app")?.buildOnly).toBe(true);
   });

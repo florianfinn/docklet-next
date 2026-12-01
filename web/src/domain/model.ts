@@ -122,6 +122,9 @@ export interface ImageVersion {
   deployed?: string;
 }
 
+export type RebuildAdvice = import("@/api/generated/schema").components["schemas"]["ImageRebuildAdvice"];
+export type RebuildCompose = NonNullable<RebuildAdvice["compose"]>;
+
 export type UpdateLevel = "major" | "minor" | "patch";
 
 export type UpdateInfo = { code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
@@ -142,7 +145,7 @@ export type UpdateInfo = { code?: string; authState?: string; stale?: boolean; i
       checkedAt: string;
       registry: string;
     }
-  | { state: "local"; current: ImageVersion }
+  | { state: "local"; current: ImageVersion; rebuildAdvice?: RebuildAdvice }
   | { state: "error"; current: ImageVersion; message: string; checkedAt: string }
   | { state: "unchecked"; current: ImageVersion }
   | { state: "unknown"; current: ImageVersion; checkedAt?: string });
@@ -196,6 +199,10 @@ export type AutoUpdatePolicy = { mode: "check" } | { mode: "scheduled"; schedule
 export interface UpdateGaps { missing: number; notPulled: number }
 
 export interface Stack {
+  /** A running Compose project Docklet does not track, read only under Stacks → Updates; never selectable or editable. */
+  runtimeOnly?: true;
+  /** Runtime-only rows: the hub's count of images with updates for the whole project. */
+  projectPending?: number;
   definitionHint?: "definition-invalid";
  definitionReason?: "compose.identity-unreadable" | "compose.selection-unsupported" | "compose.env-file-missing" | "compose.variable-missing" | "compose.env-label-invalid" | "compose.env-label-conflict";
  definitionFile?: string;
@@ -203,6 +210,8 @@ export interface Stack {
  definitionVariable?: string;
  /** Other stacks with the same effective Compose name; a warning only. */
  composeNamePeers?: string[];
+  /** Effective Compose project name when it differs from the display name. */
+  composeName?: string;
   path?: string;
   reportedStatus?: string;
   serviceCount?: number;

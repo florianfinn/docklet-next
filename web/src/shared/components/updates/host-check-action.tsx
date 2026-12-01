@@ -83,6 +83,8 @@ export function HostCheckAction({ hostId }: { hostId?: string }) {
       return { run, stacks, containers, failed };
     }, ({ run, stacks, containers, failed }) => {
       client.setQueryData(queryKeys.stacks, stacks); client.setQueryData(queryKeys.containers, containers);
+      // Runtime-only stacks are a separate read; it refetches only where the Updates filter observes it.
+      void client.invalidateQueries({ queryKey: ["stacks", "runtime-only"] });
       if (run.status !== "succeeded" && !run.partial) {
         toast.error(errors(new AdapterOutcomeError({ kind: "error", code: run.error?.code ?? "update.check-unavailable" })));
         return;

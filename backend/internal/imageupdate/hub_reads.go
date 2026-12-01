@@ -13,6 +13,8 @@ import (
 	"github.com/florianfinn/docklet-next/types/base"
 	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
 	"log/slog"
+	"net/http"
+	"net/url"
 )
 
 var errObservation = errors.New("incomplete update response")
@@ -65,4 +67,23 @@ func readHost[T any](ctx context.Context, s *ImageUpdateService, env, method, pa
 		}
 	}
 	return result, err
+}
+
+// ReadHostLocalUpdateInfo bypasses manual policy bookkeeping. The remote
+// proxy admits this dedicated agent request only at the supporting contract.
+func (s *ImageUpdateService) ReadHostLocalUpdateInfo(ctx context.Context, env, ref string) (*checkDTO.Response, error) {
+	if env == "0" {
+		return s.ReadLocalUpdateInfo(ctx, ref)
+	}
+	if s.hubProxy == nil {
+		return nil, errObservation
+	}
+	var out base.ApiResponse[checkDTO.Response]
+	if err := s.hubProxy(ctx, env, http.MethodGet, checkDTO.LocalCheckAgentPath+"?imageRef="+url.QueryEscape(ref), nil, &out); err != nil {
+		return nil, err
+	}
+	if !out.Success {
+		return nil, errObservation
+	}
+	return &out.Data, nil
 }

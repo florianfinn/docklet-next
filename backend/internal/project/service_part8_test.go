@@ -764,14 +764,14 @@ func TestDiscoveredProjectTagUpdatesRemainScoped(t *testing.T) {
 	service := &ProjectService{imageService: image.NewImageService(db, nil, nil, nil, nil, nil, nil, nil)}
 	service.initChildren(nil, nil)
 	detail := projecttypes.Details{ID: "tracked", RuntimeServices: []projecttypes.RuntimeService{{ContainerID: "first", Image: "example:3.1.0", ContainerLabels: tagLabels}}}
-	service.enrichProjectUpdateInfo(t.Context(), &detail)
+	service.enrichProjectUpdateInfo(t.Context(), &detail, detail.ComposeProjectName)
 	require.True(t, detail.UpdateInfo.HasUpdate)
 	require.Equal(t, target, detail.UpdateInfo.UpdateInfoByRef["example:3.1.0"].LatestVersion)
 	delete(containers[1].Labels, labels.LabelUpdateStrategy)
 	rows = discoveryListingForTest(imageSvc).DiscoveredUpdateRows(t.Context(), containers, nil, "")
 	require.Empty(t, rows, "removing the strategy label falls back to digest checks")
 	detail.RuntimeServices[0].ContainerLabels = containers[1].Labels
-	service.enrichProjectUpdateInfo(t.Context(), &detail)
+	service.enrichProjectUpdateInfo(t.Context(), &detail, detail.ComposeProjectName)
 	require.False(t, detail.UpdateInfo.HasUpdate, "an undeclared strategy no longer inherits a tag record")
 	// Turning off automatic installation keeps the check current (#3532).
 	containers[1].Labels = map[string]string{labels.LabelUpdateStrategy: "tag", labels.LabelUpdater: "off", "com.docker.compose.project": "first-project", "com.docker.compose.service": "web"}
@@ -800,7 +800,7 @@ func TestDiscoveredProjectTagUpdatesRemainScoped(t *testing.T) {
 		rows = discoveryListingForTest(imageSvc).DiscoveredUpdateRows(t.Context(), containers, nil, "")
 		require.Empty(t, rows, "stale records must not mark discovered projects updated")
 		detail.RuntimeServices[0].ContainerLabels = current
-		service.enrichProjectUpdateInfo(t.Context(), &detail)
+		service.enrichProjectUpdateInfo(t.Context(), &detail, detail.ComposeProjectName)
 		require.False(t, detail.UpdateInfo.HasUpdate, "runtime fallback must not apply a stale policy")
 	}
 }

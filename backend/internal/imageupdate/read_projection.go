@@ -28,11 +28,12 @@ func (s *ImageUpdateService) readImageObservation(ctx context.Context, ref strin
 	if err := guard.ValidateReference(ref); err != nil {
 		return nil, err
 	}
-	return s.readImageObservationAt(ctx, ref, "", nil)
+	return s.readImageObservationAt(ctx, ref, "", nil, false)
 }
-func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, requested string, descriptor *ocispec.Descriptor) (*checkDTO.Response, error) {
+func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, requested string, descriptor *ocispec.Descriptor, localOnly bool) (*checkDTO.Response, error) {
 	observedID := ""
 	var native *identity.NativeObservation
+	c, clientErr := s.dockerClientInternal(ctx)
 	info := &imageDTO.UpdateInfo{ImageRef: ref, CheckTime: time.Now().UTC(), AuthState: "unknown"}
 	finish := func() (*checkDTO.Response, error) {
 		imageDTO.ProjectUpdate(info)
@@ -64,6 +65,10 @@ func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, re
 					lastError = info.Error
 				}
 				e = s.db.WithContext(ctx).Model(&ImageUpdateRecord{}).Where("repository = ? AND tag = ?", record.Repository, record.Tag).Updates(map[string]any{"platform": nil, "current_digest": nil, "latest_digest": nil, "last_error": lastError, "check_time": info.CheckTime, "has_update": false, "update_type": info.UpdateType, "auth_method": info.AuthState, "current_created": nil, "latest_created": nil, "latest_manifest": nil}).Error
+			} else if info.State == "local" {
+				if e = s.saveLocalObservation(ctx, c, ref, record); e != nil {
+					return nil, e
+				}
 			} else {
 				e = s.db.WithContext(ctx).Save(&record).Error
 			}
@@ -74,24 +79,42 @@ func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, re
 		result := checkDTO.FromInfo(info)
 		return result, nil
 	}
-	c, err := s.dockerClientInternal(ctx)
-	if err != nil {
+	skip := func() (*checkDTO.Response, error) {
+		return checkDTO.FromInfo(&imageDTO.UpdateInfo{ImageRef: ref, State: "unchecked", AuthState: "unknown"}), nil
+	}
+	if localOnly && strings.Contains(ref, "@") {
+		return skip()
+	}
+	if clientErr != nil {
+		if localOnly {
+			return nil, imageDTO.Failure("update.check-unavailable", 503)
+		}
 		info.Error = "unavailable"
 		info.Code = "update.check-unavailable"
 		return finish()
 	}
+	ctx = identity.BeginOperation(ctx, c)
 	local, err := c.ImageInspect(ctx, ref)
 	if err != nil {
+		if localOnly {
+			return nil, imageDTO.Failure("update.check-unavailable", 503)
+		}
 		info.State = "unknown"
 		return finish()
+	}
+	if localOnly && (local.ID == "" || ref == local.ID) {
+		return skip()
 	}
 	observedID = local.ID
 	if strings.Contains(ref, "@sha256:") {
 		return finish()
 	}
-	if len(local.RepoDigests) == 0 || !repositoryEvidence(ref, local.RepoDigests) {
+	if !identity.RegistrySource(ctx, c, local.InspectResponse, repositoryEvidence(ref, local.RepoDigests)) {
 		info.UpdateType = UpdateTypeLocal
 		return finish()
+	}
+	if localOnly {
+		return skip()
 	}
 	resolved, err := identity.Resolve(ctx, c, local.InspectResponse, requested, descriptor)
 	if err != nil {
@@ -166,6 +189,7 @@ func (s *ImageUpdateService) ReadMultiple(ctx context.Context, imageRefs []strin
 	if len(imageRefs) > 256 {
 		return nil, imageDTO.Failure("update.invalid-target", 400)
 	}
+	ctx = s.BeginCheck(ctx)
 	out := checkDTO.BatchResponse{}
 	checked := map[string]*checkDTO.Response{}
 	for _, ref := range imageRefs {

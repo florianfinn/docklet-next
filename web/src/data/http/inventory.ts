@@ -2,7 +2,7 @@
 // Revision: 579ca3a12d93da7c7a6e68686d20425a642423fc
 // Retrieved: 2026-10-17
 // License: Apache-2.0
-// Deviations: Original multi-host inventory reader using existing agent forwarding. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. C1 #383: target container reads with exact ownership fallback. C2 #271: recover transient stale-success host batches without discarding snapshot rows. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M35 #556: results name the hosts that answered.
+// Deviations: Original multi-host inventory reader using existing agent forwarding. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. C1 #383: target container reads with exact ownership fallback. C2 #271: recover transient stale-success host batches without discarding snapshot rows. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M35 #556: results name the hosts that answered. M52 #724: runtime-only stacks read for Stacks → Updates.
 
 import { mergeInventoryObservations } from "./inventory-observations";
 import { inventoryRecovery } from "../inventory-recovery";
@@ -19,6 +19,15 @@ import { inventoryId, mapContainer, mapStack, splitInventoryId, type ContainerRo
 import { isMaintenanceError } from "../maintenance-retry";
 import { rowCollector, withUnreadable } from "./row-isolation";
 
+/** A discovered row is `compose:<name>` with plain service entries; anything else is not rendered. */
+function runtimeOnlyRow(row: ProjectRow): ProjectRow {
+  const text = (value: unknown) => value === undefined || value === null || typeof value === "string";
+  const valid = typeof row.name === "string" && row.name !== "" && row.id === `compose:${row.name}`
+    && (row.runtimeServices ?? []).every((service) => typeof service?.name === "string" && service.name !== "" && text(service.containerId) && text(service.containerName) && text(service.image) && text(service.status));
+  if (!valid) throw new Error("inventory.invalid-project");
+  return row;
+}
+
 /** A successful host answer whose body or pages cannot be read, as opposed to a transport or host failure. */
 function malformedSuccess(error: unknown): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return false;
@@ -34,7 +43,7 @@ function isUnreadable(error: unknown): boolean {
   return error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.code === "get-project.unreadable";
 }
 
-export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, hosts: () => Promise<Host[]>, requireCapability: (operation: string) => Promise<void>, onState: (hostId: string, state: InventoryObservation) => void, readConditions: ConditionReader = createConditionReader(baseUrl, fetcher).read): Pick<DockletAdapter, "listStacks" | "listContainers" | "getStack"> {
+export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, hosts: () => Promise<Host[]>, requireCapability: (operation: string) => Promise<void>, onState: (hostId: string, state: InventoryObservation) => void, readConditions: ConditionReader = createConditionReader(baseUrl, fetcher).read): Pick<DockletAdapter, "listStacks" | "listContainers" | "getStack" | "listRuntimeOnlyStacks"> {
   const { read, list } = createInventoryTransport(baseUrl, fetcher, onState);
   function fail(code: string): never { throw new AdapterOutcomeError({ kind: "error", code }); }
   async function hostInventory(host: Host, signal?: AbortSignal) {
@@ -98,7 +107,16 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
       return batch;
     })) };
   }
+  // A separate read for Stacks → Updates; it never changes the host's shared inventory state.
+  const runtimeOnly = createInventoryTransport(baseUrl, fetcher, () => {});
   return {
+    async listRuntimeOnlyStacks(hostId, signal) {
+      await requireCapability("listStacks");
+      const projects = await runtimeOnly.list("list-projects", hostId, "projects", { updates: "has_update" }, signal);
+      const discovered = (projects.rows as ProjectRow[]).filter((row) => row?.isDiscovered === true);
+      // One malformed row never hides the others; tracked stacks are never part of this read.
+      return withoutSystem(rowCollector("stacks").each(discovered, (row) => ({ ...mapStack(runtimeOnlyRow(row), hostId, [], projects.observation), runtimeOnly: true as const, ...(row.updateInfo?.imagesWithUpdates ? { projectPending: row.updateInfo.imagesWithUpdates } : {}) }), (row) => row?.name));
+    },
     async listStacks(onPartial, signal) { const { recovery, batches } = await aggregate("listStacks", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.stacks))), signal); return recovery.result(batches.flatMap((batch) => batch.stacks)); },
     async listContainers(onPartial, signal) { const { recovery, batches } = await aggregate("listContainers", (batches, tag) => onPartial?.(tag(batches.flatMap((b) => b.containers))), signal); return recovery.result(batches.flatMap((batch) => batch.containers)); },
     async getStack(id) {

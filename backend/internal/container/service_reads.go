@@ -9,6 +9,7 @@ package container
 import (
 	"cmp"
 	"context"
+	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/pkg/inventory"
 	"log/slog"
 	"strings"
@@ -63,6 +64,7 @@ func (s *ContainerService) ListContainersPaginated(
 	updateInfoMap := s.lookupContainerUpdateInfoInternal(ctx, dockerContainers)
 	currentContainerID, currentContainerErr := cgroup.CurrentContainerID()
 	items := s.BuildSummaries(ctx, dockerContainers, updateInfoMap, currentContainerID, currentContainerErr)
+	s.attachSummaryRebuildAdviceInternal(ctx, items)
 
 	config := s.buildContainerPaginationConfig()
 	counts := s.CalculateStatusCounts(items)
@@ -246,6 +248,25 @@ func FilterExcludedContainers(containers []container.Summary, includeInternal, i
 		filtered = append(filtered, dc)
 	}
 	return filtered
+}
+
+// attachSummaryRebuildAdviceInternal decorates the final rows before any grouping copies them.
+func (s *ContainerService) attachSummaryRebuildAdviceInternal(ctx context.Context, items []containertypes.Summary) {
+	if s.imageService == nil {
+		return
+	}
+	targets := make([]image.RebuildAdviceTarget, 0, len(items))
+	for i := range items {
+		targets = append(targets, image.RebuildAdviceTarget{Info: &items[i].UpdateInfo, ImageID: items[i].ImageID, Platform: knownPlatformInternal(items[i].ImagePlatform)})
+	}
+	s.imageService.AttachRebuildAdvice(ctx, targets)
+}
+
+func knownPlatformInternal(platform string) string {
+	if platform == "unknown" {
+		return ""
+	}
+	return platform
 }
 
 // lookupContainerUpdateInfoInternal resolves stored update checks keyed by

@@ -7,13 +7,17 @@
 import type { components } from "@/api/generated/schema";
 import type { DockerImage, ImagePullProgress, ImageUpdateObservation } from "@/domain/images";
 
+import { decodeRebuildAdvice } from "./update-validation";
+
 type Schema = components["schemas"];
 export function mapImageObservation(row: Schema["ImageSummary"]): Pick<DockerImage, "protectionReasons" | "usageState" | "updateObservation"> {
   const update = row.updateInfo;
   const states = ["unchecked", "current", "version", "rebuild", "local", "unknown", "error"] as const;
+  const advice = update?.state === "local" ? decodeRebuildAdvice(update.rebuildAdvice) : undefined;
   const observation: ImageUpdateObservation = update && states.includes(update.state) ? {
     state: update.state, checkedAt: update.checkedAt || undefined, currentVersion: update.currentVersion || undefined,
     candidateVersion: update.latestVersion || undefined, code: update.code,
+    rebuildAdvice: advice?.imageId === row.id ? advice : undefined,
   } : { state: "unchecked" };
   const validProtection = row.protectionReasons == null || Array.isArray(row.protectionReasons) && row.protectionReasons.every((item) => typeof item?.reason === "string");
   const protectionReasons = validProtection ? [...(row.protectionReasons ?? [])] : [];

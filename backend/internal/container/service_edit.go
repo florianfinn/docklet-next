@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"io"
 	"log/slog"
 	"maps"
@@ -456,6 +457,10 @@ func (s *ContainerService) GetContainerDetails(ctx context.Context, id string) (
 	details.AutoUpdateEnabled = !labels.IsUpdateDisabled(details.Labels) && !docker.ContainerNameExcluded([]string{details.Name}, excluded)
 	updates := s.lookupContainerUpdateInfoInternal(ctx, []container.Summary{{ID: details.ID, Image: details.Image, ImageID: details.ImageID, Labels: details.Labels}})
 	details.UpdateInfo = updates[details.ID]
+	if s.imageService != nil {
+		s.imageService.AttachRebuildAdvice(ctx, []image.RebuildAdviceTarget{{Info: &details.UpdateInfo, ImageID: details.ImageID, Platform: knownPlatformInternal(details.ImagePlatform)}})
+		s.attachRebuildComposeInternal(ctx, &details)
+	}
 	s.applyContainerDetailsIconInternal(ctx, &details)
 	// The restore offer is optional: a failed slot read hides it, never the details.
 	if err := s.projectPreviousImage(ctx, &details); err != nil {

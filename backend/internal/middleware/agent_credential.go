@@ -9,6 +9,7 @@ package middleware
 import (
 	"context"
 
+	"github.com/florianfinn/docklet-next/backend/pkg/authz"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 )
 
@@ -25,6 +26,9 @@ func WithAgentRequest(ctx context.Context, header func(string) string) context.C
 	ctx = WithAgentCredential(ctx)
 	if header(HeaderPeerNamesHidden) == "1" {
 		ctx = projects.WithPeerNamesHidden(ctx)
+	}
+	if header(HeaderVulnerabilitiesHidden) == "1" {
+		ctx = authz.WithVulnerabilitiesHidden(ctx)
 	}
 	return ctx
 }

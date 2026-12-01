@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original M42 container health projection and probe reason rules.
 
-import type { Health } from "./model";
+import type { Health, RebuildAdvice } from "./model";
 
 /** One healthcheck probe as Docker reports it (the daemon keeps the last five, output capped at 4 KiB). */
 export interface HealthProbe {
@@ -24,7 +24,7 @@ export interface HealthCheckConfig {
   startIntervalMs: number;
 }
 
-/** Health projection of one container inspect; nothing else of the inspect body is kept. */
+/** Health and rebuild advice projected from one container inspect. */
 export interface ContainerHealthDetails {
   /** Inventory id (`host~dockerId`). */
   containerId: string;
@@ -33,6 +33,8 @@ export interface ContainerHealthDetails {
   status: Health;
   failingStreak: number;
   probes: HealthProbe[];
+  rebuildAdvice?: RebuildAdvice;
+  stale?: boolean;
   /** Absent when neither the image nor the container defines a healthcheck. */
   check?: HealthCheckConfig;
 }

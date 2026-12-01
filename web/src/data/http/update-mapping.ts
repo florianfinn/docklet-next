@@ -20,7 +20,7 @@ export function mapUpdateInfo(dto: components["schemas"]["ImageUpdateInfo"] | un
   const image = { ...current, ...(dto.currentVersion ? { version: dto.currentVersion } : {}), ...(dto.currentCreated ? { published: dto.currentCreated } : {}) };
   // Candidate facts never inherit the running image's build date or ID.
   const candidate = { repository: current.repository, tag: current.tag, ...(dto.latestCreated ? { published: dto.latestCreated } : {}) };
-  if (dto.state === "local") return { ...metadata, state: "local", current: image };
+  if (dto.state === "local") return { ...metadata, state: "local", current: image, rebuildAdvice: dto.rebuildAdvice };
   if (dto.state === "unchecked") return { ...metadata, state: "unchecked", current: image };
   if (dto.state === "unknown" || !checkedAt) return { ...metadata, state: "unknown", current: image, checkedAt };
   if (dto.state === "error") return { ...metadata, state: "error", current: image, checkedAt, message: "" };

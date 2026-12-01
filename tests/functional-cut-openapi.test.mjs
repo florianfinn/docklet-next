@@ -146,6 +146,8 @@ const laterOperations = new Map([
   ["GET /environments/{id}/volumes/_collection/counts", "get-volume-usage-counts"],
   ["GET /environments/{id}/volumes/_collection/sizes", "get-volume-sizes"],
   ["POST /environments/{id}/volumes/_collection/prune", "prune-volumes"],
+  // M52: local-only image observation for untracked Compose containers (#736, AUTO-17).
+  ["GET /environments/{id}/image-updates/check-local", "check-local-image-update"],
 ]);
 const replacedRoutes = new Map([
   ["GET /environments/{id}/notifications/settings/{provider}", "GET /environments/{id}/notifications/settings/{targetId}"],
