@@ -27,7 +27,9 @@ import (
 // ReadUpdateInfo keeps image observations separate from each consumer's selected
 // tag policy. Only the final native observation is saved; discovery never applies updates.
 func (s *ImageUpdateService) ReadUpdateInfo(ctx context.Context, ref string) (*checkDTO.Response, error) {
-	result, err := s.readImageObservation(ctx, ref)
+	ctx = s.BeginCheck(ctx)
+	var inspectedID string
+	result, err := s.readImageObservation(ctx, ref, &inspectedID)
 	if err != nil {
 		return result, err
 	}
@@ -35,7 +37,7 @@ func (s *ImageUpdateService) ReadUpdateInfo(ctx context.Context, ref string) (*c
 		return result, s.saveFailedDigestObservations(ctx, ref, result)
 	}
 	if result.State == "local" {
-		return result, s.invalidateConsumerObservations(ctx, ref, result)
+		return result, s.saveLocalConsumerObservations(ctx, ref, inspectedID, result)
 	}
 	if strings.Contains(ref, "@") || s.tags == nil {
 		return result, nil

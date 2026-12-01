@@ -112,9 +112,19 @@ func (s *UpdaterService) policyTargets(envs *environment.EnvironmentService, ser
 	}
 }
 
+type containerCheckResult struct {
+	*projectDTO.UpdateInfo
+	PlatformMismatch bool
+}
+
 func containerCheckProjection(target updateTarget, response *checkDTO.Response) (*projectDTO.UpdateInfo, error) {
+	result, err := projectContainerCheck(target, response)
+	return result.UpdateInfo, err
+}
+
+func projectContainerCheck(target updateTarget, response *checkDTO.Response) (containerCheckResult, error) {
 	if response == nil {
-		return nil, imageDTO.Failure("update.check-unavailable", 503)
+		return containerCheckResult{}, imageDTO.Failure("update.check-unavailable", 503)
 	}
 	// The image-level observation names no build of this container. A container
 	// with a known platform (containerd descriptor) takes its state only when the
@@ -122,6 +132,7 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	info := imageCheckInfo(response)
 	info.CurrentCreated, info.LatestCreated = nil, nil
 	info.LatestManifest = ""
+	mismatch := imageupdate.KnownPlatform(target.Platform) && imageupdate.KnownPlatform(response.Platform) && !imageupdate.SamePlatform(target.Platform, response.Platform)
 	if imageupdate.KnownPlatform(target.Platform) && response.Platform != "" && !imageupdate.SamePlatform(target.Platform, response.Platform) {
 		info.State = "unknown"
 		info.HasUpdate = false
@@ -129,6 +140,7 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	}
 	if one := response.ContainerUpdates[target.ContainerID]; one != nil {
 		info = imageCheckInfo(one)
+		mismatch = false
 	}
 	status := "up_to_date"
 	if info.HasUpdate {
@@ -137,29 +149,37 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	if info.State == "unknown" || info.State == "error" || info.State == "unchecked" {
 		status = "unknown"
 	}
-	return &projectDTO.UpdateInfo{Status: status, HasUpdate: info.HasUpdate, ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{target.Name: {ImageRef: target.ImageRef, UpdateInfo: info}}}, nil
+	return containerCheckResult{UpdateInfo: &projectDTO.UpdateInfo{Status: status, HasUpdate: info.HasUpdate, ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{target.Name: {ImageRef: target.ImageRef, UpdateInfo: info}}}, PlatformMismatch: mismatch}, nil
 }
 
 func (s *UpdaterService) policyContainerCheck(envs *environment.EnvironmentService) func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error) {
+	check := s.manualPolicyContainerCheck(envs)
 	return func(ctx context.Context, env string, target updateTarget) (*projectDTO.UpdateInfo, error) {
+		result, err := check(ctx, env, target)
+		return result.UpdateInfo, err
+	}
+}
+
+func (s *UpdaterService) manualPolicyContainerCheck(envs *environment.EnvironmentService) func(context.Context, string, updateTarget) (containerCheckResult, error) {
+	return func(ctx context.Context, env string, target updateTarget) (containerCheckResult, error) {
 		var result *checkDTO.Response
 		if env == "0" {
 			var err error
 			result, err = s.deps.ImageUpdates.ReadUpdateInfo(ctx, target.ImageRef)
 			if err != nil {
-				return nil, err
+				return containerCheckResult{}, err
 			}
 		} else {
 			var out base.ApiResponse[checkDTO.Response]
 			if err := envs.ProxyJSONRequest(ctx, env, http.MethodGet, "/api/environments/0/image-updates/check?imageRef="+url.QueryEscape(target.ImageRef), nil, &out); err != nil {
-				return nil, err
+				return containerCheckResult{}, err
 			}
 			if !out.Success {
-				return nil, imageDTO.Failure("update.check-unavailable", 503)
+				return containerCheckResult{}, imageDTO.Failure("update.check-unavailable", 503)
 			}
 			result = &out.Data
 		}
-		return containerCheckProjection(target, result)
+		return projectContainerCheck(target, result)
 	}
 }
 

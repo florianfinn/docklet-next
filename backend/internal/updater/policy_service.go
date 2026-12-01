@@ -30,19 +30,20 @@ import (
 )
 
 type imagePolicyPorts struct {
-	contractVersion func(context.Context, string) (int, error)
-	targets         func(context.Context, string) ([]updateTarget, error)
-	checkContainer  func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error)
-	admitContainer  func(context.Context, string, string, string, dto.PolicyBinding) (activity.RuntimeAdmissionResult, error)
-	hints           func(context.Context, string) (dto.SystemImageHints, error)
-	host            func(context.Context, string) (string, error)
-	actor           func(context.Context, string, string, string, bool) (context.Context, error)
-	baseline        func(context.Context, string, string) (dto.BaselineStatus, error)
-	check           func(context.Context, string, string) (*projectDTO.UpdateInfo, error)
-	admit           func(context.Context, string, string, string, dto.LifecycleRequest, dto.PolicyBinding) (activity.RuntimeAdmissionResult, error)
-	wait            func(context.Context, string, string) (activityDTO.RuntimeSnapshot, error)
-	snapshot        func(context.Context, string, string) (activityDTO.RuntimeSnapshot, bool, error)
-	notify          func(context.Context, string, string, dto.UpdateCandidate) (int, error)
+	manualCheckContainer func(context.Context, string, updateTarget) (containerCheckResult, error)
+	contractVersion      func(context.Context, string) (int, error)
+	targets              func(context.Context, string) ([]updateTarget, error)
+	checkContainer       func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error)
+	admitContainer       func(context.Context, string, string, string, dto.PolicyBinding) (activity.RuntimeAdmissionResult, error)
+	hints                func(context.Context, string) (dto.SystemImageHints, error)
+	host                 func(context.Context, string) (string, error)
+	actor                func(context.Context, string, string, string, bool) (context.Context, error)
+	baseline             func(context.Context, string, string) (dto.BaselineStatus, error)
+	check                func(context.Context, string, string) (*projectDTO.UpdateInfo, error)
+	admit                func(context.Context, string, string, string, dto.LifecycleRequest, dto.PolicyBinding) (activity.RuntimeAdmissionResult, error)
+	wait                 func(context.Context, string, string) (activityDTO.RuntimeSnapshot, error)
+	snapshot             func(context.Context, string, string) (activityDTO.RuntimeSnapshot, bool, error)
+	notify               func(context.Context, string, string, dto.UpdateCandidate) (int, error)
 }
 
 func UpdateWindowJobKey(env, kind, target string) string {
@@ -97,6 +98,7 @@ func (s *UpdaterService) ConfigureImagePolicies(envs *environment.EnvironmentSer
 	}
 	p.ports.targets = s.policyTargets(envs, inventory)
 	p.ports.checkContainer = s.policyContainerCheck(envs)
+	p.ports.manualCheckContainer = s.manualPolicyContainerCheck(envs)
 	p.ports.host = func(ctx context.Context, env string) (string, error) {
 		if env == "0" {
 			return s.deps.Settings.GetSettingsConfig().InstanceID.Value, nil

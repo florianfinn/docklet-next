@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace
+// Deviations: Local module namespace; operation-scoped registry provenance.
 
 package imageupdate
 
@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	"log/slog"
 	"maps"
@@ -46,6 +47,7 @@ import (
 )
 
 func (s *ImageUpdateService) inspectLocalImageSnapshotInternal(ctx context.Context, imageRef string, composeBuildRefs map[string]struct{}) (*localImageSnapshot, error) {
+	ctx = s.BeginCheck(ctx)
 	dockerClient, err := s.dockerClientInternal(ctx)
 	if err != nil {
 		return nil, err
@@ -64,7 +66,6 @@ func (s *ImageUpdateService) inspectLocalImageSnapshotInternal(ctx context.Conte
 	isLocalBuild := false
 	requested, referenceErr := refs.NormalizeReference(imageRef)
 
-	// Extract all digests from RepoDigests
 	if len(inspectResponse.RepoDigests) > 0 {
 		for _, repoDigest := range inspectResponse.RepoDigests {
 			digestValue, ok := digest.FromReferenceSuffix(repoDigest)
@@ -87,13 +88,12 @@ func (s *ImageUpdateService) inspectLocalImageSnapshotInternal(ctx context.Conte
 		primaryDigest = repositoryDigests[0]
 	}
 
-	// Fallback to image ID if no repo digests available
 	if primaryDigest == "" {
 		isLocalBuild = true
 		primaryDigest = inspectResponse.ID
 		allDigests = []string{primaryDigest}
 	}
-	isLocalBuild = isLocalBuild || isLocalBuildImageRefInternal(imageRef, composeBuildRefs)
+	isLocalBuild = !identity.RegistrySource(ctx, dockerClient, inspectResponse.InspectResponse, !isLocalBuild) || isLocalBuildImageRefInternal(imageRef, composeBuildRefs)
 
 	repo, tag := extractRepoAndTagFromImage(inspectResponse.InspectResponse)
 	tag = tagWithFallbackInternal(tag, s.parseImageReference(imageRef))

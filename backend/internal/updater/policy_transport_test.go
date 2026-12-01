@@ -11,13 +11,20 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	compose "github.com/compose-spec/compose-go/v2/types"
 	"github.com/florianfinn/docklet-next/backend/internal/auth"
 	"github.com/florianfinn/docklet-next/backend/internal/config"
+	images "github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
+	projectpkg "github.com/florianfinn/docklet-next/backend/internal/project"
 	"github.com/florianfinn/docklet-next/backend/internal/role"
 	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/pkg/authz"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	updaterDTO "github.com/florianfinn/docklet-next/types/updater"
+	dockerContainer "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+	engineAPI "go.getarcane.app/updater"
 	"io"
 	"log"
 	"net/http"
@@ -47,6 +54,7 @@ import (
 	"github.com/florianfinn/docklet-next/types/base"
 	"github.com/florianfinn/docklet-next/types/contract"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
+	schedulerDTO "github.com/florianfinn/docklet-next/types/scheduler"
 	versionDTO "github.com/florianfinn/docklet-next/types/version"
 	"github.com/google/go-containerregistry/pkg/name"
 	registryHTTP "github.com/google/go-containerregistry/pkg/registry"
@@ -58,7 +66,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
+func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) { testPolicyTransport(t, false) }
+func TestLoadedImagesHostCheckDirectEdge(t *testing.T)            { testPolicyTransport(t, true) }
+func testPolicyTransport(t *testing.T, loaded bool) {
 	for _, isEdge := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "edge"}[isEdge], func(t *testing.T) {
 			agent := newPolicyFixture(t)
@@ -91,7 +101,11 @@ func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/info"):
-					_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"amd64"}`))
+					if loaded {
+						_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"amd64","DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]]}`))
+					} else {
+						_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"amd64"}`))
+					}
 				case strings.HasSuffix(r.URL.Path, "/containers/json"):
 					_, _ = fmt.Fprintf(w, `[{"Id":"app-a","Names":["/app-a"],"Image":%q,"ImageID":%q,"State":"running","Labels":{}},{"Id":"app-b","Names":["/app-b"],"Image":%q,"ImageID":%q,"State":"running","Labels":{}}]`, ref, configID.String(), ref, configID.String())
 				case strings.Contains(r.URL.Path, "/images/"):
@@ -105,7 +119,14 @@ func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
 				}
 			}))
 			t.Cleanup(daemon.Close)
-			dock := docker.NewDockerClientService(t.Context(), nil, nil, nil).WithClient(newTestDockerClientInternal(t, daemon))
+			cli := newTestDockerClientInternal(t, daemon)
+			if loaded {
+				var err error
+				cli, err = client.New(client.WithHost(daemon.URL), client.WithAPIVersion("1.53"))
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = cli.Close() })
+			}
+			dock := docker.NewDockerClientService(t.Context(), nil, nil, nil).WithClient(cli)
 			require.NoError(t, agent.db.Create(&registry.ContainerRegistry{URL: registryServer.URL, Enabled: true, Insecure: true, RegistryType: "generic"}).Error)
 			reg := registry.NewContainerRegistryService(agent.db, nil, nil, nil, registryServer.Client())
 			sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { executorSends.Add(1); w.WriteHeader(200) }))
@@ -113,6 +134,17 @@ func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
 			require.NoError(t, agent.db.Create(&notification.NotificationSettings{Provider: notifications.NotificationProviderGeneric, Enabled: true, Config: database.JSON{"webhookUrl": sink.URL, "method": "POST", "contentType": "application/json"}}).Error)
 			notify := notification.NewNotificationService(agent.db, nil, nil, nil)
 			checks := imageupdate.NewImageUpdateService(agent.db, agent.s.deps.Settings, reg, dock, nil, notify, nil)
+			agent.s.deps.Docker, agent.s.deps.ImageUpdates = dock, checks
+			agent.s.engine, e = engineAPI.New(engineAPI.Config{DockerClientProvider: fakeDockerClientProviderInternal{client: cli}, RegistryDigestResolver: reg})
+			require.NoError(t, e)
+			if loaded {
+				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "container::other-image", ContainerID: "other-image", ImageID: "sha256:" + strings.Repeat("b", 64), Repository: repository, Tag: "1.0.0", PolicyKey: imageref.UpdatePolicyKey(ref, nil), LastError: new("earlier error")}).Error)
+				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "project::stack::app", ProjectID: "stack", ServiceName: "app", Repository: repository, Tag: "1.0.0", LastError: new("earlier error")}).Error)
+				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: configID.String(), ImageID: configID.String(), Repository: repository, Tag: "1.0.0", LastError: new("earlier error")}).Error)
+				for _, id := range []string{"app-a", "app-b"} {
+					require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "container::" + id, ContainerID: id, ImageID: configID.String(), Repository: repository, Tag: "1.0.0", PolicyKey: imageref.UpdatePolicyKey(ref, nil), LastError: new("earlier failure")}).Error)
+				}
+			}
 			inventory := containers.NewContainerService(nil, dock, nil, nil, nil)
 			router := echo.New()
 			apiConfig := huma.DefaultConfig("agent", "v14")
@@ -134,6 +166,12 @@ func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
 				return c.JSON(200, base.Paginated[projectDTO.Details]{Success: true, Data: []projectDTO.Details{{ID: "stack", Name: "Stack"}}, Pagination: base.PaginationResponse{CurrentPage: 1, TotalPages: 1, TotalItems: 1}})
 			})
 			router.POST("/api/environments/0/updater/projects/stack/check", func(c *echo.Context) error {
+				if loaded {
+					record := agent.s.checkProjectServiceInternal(c.Request().Context(), "stack", compose.ServiceConfig{Name: "app", Image: ref}, "stack")
+					require.NoError(t, agent.db.Save(&record).Error)
+					projected := projectpkg.BuildConfiguredUpdateInfo("stack", []compose.ServiceConfig{{Name: "app", Image: ref}}, nil, []imageupdate.ImageUpdateRecord{record})
+					return c.JSON(200, base.ApiResponse[*projectDTO.UpdateInfo]{Success: true, Data: projected})
+				}
 				result, e := checks.ReadUpdateInfo(c.Request().Context(), ref)
 				if e != nil {
 					return e
@@ -205,11 +243,52 @@ func TestDefaultChecksAndHubNotificationsDirectEdge(t *testing.T) {
 			_, inventoryError := hub.p.ports.targets(t.Context(), env)
 			require.NoError(t, inventoryError)
 			require.NoError(t, hub.s.deps.Settings.UpdateSetting(t.Context(), "updateNotify", "false"))
-			outcome, e := hub.s.RunUpdateCheckHost(t.Context(), env)
+			var outcome schedulerDTO.Outcome
+			if loaded {
+				outcome, e = hub.s.RunUpdateCheck(t.Context())
+			} else {
+				outcome, e = hub.s.RunUpdateCheckHost(t.Context(), env)
+			}
 			require.NoError(t, e)
 			require.Len(t, outcome.Targets, 3)
 			require.Equal(t, "succeeded", string(outcome.Status))
 			require.Zero(t, hub.actors)
+			if loaded {
+				for _, target := range outcome.Targets {
+					require.Equal(t, "succeeded", string(target.Status))
+				}
+				var rows []imageupdate.ImageUpdateRecord
+				require.NoError(t, agent.db.Where("container_id <> ''").Find(&rows).Error)
+				require.Len(t, rows, 3)
+				for _, row := range rows {
+					if row.ContainerID == "other-image" {
+						require.Equal(t, "error", row.UpdateInfo().State)
+						require.NotNil(t, row.LastError)
+						continue
+					}
+					require.Equal(t, "local", row.UpdateInfo().State)
+					require.Nil(t, row.LastError)
+				}
+				reader := images.NewImageService(agent.db, dock, reg, checks, nil, nil, agent.s.deps.Settings, nil)
+				consumers := []dockerContainer.Summary{{ID: "other-image", ImageID: "sha256:" + strings.Repeat("b", 64), Image: ref}, {ID: "app-a", ImageID: configID.String(), Image: ref}, {ID: "app-b", ImageID: configID.String(), Image: ref}}
+				projected, e := reader.GetUpdateInfoByContainers(t.Context(), consumers)
+				require.NoError(t, e)
+				for _, consumer := range consumers {
+					require.NotNil(t, projected[consumer.ID])
+					want := "local"
+					if consumer.ID == "other-image" {
+						want = "error"
+					}
+					require.Equal(t, want, projected[consumer.ID].State)
+				}
+				for _, id := range []string{"project::stack::app", configID.String()} {
+					var row imageupdate.ImageUpdateRecord
+					require.NoError(t, agent.db.First(&row, "id=?", id).Error)
+					require.Equal(t, "local", row.UpdateInfo().State)
+					require.Nil(t, row.LastError)
+				}
+				return
+			}
 			var n int64
 			require.NoError(t, hub.db.Model(&policy.Policy{}).Count(&n).Error)
 			require.EqualValues(t, 3, n)

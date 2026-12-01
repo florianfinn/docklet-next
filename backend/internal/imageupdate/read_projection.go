@@ -24,13 +24,13 @@ import (
 
 // ReadUpdateInfo is the PR1 producer: registry/Docker reads and an observation
 // write only. It never invokes the updater, policy apply or notification engine.
-func (s *ImageUpdateService) readImageObservation(ctx context.Context, ref string) (*checkDTO.Response, error) {
+func (s *ImageUpdateService) readImageObservation(ctx context.Context, ref string, inspectedIDs ...*string) (*checkDTO.Response, error) {
 	if err := guard.ValidateReference(ref); err != nil {
 		return nil, err
 	}
-	return s.readImageObservationAt(ctx, ref, "", nil)
+	return s.readImageObservationAt(ctx, ref, "", nil, inspectedIDs...)
 }
-func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, requested string, descriptor *ocispec.Descriptor) (*checkDTO.Response, error) {
+func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, requested string, descriptor *ocispec.Descriptor, inspectedIDs ...*string) (*checkDTO.Response, error) {
 	observedID := ""
 	var native *identity.NativeObservation
 	info := &imageDTO.UpdateInfo{ImageRef: ref, CheckTime: time.Now().UTC(), AuthState: "unknown"}
@@ -80,16 +80,20 @@ func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, re
 		info.Code = "update.check-unavailable"
 		return finish()
 	}
+	ctx = identity.BeginOperation(ctx, c)
 	local, err := c.ImageInspect(ctx, ref)
 	if err != nil {
 		info.State = "unknown"
 		return finish()
 	}
 	observedID = local.ID
+	for _, id := range inspectedIDs {
+		*id = observedID
+	}
 	if strings.Contains(ref, "@sha256:") {
 		return finish()
 	}
-	if len(local.RepoDigests) == 0 || !repositoryEvidence(ref, local.RepoDigests) {
+	if !identity.RegistrySource(ctx, c, local.InspectResponse, repositoryEvidence(ref, local.RepoDigests)) {
 		info.UpdateType = UpdateTypeLocal
 		return finish()
 	}
@@ -163,6 +167,7 @@ func (s *ImageUpdateService) ReadUpdateByID(ctx context.Context, id string) (*ch
 	return s.ReadUpdateInfo(ctx, public[0])
 }
 func (s *ImageUpdateService) ReadMultiple(ctx context.Context, imageRefs []string) (checkDTO.BatchResponse, error) {
+	ctx = s.BeginCheck(ctx)
 	if len(imageRefs) > 256 {
 		return nil, imageDTO.Failure("update.invalid-target", 400)
 	}
