@@ -177,7 +177,7 @@ describe("runtime-only stacks under Stacks → Updates", () => {
     const f = await fixture();
     const pending = f.template.services.find((s) => hasUpdate(s.update))!;
     // Three services share one pending image; a second pending image has no observed replica.
-    const shared = ["a", "b", "c"].map((name) => ({ ...pending, name }));
+    const shared = ["a", "b", "c"].map((name) => ({ ...pending, name, ...(pending.containerId ? { containerId: `${pending.containerId}-${name}` } : {}) }));
     const row: Stack = { ...f.template, id: `${f.template.hostId}~compose:mixed`, name: "mixed", services: shared, labels: [], runtimeOnly: true, projectPending: 2 };
     f.read.mockImplementation(async (hostId: string) => (hostId === f.template.hostId ? [row] : []));
     renderRoutes([{ path: "/stacks", element: <StacksPage /> }], ["/stacks?status=updates"], f.adapter);
