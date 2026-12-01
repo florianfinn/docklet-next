@@ -25,6 +25,7 @@ const more = catalogs["en-US"].common.actions.more;
 const posts = (f: ReturnType<typeof hardeningFixture>, op: string) => f.calls.filter((call) => call === `POST /api/environments/0/projects/project/${op}`).length;
 const enabled = (name: string) => screen.queryAllByRole("menuitem", { name }).some((item) => item.getAttribute("aria-disabled") !== "true");
 const anyEnabled = () => enabled("Stop") || enabled("Start") || enabled("Restart");
+const rowText = () => screen.getByRole("button", { name: `${more}: app`, hidden: true }).closest("tr")?.textContent ?? "";
 const openMenu = async () => {
   if (screen.queryByRole("menu") === null) await userEvent.click(screen.getByRole("button", { name: `${more}: app` }));
   await screen.findByRole("menu");
@@ -103,8 +104,11 @@ it.each(["stream", "receipt"] as const)("menu Stop then Start sends up after a s
     // The read that started before the settlement answers while containers are still being removed, and publishes.
     mode = "removing"; gate = undefined; first.resolve();
     await waitFor(() => expect(stalePublished).toBe(true));
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    // Later reads are held, so only the stale publication can commit the removed counts to the row; the menu still
+    // offers Stop for the member being removed.
+    await waitFor(() => expect(rowText().includes("Stopped")).toBe(true));
     await openMenu();
+    expect(screen.queryAllByRole("menuitem", { name: "Stop" }).length).toBe(1);
     expect(anyEnabled()).toBe(false);
     // A click in that state dispatches nothing.
     for (const item of screen.queryAllByRole("menuitem").filter((node) => ["Stop", "Start", "Restart"].includes(node.textContent?.trim() ?? ""))) await userEvent.click(item, { pointerEventsCheck: 0 });
@@ -118,4 +122,46 @@ it.each(["stream", "receipt"] as const)("menu Stop then Start sends up after a s
     await waitFor(() => expect(posts(f, "up")).toBe(1));
     expect(posts(f, "down")).toBe(1);
   } finally { gate?.resolve(); later.resolve(); view.unmount(); setAppLocale("de"); }
+});
+
+// Review R1-01: a Stop that settles before any stack menu was opened (bulk
+// action, another session) still fences the first menu opened afterwards; the
+// app shell owns the fences from its first render.
+it("the first menu opened after a settled Stop stays locked until a fresh list read", async () => {
+  setAppLocale("en-US");
+  const f = hardeningFixture(); f.inventory.state.hostIds = ["0"];
+  f.state.run = { ...f.state.run, status: "success", endedAt: "2026-12-01T00:00:00Z" };
+  let gate: ReturnType<typeof deferred<void>> | undefined;
+  let stopped = false;
+  const original = f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation(async (input, init = {}) => {
+    const path = new URL(String(input), "https://hub.example.com").pathname;
+    const read = (init.method ?? "GET") === "GET" && /\/environments\/0\/(projects|containers)(\/project)?$/.test(path);
+    if (read && gate) await gate.promise;
+    if (init.method === "POST" && path.endsWith("/projects/project/down")) {
+      stopped = true;
+      f.state.run = { ...f.state.run, id: RUN, status: "success", endedAt: "2026-12-01T00:00:01Z" };
+    }
+    if (read) f.state.stopped = stopped;
+    return original(input, init);
+  });
+  const view = renderRoutes([{ element: <AppShell />, children: [{ path: "/stacks", element: <StacksPage /> }] }], ["/stacks"], f.adapter);
+  try {
+    await screen.findByRole("button", { name: `${more}: app` });
+    // Stack reads are held from before the Stop until the end of the check.
+    gate = deferred<void>();
+    const held = gate;
+    const ended = new Promise<void>((resolve) => { const off = f.adapter.subscribeStackTerminals!(() => { off(); resolve(); }); });
+    await act(async () => { await f.adapter.runStackCommand("0~project", "stop"); });
+    await ended;
+    expect(posts(f, "down")).toBe(1);
+    await openMenu();
+    expect(anyEnabled()).toBe(false);
+    gate = undefined; held.resolve();
+    await waitFor(() => expect(enabled("Start")).toBe(true));
+    expect(enabled("Stop")).toBe(false);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Start" }));
+    await waitFor(() => expect(posts(f, "up")).toBe(1));
+    expect(posts(f, "down")).toBe(1);
+  } finally { gate?.resolve(); view.unmount(); setAppLocale("de"); }
 });

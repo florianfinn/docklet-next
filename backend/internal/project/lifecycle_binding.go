@@ -294,15 +294,21 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 	}
 	// active mirrors compose-go's profile selection: a service without profiles,
 	// or naming an active profile while "*" or that profile is active, is loaded.
-	// A profiles value the scan cannot read literally counts as active.
+	// A value the scan cannot read literally counts as active: interpolation,
+	// non-string entries and tags such as !reset or !override that Compose
+	// processes before selecting profiles.
 	active := func(service *yaml.Node) bool {
+		service = resolve(service, 2)
+		if service == nil || service.ShortTag() != "!!map" {
+			return true
+		}
 		declared := resolve(field(service, "profiles", 2), 2)
-		if declared == nil || declared.Kind != yaml.SequenceNode || len(declared.Content) == 0 {
+		if declared == nil || declared.ShortTag() != "!!seq" || len(declared.Content) == 0 {
 			return true
 		}
 		for _, entry := range declared.Content {
 			entry = resolve(entry, 3)
-			if entry == nil || !step(3) || entry.Kind != yaml.ScalarNode || strings.Contains(entry.Value, "$") ||
+			if entry == nil || !step(3) || entry.ShortTag() != "!!str" || strings.Contains(entry.Value, "$") ||
 				slices.Contains(profiles, "*") || slices.Contains(profiles, entry.Value) {
 				return true
 			}

@@ -1,8 +1,8 @@
-// Source: docklet-next/issues/751
-// Revision: 860196a1091557dcc5ee529833c8707a61991f4c
+// Source: getarcaneapp/arcane/backend/pkg/projects/env.go
+// Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-12-01
-// License: Apache-2.0
-// Deviations: Original COMPOSE_PROFILES parser shared by the loader and the outside-project pre-scan.
+// License: BSD-3-Clause
+// Deviations: COMPOSE_PROFILES parsing extracted from ParseComposeEnvOptions so the outside-project pre-scan shares it (#751).
 
 package projects
 

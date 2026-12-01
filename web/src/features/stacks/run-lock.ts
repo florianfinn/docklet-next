@@ -91,14 +91,15 @@ class SettlementFences {
   }
 
   /**
-   * Requests a read unless one is in flight; its completion is handled by the cache events above. The list is read
-   * only while a consumer shows it: an unshown list was invalidated by the terminal refresh and reads on its next mount.
+   * Requests a read unless one is in flight; its completion is handled by the cache events above. Only a shown query
+   * is read: an unshown one was invalidated by the terminal refresh and reads on its next mount, and a page left
+   * before a delayed terminal is not read again.
    */
   private read(source: StackSource, stackId: string, generation?: number) {
     const fence = this.fences[source].get(stackId);
     const queryKey = sourceKey(source, stackId);
     if (!fence?.fenced || (generation !== undefined && fence.generation !== generation) || this.client.getQueryState(queryKey)?.fetchStatus === "fetching") return;
-    void this.client.refetchQueries({ queryKey, exact: true, type: source === "stacks" ? "active" : "all" }, { cancelRefetch: false });
+    void this.client.refetchQueries({ queryKey, exact: true, type: "active" }, { cancelRefetch: false });
   }
 
   private emit() { this.listeners.forEach((listener) => listener()); }
@@ -111,6 +112,14 @@ function fencesFor(client: QueryClient, adapter: DockletAdapter): SettlementFenc
   let fences = byAdapter.get(adapter);
   if (!fences) byAdapter.set(adapter, fences = new SettlementFences(client, adapter));
   return fences;
+}
+
+/**
+ * Installs this client's and adapter's settlement fences. The app shell calls it, so a terminal notice that arrives
+ * before the first lifecycle consumer mounts (bulk Stop, a run from another session, a lazily opened menu) is not missed.
+ */
+export function useStackSettlementFences(): void {
+  fencesFor(useQueryClient(), useAdapter());
 }
 
 /**

@@ -88,7 +88,12 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		return nil, bindingFailure("", "include-extends")
 	}
 	// The loader reads COMPOSE_PROFILES from this pinned input environment (no override here).
-	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path, projects.ComposeProfilesFromEnv(input.Environment)); err != nil {
+	// A COMPOSE_FILE selection or an override file can change a service's profiles, so then every service is scanned.
+	profiles := []string{"*"}
+	if len(projects.ComposeFileEntriesFromEnv(input.Environment)) == 0 && projects.DetectComposeOverrideFile(p.Path) == "" {
+		profiles = projects.ComposeProfilesFromEnv(input.Environment)
+	}
+	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path, profiles); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, outsideFailure(outside)
