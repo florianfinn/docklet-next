@@ -114,3 +114,21 @@ func TestOriginOverlayListGroupAndDetail(t *testing.T) {
 		require.Contains(t, string(out), `"origin":"unknown"`)
 	}
 }
+
+// The hub overlay rewrites only origin fields: agent-produced rebuild advice (#736)
+// passes through unchanged on Direct and Edge inventory.
+func TestOriginOverlayPreservesRebuildAdvice(t *testing.T) {
+	s := fixture(t)
+	body := `{"success":true,"data":[{"id":"c1","names":["/app"],"origin":"unknown","labels":{},"updateInfo":{"state":"local","rebuildAdvice":{"imageId":"sha256:abc","findingCount":3,"highestSeverity":"CRITICAL","knownExploited":true,"scannedAt":"2026-11-20T10:00:00Z"}}}]}`
+	out, err := s.Overlay(t.Context(), "0", []byte(body))
+	require.NoError(t, err)
+	var value struct {
+		Data []struct {
+			UpdateInfo struct {
+				RebuildAdvice map[string]any `json:"rebuildAdvice"`
+			} `json:"updateInfo"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(out, &value))
+	require.Equal(t, map[string]any{"imageId": "sha256:abc", "findingCount": float64(3), "highestSeverity": "CRITICAL", "knownExploited": true, "scannedAt": "2026-11-20T10:00:00Z"}, value.Data[0].UpdateInfo.RebuildAdvice)
+}

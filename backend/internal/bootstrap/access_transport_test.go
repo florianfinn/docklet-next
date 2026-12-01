@@ -53,6 +53,8 @@ type m15Transport struct {
 	reads   atomic.Int32
 	// peerHidden records the peer-names header of the last detail read.
 	peerHidden atomic.Value
+	// vulnHidden records the vulnerabilities-hidden header of the last detail read.
+	vulnHidden atomic.Value
 	// detailFailure makes the detail read answer with this agent code.
 	detailFailure atomic.Value
 	// wsQuery records the raw query of the last stream the agent received.
@@ -101,6 +103,7 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 		}
 		if r.URL.Path == "/api/environments/0/projects/project-uuid" {
 			x.peerHidden.Store(r.Header.Get(middleware.HeaderPeerNamesHidden))
+			x.vulnHidden.Store(r.Header.Get(middleware.HeaderVulnerabilitiesHidden))
 			if code, _ := x.detailFailure.Load().(string); code != "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(503)
@@ -290,6 +293,35 @@ func TestPeerNamesHiddenForAssignedUsersRealDirectAndEdge(t *testing.T) {
 		})
 	}
 }
+
+// Rebuild advice is vulnerability data: an assigned user (no vulnerabilities:read)
+// is marked to the agent on Direct and Edge, and a client value never rides through.
+func TestVulnerabilitiesHiddenMarkerRealDirectAndEdge(t *testing.T) {
+	for _, mode := range []string{"direct", "edge"} {
+		t.Run(mode, func(t *testing.T) {
+			x := newM15Transport(t, mode)
+			f := x.fixture
+			u, err := f.users.CreateUser(t.Context(), &user.User{Username: "viewer"})
+			require.NoError(t, err)
+			require.NoError(t, f.users.SetAppAssignments(t.Context(), u.ID, []userDTO.AppAssignment{{EnvironmentID: "example", ProjectID: "project-uuid", Level: "restricted"}}))
+			tokens, err := f.svc.CompleteLogin(t.Context(), u, authDTO.SessionMeta{}, "local")
+			require.NoError(t, err)
+			request := func(browserToken string) {
+				r := httptest.NewRequest("GET", "/api/environments/example/projects/project-uuid", nil)
+				r.Header.Set(middleware.HeaderVulnerabilitiesHidden, "spoofed")
+				r.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: browserToken})
+				w := httptest.NewRecorder()
+				x.hub.ServeHTTP(w, r)
+				require.Equal(t, 200, w.Code)
+			}
+			request(tokens.BrowserToken)
+			require.Equal(t, "1", x.vulnHidden.Load())
+			request(f.tokens.BrowserToken)
+			require.Equal(t, "", x.vulnHidden.Load(), "administrators see advice; a client value never rides through")
+		})
+	}
+}
+
 func TestUserListKeepsAdministratorSnapshotConcurrent(t *testing.T) {
 	x := newM15Transport(t, "direct")
 	f := x.fixture

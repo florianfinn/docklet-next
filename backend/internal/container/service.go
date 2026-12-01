@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	imagetypes "github.com/florianfinn/docklet-next/types/image"
 	"io"
 	"log/slog"
 	"maps"
@@ -55,6 +56,8 @@ type ContainerService struct {
 	projectService  *project.ProjectService
 	iconMetaCache   *hot.HotCache[string, projects.ArcaneComposeMetadata]
 	stats           *stats.Service
+	// rebuildCompose replaces the project mapping in tests only.
+	rebuildCompose func(context.Context, string, string) *imagetypes.RebuildCompose
 	// observationClock replaces the real observation clock in tests only.
 	observationClock stability.Clock
 }

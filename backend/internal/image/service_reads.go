@@ -112,6 +112,16 @@ func (s *ImageService) ListImagesPaginated(ctx context.Context, params paginatio
 	config := s.getImagePaginationConfig()
 
 	result := config.SearchOrderAndPaginate(items, params)
+	targets := make([]RebuildAdviceTarget, 0, len(result.Items))
+	for i := range result.Items {
+		item := &result.Items[i]
+		var created *time.Time
+		if item.Created > 0 {
+			created = new(time.Unix(item.Created, 0).UTC())
+		}
+		targets = append(targets, RebuildAdviceTarget{Info: &item.UpdateInfo, ImageID: item.ID, Created: created})
+	}
+	s.AttachRebuildAdvice(ctx, targets)
 
 	paginationResp := pagination.BuildResponse(result.TotalCount, result.TotalAvailable, params)
 

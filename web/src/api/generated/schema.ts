@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: a078b68d5b6bdd0ec786484c3d71881138e1d7d4f331214355431b2f09f8a936
+// Revision: 882db10d45f9b4eb2457486194a3e2ed8101d853d8560459bf7f1cf173248281
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -11132,6 +11132,26 @@ export interface components {
             /** @enum {string} */
             type: "activity";
         };
+        ImageRebuildAdvice: {
+            compose?: components["schemas"]["ImageRebuildCompose"];
+            /** Format: int64 */
+            findingCount: number;
+            /** @enum {string} */
+            highestSeverity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
+            /** Format: date-time */
+            imageCreated?: string;
+            imageId: string;
+            knownExploited: boolean;
+            /** Format: date-time */
+            scannedAt: string;
+        };
+        ImageRebuildCompose: {
+            project: string;
+            projectPath?: string;
+            service: string;
+            /** @enum {string} */
+            source: "build" | "image" | "external";
+        };
         ImageRuntimeIdentityBlocker: {
             archived: boolean;
             confirmable?: boolean;
@@ -11227,6 +11247,7 @@ export interface components {
             latestManifest?: string;
             latestVersion: string;
             platform?: string;
+            rebuildAdvice?: components["schemas"]["ImageRebuildAdvice"];
             /** Format: int64 */
             responseTimeMs: number;
             /** @enum {string} */

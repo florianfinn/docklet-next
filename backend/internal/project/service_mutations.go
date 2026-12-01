@@ -623,9 +623,12 @@ func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *proj
 	if len(resp.Services) > 0 {
 		records := s.details.ServiceUpdateRecords(ctx, []string{resp.ID})
 		resp.UpdateInfo = BuildConfiguredUpdateInfo(resp.ID, resp.Services, updateInfoByRef, records, projectdetails.ConfiguredRuntimeServiceUpdateInfo(resp.Services, resp.RuntimeServices, scoped))
-		return
+	} else {
+		resp.UpdateInfo = runtimeUpdateSummary(imageRefs, updateInfoByRef, resp.RuntimeServices, scoped)
 	}
-	resp.UpdateInfo = runtimeUpdateSummary(imageRefs, updateInfoByRef, resp.RuntimeServices, scoped)
+	single := []projecttypes.Details{*resp}
+	s.attachRebuildAdviceInternal(ctx, single)
+	resp.UpdateInfo = single[0].UpdateInfo
 }
 
 func (s *ProjectService) enrichProjectsWithUpdateInfo(
@@ -722,6 +725,7 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 		}
 		details[i].UpdateInfo = runtimeUpdateSummary(refs, updateInfoByRef, details[i].RuntimeServices, scoped)
 	}
+	s.attachRebuildAdviceInternal(ctx, details)
 }
 
 // BuildConfiguredUpdateInfo matches checks to current services and aggregates their results.

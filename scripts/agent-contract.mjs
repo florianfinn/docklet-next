@@ -79,6 +79,8 @@ export function agentFixture(spec, fixture) {
   if (!schemas.ImageUpdateInfo.properties.latestManifest) throw new Error("missing platform manifest producer");
   manifest.imageSafety.updateInfoFields = Object.keys(schemas.ImageUpdateInfo.properties);
   manifest.imageSafety.ageObservationSchemas = Object.fromEntries(["ImageUpdateInfo","ImageupdateResponse","ProjectServiceUpdateInfo","SettingsUpdate"].map(name=>[name,{sha256:createHash("sha256").update(JSON.stringify(schemas[name])).digest("hex")}]));
+  // ImageUpdateInfo with every schema it references: nested rebuild advice changes alter the fingerprint (#736).
+  manifest.imageSafety.updateInfoGraph = schemaGraph(schemas, "ImageUpdateInfo");
   manifest.imageSafety.errorCodes = schemas.ImageProblem.properties.code.enum;
   // Referenced schemas are not hashed recursively: the binding detail an agent sends is hashed by name (#594).
   manifest.imageSafety.binding = { sha256: createHash("sha256").update(JSON.stringify(schemas.ImageBinding)).digest("hex") };
@@ -297,6 +299,23 @@ export function agentFixture(spec, fixture) {
     operationSha256: createHash("sha256").update(JSON.stringify(sample)).digest("hex"),
   };
   return Buffer.from(`${formatFixture(manifest)}\n`);
+}
+
+// Hashes the named schema and every component schema reachable from it through $ref.
+function schemaGraph(schemas, root) {
+  const graph = {};
+  const visit = (name) => {
+    if (graph[name] || !schemas[name]) return;
+    graph[name] = { sha256: createHash("sha256").update(JSON.stringify(schemas[name])).digest("hex") };
+    const walk = (value) => {
+      if (!value || typeof value !== "object") return;
+      if (typeof value.$ref === "string" && value.$ref.startsWith("#/components/schemas/")) visit(value.$ref.split("/").at(-1));
+      for (const child of Object.values(value)) walk(child);
+    };
+    walk(schemas[name]);
+  };
+  visit(root);
+  return Object.fromEntries(Object.entries(graph).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 export function updateAgentContract(spec, mode) {

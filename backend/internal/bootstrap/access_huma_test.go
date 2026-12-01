@@ -100,3 +100,48 @@ func TestHumaAssignedUserDetailHidesPeerNames(t *testing.T) {
 		})
 	}
 }
+
+func TestHumaCallerWithoutVulnerabilityReadHidesAdvice(t *testing.T) {
+	containersOnly := authz.NewPermissionSet()
+	containersOnly.AddEnv("0", authz.PermContainersRead)
+	withVulns := authz.NewPermissionSet()
+	withVulns.AddEnv("0", authz.PermContainersRead, authz.PermVulnsRead)
+	for _, tc := range []struct {
+		name   string
+		perms  *authz.PermissionSet
+		hidden bool
+	}{
+		{"assigned user", access.Synthesize("viewer", []userDTO.AppAssignment{{EnvironmentID: "0", ProjectID: "own", Level: "restricted"}}), true},
+		{"role without vulnerabilities:read", containersOnly, true},
+		{"role with vulnerabilities:read", withVulns, false},
+		{"administrator", authz.SudoPermissionSet(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router := echo.New()
+			api := humaecho.NewWithGroup(router, router.Group("/api"), huma.DefaultConfig("access", "test"))
+			api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+				c := context.WithValue(ctx.Context(), middleware.ContextKeyUserPermissions, tc.perms)
+				next(huma.WithContext(ctx, access.WithController(c, &access.Controller{})))
+			})
+			api.UseMiddleware(middleware.AccessMiddleware(api))
+			type input struct {
+				EnvironmentID string `path:"id"`
+				ProjectID     string `path:"projectId"`
+			}
+			type output struct {
+				Body struct {
+					Hidden bool `json:"hidden"`
+				}
+			}
+			huma.Register(api, huma.Operation{OperationID: "get-project", Method: "GET", Path: "/environments/{id}/projects/{projectId}"}, func(ctx context.Context, _ *input) (*output, error) {
+				out := &output{}
+				out.Body.Hidden = authz.VulnerabilitiesHidden(ctx)
+				return out, nil
+			})
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest("GET", "/api/environments/0/projects/own", nil))
+			require.Equal(t, 200, w.Code, w.Body.String())
+			require.Contains(t, w.Body.String(), map[bool]string{true: `"hidden":true`, false: `"hidden":false`}[tc.hidden])
+		})
+	}
+}

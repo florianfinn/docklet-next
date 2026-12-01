@@ -448,3 +448,20 @@ or `secrets` path as written in the Compose file of at most 512 bytes. Resolved
 inputs may carry interpolated values or host translations, so they stay
 unnamed. The UI names the input and otherwise keeps the generic text. The minimum
 agent contract remains 18; historical v27 manifest bytes remain frozen.
+
+## Rebuild advice (v29)
+
+Contract v29 adds an optional `rebuildAdvice` object to `ImageUpdateInfo`:
+image ID, qualifying finding count, highest severity, KEV flag, completed scan
+time and image creation time. It appears only on results with state `local`
+whose latest completed scan of that image ID (and platform) has fixable findings
+that are not ignored and are High, Critical or, with threat intelligence
+enabled, KEV-listed. Container details may add `compose` (`build`, `image` or
+`external`) from Docklet's own projects; no path from container labels is read.
+The node that owns the scan data produces the field; the hub transports it
+unchanged. Callers without `vulnerabilities:read` never receive it: the hub
+marks forwarded requests with `X-Docklet-Vulnerabilities-Hidden` and keeps their
+inventory snapshots apart. The nested advice schemas are part of the
+fingerprint. The minimum agent contract remains 18; historical v28 manifest
+bytes remain frozen.
+

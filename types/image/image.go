@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; M15 simple-user rights and identity contracts.
+// Deviations: Local module namespace; M15 simple-user rights and identity contracts; M52 rebuild advice on UpdateInfo (#736).
 
 package image
 
@@ -116,6 +116,9 @@ type UpdateInfo struct {
 	// running image and the registry candidate; absent when unknown or implausible.
 	CurrentCreated *time.Time `json:"currentCreated,omitempty"`
 	LatestCreated  *time.Time `json:"latestCreated,omitempty"`
+
+	// RebuildAdvice is set only on local images with qualifying scan findings (contract 29).
+	RebuildAdvice *RebuildAdvice `json:"rebuildAdvice,omitempty"`
 }
 
 type UsedBy struct {

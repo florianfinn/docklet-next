@@ -303,7 +303,9 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 					knownProjects = projectsArray
 				}
 				known := listing.KnownComposeProjectNames(projectRecords(knownProjects))
-				items = append(items, s.listing.DiscoveredUpdateRows(ctx, withoutSystemContainers(snapshot.Containers), known, IconCatalogForContext(ctx))...)
+				discovered := s.listing.DiscoveredUpdateRows(ctx, withoutSystemContainers(snapshot.Containers), known, IconCatalogForContext(ctx))
+				s.attachRebuildAdviceInternal(ctx, discovered)
+				items = append(items, discovered...)
 			}
 		}
 	}

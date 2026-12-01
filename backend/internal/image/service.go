@@ -57,6 +57,7 @@ type ImageService struct {
 
 	patch          *patch.Service
 	projectIDCache *hot.HotCache[struct{}, map[string]string]
+	rebuildAdviceHooks
 }
 
 func NewImageService(
@@ -550,26 +551,6 @@ func (s *ImageService) cleanupImageUpdateRecordsInternal(ctx context.Context, id
 		slog.WarnContext(ctx, "failed to clean up image update records", "code", "update.persistence-failed")
 	}
 
-}
-
-// GetUpdateInfoByImageIDs returns a map of image ID to UpdateInfo for the given image IDs.
-// This is used by the container service to populate update info for containers.
-func (s *ImageService) GetUpdateInfoByImageIDs(ctx context.Context, imageIDs []string) (map[string]*imagetypes.UpdateInfo, error) {
-	if s.db == nil || len(imageIDs) == 0 {
-		return make(map[string]*imagetypes.UpdateInfo), nil
-	}
-
-	var updateRecords []imageupdate.ImageUpdateRecord
-	if err := s.db.WithContext(ctx).Where("container_id = ? AND project_id = ? AND id IN ?", "", "", imageIDs).Find(&updateRecords).Error; err != nil {
-		return nil, fmt.Errorf("failed to fetch update records: %w", err)
-	}
-
-	result := make(map[string]*imagetypes.UpdateInfo, len(updateRecords))
-	for i := range updateRecords {
-		result[updateRecords[i].ID] = updateRecords[i].UpdateInfo()
-	}
-
-	return result, nil
 }
 
 // GetUpdateInfoByContainers prefers digest observations matching the live

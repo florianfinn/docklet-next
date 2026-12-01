@@ -21,6 +21,15 @@ func AccessMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		ps, _ := PermissionsFromContext(ctx.Context())
 		p := access.FromPermissions(ps)
+		if ps != nil && !HasAgentCredential(ctx.Context()) {
+			_, env, _ := access.Match(ctx.Method(), ctx.URL().Path)
+			if actual := ctx.Param("id"); actual != "" {
+				env = actual
+			}
+			if !ps.Allows(authz.PermVulnsRead, env) {
+				ctx = huma.WithContext(ctx, authz.WithVulnerabilitiesHidden(ctx.Context()))
+			}
+		}
 		if p.IsUser() {
 			_, env, params := access.Match(ctx.Method(), ctx.URL().Path)
 			if actual := ctx.Param("id"); actual != "" {
