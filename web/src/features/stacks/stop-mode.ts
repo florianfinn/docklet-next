@@ -15,7 +15,7 @@ export type ExplicitStop = "down" | "stop-containers";
  * settings:read), the mode-dependent Stop is disabled and both explicit
  * actions are offered instead, so no action guesses the mode.
  */
-export function useStackStopMode(): { unavailable: boolean; alternates: ExplicitStop[] } {
+export function useStackStopMode(): { unavailable: boolean; mode?: "down" | "stop"; alternates: ExplicitStop[] } {
   const adapter = useAdapter();
   // Only the stop mode is read, as dispatch does; other settings never block Stop.
   // The key sits under connected settings, so a settings change refreshes it.
@@ -25,5 +25,5 @@ export function useStackStopMode(): { unavailable: boolean; alternates: Explicit
   });
   if (read.isError) return { unavailable: true, alternates: ["down", "stop-containers"] };
   const mode = read.data ?? "down";
-  return { unavailable: false, alternates: [mode === "down" ? "stop-containers" : "down"] };
+  return { unavailable: false, mode: read.data, alternates: [mode === "down" ? "stop-containers" : "down"] };
 }

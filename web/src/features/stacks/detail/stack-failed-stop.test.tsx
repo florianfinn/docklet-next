@@ -31,7 +31,9 @@ it.each([
   const stack = renderStackDetail(await adapter.getStack("media"), "de");
   renderWithApp(<StackHeader stack={{ ...stack, services: stack.services.map(member) }} host={undefined} />, adapter);
   expect(screen.getByRole("button", { name: "Starten" }) !== null).toBe(true);
-  expect(screen.queryByRole("button", { name: "Stoppen" }) !== null).toBe(offered);
+  // The mode-named Stop and its menu appear for a failed stack once the stop mode is read.
+  if (offered) await screen.findByRole("button", { name: "Herunterfahren" });
+  expect(screen.queryByRole("button", { name: "Weitere Stopp-Optionen" }) !== null).toBe(offered);
 });
 
 function StackMenuFixture({ stack }: { stack: StackDetail }) {

@@ -76,8 +76,8 @@ it("W6 disables stack actions with a typed update-required reason for a v10 host
   const adapter = createDemoAdapter(); const stack = renderStackDetail(await adapter.getStack("media"), "de");
   vi.spyOn(adapter, "listHosts").mockResolvedValue([{ ...(await adapter.listHosts())[0]!, id: stack.hostId, status: "update-required" }]);
   renderWithApp(<StackHeader stack={stack as StackDetail} host={undefined} />, adapter);
-  await waitFor(() => expect((screen.getByRole("button", { name: "Stoppen" }) as HTMLButtonElement).disabled).toBe(true));
-  expect(screen.getByRole("button", { name: "Stoppen" }).getAttribute("title")).toContain("Aktualisiere den Agenten");
+  await waitFor(() => expect((screen.getByRole("button", { name: "Herunterfahren" }) as HTMLButtonElement).disabled).toBe(true));
+  expect(screen.getByRole("button", { name: "Herunterfahren" }).getAttribute("title")).toContain("Aktualisiere den Agenten");
 });
 
 function StackMenuFixture({ stack }: { stack: StackDetail }) {
