@@ -145,29 +145,37 @@ func TestImageOutcomePreparationCallSites(t *testing.T) {
 	}
 }
 
-// A redeploy pre-pull credits the shared tag to builder and consumer; the rebuild during preparation
-// must still label the consumer as running the sibling's image, never as a new pull.
-func TestImageOutcomeSiblingOverridesPrePull(t *testing.T) {
-	var patch map[string]any
-	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
-	model := &compose.Project{Name: "example", WorkingDir: t.TempDir(), Services: compose.Services{
-		"builder":  {Name: "builder", Image: "registry.example.com/app:dev", PullPolicy: "build", Build: &compose.BuildConfig{Context: "."}},
-		"consumer": {Name: "consumer", Image: "registry.example.com/app:dev"},
-	}}
-	r.ConfigureProject(model)
-	require.NoError(t, r.ObservePrimaryImagePull("registry.example.com/app:dev", func() error {
-		r.ObservePull("registry.example.com/app:dev", []byte(`{"status":"Status: Downloaded newer image for registry.example.com/app:dev"}`))
-		return nil
-	}))
-	err := NewCoordinator(project.ComposeCommands{}).(*composeCoordinatorInternal).PrepareImagesForDeploy(WithDeployReporter(t.Context(), r), "example", model, io.Discard, project.ComposeImageOperations{
-		Exists: func(context.Context, string) (bool, error) { return true, nil },
-		Pull:   func(context.Context, string, io.Writer) error { return errors.New("unexpected pull") },
-		Build:  func(context.Context, build.BuildRequest, io.Writer, string) error { return nil },
-	}, "")
-	require.NoError(t, err)
-	r.Flush(true)
-	require.Equal(t, "build", serviceRows(t, patch)["builder"]["image"])
-	require.Equal(t, "sibling", serviceRows(t, patch)["consumer"]["image"])
+// A redeploy pre-pull credits the shared tag to builder and consumer. A rebuild during preparation means
+// the consumer runs the sibling's output; a builder that reuses the pre-pulled image leaves it pulled.
+func TestImageOutcomeSiblingAfterPrePull(t *testing.T) {
+	for _, tc := range []struct {
+		policy, builder, consumer string
+	}{{"build", "build", "sibling"}, {"missing", "pulled", "pulled"}} {
+		t.Run(tc.policy, func(t *testing.T) {
+			var patch map[string]any
+			r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+			model := &compose.Project{Name: "example", WorkingDir: t.TempDir(), Services: compose.Services{
+				"builder":  {Name: "builder", Image: "registry.example.com/app:dev", PullPolicy: tc.policy, Build: &compose.BuildConfig{Context: "."}},
+				"consumer": {Name: "consumer", Image: "registry.example.com/app:dev"},
+			}}
+			r.ConfigureProject(model)
+			require.NoError(t, r.ObservePrimaryImagePull("registry.example.com/app:dev", func() error {
+				r.ObservePull("registry.example.com/app:dev", []byte(`{"status":"Status: Downloaded newer image for registry.example.com/app:dev"}`))
+				return nil
+			}))
+			builds := 0
+			err := NewCoordinator(project.ComposeCommands{}).(*composeCoordinatorInternal).PrepareImagesForDeploy(WithDeployReporter(t.Context(), r), "example", model, io.Discard, project.ComposeImageOperations{
+				Exists: func(context.Context, string) (bool, error) { return true, nil },
+				Pull:   func(context.Context, string, io.Writer) error { return errors.New("unexpected pull") },
+				Build:  func(context.Context, build.BuildRequest, io.Writer, string) error { builds++; return nil },
+			}, "")
+			require.NoError(t, err)
+			require.Equal(t, tc.policy == "build", builds == 1)
+			r.Flush(true)
+			require.Equal(t, tc.builder, serviceRows(t, patch)["builder"]["image"])
+			require.Equal(t, tc.consumer, serviceRows(t, patch)["consumer"]["image"])
+		})
+	}
 }
 
 func TestImageOutcomeDependentCallSite(t *testing.T) {

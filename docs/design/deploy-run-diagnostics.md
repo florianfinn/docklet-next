@@ -69,14 +69,17 @@ uses another service's build output; `build` means a successful local build,
 including fallback after a failed registry pull. Outcomes stay bound to the
 effective reference across model rebinding. For that reference, `pulled` survives
 later checks, `current` survives `present`, and `build` and `sibling` supersede
-pull results: a redeploy pre-pull credits a shared tag to the builder and its
-consumers, but a rebuild during preparation means both run the local build
-output. Unknown or absent trailers produce no outcome.
+pull results. `sibling` requires a build that ran during this preparation: a
+redeploy pre-pull credits a shared tag to the builder and its consumers, a
+rebuild means both run the local build output, and a builder that reuses the
+pre-pulled image leaves both `pulled`.
 
-Update and restore runs pull pinned digests outside the primary-image intent,
-and their preparation runs under a forced `never` policy. Updated rows therefore
-show no reason, and the other rows of those runs show `never` from the forced
-policy, not from the Compose file. Crediting pin pulls is a follow-up.
+Update and restore runs prepare under a forced `never` policy. Updates pull the
+selected digests before that, outside the primary-image intent; restores skip
+the registry pull. Updated rows therefore show no reason, and the other rows of
+both kinds show `never` from the forced policy, not from the Compose file.
+Crediting update pin pulls is a follow-up. Unknown or absent trailers produce no
+outcome.
 
 The browser validates all six values; unknown values hide the projection.
 A muted English/German reason appears on the row without changing the five
@@ -92,7 +95,7 @@ run-level summary; that remains a follow-up.
 | shared primary reference | credit both service rows | reporter intent test; remove row image emission |
 | hook/volume reference also used by a service | no image credit from dependent preparation | preparation call-site test with an image-volume pull; pass primary for dependent images |
 | pre-pull then local preparation | retain pulled over present and current over present | reporter precedence test; remove precedence guard |
-| pre-pull of a shared tag, then a sibling rebuild | consumer shows sibling, not pulled | pre-pull then preparation test; keep pulled over sibling |
+| pre-pull of a shared tag, then a sibling rebuild or reuse | consumer sibling after a rebuild, pulled after reuse | pre-pull then preparation test (both paths); keep pulled over sibling / report sibling from configured tags |
 | effective image identity changes | suppress the old reason | reporter rebind test; remove reference equality at emission |
 | fallback build, never policy, sibling output | build / never / sibling | coordinator preparation test; replace each outcome with present |
 | Direct and Edge, deploy and redeploy | key reaches hub read | real runtime relay test; drop row image emission |

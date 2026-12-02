@@ -21,6 +21,7 @@ import (
 	composetypes "github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
+	buildtypes "go.getarcane.app/builds/types"
 	kit "go.getarcane.app/kit/pkg"
 	"go.getarcane.app/updater/refs"
 )
@@ -299,6 +300,7 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 
 	// Index build outputs before preparation so sibling images never depend on map order.
 	built := map[string]bool{}
+	buildTags := map[string][]string{}
 	names := slices.Sorted(maps.Keys(project.Services))
 	for _, name := range names {
 		svc := project.Services[name]
@@ -306,7 +308,22 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			image, _, _ := EnsureServiceImage(projectID, project.Name, name, svc)
 			for _, tag := range append([]string{image}, svc.Build.Tags...) {
 				built[refs.NormalizeImageUpdateRef(tag)] = true
+				buildTags[name] = append(buildTags[name], refs.NormalizeImageUpdateRef(tag))
 			}
+		}
+	}
+	// The sibling outcome needs a build that ran in this preparation; a builder that
+	// reused an existing (for example pre-pulled) image leaves consumers' outcomes as they are.
+	rebuilt := map[string]bool{}
+	if build := operations.Build; build != nil {
+		operations.Build = func(ctx context.Context, req buildtypes.BuildRequest, w io.Writer, service string) error {
+			err := build(ctx, req, w, service)
+			if err == nil {
+				for _, tag := range buildTags[service] {
+					rebuilt[tag] = true
+				}
+			}
+			return err
 		}
 	}
 	slices.SortStableFunc(names, func(a, b string) int {
@@ -342,7 +359,7 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			return err
 		}
 
-		if localSvc.Build == nil && built[refs.NormalizeImageUpdateRef(imageName)] {
+		if localSvc.Build == nil && rebuilt[refs.NormalizeImageUpdateRef(imageName)] {
 			DeployReporterFromContext(ctx).ImageOutcome(name, imageName, DeployImageSibling)
 		}
 
