@@ -10,11 +10,11 @@ import { useTranslations } from "use-intl";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 
-export function UpdateSplitButton({ label, disabled, title, onUpdate, onChecked }: { label: string; disabled?: boolean; title?: string; onUpdate: () => void; onChecked: () => void }) {
+export function UpdateSplitButton({ label, disabled, title, onUpdate, onChecked, size }: { label: string; disabled?: boolean; title?: string; onUpdate: () => void; onChecked: () => void; size?: "sm" }) {
   const t = useTranslations("common.stackUpdates"), name = useId(), hint = useId();
   return <div className="inline-flex min-w-0" role="group" aria-label={label}>
-    <Button type="button" className="rounded-r-none" disabled={disabled} title={title} onClick={onUpdate}>{label}</Button>
-    <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" className="rounded-l-none border-l border-primary-foreground/30 px-2" disabled={disabled} title={title} aria-label={t("updateOptions")}><ChevronDown aria-hidden className="size-4" /></Button></DropdownMenuTrigger>
+    <Button type="button" size={size} className="rounded-r-none" disabled={disabled} title={title} onClick={onUpdate}>{label}</Button>
+    <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" size={size} className="rounded-l-none border-l border-primary-foreground/30 px-2" disabled={disabled} title={title} aria-label={t("updateOptions")}><ChevronDown aria-hidden className="size-4" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-w-80"><DropdownMenuGroup>
         {/* The menu holds only items; the full explanation is in the confirmation dialog. */}
         <DropdownMenuItem aria-labelledby={name} aria-describedby={hint} onSelect={onChecked}><ShieldCheck aria-hidden /><span className="flex min-w-0 flex-col"><span id={name}>{t("updateWithCheck")}</span><span id={hint} className="truncate text-xs text-muted-foreground">{t("updateWithCheckHint")}</span></span></DropdownMenuItem>

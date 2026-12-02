@@ -284,7 +284,7 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DockletAdap
         onSuccess: () => {
           const now = new Date().toISOString();
           setServices(stackId, (s) => ({ ...s, state: effectiveCommand === "stop" ? "stopped" : "running", containersRemoved: effectiveCommand === "stop" ? removesContainers : false, startedAt: effectiveCommand === "stop" ? undefined : now }));
-          for (const s of stack.services) logs.append(stackId, s.name, "info", command === "stop" ? "Container gestoppt (SIGTERM)" : "Container gestartet");
+          for (const s of stack.services) logs.append(stackId, s.name, "info", effectiveCommand === "stop" ? "Container gestoppt (SIGTERM)" : "Container gestartet");
           if (command === "start") db.syncServicesFromCompose(stackId);
           if (command === "redeploy") db.patchStack(stackId, (s) => ({ ...s, lastDeployAt: now }));
         },
