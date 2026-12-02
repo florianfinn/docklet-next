@@ -385,3 +385,42 @@ func TestBesideStackOptionalEnvFileAbsent(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=new\n"), 0600))
 	lifecycleCode(t, f.service.checkLifecycleExternal(t.Context(), snapshot), "update.target-changed")
 }
+
+// Review R6-01: an absolute link resolves for Compose to a host path; capture
+// reads that same file, so a link out of the projects directory refuses even when
+// a look-alike exists under the root, or nothing does.
+func TestBesideStackAbsoluteLinkReadsComposeTarget(t *testing.T) {
+	for _, lookalike := range []bool{true, false} {
+		t.Run(map[bool]string{true: "look-alike under root", false: "nothing under root"}[lookalike], func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			target := filepath.Join(t.TempDir(), "elsewhere.env")
+			require.NoError(t, os.WriteFile(target, []byte("SHARED_VALUE=elsewhere\n"), 0600))
+			if lookalike {
+				mirror := filepath.Join(f.root, target)
+				require.NoError(t, os.MkdirAll(filepath.Dir(mirror), 0700))
+				require.NoError(t, os.WriteFile(mirror, []byte("SHARED_VALUE=lookalike\n"), 0600))
+			}
+			require.NoError(t, os.Symlink(target, filepath.Join(f.root, "shared.env")))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose), 0600))
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
+		})
+	}
+}
+
+// Review R6-02: an interpolated env_file that resolves to a literally named beside
+// file does not share that literal admission.
+func TestBesideStackInterpolatedEnvFileSharingLiteralRefuses(t *testing.T) {
+	f := newLifecycleFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+	compose := besideCompose + "  worker:\n    image: registry.example.com/worker:1.0.0\n    env_file: ${WORKER_ENV:-../shared.env}\n"
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(compose), 0600))
+	_, err := f.service.lifecycleInputs(t.Context(), f.project)
+	var problem *imageDTO.OperationError
+	require.ErrorAs(t, err, &problem)
+	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+	require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
+}

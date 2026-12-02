@@ -33,18 +33,26 @@ func lifecyclePathWithin(base, path string) bool {
 const lifecycleInputBudget = 4 << 20
 
 // lifecycleOutsideInput hashes a file beside the stack directory, streamed and
-// confined to root; a file larger than limit refuses without being read in full.
+// within limit. It resolves links as the OS (and so Compose) does and reads that
+// resolved file inside root; only a path with nothing at it counts as absent.
 func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) (life.ExternalInput, int64, error) {
 	if !lifecyclePathWithin(root, path) {
 		return life.ExternalInput{}, 0, outsideFailure("")
 	}
-	rel, _ := filepath.Rel(root, path)
-	reader, _, err := (acfs.Root{Path: root}).OpenRead(ctx, "/"+filepath.ToSlash(rel), limit+1)
+	real, err := filepath.EvalSymlinks(path)
 	if errors.Is(err, os.ErrNotExist) {
-		// An optional env file may be absent; an empty hash records that, so a
-		// file that appears later reads as a change. Compose refuses a required one.
-		return life.ExternalInput{Path: path}, 0, nil
+		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+			// An optional env file may be absent; an empty hash records that, so a
+			// file that appears later reads as a change. Compose refuses a required one.
+			return life.ExternalInput{Path: path}, 0, nil
+		}
 	}
+	realRoot, rootErr := filepath.EvalSymlinks(root)
+	if err != nil || rootErr != nil || !lifecyclePathWithin(realRoot, real) {
+		return life.ExternalInput{}, 0, outsideFailure("")
+	}
+	rel, _ := filepath.Rel(realRoot, real)
+	reader, _, err := (acfs.Root{Path: realRoot}).OpenRead(ctx, "/"+filepath.ToSlash(rel), limit+1)
 	if err != nil {
 		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
 	}

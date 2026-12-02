@@ -173,10 +173,12 @@ Docklet keeps only the checks that protect the action's own target.
     source whose list equals the saved or the intended snapshot's list. An
     absent optional env file (`required: false`) is recorded with an empty
     hash, so its later appearance reads as a change.
-  - Only literal `env_file` paths the pre-scan sees qualify. Each is read
-    confined to the projects directory (a symlink out of it refuses) and
-    within the 4 MiB capture budget before Compose loads; both capture loads
-    must name the same env files.
+  - Only literal `env_file` paths the pre-scan sees qualify, and Compose may
+    not read such a file more often than literal references name it, so an
+    interpolated path cannot share the admission. Each file is resolved as the
+    OS (and so Compose) resolves links, must stay inside the projects
+    directory, and is read there within the 4 MiB capture budget before
+    Compose loads; both capture loads must name the same env files.
   - `configs`, `secrets` and `label_file` stay inside the stack directory, also
     when an interpolated path resolves to an admitted env file, and
     any other env path beside the stack (interpolated, several YAML documents)

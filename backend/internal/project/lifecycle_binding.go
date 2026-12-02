@@ -244,9 +244,10 @@ func outsideMergeKey(key *yaml.Node) bool {
 // primary file alone is loaded, so profiles and references may narrow the scan.
 // A document whose aliases exceed the walk's bounds is refused as unparsable.
 // An env file outside the projects directory (root), or a config or secret outside
-// the stack directory, counts. A literal env file beside the stack inside root is
-// added to beside (when non-nil); only those are captured read-only by their hash.
-func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles []string, narrow bool, beside map[string]bool) (string, bool, error) {
+// the stack directory, counts. Each literal reference to an env file beside the
+// stack inside root is counted in beside (when non-nil); only such files are
+// captured read-only by their hash.
+func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles []string, narrow bool, beside map[string]int) (string, bool, error) {
 	if !narrow {
 		profiles = []string{"*"}
 	}
@@ -266,7 +267,7 @@ func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles
 			return true
 		}
 		if beside != nil && !lifecyclePathWithin(projectPath, path) {
-			beside[filepath.Clean(path)] = true
+			beside[filepath.Clean(path)]++
 		}
 		return false
 	}
