@@ -71,7 +71,7 @@ func TestComposeServicesCarryDescriptor(t *testing.T) {
 	t.Setenv("DOCKER_HOST", dockerHostFromProjectRuntimeServerURL(t, server.URL))
 	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
 	svc.initChildren(nil, nil)
-	services, err := svc.details.ComposeServices(ctx, model, composePath, root, false, "selfhst")
+	services, err := svc.details.ComposeServices(ctx, model, composePath, root, false, "selfhst", "")
 	require.NoError(t, err)
 	require.Len(t, services, 1)
 	require.Equal(t, "app-1", services[0].ContainerID)

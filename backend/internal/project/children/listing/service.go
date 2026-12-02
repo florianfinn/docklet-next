@@ -215,7 +215,7 @@ func ProjectStatus(services []project.RuntimeService) string {
 		switch state {
 		case "running", "up":
 			runningCount++
-		case "exited", "stopped", "dead":
+		case "exited", "stopped", "dead", project.ServiceNotCreated:
 			stoppedCount++
 		}
 	}

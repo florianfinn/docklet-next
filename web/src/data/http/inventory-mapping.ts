@@ -106,8 +106,8 @@ export function mapStack(row: ProjectRow, hostId: string, containers: ContainerI
     const container = members.find((item) => item.id === inventoryId(hostId, runtime.containerId || "absent"));
     const common = { name: runtime.name, ...(runtime.status === "not-created" ? { containersRemoved: true } : runtime.containerId ? { containerId: inventoryId(hostId, runtime.containerId), ...((runtime.containerName || container?.name) ? { containerName: runtime.containerName || container!.name } : {}) } : {}), state: state(runtime.status), health: runtime.health === "healthy" || runtime.health === "unhealthy" || runtime.health === "starting" ? runtime.health : container?.health ?? "none",
       ports: container?.ports ?? [], networks: container?.networks ?? [], restartPolicy: container?.restartPolicy ?? "", memLimitMb: container?.memLimitMb ?? 0, restarts24h: 0 } as const;
-    // A service with `build:` and no `image:` that was never created has no image and no container: the project list
-    // reports it "not-created", the project detail "stopped" (#600).
+    // A service with `build:` and no `image:` that was never created has no image and no container: list and detail
+    // report it "not-created" once its absence is confirmed, otherwise "stopped" (#600, #767).
     if (!runtime.image && !runtime.containerId) return { ...common, image: { repository: "", tag: "" }, buildOnly: true as const, update: { state: "local" as const, current: { repository: "", tag: "" } } };
     const image = { ...imageVersion(runtime.image), ...(container?.image.deployed ? { deployed: container.image.deployed } : {}) };
     return { ...common, image,

@@ -586,6 +586,14 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 	definitionRows := []projecttypes.Details{resp}
 	s.fillDefinitionServices(ctx, []Project{*proj}, definitionRows, s.newProjectMetadataEnv(ctx, []Project{*proj}))
 	resp = definitionRows[0]
+	if serr != nil {
+		// Without a runtime lookup, definition services prove no removal.
+		for i := range resp.RuntimeServices {
+			if resp.RuntimeServices[i].Status == projecttypes.ServiceNotCreated {
+				resp.RuntimeServices[i].Status = "stopped"
+			}
+		}
+	}
 	if opts.IncludeUpdateInfo {
 		s.enrichProjectUpdateInfo(ctx, &resp, composeName)
 	}
