@@ -2,6 +2,7 @@ import { CheckCircle2, Clock3, Loader2, Ban, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { ActionRun, ActionStatus, ActionStep, StepState } from "@/domain/model";
+import { serverNow } from "@/shared/lib/server-clock";
 
 const TERMINAL = new Set(["succeeded", "partial", "failed", "skipped", "canceled", "needs_attention"]);
 
@@ -39,12 +40,12 @@ export function elapsedSeconds(run: Pick<ActionRun, "startedAt" | "finishedAt">,
   return Math.max(1, Math.round((end - new Date(run.startedAt).getTime()) / 1000));
 }
 
-/** Clock for running actions, updated once per second; frozen while nothing runs. */
+/** Hub-clock time for running actions, updated once per second; frozen while nothing runs. */
 export function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(id);
   }, [running]);
   return now;

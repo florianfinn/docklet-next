@@ -11,6 +11,7 @@ import { createHostReadPolicy } from "./host-read-policy";
 import { createIdentityReads } from "./identity-reads";
 import { createMaintenanceObserver } from "./maintenance-observer";
 import { runtimeTokenReads } from "./runtime-token-read";
+import { observeServerDate } from "@/shared/lib/server-clock";
 
 type ChainOptions = {
   baseUrl: string;
@@ -25,7 +26,14 @@ type ChainOptions = {
 };
 
 /** client.fetch → CSRF → runtime token reads → identity reads → host admission → dispatch gate → network. */
-export function createTransportChain({ baseUrl, fetch: rawFetch, admit, closing, generation, suspend }: ChainOptions) {
+export function createTransportChain({ baseUrl, fetch: networkFetch, admit, closing, generation, suspend }: ChainOptions) {
+  // Each physical answer updates the hub clock estimate used by run timers.
+  const rawFetch: typeof fetch = async (input, init) => {
+    const sentAt = Date.now();
+    const response = await networkFetch(input, init);
+    observeServerDate(response.headers?.get("date") ?? null, sentAt, Date.now());
+    return response;
+  };
   const maintenance = createMaintenanceObserver(`${baseUrl}/backups/maintenance`, rawFetch);
   const hostPolicy = createHostReadPolicy();
   const network = createHostReadAdmission(createDispatchGate(rawFetch, baseUrl, maintenance, hostPolicy), baseUrl);
