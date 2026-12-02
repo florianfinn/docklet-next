@@ -165,15 +165,22 @@ Docklet keeps only the checks that protect the action's own target.
   to the projects directory, so a symlink out of it still refuses. As for every
   env input, the encrypted snapshot's rendered Compose model still holds the
   values it resolved.
-  - Only literal paths the pre-scan sees are admitted, and each is confined and
-    size-checked before Compose loads (and reads) it; any other beside-stack
-    path refuses as before.
+  - Only literal paths the pre-scan sees are admitted. Before Compose loads (and
+    reads) them, each is confined and they share the 4 MiB capture budget; any
+    other beside-stack path refuses as before.
+  - Limit: Compose opens env files by pathname, as for files inside the stack
+    and as every deploy does. A file swapped between the pre-check and that
+    open is read unconfined; the confined hash and the double read detect a
+    changed file afterwards. Loading from a confined copy would close this for
+    all inputs.
   - It follows the recorded-file rules above: never writable, bound into
     `SavedRevision` only when non-empty (old payloads keep their hash), checked
     fresh before every effect, `update.config-drift` for a changed baseline and
     `update.target-changed` for a restore or recovery after it changed.
-  - The `outside-project` refusal now means outside the projects directory
-    only (absolute paths elsewhere, or `..` past the projects directory).
+  - The `outside-project` refusal covers a file outside the projects
+    directory, a beside-stack path the pre-scan cannot read literally
+    (interpolated, `label_file`, several YAML documents) and a config or secret
+    file whose path a host path mapper rewrites.
   - A separate list keeps the two sources apart: a recorded file whose label
     disappears must still differ from the fresh inputs.
   - Each file is hashed as a stream within the 4 MiB capture budget, also at
@@ -181,9 +188,10 @@ Docklet keeps only the checks that protect the action's own target.
   - Recovery after a failed restore accepts a fresh source whose list equals
     the saved or the intended snapshot's list, since it follows the Compose file
     on disk; every listed hash was checked fresh before.
-  - With a host path mapper, config and secret files carry Docker host paths
-    that name no local file (or a different one), so they refuse as
-    `outside-project`.
+  - A host path mapper may rewrite config and secret files to Docker host
+    paths. A file path the mapper would change again is such a host path and
+    refuses, before recorded env paths are set aside; identity-mounted paths
+    stay capturable.
 - **After `down`.** The containers and their labels are gone. The stack falls
   back to its own files and may show "required variable missing" again. This is
   a documented limit (AUTO-4).
