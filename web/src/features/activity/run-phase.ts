@@ -2,6 +2,7 @@ import { CheckCircle2, Clock3, Loader2, Ban, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { ActionRun, ActionStatus, ActionStep, StepState } from "@/domain/model";
+import { serverNow } from "@/shared/lib/server-clock";
 
 const TERMINAL = new Set(["succeeded", "partial", "failed", "skipped", "canceled", "needs_attention"]);
 
@@ -39,13 +40,25 @@ export function elapsedSeconds(run: Pick<ActionRun, "startedAt" | "finishedAt">,
   return Math.max(1, Math.round((end - new Date(run.startedAt).getTime()) / 1000));
 }
 
-/** Clock for running actions, updated once per second; frozen while nothing runs. */
+/**
+ * Refining the hub clock estimate moves it back by at most half an answer's bound (1.5 s). The
+ * shown time never goes back unless the estimate itself drops by more than that between two ticks
+ * (a skew correction, applied at once); smaller drops are held until the estimate catches up.
+ */
+const REFINEMENT_MS = 1500;
+export type Clock = { estimate: number; shown: number };
+export function nextClock(previous: Clock, estimate: number): Clock {
+  return { estimate, shown: estimate < previous.estimate - REFINEMENT_MS ? estimate : Math.max(previous.shown, estimate) };
+}
+
+/** Hub-clock time for running actions, updated once per second; frozen while nothing runs. */
 export function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [clock, setClock] = useState<Clock>(() => { const estimate = serverNow(); return { estimate, shown: estimate }; });
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    // Sampled at the tick: React may run the updater later, against a newer clock.
+    const id = setInterval(() => { const estimate = serverNow(); setClock((previous) => nextClock(previous, estimate)); }, 1000);
     return () => clearInterval(id);
   }, [running]);
-  return now;
+  return clock.shown;
 }
