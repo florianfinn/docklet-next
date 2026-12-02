@@ -95,7 +95,8 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   );
   // Stopping a stack with a failed member acknowledges it: grey until its next start.
   const failed = stack.services.some((s) => s.state === "stopped" && s.condition?.condition === "down");
-  // A stack stopped with its containers kept can still be shut down from here.
+  // A stack stopped with its containers kept can still be shut down from here. Only the project list knows
+  // removal (not-created); where it is unknown the offer stays, and a repeated `down` removes nothing.
   const retained = stack.services.some((s) => !s.containersRemoved);
   return (
     <header className="mb-5 flex flex-col gap-3">
