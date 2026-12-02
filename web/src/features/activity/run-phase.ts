@@ -56,7 +56,8 @@ export function useNow(running: boolean): number {
   const [clock, setClock] = useState<Clock>(() => { const estimate = serverNow(); return { estimate, shown: estimate }; });
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setClock((previous) => nextClock(previous, serverNow())), 1000);
+    // Sampled at the tick: React may run the updater later, against a newer clock.
+    const id = setInterval(() => { const estimate = serverNow(); setClock((previous) => nextClock(previous, estimate)); }, 1000);
     return () => clearInterval(id);
   }, [running]);
   return clock.shown;
