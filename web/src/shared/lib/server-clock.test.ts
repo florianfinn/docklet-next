@@ -8,7 +8,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createTransportChain } from "@/data/http/transport-chain";
-import { elapsedSeconds, useNow } from "@/features/activity/run-phase";
+import { elapsedSeconds, nextClock, useNow } from "@/features/activity/run-phase";
 
 import { observeServerDate, resetServerClock, serverNow, serverOffset } from "./server-clock";
 
@@ -108,6 +108,23 @@ describe("running timer clock", () => {
     }
     for (let i = 1; i < readings.length; i++) expect(readings[i]! >= readings[i - 1]!).toBe(true);
     expect(Math.abs(readings.at(-1)! - Date.now()) <= 1000).toBe(true);
+  });
+
+  it("decides holds by the estimate's own change, not by the shown value", () => {
+    // Shown 1.5 s after a held refinement; the browser clock then steps back so the estimate drops
+    // 1.2 s between ticks: not a correction, the shown time holds.
+    expect(nextClock({ estimate: T0 + 1001, shown: T0 + 1500 }, T0 - 198)).toEqual({ estimate: T0 - 198, shown: T0 + 1500 });
+    // A drop of more than 1.5 s is a skew correction and applies at once.
+    expect(nextClock({ estimate: T0 + 1001, shown: T0 + 1500 }, T0 - 600)).toEqual({ estimate: T0 - 600, shown: T0 - 600 });
+    expect(nextClock({ estimate: T0, shown: T0 }, T0 + 1000)).toEqual({ estimate: T0 + 1000, shown: T0 + 1000 });
+  });
+
+  it("applies a skew correction larger than a refinement at once", () => {
+    vi.useFakeTimers({ now: T0 });
+    const { result } = renderHook(() => useNow(true));
+    observeServerDate(header(T0 - 120_000), T0, T0 + 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(Math.abs(result.current - (T0 - 119_000)) <= 1000).toBe(true);
   });
 
   it("ignores an answer whose round trip spans a backward browser clock step", () => {

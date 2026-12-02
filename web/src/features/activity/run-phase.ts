@@ -41,22 +41,23 @@ export function elapsedSeconds(run: Pick<ActionRun, "startedAt" | "finishedAt">,
 }
 
 /**
- * Refining the hub clock estimate moves it by at most half an answer's bound (1.5 s), so a running
- * timer holds its value instead of stepping back by that much; a larger move corrects a skewed
- * clock and applies at once.
+ * Refining the hub clock estimate moves it back by at most half an answer's bound (1.5 s). The
+ * shown time never goes back unless the estimate itself drops by more than that between two ticks
+ * (a skew correction, applied at once); smaller drops are held until the estimate catches up.
  */
 const REFINEMENT_MS = 1500;
-function holdRefinement(previous: number, next: number) {
-  return next < previous && previous - next <= REFINEMENT_MS ? previous : next;
+export type Clock = { estimate: number; shown: number };
+export function nextClock(previous: Clock, estimate: number): Clock {
+  return { estimate, shown: estimate < previous.estimate - REFINEMENT_MS ? estimate : Math.max(previous.shown, estimate) };
 }
 
 /** Hub-clock time for running actions, updated once per second; frozen while nothing runs. */
 export function useNow(running: boolean): number {
-  const [now, setNow] = useState(serverNow);
+  const [clock, setClock] = useState<Clock>(() => { const estimate = serverNow(); return { estimate, shown: estimate }; });
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setNow((previous) => holdRefinement(previous, serverNow())), 1000);
+    const id = setInterval(() => setClock((previous) => nextClock(previous, serverNow())), 1000);
     return () => clearInterval(id);
   }, [running]);
-  return now;
+  return clock.shown;
 }
