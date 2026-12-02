@@ -8,7 +8,7 @@ import { ServiceHealthBadge } from "@/shared/health/ServiceHealthHint";
 import { useIsUser } from "@/data/use-principal";
 import { useCapability } from "@/data/use-capability";
 import { Boxes, FileText, RotateCw } from "lucide-react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useTranslations } from "use-intl";
 
 import { formatPorts } from "@/domain/format";
@@ -40,12 +40,13 @@ export function ServicesCard({ stack, host }: { stack: StackDetail; host: Host |
   const rowFor = (svc: Service) => {
     const rt = serviceRuntime(svc, host);
     const tone = RUNTIME_TONE[rt];
+    const logsHref = `/stacks/${stack.id}?tab=logs&service=${encodeURIComponent(svc.name)}`;
     return (
       <TableRow key={svc.name} className="group">
         <TableCell>
           <span className="flex items-center gap-2 font-medium">
             <ToneDot tone={tone} pulse={rt === "unhealthy"} />
-            {svc.name}
+            {svc.containersRemoved ? svc.name : <Link className="underline-offset-4 hover:underline" to={logsHref} title={t("logs", { name: svc.name })}>{svc.name}</Link>}
           </span>
         </TableCell>
         <TableCell>
@@ -72,7 +73,7 @@ export function ServicesCard({ stack, host }: { stack: StackDetail; host: Host |
         <TableCell className="text-right">
           {!svc.containersRemoved && <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8" onClick={() => navigate(`/stacks/${stack.id}?tab=logs&service=${encodeURIComponent(svc.name)}`)} aria-label={t("logs", { name: svc.name })}>
+              <Button variant="ghost" size="icon" className="size-8" onClick={() => navigate(logsHref)} aria-label={t("logs", { name: svc.name })}>
                 <FileText />
               </Button>
             </TooltipTrigger>

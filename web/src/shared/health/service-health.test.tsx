@@ -90,6 +90,12 @@ it("offers the same lazy hint and link from the ServicesCard status badge", asyn
   expect(screen.getByRole("link", { name: "Show health" }).getAttribute("href")).toBe(`/stacks/${stack.id}?tab=health&service=web%20app`);
 });
 
+it("links each ServicesCard service name to its filtered stack logs", async () => {
+  const { adapter, stack } = await setup();
+  renderWithApp(<ServicesCard stack={stack} host={undefined} />, adapter);
+  expect(screen.getByRole("link", { name: "web app" }).getAttribute("href")).toBe(`/stacks/${stack.id}?tab=logs&service=web%20app`);
+});
+
 it("keeps overview previews without admin context free of health reads and links", async () => {
   const { adapter, health, stack } = await setup();
   renderWithApp(<ServicesHover services={stack.services} host={undefined} name={stack.name} />, adapter);
