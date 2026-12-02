@@ -535,7 +535,7 @@ export const enHelp = {
       shutDown: {
         title: "Shut down",
         short: "Stops and removes the stack''s containers.",
-        full: "Follows the hub''s stack stop mode. Volumes and compose files are kept; “Start” creates the containers again. The arrow menu offers stopping without removal.",
+        full: "Volumes and compose files are kept; “Start” creates the containers again. “Stop containers” keeps them instead.",
         impact: "The service is unreachable until started.",
       },
       stop: {
