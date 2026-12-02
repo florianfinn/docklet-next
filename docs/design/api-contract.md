@@ -449,9 +449,9 @@ inputs may carry interpolated values or host translations, so they stay
 unnamed. The UI names the input and otherwise keeps the generic text. The minimum
 agent contract remains 18; historical v27 manifest bytes remain frozen.
 
-Without a contract change, `outside-project` later narrowed: a literal
-`env_file` beside the stack inside the projects directory is a hash-only
-lifecycle input; every other file outside the stack directory still refuses
+Without a contract change, `outside-project` later narrowed: an `env_file`
+beside the stack inside the projects directory is a hash-only lifecycle input;
+every other file outside the stack directory still refuses
 (see stack-env-and-peers.md). Older agents keep refusing beside env files too.
 
 ## Rebuild advice (v29)

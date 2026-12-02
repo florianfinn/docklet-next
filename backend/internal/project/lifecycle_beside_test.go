@@ -223,68 +223,16 @@ func TestBesideStackEnvFileSwitchBetweenLoadsRefuses(t *testing.T) {
 	lifecycleCode(t, err, "update.target-changed")
 }
 
-// countLoads counts capture loads, so a test can prove a refusal came before Compose read anything.
-func countLoads(t *testing.T) *int {
-	t.Helper()
-	original := lifecycleLoadCompose
-	t.Cleanup(func() { lifecycleLoadCompose = original })
-	loads := new(int)
-	lifecycleLoadCompose = func(ctx context.Context, composeFile, projectName, projectsDirectory string, autoInjectEnv bool, pathMapper *projects.PathMapper, envOverride projects.EnvMap, configureLoader func(*loader.Options), lenient bool, dependencies *projectDTO.ComposeDependencies, services []string, prepare projects.PrepareProjectFunc) (*compose.Project, error) {
-		*loads++
-		return original(ctx, composeFile, projectName, projectsDirectory, autoInjectEnv, pathMapper, envOverride, configureLoader, lenient, dependencies, services, prepare)
-	}
-	return loads
-}
-
-// Review R2-01: an admitted beside-stack file is confined and size-checked before
-// Compose loads (and reads) it.
-func TestBesideStackCheckedBeforeComposeReads(t *testing.T) {
-	for name, setup := range map[string]func(f *lifecycleFixture){
-		"symlink out of root": func(f *lifecycleFixture) {
-			target := filepath.Join(t.TempDir(), "elsewhere.env")
-			require.NoError(t, os.WriteFile(target, []byte("SHARED_VALUE=elsewhere\n"), 0600))
-			require.NoError(t, os.Symlink(target, filepath.Join(f.root, "shared.env")))
-		},
-		"oversize": func(f *lifecycleFixture) {
-			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE="+strings.Repeat("a", lifecycleInputBudget)+"\n"), 0600))
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newLifecycleFixture(t)
-			setup(f)
-			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose), 0600))
-			loads := countLoads(t)
-			_, err := f.service.lifecycleInputs(t.Context(), f.project)
-			require.Error(t, err)
-			require.Zero(t, *loads, "Compose loaded before the beside-stack check")
-		})
-	}
-}
-
-// Review R2-01: a beside-stack path the scan cannot read literally is not admitted.
-func TestBesideStackNonLiteralPathRefuses(t *testing.T) {
-	f := newLifecycleFixture(t)
-	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", "${SHARED_DIR:-..}/shared.env", 1)), 0600))
-	_, err := f.service.lifecycleInputs(t.Context(), f.project)
-	var problem *imageDTO.OperationError
-	require.ErrorAs(t, err, &problem)
-	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
-	require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project"}, *problem.Problem.Binding)
-}
-
-// Review R3-02: beside-stack files share one budget before Compose loads.
-func TestBesideStackAggregateBudgetBeforeComposeReads(t *testing.T) {
+// Review R3-02: beside-stack files share one capture budget.
+func TestBesideStackAggregateBudget(t *testing.T) {
 	f := newLifecycleFixture(t)
 	half := []byte("SHARED_VALUE=" + strings.Repeat("a", lifecycleInputBudget*3/4) + "\n")
 	for _, name := range []string{"shared.env", "other.env"} {
 		require.NoError(t, os.WriteFile(filepath.Join(f.root, name), half, 0600))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "      - ../shared.env\n", "      - ../shared.env\n      - ../other.env\n", 1)), 0600))
-	loads := countLoads(t)
 	_, err := f.service.lifecycleInputs(t.Context(), f.project)
 	lifecycleCode(t, err, "update.snapshot-unavailable")
-	require.Zero(t, *loads)
 }
 
 // Only env files may sit beside the stack: a beside config, secret or label file
@@ -411,16 +359,49 @@ func TestBesideStackAbsoluteLinkReadsComposeTarget(t *testing.T) {
 	}
 }
 
-// Review R6-02: an interpolated env_file that resolves to a literally named beside
-// file does not share that literal admission.
-func TestBesideStackInterpolatedEnvFileSharingLiteralRefuses(t *testing.T) {
+// Review R7: any env file Compose reads beside the stack qualifies once it
+// resolves inside the projects directory, also through interpolation.
+func TestBesideStackInterpolatedEnvFileCaptured(t *testing.T) {
 	f := newLifecycleFixture(t)
 	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
-	compose := besideCompose + "  worker:\n    image: registry.example.com/worker:1.0.0\n    env_file: ${WORKER_ENV:-../shared.env}\n"
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(compose), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", "${SHARED_ENV:-../shared.env}", 1)), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Outside, 1)
+}
+
+// Review R7-02: an absolute path whose link leads out of the projects directory
+// refuses, even when the lexically cleaned path names a file inside it.
+func TestBesideStackLinkThenParentRefuses(t *testing.T) {
+	f := newLifecycleFixture(t)
+	elsewhere := filepath.Join(t.TempDir(), "outer", "inner")
+	require.NoError(t, os.MkdirAll(elsewhere, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(elsewhere), "shared.env"), []byte("SHARED_VALUE=elsewhere\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=inside\n"), 0600))
+	require.NoError(t, os.Symlink(elsewhere, filepath.Join(f.root, "link")))
+	path := f.root + "/link/../shared.env"
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", path, 1)), 0600))
 	_, err := f.service.lifecycleInputs(t.Context(), f.project)
 	var problem *imageDTO.OperationError
 	require.ErrorAs(t, err, &problem)
 	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
 	require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
+}
+
+// Review R7-03: with the projects directory configured through a link, a beside
+// env file named by the resolved path is captured.
+func TestBesideStackLinkedProjectsRoot(t *testing.T) {
+	f := newLifecycleFixture(t)
+	linked := filepath.Join(t.TempDir(), "projects")
+	require.NoError(t, os.Symlink(f.root, linked))
+	require.NoError(t, f.service.settingsService.SetStringSetting(t.Context(), "projectsDirectory", linked))
+	f.project.Path = filepath.Join(linked, "example-stack")
+	require.NoError(t, f.db.Save(f.project).Error)
+	real, err := filepath.EvalSymlinks(f.root)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "example-stack", "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", filepath.Join(real, "shared.env"), 1)), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Outside, 1)
 }

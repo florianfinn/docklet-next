@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -100,41 +99,28 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
-	beside := map[string]int{}
-	if outside, ok, err := outsideBindingInput(&sourceDocument, root, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow, beside); err != nil {
+	// A projects directory reached through a link has two spellings of one tree.
+	roots := []string{root}
+	if real, err := filepath.EvalSymlinks(root); err == nil && real != root {
+		roots = append(roots, real)
+	}
+	if outside, ok, err := outsideBindingInput(&sourceDocument, roots, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, outsideFailure(outside)
-	}
-	// Only literal env files the scan saw may sit beside the stack. Each is checked
-	// (confined, within the shared budget) before Compose loads; Compose itself
-	// still opens them by path, as for files inside the stack (accepted limit).
-	besideBytes := int64(0)
-	for _, path := range slices.Sorted(maps.Keys(beside)) {
-		_, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-besideBytes)
-		if err != nil {
-			return nil, err
-		}
-		besideBytes += size
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
 	inject, _ := strconv.ParseBool(cfg.AutoInjectEnv.Value)
 	// Each load collects its own dependencies, so the double read below also
 	// compares which env files the model reads, not only the rendered model.
-	load := func() (*compose.Project, []string, map[string]int, error) {
+	load := func() (*compose.Project, []string, error) {
 		var deps projectDTO.ComposeDependencies
 		model, err := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, nil, false, &deps, nil, nil)
-		// Uses per path: a beside file may not be read more often than literal
-		// references name it, so an interpolated path cannot share its admission.
-		uses := map[string]int{}
-		for _, file := range deps.EnvFiles {
-			uses[filepath.Clean(file)]++
-		}
 		envFiles := slices.Clone(deps.EnvFiles)
 		slices.Sort(envFiles)
-		return model, slices.Compact(envFiles), uses, err
+		return model, slices.Compact(envFiles), err
 	}
-	model, envFiles, envUses, err := load()
+	model, envFiles, err := load()
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
@@ -200,9 +186,6 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		for _, path := range paths {
 			rel, e := filepath.Rel(p.Path, path)
 			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-				if clean := filepath.Clean(path); beside[clean] == 0 || envUses[clean] > beside[clean] {
-					return nil, nil, outsideFailure("")
-				}
 				entry, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-int64(total))
 				if err != nil {
 					return nil, nil, err
@@ -230,8 +213,8 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if err != nil {
 		return nil, err
 	}
-	next, nextEnvFiles, nextEnvUses, err := load()
-	if err != nil || life.Hash(next) != life.Hash(model) || !slices.Equal(envFiles, nextEnvFiles) || !maps.Equal(envUses, nextEnvUses) {
+	next, nextEnvFiles, err := load()
+	if err != nil || life.Hash(next) != life.Hash(model) || !slices.Equal(envFiles, nextEnvFiles) {
 		return nil, lifecycleFailure("update.target-changed")
 	}
 	again, againOutside, err := read()

@@ -36,19 +36,19 @@ const lifecycleInputBudget = 4 << 20
 // within limit. It resolves links as the OS (and so Compose) does and reads that
 // resolved file inside root; only a path with nothing at it counts as absent.
 func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) (life.ExternalInput, int64, error) {
-	if !lifecyclePathWithin(root, path) {
-		return life.ExternalInput{}, 0, outsideFailure("")
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
 	}
 	real, err := filepath.EvalSymlinks(path)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) && (lifecyclePathWithin(root, path) || lifecyclePathWithin(realRoot, path)) {
 		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
 			// An optional env file may be absent; an empty hash records that, so a
 			// file that appears later reads as a change. Compose refuses a required one.
 			return life.ExternalInput{Path: path}, 0, nil
 		}
 	}
-	realRoot, rootErr := filepath.EvalSymlinks(root)
-	if err != nil || rootErr != nil || !lifecyclePathWithin(realRoot, real) {
+	if err != nil || !lifecyclePathWithin(realRoot, real) {
 		return life.ExternalInput{}, 0, outsideFailure("")
 	}
 	rel, _ := filepath.Rel(realRoot, real)

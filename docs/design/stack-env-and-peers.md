@@ -173,19 +173,18 @@ Docklet keeps only the checks that protect the action's own target.
     source whose list equals the saved or the intended snapshot's list. An
     absent optional env file (`required: false`) is recorded with an empty
     hash, so its later appearance reads as a change.
-  - Only literal `env_file` paths the pre-scan sees qualify, and Compose may
-    not read such a file more often than literal references name it, so an
-    interpolated path cannot share the admission. Each file is resolved as the
-    OS (and so Compose) resolves links, must stay inside the projects
-    directory, and is read there within the 4 MiB capture budget before
-    Compose loads; both capture loads must name the same env files.
+  - Every env file Compose reads outside the stack directory qualifies,
+    literal or interpolated, once capture resolves it as the OS (and so
+    Compose) does: it must lie inside the projects directory (either spelling
+    of a linked projects directory) and is hashed there within the 4 MiB
+    capture budget. Both capture loads must name the same env files. The
+    pre-scan only names a literal path outside the projects directory.
   - `configs`, `secrets` and `label_file` stay inside the stack directory, also
-    when an interpolated path resolves to an admitted env file, and
-    any other env path beside the stack (interpolated, several YAML documents)
-    refuses as `outside-project`, as before.
-  - Accepted limits: Compose still opens the env file by path, as it does for
-    files inside the stack and at every deploy, so a file swapped between the
-    check and that read is noticed only by the later hash; a file shared by
+    when an interpolated path resolves to an env file's path; they refuse as
+    `outside-project`, as before.
+  - Accepted limits: Compose opens the env file by path before capture hashes
+    it, as it does for files inside the stack and at every deploy, so a file
+    swapped in between is noticed only by later hash checks; a file shared by
     several services counts once against the budget; a beside file that is a
     link to a writable stack file shows up as drift after an update.
 - **After `down`.** The containers and their labels are gone. The stack falls
