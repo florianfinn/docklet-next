@@ -236,6 +236,39 @@ until they are updated:
 Image update rows that an earlier release overwrote with another platform's
 check keep that platform until the next check rewrites them.
 
+Upgrading to 1.13.0: there is no migration and no new environment variable; hub
+and agent databases stay at schema 10. Still back up the hub database and, with
+each agent stopped, copy the host directory mounted as its `/app/data` before
+upgrading. Going back to 1.12.0 means restoring those copies with the 1.12.0
+images; this rollback path was not tested. The agent contract moves from 27 to
+29 in two additive steps and the minimum stays 18: contract 28 names the Compose
+input behind an `outside-project` update refusal, and contract 29 adds rebuild
+advice for local images whose latest completed scan has fixable High, Critical
+or known-exploited findings. Rebuild advice is a recommendation only; it never
+counts as an update and offers no update, pull or patch action. The release
+default tools helper stays `docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.13.0 with "Update
+everything" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). Agents on 1.6.0 to 1.12.0 keep working;
+until they are updated:
+- their hosts show local images as plain "Local" without rebuild advice, and
+  the hub never sends them the local-only image check, so untracked Compose
+  images on those hosts get no local observation;
+- an `outside-project` update refusal on their hosts keeps the generic text
+  without the Compose input;
+- their `outside-project` pre-scan still refuses updates because of `env_file`
+  entries in unused `x-*` blocks, services in inactive profiles, and top-level
+  `configs` or `secrets` files no active service uses;
+- on a containerd image store, their built or loaded images keep the earlier
+  classification instead of `local`, and they miss the retry after a transient
+  daemon `Info` failure.
+
+Hub-side changes need no agent update: the stack Start, Stop and Restart
+actions stay locked until the stack read after a settled run, the vulnerability
+detail layout, runtime-only stacks under Stacks › Updates and the dashboard
+updates link.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
