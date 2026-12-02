@@ -84,7 +84,7 @@ export function RunErrorBox({ run }: { run: ActionRun }) {
  * "Fokus": large status and phase, named segments, key figures and the error;
  * raw output below on demand. Used by the action dialog and, unchanged, by
  * the stack's Deployments tab. With `fill` the open output takes the remaining
- * height and is the only scroll area.
+ * height but keeps a usable minimum; below that the dialog body scrolls.
  */
 export function RunFocusBody({ run, now, fill = false, outputOpen = false, className }: { run: ActionRun; now: number; fill?: boolean; outputOpen?: boolean; className?: string }) {
   const { step, phases } = runPhase(run);
@@ -112,7 +112,7 @@ export function RunFocusBody({ run, now, fill = false, outputOpen = false, class
       <UpdateRecovery run={run} />
       <JobUpdateOutcomes run={run} />
       <DeployRecovery run={run} />
-      <RunOutput run={run} defaultOpen={outputOpen} fill={fill} className={cn(fill && "min-h-0")} />
+      <RunOutput run={run} defaultOpen={outputOpen} fill={fill} />
     </div>
   );
 }
