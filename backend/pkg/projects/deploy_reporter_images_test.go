@@ -21,6 +21,7 @@ import (
 )
 
 // Docker 29.8.2 captured frames; only registry references are replaced with public examples.
+// Keys are the evidence file names: "up-to-date" moved its tag to a newer digest, "newer" failed to unpack.
 var capturedPullFrames = map[string]string{
 	"present-single-1": `{"status":"Pulling from fixtures/registry-1.docker.io/library/busybox","id":"m49-old-amd64"}
 {"status":"Digest: sha256:52f9cc06845a01c7fce2b9697698e2edaf30192ab55c0e2ed1271695dd899516"}
@@ -117,7 +118,7 @@ func TestImageOutcomePreparationCallSites(t *testing.T) {
 				"builder":   {Name: "builder", Image: "example.com/local:1", Build: &compose.BuildConfig{Context: "."}},
 				"consumer":  {Name: "consumer", Image: "example.com/local:1"},
 				"cached":    {Name: "cached", Image: "example.com/cached:1", PullPolicy: policy},
-				"dependent": {Name: "dependent", Image: "example.com/dependent:1", PullPolicy: "missing", Volumes: []compose.ServiceVolumeConfig{{Type: compose.VolumeTypeImage, Source: "example.com/cached:1"}}},
+				"dependent": {Name: "dependent", Image: "example.com/dependent:1", PullPolicy: "always", Volumes: []compose.ServiceVolumeConfig{{Type: compose.VolumeTypeImage, Source: "example.com/cached:1"}}},
 			}}
 			r.ConfigureProject(model)
 			built := false
@@ -127,7 +128,7 @@ func TestImageOutcomePreparationCallSites(t *testing.T) {
 					if ref == "example.com/local:1" {
 						return errors.New("not found")
 					}
-					r.ObservePull(ref, []byte(`{"status":"Status: Image is up to date for example.com/cached:1"}`))
+					r.ObservePull(ref, []byte(`{"status":"Status: Downloaded newer image for `+ref+`"}`))
 					return nil
 				},
 				Build: func(context.Context, build.BuildRequest, io.Writer, string) error { built = true; return nil },
@@ -136,10 +137,37 @@ func TestImageOutcomePreparationCallSites(t *testing.T) {
 			r.Flush(true)
 			require.Equal(t, "build", serviceRows(t, patch)["builder"]["image"])
 			require.Equal(t, "sibling", serviceRows(t, patch)["consumer"]["image"])
-			want := map[string]string{"missing": "present", "never": "never", "always": "current"}[policy]
+			// The dependent's image-volume pull of example.com/cached:1 must credit neither service.
+			want := map[string]string{"missing": "present", "never": "never", "always": "pulled"}[policy]
 			require.Equal(t, want, serviceRows(t, patch)["cached"]["image"])
+			require.Equal(t, "pulled", serviceRows(t, patch)["dependent"]["image"])
 		})
 	}
+}
+
+// A redeploy pre-pull credits the shared tag to builder and consumer; the rebuild during preparation
+// must still label the consumer as running the sibling's image, never as a new pull.
+func TestImageOutcomeSiblingOverridesPrePull(t *testing.T) {
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	model := &compose.Project{Name: "example", WorkingDir: t.TempDir(), Services: compose.Services{
+		"builder":  {Name: "builder", Image: "registry.example.com/app:dev", PullPolicy: "build", Build: &compose.BuildConfig{Context: "."}},
+		"consumer": {Name: "consumer", Image: "registry.example.com/app:dev"},
+	}}
+	r.ConfigureProject(model)
+	require.NoError(t, r.ObservePrimaryImagePull("registry.example.com/app:dev", func() error {
+		r.ObservePull("registry.example.com/app:dev", []byte(`{"status":"Status: Downloaded newer image for registry.example.com/app:dev"}`))
+		return nil
+	}))
+	err := NewCoordinator(project.ComposeCommands{}).(*composeCoordinatorInternal).PrepareImagesForDeploy(WithDeployReporter(t.Context(), r), "example", model, io.Discard, project.ComposeImageOperations{
+		Exists: func(context.Context, string) (bool, error) { return true, nil },
+		Pull:   func(context.Context, string, io.Writer) error { return errors.New("unexpected pull") },
+		Build:  func(context.Context, build.BuildRequest, io.Writer, string) error { return nil },
+	}, "")
+	require.NoError(t, err)
+	r.Flush(true)
+	require.Equal(t, "build", serviceRows(t, patch)["builder"]["image"])
+	require.Equal(t, "sibling", serviceRows(t, patch)["consumer"]["image"])
 }
 
 func TestImageOutcomeDependentCallSite(t *testing.T) {

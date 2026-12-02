@@ -27,10 +27,10 @@ type deployReporterKey struct{}
 // DeployReporter observes one executor-owned run. Callbacks are serialized and
 // synchronous; the owner joins its periodic flush before the final Flush.
 type DeployReporter struct {
+	mu            sync.Mutex
 	pullIntent    string
 	pullOutcome   string
 	imageOutcomes map[string]deployImageOutcome
-	mu            sync.Mutex
 	phase         string
 	images        map[string]map[string]*deployLayer
 	layers        int
