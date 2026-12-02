@@ -27,11 +27,12 @@ type ChainOptions = {
 
 /** client.fetch → CSRF → runtime token reads → identity reads → host admission → dispatch gate → network. */
 export function createTransportChain({ baseUrl, fetch: networkFetch, admit, closing, generation, suspend }: ChainOptions) {
-  // Each physical answer updates the hub clock estimate used by run timers.
+  // Successful direct hub answers update the hub clock estimate used by run timers. Gateway
+  // errors and redirects may carry a proxy's Date, so they never count.
   const rawFetch: typeof fetch = async (input, init) => {
     const sentAt = Date.now();
     const response = await networkFetch(input, init);
-    observeServerDate(response.headers?.get("date") ?? null, sentAt, Date.now());
+    if (response.ok && !response.redirected) observeServerDate(response.headers?.get("date") ?? null, sentAt, Date.now());
     return response;
   };
   const maintenance = createMaintenanceObserver(`${baseUrl}/backups/maintenance`, rawFetch);

@@ -7,29 +7,46 @@
 /**
  * Hub clock estimate from HTTP Date headers. Run timestamps come from the hub, so
  * elapsed times measured against a skewed browser clock would start far from zero.
+ *
+ * Each answer bounds the offset: the header truncates to whole seconds and was
+ * stamped between sending and receiving. Bounds of successive answers are
+ * intersected, so the estimate only narrows instead of jumping with the truncation;
+ * a contradicting answer (the browser clock was changed) starts a new interval. The
+ * correction applies continuously, without a threshold that would switch it on and off.
  */
-let offset = 0;
+let low = -Infinity;
+let high = Infinity;
 
-/** Date headers have one-second resolution; smaller differences stay uncorrected. */
-const TOLERANCE_MS = 2000;
-/** Slow answers (long polls, queues) give no usable midpoint. */
+/** Slow answers (long polls, queues) give too wide a bound. */
 const MAX_ROUND_TRIP_MS = 2000;
 
-/** Records one answer's Date header against the local send and receive times. */
+/** Records one hub answer's Date header against the local send and receive times. */
 export function observeServerDate(header: string | null, sentAt: number, receivedAt: number) {
   const server = header ? Date.parse(header) : NaN;
   if (!Number.isFinite(server) || receivedAt - sentAt > MAX_ROUND_TRIP_MS) return;
-  // The header truncates to whole seconds; +500 ms centres it.
-  const difference = server + 500 - (sentAt + receivedAt) / 2;
-  offset = Math.abs(difference) > TOLERANCE_MS ? difference : 0;
+  const nextLow = server - receivedAt;
+  const nextHigh = server + 1000 - sentAt;
+  if (nextLow > high || nextHigh < low) {
+    low = nextLow;
+    high = nextHigh;
+    return;
+  }
+  low = Math.max(low, nextLow);
+  high = Math.min(high, nextHigh);
+}
+
+/** Estimated hub minus browser clock in milliseconds; 0 before any usable answer. */
+export function serverOffset(): number {
+  return Number.isFinite(low) && Number.isFinite(high) ? (low + high) / 2 : 0;
 }
 
 /** Current time on the hub clock as epoch milliseconds. */
 export function serverNow(): number {
-  return Date.now() + offset;
+  return Date.now() + serverOffset();
 }
 
 /** Test reset. */
 export function resetServerClock() {
-  offset = 0;
+  low = -Infinity;
+  high = Infinity;
 }
