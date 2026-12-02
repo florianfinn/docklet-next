@@ -94,7 +94,7 @@ func TestImageOutcomeIntentPrecedenceAndIdentity(t *testing.T) {
 	for _, name := range []string{"app", "worker"} {
 		require.Equal(t, "pulled", serviceRows(t, patch)[name]["image"])
 	}
-	r.ImageOutcome("app", "example/app:1", DeployImageBuild)
+	r.ImageOutcome("app", "example/app:1", DeployImageBuilt)
 	r.Flush(true)
 	require.Equal(t, "build", serviceRows(t, patch)["app"]["image"])
 	svc = model.Services["app"]

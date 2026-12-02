@@ -469,7 +469,7 @@ func (c *composeCoordinatorInternal) buildServiceImageForDeployInternal(
 	}
 	reporter.Build(serviceName, deployStageDone)
 	image, _, _ := EnsureServiceImage(projectID, project.Name, serviceName, project.Services[serviceName])
-	reporter.ImageOutcome(serviceName, image, DeployImageBuild)
+	reporter.ImageOutcome(serviceName, image, DeployImageBuilt)
 	return nil
 }
 

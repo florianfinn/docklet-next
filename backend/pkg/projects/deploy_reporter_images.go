@@ -21,7 +21,7 @@ const (
 	DeployImagePresent DeployImageOutcome = "present"
 	DeployImageNever   DeployImageOutcome = "never"
 	DeployImageSibling DeployImageOutcome = "sibling"
-	DeployImageBuild   DeployImageOutcome = "build"
+	DeployImageBuilt   DeployImageOutcome = "build"
 )
 
 type deployImageOutcome struct {
@@ -84,7 +84,7 @@ func (r *DeployReporter) imageOutcomeLocked(service, ref string, outcome DeployI
 		r.imageOutcomes = map[string]deployImageOutcome{}
 	}
 	old := r.imageOutcomes[service]
-	if old.ref == ref && outcome != DeployImageBuild && (old.value == DeployImagePulled || old.value == DeployImageCurrent && outcome == DeployImagePresent) {
+	if old.ref == ref && outcome != DeployImageBuilt && (old.value == DeployImagePulled || old.value == DeployImageCurrent && outcome == DeployImagePresent) {
 		return
 	}
 	r.imageOutcomes[service] = deployImageOutcome{ref, outcome}
