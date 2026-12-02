@@ -308,3 +308,80 @@ func TestBesideStackOnlyEnvFiles(t *testing.T) {
 		})
 	}
 }
+
+// Review R5-01: a config or secret whose interpolated path resolves to an
+// admitted beside-stack env file still refuses.
+func TestBesideStackResolvedResourceRefuses(t *testing.T) {
+	for _, kind := range []string{"configs", "secrets"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+			compose := strings.Replace(besideCompose, "    env_file:", "    "+kind+": [app_file]\n    env_file:", 1) + kind + ":\n  app_file:\n    file: ${SHARED_FILE:-../shared.env}\n"
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(compose), 0600))
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
+		})
+	}
+}
+
+// Review R5-02: a restore whose source alone reads a beside-stack env file stops
+// before retagging when that file changes after the run pin.
+func TestBesideStackRestoreTagChecksSource(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := t.Context()
+	// The point: the original configuration without a beside-stack file.
+	_, saved, err := f.service.lifecycleCurrent(ctx, f.project.ID, f.registration)
+	require.NoError(t, err)
+	point, err := f.service.lifecycleStore().Prepare(ctx, saved, uuid.NewString(), "", "settled")
+	require.NoError(t, err)
+	require.NoError(t, f.service.lifecyclePinPoint(ctx, point, saved))
+	// The current source reads ../shared.env, and the tag has moved on.
+	path := filepath.Join(f.root, "shared.env")
+	require.NoError(t, os.WriteFile(path, []byte("SHARED_VALUE=original\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose), 0600))
+	f.mu.Lock()
+	f.tags["registry.example.com/app:1.0.0"] = lifecycleNewID
+	f.mu.Unlock()
+	_, current, err := f.service.lifecycleCurrent(ctx, f.project.ID, f.registration)
+	require.NoError(t, err)
+	require.Len(t, current.Outside, 1)
+	restore, err := f.service.PrepareImageLifecycle(ctx, f.project.ID, f.registration, dto.LifecycleRequest{PointID: point.ID, ExpectedRevision: current.SavedRevision, ReplaceConfiguration: true})
+	require.NoError(t, err)
+	changed := false
+	f.onInspect = func(ref string) {
+		// The inspect of the target reference right after the run pin tag.
+		f.mu.Lock()
+		pinned := false
+		for tag := range f.tags {
+			pinned = pinned || strings.HasSuffix(tag, ":frozen")
+		}
+		f.mu.Unlock()
+		if pinned && ref == "registry.example.com/app:1.0.0" && !changed {
+			changed = true
+			require.NoError(t, os.WriteFile(path, []byte("SHARED_VALUE=changed\n"), 0600))
+		}
+	}
+	_, err = f.service.ExecuteImageLifecycle(ctx, f.project.ID, uuid.NewString(), f.registration, restore, user.Actor{ID: "operator"})
+	require.True(t, changed, "the source file must change after the run pin")
+	lifecycleCode(t, err, "update.target-changed")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	require.Equal(t, lifecycleNewID, f.tags["registry.example.com/app:1.0.0"], "restore retagged after the source changed")
+}
+
+// Review R5-03: an optional beside-stack env file may be absent; its later
+// appearance reads as a change.
+func TestBesideStackOptionalEnvFileAbsent(t *testing.T) {
+	f := newLifecycleFixture(t)
+	compose := strings.Replace(besideCompose, "      - ../shared.env\n", "      - path: ../shared.env\n        required: false\n", 1)
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(compose), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	require.Equal(t, []life.ExternalInput{{Path: filepath.Join(f.root, "shared.env")}}, snapshot.Outside)
+	require.NoError(t, f.service.checkLifecycleExternal(t.Context(), snapshot))
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=new\n"), 0600))
+	lifecycleCode(t, f.service.checkLifecycleExternal(t.Context(), snapshot), "update.target-changed")
+}

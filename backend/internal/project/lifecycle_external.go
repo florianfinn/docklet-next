@@ -10,7 +10,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -38,6 +40,11 @@ func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) 
 	}
 	rel, _ := filepath.Rel(root, path)
 	reader, _, err := (acfs.Root{Path: root}).OpenRead(ctx, "/"+filepath.ToSlash(rel), limit+1)
+	if errors.Is(err, os.ErrNotExist) {
+		// An optional env file may be absent; an empty hash records that, so a
+		// file that appears later reads as a change. Compose refuses a required one.
+		return life.ExternalInput{Path: path}, 0, nil
+	}
 	if err != nil {
 		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
 	}

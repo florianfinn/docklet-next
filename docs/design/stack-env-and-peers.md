@@ -168,13 +168,17 @@ Docklet keeps only the checks that protect the action's own target.
     `SavedRevision` only when non-empty (old payloads keep their hash), checked
     fresh before every effect, `update.config-drift` for a changed baseline and
     `update.target-changed` for a restore or recovery after it changed.
-    Recovery after a failed restore accepts a fresh source whose list equals
-    the saved or the intended snapshot's list.
+    Restore and recovery recheck both the source and the desired list at every
+    image tag barrier, and recovery after a failed restore accepts a fresh
+    source whose list equals the saved or the intended snapshot's list. An
+    absent optional env file (`required: false`) is recorded with an empty
+    hash, so its later appearance reads as a change.
   - Only literal `env_file` paths the pre-scan sees qualify. Each is read
     confined to the projects directory (a symlink out of it refuses) and
     within the 4 MiB capture budget before Compose loads; both capture loads
     must name the same env files.
-  - `configs`, `secrets` and `label_file` stay inside the stack directory, and
+  - `configs`, `secrets` and `label_file` stay inside the stack directory, also
+    when an interpolated path resolves to an admitted env file, and
     any other env path beside the stack (interpolated, several YAML documents)
     refuses as `outside-project`, as before.
   - Accepted limits: Compose still opens the env file by path, as it does for

@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Host image lease, verified retention pins and shared-reference restore guard. M18 deploy receipt associations retain durable point evidence after settlement. M24 tracks committed selection effects and recovery cancellation boundaries. M34 #548: recorded Compose environment inputs. #655: report pin pulls to deploy service rows.
+// Deviations: Host image lease, verified retention pins and shared-reference restore guard. M18 deploy receipt associations retain durable point evidence after settlement. M24 tracks committed selection effects and recovery cancellation boundaries. M34 #548: recorded Compose environment inputs. #655: report pin pulls to deploy service rows. Image tag barriers recheck the source and desired beside-stack env files.
 
 package project
 
@@ -200,11 +200,14 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 	if err = s.lifecycleObserve(ctx, current); err != nil || lifecycleObserved(current) != expectedObserved {
 		return lifecycleFailure("update.target-changed")
 	}
+	// Restore and recovery can read other beside-stack env files in the source
+	// than in the desired snapshot, so every tag barrier rechecks both.
+	source := current
 	for key, img := range desired.Services {
 		if !img.Present {
 			continue
 		}
-		if err := s.checkLifecycleExternal(ctx, desired); err != nil {
+		if err := s.checkLifecycleExternal(ctx, desired, source); err != nil {
 			return err
 		}
 		if err = lifecycleBeforeRecoveryEffect(ctx); err != nil {
@@ -213,7 +216,7 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 		if err = s.imageService.ImageGuard().Protect(ctx, guard.Protection{ImageID: img.ImageID, Reason: "active-update", OwnerID: run}); err != nil {
 			return err
 		}
-		if err := s.checkLifecycleExternal(ctx, desired); err != nil {
+		if err := s.checkLifecycleExternal(ctx, desired, source); err != nil {
 			return err
 		}
 		if err = lifecycleBeforeRecoveryEffect(ctx); err != nil {
@@ -229,7 +232,7 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 		if err = s.lifecycleEffect(ctx, run); err != nil {
 			return err
 		}
-		if err := s.checkLifecycleExternal(ctx, desired); err != nil {
+		if err := s.checkLifecycleExternal(ctx, desired, source); err != nil {
 			return err
 		}
 		if err = lifecycleBeforeRecoveryEffect(ctx); err != nil {

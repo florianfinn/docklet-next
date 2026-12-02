@@ -150,18 +150,29 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if !input.Recorded() {
 		paths = append(paths, filepath.Join(p.Path, ".env"))
 	}
+	// Only env files may sit beside the stack: a config, secret or label file there
+	// refuses, also when it resolves to a path an env file names.
+	stackFile := func(file string) error {
+		if !lifecyclePathWithin(p.Path, file) {
+			return outsideFailure("")
+		}
+		paths = append(paths, file)
+		return nil
+	}
 	for _, v := range model.Configs {
 		if v.File != "" {
-			paths = append(paths, v.File)
+			if err := stackFile(v.File); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, v := range model.Secrets {
 		if v.File != "" {
-			paths = append(paths, v.File)
+			if err := stackFile(v.File); err != nil {
+				return nil, err
+			}
 		}
 	}
-	// Only env files may sit beside the stack; a label file there refuses even
-	// when an env file names the same path.
 	for _, service := range model.Services {
 		for _, label := range service.LabelFiles {
 			if !lifecyclePathWithin(p.Path, label) {
