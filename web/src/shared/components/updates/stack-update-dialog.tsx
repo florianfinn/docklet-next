@@ -9,6 +9,7 @@ import { formatDateTime } from "@/domain/format";
 
 import { useStack } from "@/data/queries";
 import { AdapterOutcomeError } from "@/data/capability";
+import type { ImageBinding } from "@/data/http/update-binding";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { BindingRefusal } from "./binding-refusal";
 import { StackBindingNotice, blockingBindings, useStackEligibility } from "./stack-binding-notice";
@@ -29,6 +30,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useImageError } from "@/features/images/use-image-error";
 import { UpdateUnavailable } from "./live-state";
 
+function sameBinding(a: ImageBinding, b: ImageBinding) {
+  return a.scope === b.scope && a.reason === b.reason && (a.service ?? "") === (b.service ?? "") && (a.path ?? "") === (b.path ?? "") && (a.variable ?? "") === (b.variable ?? "");
+}
+
 export function StackUpdateDialog({ stackId, point, services: initialServices, autoRestore = false, onClose }: { stackId: string; point?: UpdatePoint; services?: string[]; autoRestore?: boolean; onClose: () => void }) {
   const stack = useStack(stackId);
   const [service, setService] = useState(initialServices?.[0] ?? "*"), [wholeStackHint, setWholeStackHint] = useState(false);
@@ -42,8 +47,9 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const data = baseline.data;
   const eligibility = useStackEligibility(stackId, !point);
   const bindingBlocked = !point && blockingBindings(eligibility.bindings, service, eligibility.updatable).length > 0;
-  // The binding notice below explains a refusal; the generic baseline error would only repeat it.
-  const refusedByBinding = !point && eligibility.bindings.length > 0 && baseline.error instanceof AdapterOutcomeError && baseline.error.outcome.kind === "error" && !!baseline.error.outcome.binding;
+  // The binding notice below already explains a matching baseline refusal; a different one stays visible.
+  const baselineBinding = baseline.error instanceof AdapterOutcomeError && baseline.error.outcome.kind === "error" ? baseline.error.outcome.binding : undefined;
+  const refusedByBinding = !point && !!baselineBinding && eligibility.bindings.some((binding) => sameBinding(binding, baselineBinding));
   const projectRefused = !point && eligibility.bindings.some((binding) => binding.scope === "project");
   // Mutations bind the current, successfully read revision; a status without one is shown only.
   const revisionReady = !baseline.isError && /^[a-f0-9]{64}$/.test(data?.savedRevision ?? "");

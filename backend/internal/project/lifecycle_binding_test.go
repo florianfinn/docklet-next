@@ -409,7 +409,7 @@ func TestOutsideProjectScanBudgetFitsGeneratedProject(t *testing.T) {
 	}
 	var document yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(compose.String()), &document))
-	path, outside, err := outsideBindingInput(&document, "/srv/projects", "/srv/projects/app", []string{"p"}, true)
+	path, outside, err := outsideBindingInput(&document, "/srv/projects", "/srv/projects/app", []string{"p"}, true, nil)
 	require.NoError(t, err)
 	require.False(t, outside)
 	require.Empty(t, path)
@@ -439,7 +439,7 @@ func TestOutsideProjectScanBoundsAliases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var document yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(compose), &document))
-			path, outside, err := outsideBindingInput(&document, "/srv/projects", "/srv/projects/app", nil, true)
+			path, outside, err := outsideBindingInput(&document, "/srv/projects", "/srv/projects/app", nil, true, nil)
 			var problem *imageDTO.OperationError
 			require.ErrorAs(t, err, &problem)
 			require.Equal(t, "unparsable", problem.Problem.Binding.Reason)

@@ -243,9 +243,10 @@ func outsideMergeKey(key *yaml.Node) bool {
 // profiles is the loader's COMPOSE_PROFILES selection; narrow reports that the
 // primary file alone is loaded, so profiles and references may narrow the scan.
 // A document whose aliases exceed the walk's bounds is refused as unparsable.
-// Only a path outside the projects directory (root) counts: one beside the stack
-// inside root is captured read-only by its hash.
-func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles []string, narrow bool) (string, bool, error) {
+// Only a path outside the projects directory (root) counts. A literal path beside
+// the stack inside root is added to beside (when non-nil); only those may be
+// captured read-only by their hash, after a confined check before loading.
+func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles []string, narrow bool, beside map[string]bool) (string, bool, error) {
 	if !narrow {
 		profiles = []string{"*"}
 	}
@@ -261,6 +262,9 @@ func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles
 		if !lifecyclePathWithin(root, path) {
 			found = value
 			return true
+		}
+		if beside != nil && !lifecyclePathWithin(projectPath, path) {
+			beside[filepath.Clean(path)] = true
 		}
 		return false
 	}

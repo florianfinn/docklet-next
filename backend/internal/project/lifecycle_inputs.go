@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,10 +100,18 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
-	if outside, ok, err := outsideBindingInput(&sourceDocument, root, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
+	beside := map[string]bool{}
+	if outside, ok, err := outsideBindingInput(&sourceDocument, root, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow, beside); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, outsideFailure(outside)
+	}
+	// Compose reads env files while loading, so a beside-stack file is confined
+	// and size-checked first. Only these literal scan paths are admitted below.
+	for _, path := range slices.Sorted(maps.Keys(beside)) {
+		if _, _, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget); err != nil {
+			return nil, err
+		}
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
 	inject, _ := strconv.ParseBool(cfg.AutoInjectEnv.Value)
@@ -139,7 +148,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		paths = append(paths, filepath.Join(p.Path, ".env"))
 	}
 	// A host path mapper rewrites config and secret files to Docker host paths,
-	// which name no local file; outside the stack they are refused as before.
+	// which name no local file (or a different one), so they refuse.
 	translated := map[string]bool{}
 	for _, v := range model.Configs {
 		if v.File != "" {
@@ -165,9 +174,12 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		var outside []life.ExternalInput
 		total := 0
 		for _, path := range paths {
+			if translated[path] {
+				return nil, nil, outsideFailure("")
+			}
 			rel, e := filepath.Rel(p.Path, path)
 			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-				if translated[path] {
+				if !beside[path] {
 					return nil, nil, outsideFailure("")
 				}
 				entry, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-int64(total))

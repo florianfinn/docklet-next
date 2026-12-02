@@ -99,3 +99,14 @@ it("shows a submit refusal once", async () => {
   await waitFor(() => expect(dialog.queryAllByText(/APP_TAG/).length).toBe(1));
   expect(dialog.queryByRole("alert")?.textContent?.includes("APP_TAG") === true).toBe(false);
 });
+
+// Review R2-03: a baseline refusal that differs from the eligibility read stays visible.
+it("keeps a differing baseline refusal visible", async () => {
+  const f = await refusedStack({ project: outside });
+  const newer: ImageBinding = { scope: "project", reason: "outside-project", path: "/srv/elsewhere/newer.env" };
+  f.adapter.getUpdateBaseline = async () => { throw new AdapterOutcomeError({ kind: "error", code: "update.image-binding-unsupported", status: 409, binding: newer }); };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await waitFor(() => expect(dialog.queryAllByText(/\/srv\/elsewhere\/newer\.env/).length).toBe(1));
+  expect(dialog.queryAllByText(/\/srv\/elsewhere\/app\.env/).length).toBe(1);
+});

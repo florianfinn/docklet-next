@@ -161,8 +161,13 @@ Docklet keeps only the checks that protect the action's own target.
   or `secrets` file outside its own directory but inside the projects
   directory, for example `env_file: ../.env` when the Compose file lives in a
   subfolder of a repository checkout. Lifecycle snapshots record such a file
-  with its SHA-256 in a separate `Outside` list (no content), read confined to
-  the projects directory, so a symlink out of it still refuses.
+  with its SHA-256 in a separate `Outside` list (no file content), read confined
+  to the projects directory, so a symlink out of it still refuses. As for every
+  env input, the encrypted snapshot's rendered Compose model still holds the
+  values it resolved.
+  - Only literal paths the pre-scan sees are admitted, and each is confined and
+    size-checked before Compose loads (and reads) it; any other beside-stack
+    path refuses as before.
   - It follows the recorded-file rules above: never writable, bound into
     `SavedRevision` only when non-empty (old payloads keep their hash), checked
     fresh before every effect, `update.config-drift` for a changed baseline and
@@ -176,8 +181,9 @@ Docklet keeps only the checks that protect the action's own target.
   - Recovery after a failed restore accepts a fresh source whose list equals
     the saved or the intended snapshot's list, since it follows the Compose file
     on disk; every listed hash was checked fresh before.
-  - With a host path mapper, config and secret files carry Docker host paths,
-    so outside the stack they keep refusing as `outside-project`.
+  - With a host path mapper, config and secret files carry Docker host paths
+    that name no local file (or a different one), so they refuse as
+    `outside-project`.
 - **After `down`.** The containers and their labels are gone. The stack falls
   back to its own files and may show "required variable missing" again. This is
   a documented limit (AUTO-4).

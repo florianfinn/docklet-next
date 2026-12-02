@@ -240,3 +240,78 @@ func TestBesideStackTranslatedConfigRefuses(t *testing.T) {
 	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
 	require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
 }
+
+// countLoads counts capture loads, so a test can prove a refusal came before Compose read anything.
+func countLoads(t *testing.T) *int {
+	t.Helper()
+	original := lifecycleLoadCompose
+	t.Cleanup(func() { lifecycleLoadCompose = original })
+	loads := new(int)
+	lifecycleLoadCompose = func(ctx context.Context, composeFile, projectName, projectsDirectory string, autoInjectEnv bool, pathMapper *projects.PathMapper, envOverride projects.EnvMap, configureLoader func(*loader.Options), lenient bool, dependencies *projectDTO.ComposeDependencies, services []string, prepare projects.PrepareProjectFunc) (*compose.Project, error) {
+		*loads++
+		return original(ctx, composeFile, projectName, projectsDirectory, autoInjectEnv, pathMapper, envOverride, configureLoader, lenient, dependencies, services, prepare)
+	}
+	return loads
+}
+
+// Review R2-01: an admitted beside-stack file is confined and size-checked before
+// Compose loads (and reads) it.
+func TestBesideStackCheckedBeforeComposeReads(t *testing.T) {
+	for name, setup := range map[string]func(f *lifecycleFixture){
+		"symlink out of root": func(f *lifecycleFixture) {
+			target := filepath.Join(t.TempDir(), "elsewhere.env")
+			require.NoError(t, os.WriteFile(target, []byte("SHARED_VALUE=elsewhere\n"), 0600))
+			require.NoError(t, os.Symlink(target, filepath.Join(f.root, "shared.env")))
+		},
+		"oversize": func(f *lifecycleFixture) {
+			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE="+strings.Repeat("a", lifecycleInputBudget)+"\n"), 0600))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			setup(f)
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose), 0600))
+			loads := countLoads(t)
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			require.Error(t, err)
+			require.Zero(t, *loads, "Compose loaded before the beside-stack check")
+		})
+	}
+}
+
+// Review R2-01: a beside-stack path the scan cannot read literally is not admitted.
+func TestBesideStackNonLiteralPathRefuses(t *testing.T) {
+	f := newLifecycleFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", "${SHARED_DIR:-..}/shared.env", 1)), 0600))
+	_, err := f.service.lifecycleInputs(t.Context(), f.project)
+	var problem *imageDTO.OperationError
+	require.ErrorAs(t, err, &problem)
+	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+	require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project"}, *problem.Problem.Binding)
+}
+
+// Review R2-02: a mapped config whose Docker host path falls inside the local
+// stack directory never enters the writable files.
+func TestBesideStackTranslatedConfigInsideStackRefuses(t *testing.T) {
+	for _, kind := range []string{"configs", "secrets"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			require.NoError(t, f.service.settingsService.SetStringSetting(t.Context(), "projectsDirectory", f.root+":"+f.project.Path))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "local.conf"), []byte("EXAMPLE=public\n"), 0600))
+			require.NoError(t, os.MkdirAll(filepath.Join(f.project.Path, "example-stack"), 0700))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "example-stack", "local.conf"), []byte("EXAMPLE=lookalike\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(withServiceKey(kind+": [app_file]")+kind+":\n  app_file:\n    file: ./local.conf\n"), 0600))
+			snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+			if err == nil {
+				for _, file := range snapshot.Files {
+					require.NotContains(t, file.Path, "local.conf", "a mapped %s file entered the writable set", kind)
+				}
+			}
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
+		})
+	}
+}
