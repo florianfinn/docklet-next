@@ -31,7 +31,7 @@ it.each([
   const stack = renderStackDetail(await adapter.getStack("media"), "de");
   renderWithApp(<StackHeader stack={{ ...stack, services: stack.services.map(member) }} host={undefined} />, adapter);
   expect(screen.getByRole("button", { name: "Starten" }) !== null).toBe(true);
-  expect(screen.queryByRole("button", { name: "Stoppen" }) !== null).toBe(offered);
+  expect(screen.queryByRole("button", { name: "Herunterfahren" }) !== null).toBe(offered);
 });
 
 function StackMenuFixture({ stack }: { stack: StackDetail }) {

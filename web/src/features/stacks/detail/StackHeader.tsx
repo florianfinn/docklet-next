@@ -28,7 +28,9 @@ import { useAdapterText } from "@/data/use-adapter-text";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { HelpTarget } from "@/shared/help/help-tooltip";
 import { Button } from "@/shared/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { UpdateSplitButton } from "@/shared/components/updates/update-split-button";
+import { cn } from "@/shared/lib/utils";
 
 import { startPresented } from "@/features/activity/run-presentation";
 
@@ -58,6 +60,32 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
   const blockedReason = eligibility.blocksAll ? t("actions.updateUnsupported") : eligibility.checking ? t("actions.checkingSupport") : undefined;
   const allStopped = stack.services.every((s) => s.state === "stopped");
+  const updateCount = stack.services.filter((s) => hasUpdate(s.update)).length;
+  const install = useCapability("installStackUpdates", { kind: "stack", id: stack.id });
+  const stopDisabled = busy || !command.available || !!stack.inventory?.stale;
+  // Stop names the hub stop mode; the arrow menu offers the explicit alternatives.
+  const shutDown = stopMode.mode === "down";
+  const stopControl = (
+    <div className="flex">
+      <HelpTarget topic={shutDown ? "action.shutDown" : "action.stop"}>
+        <Button size="sm" variant="outline" className="rounded-r-none" disabled={stopDisabled || stopMode.unavailable} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
+          <Square data-icon="inline-start" /> {t(shutDown ? "actions.shutDown" : "actions.stop")}
+        </Button>
+      </HelpTarget>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="outline" className="rounded-l-none border-l-0 px-2" disabled={busy} aria-label={t("stopMenu")}>
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuGroup>
+            {stopMode.alternates.map((alternate) => <DropdownMenuItem key={alternate} disabled={stopDisabled} title={command.reason} onSelect={() => void cmd.run(stack.id, alternate)}><Square /> {stopText(alternate)}</DropdownMenuItem>)}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
   // Stopping a stack with a failed member acknowledges it: grey until its next start.
   const failed = stack.services.some((s) => s.state === "stopped" && s.condition?.condition === "down");
   return (
@@ -96,21 +124,11 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
               <Button size="sm" variant="outline" disabled={busy || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "start")}>
                 <Play data-icon="inline-start" /> {t("actions.start")}
               </Button>
-              {failed && (
-                <HelpTarget topic="action.stop">
-                  <Button size="sm" variant="outline" disabled={busy || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
-                    <Square data-icon="inline-start" /> {t("actions.stop")}
-                  </Button>
-                </HelpTarget>
-              )}
+              {failed && stopControl}
             </>
           ) : (
             <>
-              <HelpTarget topic="action.stop">
-                <Button size="sm" variant="outline" disabled={busy || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
-                  <Square data-icon="inline-start" /> {t("actions.stop")}
-                </Button>
-              </HelpTarget>
+              {stopControl}
               <HelpTarget topic="action.restart">
                 <Button size="sm" variant="outline" disabled={busy || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "restart")} className="group">
                   <RotateCw data-icon="inline-start" className="spin-on-hover" /> {t("actions.restart")}
@@ -118,31 +136,27 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
               </HelpTarget>
             </>
           )}
+          {updateCount > 0 && !blockedReason && <UpdateSplitButton size="sm" label={t("actions.installUpdates", { count: updateCount })} disabled={busy || !install.available} title={install.reason} onUpdate={() => present(() => cmd.installUpdates(stack.id))} onChecked={() => present(() => cmd.installUpdates(stack.id, undefined, true))} />}
           <div className="flex">
             <HelpTarget topic="action.redeploy">
-              <Button size="sm" className="group rounded-r-none" disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
+              <Button size="sm" variant={updateCount > 0 ? "outline" : "default"} className={cn("group", import.meta.env.DEV && "rounded-r-none")} disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
                 <RefreshCw data-icon="inline-start" className={busy ? "animate-spin" : "spin-on-hover"} /> {t("actions.redeploy")}
               </Button>
             </HelpTarget>
-            <DropdownMenu>
+            {import.meta.env.DEV && <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" className="rounded-l-none border-l border-primary-foreground/20 px-2" disabled={busy} aria-label={t("redeployMenu")}>
+                <Button size="sm" variant={updateCount > 0 ? "outline" : "default"} className="rounded-l-none border-l border-primary-foreground/20 px-2" disabled={busy} aria-label={t("redeployMenu")}>
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuGroup>
-                  {stopMode.alternates.map((alternate) => <DropdownMenuItem key={alternate} disabled={!command.available || !!stack.inventory?.stale} title={command.reason} onSelect={() => void cmd.run(stack.id, alternate)}><Square /> {stopText(alternate)}</DropdownMenuItem>)}
-
-                </DropdownMenuGroup>
-                {import.meta.env.DEV && <DropdownMenuSeparator />}
-                {import.meta.env.DEV && <DropdownMenuGroup>
                   <DropdownMenuItem onSelect={() => present(() => cmd.run(stack.id, "redeploy", "pull"))}>
                     <FlaskConical /> {t("actions.failDemo")}
                   </DropdownMenuItem>
-                </DropdownMenuGroup>}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </div>
         </div>
       </div>

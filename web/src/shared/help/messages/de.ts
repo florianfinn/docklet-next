@@ -533,6 +533,12 @@ export const deHelp: typeof enHelp = {
         full: "Behebt hängende Prozesse. Änderungen an compose.yaml oder .env werden dabei nicht übernommen; dafür ist ein Deploy nötig.",
         impact: "Kurze Unterbrechung.",
       },
+      shutDown: {
+        title: "Herunterfahren",
+        short: "Stoppt die Container des Stacks und entfernt sie.",
+        full: "Folgt dem Stopp-Modus des Hubs. Volumes und Compose-Dateien bleiben erhalten; „Starten“ erstellt die Container neu. Das Pfeilmenü bietet Stoppen ohne Entfernen.",
+        impact: "Der Dienst ist bis zum Start nicht erreichbar.",
+      },
       stop: {
         title: "Stoppen",
         short: "Hält die Container an, ohne sie zu löschen.",
