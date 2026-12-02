@@ -223,24 +223,6 @@ func TestBesideStackEnvFileSwitchBetweenLoadsRefuses(t *testing.T) {
 	lifecycleCode(t, err, "update.target-changed")
 }
 
-// Review R1-02: with a host path mapper, config and secret files carry Docker host
-// paths; outside the stack they refuse instead of hashing a local look-alike path.
-func TestBesideStackTranslatedConfigRefuses(t *testing.T) {
-	f := newLifecycleFixture(t)
-	mirror := filepath.Join(f.root, "mirror")
-	require.NoError(t, f.service.settingsService.SetStringSetting(t.Context(), "projectsDirectory", f.root+":"+mirror))
-	require.NoError(t, os.MkdirAll(mirror, 0700))
-	for _, dir := range []string{f.root, mirror} {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.conf"), []byte("EXAMPLE=public\n"), 0600))
-	}
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(withServiceKey("configs: [app_config]")+"configs:\n  app_config:\n    file: ../shared.conf\n"), 0600))
-	_, err := f.service.lifecycleInputs(t.Context(), f.project)
-	var problem *imageDTO.OperationError
-	require.ErrorAs(t, err, &problem)
-	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
-	require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
-}
-
 // countLoads counts capture loads, so a test can prove a refusal came before Compose read anything.
 func countLoads(t *testing.T) *int {
 	t.Helper()
@@ -291,73 +273,6 @@ func TestBesideStackNonLiteralPathRefuses(t *testing.T) {
 	require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project"}, *problem.Problem.Binding)
 }
 
-// Review R2-02: a mapped config whose Docker host path falls inside the local
-// stack directory never enters the writable files.
-func TestBesideStackTranslatedConfigInsideStackRefuses(t *testing.T) {
-	for _, kind := range []string{"configs", "secrets"} {
-		t.Run(kind, func(t *testing.T) {
-			f := newLifecycleFixture(t)
-			require.NoError(t, f.service.settingsService.SetStringSetting(t.Context(), "projectsDirectory", f.root+":"+f.project.Path))
-			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "local.conf"), []byte("EXAMPLE=public\n"), 0600))
-			require.NoError(t, os.MkdirAll(filepath.Join(f.project.Path, "example-stack"), 0700))
-			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "example-stack", "local.conf"), []byte("EXAMPLE=lookalike\n"), 0600))
-			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(withServiceKey(kind+": [app_file]")+kind+":\n  app_file:\n    file: ./local.conf\n"), 0600))
-			snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
-			if err == nil {
-				for _, file := range snapshot.Files {
-					require.NotContains(t, file.Path, "local.conf", "a mapped %s file entered the writable set", kind)
-				}
-			}
-			var problem *imageDTO.OperationError
-			require.ErrorAs(t, err, &problem)
-			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
-			require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
-		})
-	}
-}
-
-// Review R3-04: a mapper made non-matching by an unrelated mount leaves the
-// stack's identity-mounted config and secret files capturable.
-func TestBesideStackIdentityMountedConfigStaysCapturable(t *testing.T) {
-	f := newLifecycleFixture(t)
-	original := lifecyclePathMapper
-	t.Cleanup(func() { lifecyclePathMapper = original })
-	lifecyclePathMapper = func(*ProjectService, context.Context) *projects.PathMapper {
-		return projects.NewPathMapperFromMounts([]projects.HostMount{{Destination: f.root, Source: f.root}, {Destination: "/srv/elsewhere", Source: "/srv/host-elsewhere"}})
-	}
-	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.conf"), []byte("EXAMPLE=public\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "local.conf"), []byte("EXAMPLE=public\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(withServiceKey("configs: [app_config]\n    secrets: [app_secret]")+"configs:\n  app_config:\n    file: ./local.conf\nsecrets:\n  app_secret:\n    file: ../shared.conf\n"), 0600))
-	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
-	require.NoError(t, err)
-	require.Contains(t, snapshot.Files, life.File{Path: "local.conf", Content: []byte("EXAMPLE=public\n"), Present: true})
-	require.Len(t, snapshot.Outside, 1)
-}
-
-// Review R3-03: a mapped config path equal to a recorded env file still refuses.
-func TestBesideStackMappedConfigMatchingRecordedEnvRefuses(t *testing.T) {
-	f := newLifecycleFixture(t)
-	original := lifecyclePathMapper
-	t.Cleanup(func() { lifecyclePathMapper = original })
-	host := filepath.Join(f.project.Path, "host")
-	lifecyclePathMapper = func(*ProjectService, context.Context) *projects.PathMapper {
-		return projects.NewPathMapperFromMounts([]projects.HostMount{{Destination: f.root, Source: host}})
-	}
-	// Docker reads host/example-stack/local.conf; a recorded env file has the same local path.
-	recorded := filepath.Join(host, "example-stack", "local.conf")
-	require.NoError(t, os.MkdirAll(filepath.Dir(recorded), 0700))
-	require.NoError(t, os.WriteFile(recorded, []byte("UNUSED=original\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "local.conf"), []byte("EXAMPLE=public\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(withServiceKey("configs: [app_config]")+"configs:\n  app_config:\n    file: ./local.conf\n"), 0600))
-	labels := map[string]string{"com.docker.compose.project.working_dir": f.project.Path, "com.docker.compose.project.config_files": filepath.Join(f.project.Path, "compose.yaml"), projects.EnvironmentFileLabel: recorded}
-	ctx := projects.WithComposeContainerLabels(t.Context(), func(context.Context) ([]map[string]string, error) { return []map[string]string{labels}, nil })
-	_, err := f.service.lifecycleInputs(ctx, f.project)
-	var problem *imageDTO.OperationError
-	require.ErrorAs(t, err, &problem)
-	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
-	require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
-}
-
 // Review R3-02: beside-stack files share one budget before Compose loads.
 func TestBesideStackAggregateBudgetBeforeComposeReads(t *testing.T) {
 	f := newLifecycleFixture(t)
@@ -370,4 +285,26 @@ func TestBesideStackAggregateBudgetBeforeComposeReads(t *testing.T) {
 	_, err := f.service.lifecycleInputs(t.Context(), f.project)
 	lifecycleCode(t, err, "update.snapshot-unavailable")
 	require.Zero(t, *loads)
+}
+
+// Only env files may sit beside the stack: a beside config, secret or label file
+// refuses, also when an env file names the same path.
+func TestBesideStackOnlyEnvFiles(t *testing.T) {
+	for name, tc := range map[string]struct{ compose, want string }{
+		"config":           {compose: withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ../shared.env\n", want: "../shared.env"},
+		"secret":           {compose: withServiceKey("secrets: [app_secret]") + "secrets:\n  app_secret:\n    file: ../shared.env\n", want: "../shared.env"},
+		"label file":       {compose: strings.Replace(lifecycleOriginal, "    env_file:", "    label_file: ../shared.env\n    env_file:", 1)},
+		"label = env file": {compose: strings.Replace(besideCompose, "    env_file:", "    label_file: ../shared.env\n    env_file:", 1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
+			_, err := f.service.lifecycleInputs(t.Context(), f.project)
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, imageDTO.Binding{Scope: "project", Reason: "outside-project", Path: tc.want}, *problem.Problem.Binding)
+		})
+	}
 }

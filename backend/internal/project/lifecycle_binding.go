@@ -243,15 +243,17 @@ func outsideMergeKey(key *yaml.Node) bool {
 // profiles is the loader's COMPOSE_PROFILES selection; narrow reports that the
 // primary file alone is loaded, so profiles and references may narrow the scan.
 // A document whose aliases exceed the walk's bounds is refused as unparsable.
-// Only a path outside the projects directory (root) counts. A literal path beside
-// the stack inside root is added to beside (when non-nil); only those may be
-// captured read-only by their hash, after a confined check before loading.
+// An env file outside the projects directory (root), or a config or secret outside
+// the stack directory, counts. A literal env file beside the stack inside root is
+// added to beside (when non-nil); only those are captured read-only by their hash.
 func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles []string, narrow bool, beside map[string]bool) (string, bool, error) {
 	if !narrow {
 		profiles = []string{"*"}
 	}
 	found := ""
-	outside := func(value string) bool {
+	// An env file may sit beside the stack inside root; configs and secrets must
+	// stay in the stack directory.
+	check := func(value string, envFile bool) bool {
 		if value == "" || strings.Contains(value, "$") {
 			return false
 		}
@@ -259,7 +261,7 @@ func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(projectPath, path)
 		}
-		if !lifecyclePathWithin(root, path) {
+		if !lifecyclePathWithin(root, path) || !envFile && !lifecyclePathWithin(projectPath, path) {
 			found = value
 			return true
 		}
@@ -268,6 +270,7 @@ func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles
 		}
 		return false
 	}
+	outside := func(value string) bool { return check(value, true) }
 	// The raw document is not validated yet: aliases may be cyclic or expand
 	// exponentially, so a shared budget and a depth limit end the walk.
 	budget, exhausted := outsideScanBudget, false
@@ -531,7 +534,7 @@ func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles
 						return false
 					}
 					for _, file := range fields(definition, "file", 2) {
-						if file = resolve(file, 2); file != nil && file.Kind == yaml.ScalarNode && outside(file.Value) {
+						if file = resolve(file, 2); file != nil && file.Kind == yaml.ScalarNode && check(file.Value, false) {
 							return true
 						}
 					}

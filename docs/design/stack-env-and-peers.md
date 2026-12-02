@@ -157,41 +157,31 @@ Docklet keeps only the checks that protect the action's own target.
   - Old snapshots without `External` decode as an empty list and so differ from
     a recorded selection. Deploying once captures the new baseline. No
     migration is needed because the payload is versionless encrypted JSON.
-- **Files beside the stack.** A Compose file may read an `env_file`, `configs`
-  or `secrets` file outside its own directory but inside the projects
-  directory, for example `env_file: ../.env` when the Compose file lives in a
-  subfolder of a repository checkout. Lifecycle snapshots record such a file
-  with its SHA-256 in a separate `Outside` list (no file content), read confined
-  to the projects directory, so a symlink out of it still refuses. As for every
-  env input, the encrypted snapshot's rendered Compose model still holds the
-  values it resolved.
-  - Only literal paths the pre-scan sees are admitted. Before Compose loads (and
-    reads) them, each is confined and they share the 4 MiB capture budget; any
-    other beside-stack path refuses as before.
-  - Limit: Compose opens env files by pathname, as for files inside the stack
-    and as every deploy does. A file swapped between the pre-check and that
-    open is read unconfined; the confined hash and the double read detect a
-    changed file afterwards. Loading from a confined copy would close this for
-    all inputs.
+- **Env files beside the stack.** A Compose file may read an `env_file`
+  outside its own directory but inside the projects directory, for example
+  `env_file: ../.env` when the Compose file lives in a subfolder of a
+  repository checkout. Lifecycle snapshots record such a file with its SHA-256
+  in a separate `Outside` list (no file content). The maintainer chose this
+  simple rule (2026-12-02): the update should work, without new isolation
+  machinery.
   - It follows the recorded-file rules above: never writable, bound into
     `SavedRevision` only when non-empty (old payloads keep their hash), checked
     fresh before every effect, `update.config-drift` for a changed baseline and
     `update.target-changed` for a restore or recovery after it changed.
-  - The `outside-project` refusal covers a file outside the projects
-    directory, a beside-stack path the pre-scan cannot read literally
-    (interpolated, `label_file`, several YAML documents) and a config or secret
-    file whose path a host path mapper rewrites.
-  - A separate list keeps the two sources apart: a recorded file whose label
-    disappears must still differ from the fresh inputs.
-  - Each file is hashed as a stream within the 4 MiB capture budget, also at
-    effect barriers. Both capture loads must name the same env files.
-  - Recovery after a failed restore accepts a fresh source whose list equals
-    the saved or the intended snapshot's list, since it follows the Compose file
-    on disk; every listed hash was checked fresh before.
-  - A host path mapper may rewrite config and secret files to Docker host
-    paths. A file path the mapper would change again is such a host path and
-    refuses, before recorded env paths are set aside; identity-mounted paths
-    stay capturable.
+    Recovery after a failed restore accepts a fresh source whose list equals
+    the saved or the intended snapshot's list.
+  - Only literal `env_file` paths the pre-scan sees qualify. Each is read
+    confined to the projects directory (a symlink out of it refuses) and
+    within the 4 MiB capture budget before Compose loads; both capture loads
+    must name the same env files.
+  - `configs`, `secrets` and `label_file` stay inside the stack directory, and
+    any other env path beside the stack (interpolated, several YAML documents)
+    refuses as `outside-project`, as before.
+  - Accepted limits: Compose still opens the env file by path, as it does for
+    files inside the stack and at every deploy, so a file swapped between the
+    check and that read is noticed only by the later hash; a file shared by
+    several services counts once against the budget; a beside file that is a
+    link to a writable stack file shows up as drift after an update.
 - **After `down`.** The containers and their labels are gone. The stack falls
   back to its own files and may show "required variable missing" again. This is
   a documented limit (AUTO-4).

@@ -56,20 +56,6 @@ func targetLifecycleIdentity(p *Project) string { return life.Hash([]any{p.ID, p
 // lifecycleLoadCompose is the capture loader; tests swap files between loads.
 var lifecycleLoadCompose = projects.LoadComposeProject
 
-// lifecyclePathMapper is the capture's host path mapper; tests supply mount tables.
-var lifecyclePathMapper = (*ProjectService).projectPathMapper
-
-// lifecycleResourceFiles lists the file sources of Compose configs or secrets.
-func lifecycleResourceFiles[T compose.ConfigObjConfig | compose.SecretConfig](objects map[string]T) []string {
-	files := []string{}
-	for _, object := range objects {
-		if file := compose.FileObjectConfig(object).File; file != "" {
-			files = append(files, file)
-		}
-	}
-	return files
-}
-
 func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life.Snapshot, error) {
 	ctx = s.composeInputContext(ctx)
 	if err := s.EnsureProjectPathUnderRoot(ctx, p, false); err != nil {
@@ -120,9 +106,9 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	} else if ok {
 		return nil, outsideFailure(outside)
 	}
-	// Compose reads env files while loading, so a beside-stack file is confined
-	// and size-checked first. Only these literal scan paths are admitted below.
-	// They share one capture budget, so the eager loader never reads more than it.
+	// Only literal env files the scan saw may sit beside the stack. Each is checked
+	// (confined, within the shared budget) before Compose loads; Compose itself
+	// still opens them by path, as for files inside the stack (accepted limit).
 	besideBytes := int64(0)
 	for _, path := range slices.Sorted(maps.Keys(beside)) {
 		_, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-besideBytes)
@@ -133,12 +119,11 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
 	inject, _ := strconv.ParseBool(cfg.AutoInjectEnv.Value)
-	mapper := lifecyclePathMapper(s, ctx)
 	// Each load collects its own dependencies, so the double read below also
 	// compares which env files the model reads, not only the rendered model.
 	load := func() (*compose.Project, []string, error) {
 		var deps projectDTO.ComposeDependencies
-		model, err := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, mapper, nil, nil, false, &deps, nil, nil)
+		model, err := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, nil, false, &deps, nil, nil)
 		envFiles := slices.Clone(deps.EnvFiles)
 		slices.Sort(envFiles)
 		return model, slices.Compact(envFiles), err
@@ -165,16 +150,24 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if !input.Recorded() {
 		paths = append(paths, filepath.Join(p.Path, ".env"))
 	}
-	// A host path mapper may rewrite config and secret files to Docker host paths.
-	// A path the mapper would change again is such a host path: it names no local
-	// file (or a different one), so it refuses before any other classification.
-	for _, file := range slices.Concat(lifecycleResourceFiles(model.Configs), lifecycleResourceFiles(model.Secrets)) {
-		if mapper != nil {
-			if host, _, err := mapper.ContainerToHost(file); err != nil || filepath.Clean(host) != filepath.Clean(file) {
+	for _, v := range model.Configs {
+		if v.File != "" {
+			paths = append(paths, v.File)
+		}
+	}
+	for _, v := range model.Secrets {
+		if v.File != "" {
+			paths = append(paths, v.File)
+		}
+	}
+	// Only env files may sit beside the stack; a label file there refuses even
+	// when an env file names the same path.
+	for _, service := range model.Services {
+		for _, label := range service.LabelFiles {
+			if !lifecyclePathWithin(p.Path, label) {
 				return nil, outsideFailure("")
 			}
 		}
-		paths = append(paths, file)
 	}
 	if input.Recorded() {
 		paths = slices.DeleteFunc(paths, func(path string) bool { return slices.Contains(input.Paths, path) })
