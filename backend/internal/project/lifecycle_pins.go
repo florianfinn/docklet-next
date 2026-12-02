@@ -94,7 +94,9 @@ func equalLifecycleReference(a, b string) bool {
 	y, f := reference.ParseNormalizedNamed(b)
 	return e == nil && f == nil && reference.TagNameOnly(x).String() == reference.TagNameOnly(y).String()
 }
-func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point, snapshot *life.Snapshot) error {
+// lifecyclePinPoint tags the point's images; every tag barrier also rechecks the
+// beside-stack env files of the other snapshots an operation depends on.
+func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point, snapshot *life.Snapshot, also ...*life.Snapshot) error {
 	c, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		return lifecycleFailure("update.snapshot-unavailable")
@@ -103,7 +105,7 @@ func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point
 		if !img.Present {
 			continue
 		}
-		if err := s.checkLifecycleExternal(ctx, snapshot); err != nil {
+		if err := s.checkLifecycleExternal(ctx, append([]*life.Snapshot{snapshot}, also...)...); err != nil {
 			return err
 		}
 		tag := life.Pin("points", point.ID, key)

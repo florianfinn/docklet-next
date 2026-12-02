@@ -169,7 +169,7 @@ Docklet keeps only the checks that protect the action's own target.
     fresh before every effect, `update.config-drift` for a changed baseline and
     `update.target-changed` for a restore or recovery after it changed.
     Restore and recovery recheck both the source and the desired list at every
-    image tag barrier, and recovery after a failed restore accepts a fresh
+    image tag barrier, including the point retention tags before a restore, and recovery after a failed restore accepts a fresh
     source whose list equals the saved or the intended snapshot's list. An
     absent optional env file (`required: false`) is recorded with an empty
     hash, so its later appearance reads as a change.
@@ -177,8 +177,10 @@ Docklet keeps only the checks that protect the action's own target.
     literal or interpolated, once capture resolves it as the OS (and so
     Compose) does: it must lie inside the projects directory (either spelling
     of a linked projects directory) and is hashed there within the 4 MiB
-    capture budget. Both capture loads must name the same env files. The
-    pre-scan only names a literal path outside the projects directory.
+    capture budget. A path that names the stack directory but resolves
+    outside it counts as beside the stack. Both capture loads must name the
+    same env files. The pre-scan only names a literal path that lies outside
+    the projects directory both by spelling and resolved.
   - `configs`, `secrets` and `label_file` stay inside the stack directory, also
     when an interpolated path resolves to an env file's path; they refuse as
     `outside-project`, as before.

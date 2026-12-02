@@ -259,7 +259,10 @@ func outsideBindingInput(document *yaml.Node, roots []string, projectPath string
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(projectPath, path)
 		}
-		inRoot := slices.ContainsFunc(roots, func(root string) bool { return lifecyclePathWithin(root, path) })
+		// A link alias of the projects directory is decided by the capture.
+		inRoot := slices.ContainsFunc(roots, func(root string) bool {
+			return lifecyclePathWithin(root, path) || envFile && lifecycleResolvesInside(root, path)
+		})
 		if !inRoot || !envFile && !lifecyclePathWithin(projectPath, path) {
 			found = value
 			return true

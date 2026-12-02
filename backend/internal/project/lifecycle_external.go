@@ -29,6 +29,24 @@ func lifecyclePathWithin(base, path string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
 }
 
+// lifecycleResolvesOutside reports whether an existing path, resolved as the OS
+// opens it, lies outside the resolved directory dir.
+func lifecycleResolvesOutside(dir, path string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	return err == nil && !lifecyclePathWithin(dir, real)
+}
+
+// lifecycleResolvesInside reports whether an existing path resolves inside the
+// resolved directory dir.
+func lifecycleResolvesInside(dir, path string) bool {
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(path)
+	return err == nil && lifecyclePathWithin(realDir, real)
+}
+
 // lifecycleInputBudget bounds the bytes one lifecycle capture reads.
 const lifecycleInputBudget = 4 << 20
 

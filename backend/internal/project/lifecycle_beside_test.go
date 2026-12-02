@@ -405,3 +405,74 @@ func TestBesideStackLinkedProjectsRoot(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, snapshot.Outside, 1)
 }
+
+// Review R8-01: a path that lexically names the stack but resolves outside it
+// (link, then parent) is hash-only and its changes are seen.
+func TestBesideStackLexicallyInsideResolvedOutside(t *testing.T) {
+	f := newLifecycleFixture(t)
+	neighbour := filepath.Join(f.root, "neighbour", "sub")
+	require.NoError(t, os.MkdirAll(neighbour, 0700))
+	shared := filepath.Join(f.root, "neighbour", "shared.env")
+	require.NoError(t, os.WriteFile(shared, []byte("SHARED_VALUE=neighbour\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "shared.env"), []byte("SHARED_VALUE=stack\n"), 0600))
+	require.NoError(t, os.Symlink(neighbour, filepath.Join(f.project.Path, "link")))
+	path := f.project.Path + "/link/../shared.env"
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", path, 1)), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Outside, 1)
+	require.NoError(t, os.WriteFile(shared, []byte("SHARED_VALUE=changed\n"), 0600))
+	lifecycleCode(t, f.service.checkLifecycleExternal(t.Context(), snapshot), "update.target-changed")
+}
+
+// Review R8-02: a literal path through another link alias of the projects
+// directory is decided by its resolved location, like an interpolated one.
+func TestBesideStackProjectsAliasLiteralPath(t *testing.T) {
+	f := newLifecycleFixture(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	require.NoError(t, os.Symlink(f.root, alias))
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", filepath.Join(alias, "shared.env"), 1)), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Outside, 1)
+}
+
+// Review R8-03: the point retention tags before a restore recheck the desired
+// snapshot's beside-stack files too, before every tag.
+func TestBesideStackRestorePointTagsCheckDesired(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := t.Context()
+	worker := "  worker:\n    image: registry.example.com/worker:1.0.0\n"
+	f.mu.Lock()
+	f.tags["registry.example.com/worker:1.0.0"] = lifecycleOldID
+	f.workloads["worker"] = lifecycleWorkload{ID: strings.Repeat("e", 64), Service: "worker", Project: "example-stack", Reference: "registry.example.com/worker:1.0.0", ImageID: lifecycleOldID, Running: true}
+	f.mu.Unlock()
+	path := filepath.Join(f.root, "shared.env")
+	require.NoError(t, os.WriteFile(path, []byte("SHARED_VALUE=original\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose+worker), 0600))
+	_, pointSnapshot, err := f.service.lifecycleCurrent(ctx, f.project.ID, f.registration)
+	require.NoError(t, err)
+	require.Len(t, pointSnapshot.Outside, 1)
+	point, err := f.service.lifecycleStore().Prepare(ctx, pointSnapshot, uuid.NewString(), "", "settled")
+	require.NoError(t, err)
+	require.NoError(t, f.service.lifecyclePinPoint(ctx, point, pointSnapshot))
+	// The current source reads no beside file; the point to restore does.
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(lifecycleOriginal+worker), 0600))
+	_, current, err := f.service.lifecycleCurrent(ctx, f.project.ID, f.registration)
+	require.NoError(t, err)
+	require.Empty(t, current.Outside)
+	restore, err := f.service.PrepareImageLifecycle(ctx, f.project.ID, f.registration, dto.LifecycleRequest{PointID: point.ID, ExpectedRevision: current.SavedRevision, ReplaceConfiguration: true})
+	require.NoError(t, err)
+	// Change the desired-only file on the first retention tag of the new point.
+	tags := 0
+	f.onTag = func(string) error {
+		if tags++; tags == 1 {
+			require.NoError(t, os.WriteFile(path, []byte("SHARED_VALUE=changed\n"), 0600))
+		}
+		return nil
+	}
+	_, err = f.service.ExecuteImageLifecycle(ctx, f.project.ID, uuid.NewString(), f.registration, restore, user.Actor{ID: "operator"})
+	lifecycleCode(t, err, "update.target-changed")
+	require.Equal(t, 1, tags, "a further tag was written after the desired file changed")
+}

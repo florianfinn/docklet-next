@@ -178,14 +178,20 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	slices.Sort(paths)
 	paths = slices.Compact(paths)
 	// Files beside the stack directory but inside the projects directory are
-	// captured by hash only: never part of the writable set, never restored.
+	// captured by hash only: never part of the writable set, never restored. A
+	// path that lexically names the stack but resolves (as Compose opens it)
+	// outside the stack is beside it too.
+	realProject, err := filepath.EvalSymlinks(p.Path)
+	if err != nil {
+		return nil, lifecycleFailure("update.snapshot-unavailable")
+	}
 	read := func() ([]life.File, []life.ExternalInput, error) {
 		var files []life.File
 		var outside []life.ExternalInput
 		total := 0
 		for _, path := range paths {
 			rel, e := filepath.Rel(p.Path, path)
-			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
+			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) || lifecycleResolvesOutside(realProject, path) {
 				entry, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-int64(total))
 				if err != nil {
 					return nil, nil, err
