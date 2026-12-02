@@ -338,8 +338,12 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			localSvc.PullPolicy = composetypes.PullPolicyNever
 			project.Services[name] = localSvc
 		}
-		if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, imageName, decision, progressWriter, operations); err != nil {
+		if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, imageName, true, decision, progressWriter, operations); err != nil {
 			return err
+		}
+
+		if localSvc.Build == nil && built[refs.NormalizeImageUpdateRef(imageName)] {
+			DeployReporterFromContext(ctx).ImageOutcome(name, imageName, DeployImageSibling)
 		}
 
 		// pre_start hook images and type:image volume sources cannot be built:
@@ -363,7 +367,7 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			if built[refs.NormalizeImageUpdateRef(img)] {
 				continue
 			}
-			if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, img, dependentDecision, progressWriter, operations); err != nil {
+			if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, img, false, dependentDecision, progressWriter, operations); err != nil {
 				return err
 			}
 		}
@@ -379,6 +383,7 @@ func (c *composeCoordinatorInternal) ensureDeployServiceImageReadyInternal(
 	serviceName string,
 	svc composetypes.ServiceConfig,
 	imageName string,
+	primary bool,
 	decision DeployImageDecision,
 	progressWriter io.Writer,
 	operations projecttypes.ComposeImageOperations,
@@ -396,6 +401,9 @@ func (c *composeCoordinatorInternal) ensureDeployServiceImageReadyInternal(
 		if !exists {
 			return fmt.Errorf("image %s is not available locally and pull_policy is set to never", imageName)
 		}
+		if primary {
+			DeployReporterFromContext(ctx).ImageOutcome(serviceName, imageName, DeployImageNever)
+		}
 		return nil
 	}
 
@@ -410,11 +418,18 @@ func (c *composeCoordinatorInternal) ensureDeployServiceImageReadyInternal(
 		}
 	}
 	if !ShouldPullDeployImage(decision, exists, lastTagged) {
+		if primary {
+			DeployReporterFromContext(ctx).ImageOutcome(serviceName, imageName, DeployImagePresent)
+		}
 		return nil
 	}
 
 	DeployReporterFromContext(ctx).Phase("pull")
-	err = operations.Pull(ctx, imageName, progressWriter)
+	if primary {
+		err = DeployReporterFromContext(ctx).ObservePrimaryImagePull(imageName, func() error { return operations.Pull(ctx, imageName, progressWriter) })
+	} else {
+		err = operations.Pull(ctx, imageName, progressWriter)
+	}
 	if err == nil {
 		return nil
 	}
@@ -453,6 +468,8 @@ func (c *composeCoordinatorInternal) buildServiceImageForDeployInternal(
 		return buildErr
 	}
 	reporter.Build(serviceName, deployStageDone)
+	image, _, _ := EnsureServiceImage(projectID, project.Name, serviceName, project.Services[serviceName])
+	reporter.ImageOutcome(serviceName, image, DeployImageBuild)
 	return nil
 }
 

@@ -42,6 +42,7 @@ export const deActivity: typeof enActivity = {
     wait: "Warten auf {count, plural, one {# Dienst} other {# Dienste}}",
   },
   serviceStages: {
+    image: { pulled: "Neues Image", current: "Image unverändert", present: "Image vorhanden", never: "Pull-Richtlinie never", sibling: "Image von anderem Dienst", build: "Lokal gebaut" },
     heading: "Dienste",
     stage: { pull: "Download", build: "Build", create: "Erstellen", start: "Start", health: "Health" },
     summary: { failed: "Fehlgeschlagen", pulling: "Download {percent} %", building: "Wird gebaut", creating: "Wird erstellt", starting: "Startet", waiting: "Wartet auf Health", healthy: "Healthy", ready: "Bereit", running: "Läuft", pending: "Wartet", notReached: "Nicht erreicht", interrupted: "Unterbrochen", completed: "Abgeschlossen" },

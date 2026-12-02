@@ -194,6 +194,9 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		if bound, ok := r.bindings[service.name]; ok {
 			image = bound
 		}
+		if outcome := r.imageOutcomes[service.name]; outcome.ref == image && outcome.value != "" {
+			row["image"] = string(outcome.value)
+		}
 		if layers, ok := r.images[image]; ok && image != "" && len(layers) > 0 {
 			done, current, total, known := deployLayerSum(layers)
 			pull := map[string]any{"layersDone": done, "layersTotal": len(layers)}

@@ -27,26 +27,29 @@ type deployReporterKey struct{}
 // DeployReporter observes one executor-owned run. Callbacks are serialized and
 // synchronous; the owner joins its periodic flush before the final Flush.
 type DeployReporter struct {
-	mu           sync.Mutex
-	phase        string
-	images       map[string]map[string]*deployLayer
-	layers       int
-	incomplete   bool
-	resources    map[string]deployResource
-	services     []deployService
-	activity     map[string]any
-	activitySeen bool
-	builds       map[string]string
-	pullSent     bool
-	prepared     bool
-	plan         bool
-	bindings     map[string]string
-	containers   map[string]*deployStages
-	dirty        bool
-	lastPatch    time.Time
-	now          func() time.Time
-	appendPhase  func(string, bool)
-	patch        func(map[string]any)
+	pullIntent    string
+	pullOutcome   string
+	imageOutcomes map[string]deployImageOutcome
+	mu            sync.Mutex
+	phase         string
+	images        map[string]map[string]*deployLayer
+	layers        int
+	incomplete    bool
+	resources     map[string]deployResource
+	services      []deployService
+	activity      map[string]any
+	activitySeen  bool
+	builds        map[string]string
+	pullSent      bool
+	prepared      bool
+	plan          bool
+	bindings      map[string]string
+	containers    map[string]*deployStages
+	dirty         bool
+	lastPatch     time.Time
+	now           func() time.Time
+	appendPhase   func(string, bool)
+	patch         func(map[string]any)
 }
 
 type deployResource struct{ label, service string }
@@ -177,7 +180,11 @@ func (r *DeployReporter) ObservePull(image string, frame []byte) {
 		Status string          `json:"status"`
 		Detail json.RawMessage `json:"progressDetail"`
 	}
-	if json.Unmarshal(frame, &message) != nil || !deployLayerID.MatchString(message.ID) {
+	if json.Unmarshal(frame, &message) != nil {
+		return
+	}
+	r.observeImageTrailer(image, message.Status)
+	if !deployLayerID.MatchString(message.ID) {
 		return
 	}
 	switch message.Status {

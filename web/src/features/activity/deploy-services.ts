@@ -8,7 +8,10 @@ import type { ActionRun, StepState } from "@/domain/model";
 
 export type DeployStageState = "running" | "done" | "error";
 export interface DeployServicePull { layersDone: number; layersTotal: number; bytesDone?: number; bytesTotal?: number }
+export const DEPLOY_IMAGE_OUTCOMES = ["pulled", "current", "present", "never", "sibling", "build"] as const;
+export type DeployImageOutcome = (typeof DEPLOY_IMAGE_OUTCOMES)[number];
 export interface DeployServiceRow {
+  image?: DeployImageOutcome;
   name: string;
   planBuild?: true;
   /** Compose declares a healthcheck (true), disables it (false) or leaves it to the image (absent). */
@@ -41,7 +44,9 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
     const row = object(item);
     if (!row || typeof row.name !== "string" || !row.name || row.name.length > 256 || (row.check !== undefined && typeof row.check !== "boolean") || (row.planBuild !== undefined && row.planBuild !== true) || (row.completed !== undefined && row.completed !== true)) return undefined;
     if (!stage(row.build) || !stage(row.create) || !stage(row.start) || !stage(row.health)) return undefined;
+    if (row.image !== undefined && !DEPLOY_IMAGE_OUTCOMES.includes(row.image as DeployImageOutcome)) return undefined;
     const parsed: DeployServiceRow = { name: row.name };
+    if (row.image !== undefined) parsed.image = row.image as DeployImageOutcome;
     if (row.planBuild === true) parsed.planBuild = true;
     if (row.check !== undefined) parsed.check = row.check;
     if (row.completed === true) parsed.completed = true;

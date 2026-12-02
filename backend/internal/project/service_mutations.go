@@ -367,7 +367,20 @@ func (s *ProjectService) PullProjectImages(ctx context.Context, projectID string
 	projects.DeployReporterFromContext(ctx).ConfigureProject(compProj)
 	for _, imageRef := range projects.PullableImageRefs(compProj) {
 		projects.DeployReporterFromContext(ctx).Phase("pull")
-		if pullErr := s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials); pullErr != nil {
+		pull := func() error { return s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials) }
+		primary := false
+		for _, service := range compProj.Services {
+			if service.Build == nil && service.Image == imageRef {
+				primary = true
+			}
+		}
+		var pullErr error
+		if primary {
+			pullErr = projects.DeployReporterFromContext(ctx).ObservePrimaryImagePull(imageRef, pull)
+		} else {
+			pullErr = pull()
+		}
+		if pullErr != nil {
 			return pullErr
 		}
 	}

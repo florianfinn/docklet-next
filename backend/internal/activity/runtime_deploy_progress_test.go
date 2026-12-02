@@ -93,6 +93,7 @@ func TestRuntimeDeployProgressDirectEdge(t *testing.T) {
 						return true
 					}
 					_, _ = io.WriteString(w, "{\"id\":\"abcdef012345\",\"status\":\"Pull complete\"}\n")
+					_, _ = io.WriteString(w, "{\"status\":\"Status: Downloaded newer image for registry.example.com/app:1\"}\n")
 					return true
 				}
 				f.agent.http.mu.Unlock()
@@ -195,6 +196,7 @@ func TestRuntimeDeployProgressDirectEdge(t *testing.T) {
 					output = append(output, line.Text)
 				}
 				require.Contains(t, strings.Join(output, "\n"), "Pull complete", "raw output stays available")
+				require.Equal(t, "pulled", deployServiceRow(t, detail.Activity.Metadata, "app")["image"])
 				require.Equal(t, "done", deployServiceRow(t, detail.Activity.Metadata, "app")["start"], "settled service rows reach the hub")
 			})
 		}

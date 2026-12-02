@@ -41,6 +41,7 @@ export const enActivity = {
     wait: "waiting for {count, plural, one {# service} other {# services}}",
   },
   serviceStages: {
+    image: { pulled: "New image", current: "Image unchanged", present: "Image present", never: "Pull policy never", sibling: "Image from another service", build: "Built locally" },
     heading: "Services",
     stage: { pull: "Download", build: "Build", create: "Create", start: "Start", health: "Health" },
     summary: { failed: "Failed", pulling: "Download {percent}%", building: "Building", creating: "Creating", starting: "Starting", waiting: "Waiting for health", healthy: "Healthy", ready: "Ready", running: "Running", pending: "Waiting", notReached: "Not reached", interrupted: "Interrupted", completed: "Completed" },

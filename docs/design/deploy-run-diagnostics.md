@@ -54,11 +54,42 @@ removal is visible on the assigned-user page only.
 
 ## Image outcome per service (#766)
 
-Decided at kickoff: each service row names the image outcome of the run (new
-image, unchanged, present, pull policy never or built by another service,
-built locally). Additive optional key in the existing `deployServices` v1
-metadata, no contract change. A run-level summary line is a follow-up.
-Details follow with the step.
+Each row optionally carries `image` in the existing `deployServices` v1
+metadata. `pulled` means a successful primary-image pull reported Docker's
+"Downloaded newer image" trailer; `current` means its "Image is up to date"
+trailer. Layer completion alone proves neither: Docker 29.8.2 can report a
+newer image with no layer frames, or fail after "Download complete".
+
+The call site scopes primary-image intent and commits the trailer only after
+the pull returns successfully. Hook and image-volume preparation never records
+an image outcome. Shared primary references credit every matching service.
+`present` means preparation reused a local image (including an unexpired
+refresh window); `never` means pull policy never; `sibling` means preparation
+uses another service's build output; `build` means a successful local build,
+including fallback after a failed registry pull. Outcomes stay bound to the
+effective reference across model rebinding. For that reference, `pulled` survives
+later checks, `current` survives `present`, and a successful build supersedes
+pull results. Unknown or absent trailers produce no outcome.
+
+The browser validates all six values; unknown values hide the projection.
+A muted English/German reason appears on the row without changing the five
+logical stage positions. Missing keys retain the previous presentation. The
+optional nested key needs no OpenAPI change: the frozen v29 hub reads metadata
+as `map[string]any`, and old browsers ignore unknown row keys. There is no
+run-level summary; that remains a follow-up.
+
+| Case | Decision | Test / red mutation |
+|---|---|---|
+| daemon terminal frames without layer IDs or layers | parse before layer gate | captured 29.8.2 frames through ObservePull; remove trailer observation |
+| failure or cancellation after partial frames or a trailer | no outcome committed | captured failed pull and termination tests; remove success guard |
+| shared primary reference | credit both service rows | reporter intent test; remove row image emission |
+| hook/volume reference also used by a service | no image credit from dependent preparation | coordinator dependent-call test; treat dependent as primary |
+| pre-pull then local preparation | retain pulled over present and current over present | reporter precedence test; remove precedence guard |
+| effective image identity changes | suppress the old reason | reporter rebind test; remove reference equality at emission |
+| fallback build, never policy, sibling output | build / never / sibling | coordinator preparation test; replace each outcome with present |
+| Direct and Edge, deploy and redeploy | key reaches hub read | real runtime relay test; drop row image emission |
+| new values and old stored runs | validate six reasons, missing key unchanged | web parser test; drop image copy or validation |
+| row rendering in English and German | muted translated reason | component test; remove reason element |
 
 ## Failed service and health reason (#764)
 
