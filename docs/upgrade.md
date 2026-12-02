@@ -267,10 +267,10 @@ everything" or **Update agent**; a manual or custom installation follows
 [Upgrade manually](#upgrade-manually). Agents on 1.6.0 to 1.12.0 keep working;
 until they are updated:
 - their hosts show local images as plain "Local" without rebuild advice;
-- they record no local observation for managed build-only Compose services
-  under Docklet's build tag, and the hub never sends them the new local-only
-  host check, so untracked Compose images on those hosts get no local
-  observation either;
+- the managed stack check on their hosts does not observe build-only Compose
+  services under Docklet's build tag;
+- the hub never sends them the new local-only host check, so it records no
+  local-only observations for untracked Compose images on those hosts;
 - an `outside-project` update refusal on their hosts never names the Compose
   input;
 - their `outside-project` pre-scan still refuses updates because of `env_file`
@@ -278,8 +278,9 @@ until they are updated:
   `configs` or `secrets` files no active service uses;
 - on a containerd image store with Docker API 1.53 or later, they keep the
   previous classification rule for built or loaded images instead of using the
-  missing pull identity as local provenance, and they miss the retry after a
-  transient daemon `Info` failure.
+  missing pull identity as local provenance;
+- an image operation on their hosts does not retry a transient daemon `Info`
+  failure at its start.
 
 Updated agents narrow the `outside-project` pre-scan by profiles and resource
 references only when the primary Compose file alone is loaded and can be read
