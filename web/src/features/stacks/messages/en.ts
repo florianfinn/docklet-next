@@ -84,7 +84,8 @@ export const enStacks = {
     tabs: { overview: "Overview", editor: "Editor", logs: "Logs", health: "Health", deployments: "Deployments" },
     tabsLabel: "Stack sections",
     redeployMenu: "More deploy options",
-    actions: { checkingSupport: "Checking update support…", updateUnsupported: "Update not offered. See the image binding reason below.", start: "Start", stop: "Stop", restart: "Restart", redeploy: "Pull & redeploy", failDemo: (import.meta.env.DEV ? "Redeploy with error (demo)" : ""), check: "Check for updates" },
+    stopMenu: "More stop options",
+    actions: { shutDown: "Shut down", installUpdates: "Install updates ({count})", checkingSupport: "Checking update support…", updateUnsupported: "Update not offered. See the image binding reason below.", start: "Start", stop: "Stop", restart: "Restart", redeploy: "Pull & redeploy", failDemo: (import.meta.env.DEV ? "Redeploy with error (demo)" : ""), check: "Check for updates" },
   },
   overview: {
     services: "Services",

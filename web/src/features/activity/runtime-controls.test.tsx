@@ -51,8 +51,8 @@ it.each(["start", "stop", "restart", "redeploy"] as const)("existing stack %s bu
   const demo = createDemoAdapter(); const base = await demo.getStack("media"); const stack = { ...base, id: "edge~example-project", hostId: "edge", services: base.services.map((service) => ({ ...service, state: command === "start" ? "stopped" as const : "running" as const })) };
   const view = mount(<><StackHeader stack={stack as never} host={undefined} /><VisibleRun /></>, f.adapter);
   try {
-    const names = { start: "Start", stop: "Stop", restart: "Restart", redeploy: "Pull & redeploy" };
-    const button = screen.getByRole("button", { name: names[command] });
+    const names = { start: "Start", stop: "Shut down", restart: "Restart", redeploy: "Pull & redeploy" };
+    const button = await screen.findByRole("button", { name: names[command] });
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false)); button.focus(); await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(f.commands()).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText("Execution unconfirmed") !== null).toBe(true));

@@ -66,7 +66,7 @@ export function contentHash(text: string): string {
 }
 
 /** Run kinds of plain lifecycle commands as the hub reports them (stack start is a compose up, `project_deploy`). */
-const STACK_RUN_KINDS: Partial<Record<string, ActionKind>> = { start: "deploy", stop: "stop", restart: "restart", redeploy: "redeploy" };
+const STACK_RUN_KINDS: Partial<Record<string, ActionKind>> = { start: "deploy", stop: "stop", down: "stop", "stop-containers": "stop", restart: "restart", redeploy: "redeploy" };
 const CONTAINER_RUN_KINDS: Partial<Record<string, ActionKind>> = { start: "start", stop: "stop", restart: "restart", redeploy: "redeploy" };
 
 /** Gated adapter methods: every start of a run, from any page, passes here. */

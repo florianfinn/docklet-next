@@ -22,7 +22,7 @@ const RUN = "6f1b7e2a-0c3d-4e5f-8a9b-1c2d3e4f5a6b";
 const posts = (f: ReturnType<typeof hardeningFixture>, op: string) => f.calls.filter((call) => call === `POST /api/environments/0/projects/project/${op}`).length;
 const actions = () => within(document.querySelector<HTMLElement>("[data-page-actions]")!);
 const enabled = (name: string) => actions().queryAllByRole("button", { name }).some((button) => !(button as HTMLButtonElement).disabled);
-const anyEnabled = () => enabled("Stop") || enabled("Start") || enabled("Restart");
+const anyEnabled = () => enabled("Shut down") || enabled("Start") || enabled("Restart");
 
 /** Reports each published stack detail synchronously, before the fetch's promise resolves. */
 function Publications({ onPublish, onClient }: { onPublish: (stack: StackDetail) => void; onClient: (client: QueryClient) => void }) {
@@ -75,12 +75,12 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
   const view = renderRoutes([{ element: <AppShell />, children: [{ path: "/stacks/:stackId", element: <><StackPage /><Publications onPublish={onPublish} onClient={(value) => { client = value; }} /></> }, { path: "/elsewhere", element: <h1>Elsewhere</h1> }] }], ["/stacks/0~project"], f.adapter);
   try {
     await screen.findByRole("heading", { name: "app", level: 1 });
-    await waitFor(() => expect(enabled("Stop")).toBe(true));
+    await waitFor(() => expect(enabled("Shut down")).toBe(true));
     const ended = new Promise<void>((resolve) => { const off = f.adapter.subscribeStackTerminals!(() => { off(); resolve(); }); });
     // A stack read that starts before the settlement waits; its answer is published after it.
     const first = deferred<void>(); gate = first;
     void client!.refetchQueries({ queryKey: queryKeys.stack("0~project"), exact: true });
-    await userEvent.click(actions().getByRole("button", { name: "Stop" }));
+    await userEvent.click(actions().getByRole("button", { name: "Shut down" }));
     await waitFor(() => expect(posts(f, "down")).toBe(1));
     if (terminal === "stream") {
       // K-6: while the run is observed active, no lifecycle action is offered.
@@ -112,7 +112,7 @@ it.each(["stream", "receipt"] as const)("Stop then Start sends up after a settle
     // A read started after that publication answers with the removed containers.
     gate = undefined; later.resolve();
     await waitFor(() => expect(enabled("Start")).toBe(true));
-    expect(enabled("Stop")).toBe(false);
+    expect(enabled("Shut down")).toBe(false);
     await userEvent.click(actions().getByRole("button", { name: "Start" }));
     await waitFor(() => expect(posts(f, "up")).toBe(1));
     expect(posts(f, "down")).toBe(1);
@@ -145,11 +145,11 @@ it("a pre-settlement read published while the page is left does not pin the lock
   const view = renderRoutes([{ element: <AppShell />, children: [{ path: "/stacks/:stackId", element: <><StackPage /><Publications onPublish={() => undefined} onClient={(value) => { client = value; }} /></> }, { path: "/elsewhere", element: <h1>Elsewhere</h1> }] }], ["/stacks/0~project"], f.adapter);
   try {
     await screen.findByRole("heading", { name: "app", level: 1 });
-    await waitFor(() => expect(enabled("Stop")).toBe(true));
+    await waitFor(() => expect(enabled("Shut down")).toBe(true));
     const ended = new Promise<void>((resolve) => { const off = f.adapter.subscribeStackTerminals!(() => { off(); resolve(); }); });
     const first = deferred<void>(); gate = first;
     void client!.refetchQueries({ queryKey: queryKeys.stack("0~project"), exact: true });
-    await userEvent.click(actions().getByRole("button", { name: "Stop" }));
+    await userEvent.click(actions().getByRole("button", { name: "Shut down" }));
     await ended;
     expect(anyEnabled()).toBe(false);
     await act(async () => { await view.router.navigate("/elsewhere"); });

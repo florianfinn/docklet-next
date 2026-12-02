@@ -532,6 +532,12 @@ export const enHelp = {
         full: "Fixes hung processes. Changes to compose.yaml or .env are not applied; that requires a deploy.",
         impact: "Brief interruption.",
       },
+      shutDown: {
+        title: "Shut down",
+        short: "Stops and removes the stack''s containers.",
+        full: "Volumes and compose files are kept; “Start” creates the containers again. “Stop containers” keeps them instead.",
+        impact: "The service is unreachable until started.",
+      },
       stop: {
         title: "Stop",
         short: "Stops the containers without deleting them.",
