@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details.
+// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details.
 
 package updater
 
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	"log/slog"
 
 	"strings"
 
@@ -47,7 +48,6 @@ import (
 func (s *UpdaterService) UpdateServiceImages(ctx context.Context, projectID string, changes map[string]updatertypes.ServiceImageChange) error {
 	return imageDTO.Failure("update.path-retired", 409)
 }
-
 func (s *UpdaterService) scopedPendingRecordsInternal(ctx context.Context, records []imageupdate.ImageUpdateRecord) ([]updater.ImageUpdateRecord, error) {
 	var scopedCount int64
 	if err := s.deps.DB.WithContext(ctx).Model(&imageupdate.ImageUpdateRecord{}).Where("container_id <> ?", "").Limit(1).Count(&scopedCount).Error; err != nil {
@@ -90,7 +90,6 @@ func (s *UpdaterService) scopedPendingRecordsInternal(ctx context.Context, recor
 	}
 	return out, nil
 }
-
 func (s *UpdaterService) clearUnscopedRecordInternal(ctx context.Context, record updater.ImageUpdateRecord) error {
 	dockerClient, err := s.DockerClient(ctx)
 	if err != nil {
@@ -118,25 +117,26 @@ func (s *UpdaterService) clearUnscopedRecordInternal(ctx context.Context, record
 
 // CheckProjectUpdates checks effective Compose service policies without deploying containers.
 func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID string) (*projecttypes.UpdateInfo, error) {
+	ctx = s.beginLocalImageCheck(ctx)
 	if s.deps.Projects == nil || s.deps.DB == nil || s.engine == nil {
 		return nil, errors.New("project update checker unavailable")
 	}
 	if err := s.deps.Projects.UpdateLayoutRefusal(ctx, projectID); err != nil {
 		return nil, err
 	}
-	details, err := s.deps.Projects.GetProjectDetails(ctx, projectID, projecttypes.DetailsOptions{IncludeServiceConfigs: true})
+	projectName, services, err := s.deps.Projects.ProjectUpdateServices(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	if len(details.Services) == 0 {
+	if len(services) == 0 {
 		return nil, errors.New("project has no resolved Compose services to check")
 	}
-	records := make([]imageupdate.ImageUpdateRecord, 0, len(details.Services))
-	for _, service := range details.Services {
+	records := make([]imageupdate.ImageUpdateRecord, 0, len(services))
+	for _, service := range services {
 		if strings.TrimSpace(service.Image) == "" {
 			continue
 		}
-		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, details.Name))
+		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, projectName))
 	}
 	if transactionErr := s.deps.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if deleteProjectUpdatesErr := tx.Where("project_id = ?", projectID).Delete(&imageupdate.ImageUpdateRecord{}).Error; deleteProjectUpdatesErr != nil {
@@ -149,9 +149,8 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 	}); transactionErr != nil {
 		return nil, fmt.Errorf("save project update checks: %w", transactionErr)
 	}
-	return projectpkg.BuildConfiguredUpdateInfo(projectID, details.Services, nil, records), nil
+	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, records), nil
 }
-
 func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projectID string, service types.ServiceConfig, projectNames ...string) imageupdate.ImageUpdateRecord {
 	record := imageupdate.ImageUpdateRecord{
 		ID:          "project::" + projectID + "::" + service.Name,
@@ -173,11 +172,18 @@ func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projec
 	record.CurrentVersion = parsed.Tag
 	if service.Build != nil {
 		record.UpdateType = imageupdate.UpdateTypeLocal
+		s.observeLocalServiceImageInternal(ctx, service.Image)
 		return record
 	}
 	// Disabling automatic installation keeps the preview check; only the
 	// update-check label opts a service out of monitoring.
 	if imageref.IsUpdateCheckDisabled(service.Labels) {
+		return record
+	}
+	if s.classifyLocalProjectImage(ctx, service.Image, &record) {
+		if record.UpdateType == imageupdate.UpdateTypeLocal {
+			s.observeLocalServiceImageInternal(ctx, service.Image)
+		}
 		return record
 	}
 	check, err := s.engine.CheckImageUpdate(ctx, updatertypes.CheckRequest{ImageRef: service.Image, Platform: service.Platform, Policy: updater.DefaultLabelPolicy().TagPolicy(service.Labels)})
@@ -216,7 +222,6 @@ func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projec
 	s.enrichPolicyObservation(ctx, service.Image, check.TargetRef, service.Platform, name, &record)
 	return record
 }
-
 func updateBatchTypeInternal(ctx context.Context, options arcaneupdater.Options, batchCompleted bool) string {
 	batchType := "update-batch"
 	if previous, ok := jobcontext.Run(ctx); ok && len(options.ResourceIds) > 0 {
@@ -256,4 +261,15 @@ func (s *UpdaterService) ActiveUpdateActivityIDs(ctx context.Context) ([]string,
 // ReconcilePending resumes only frozen targets whose original container is unchanged.
 func (s *UpdaterService) ReconcilePending(ctx context.Context, run scheduler.Run) (scheduler.Outcome, error) {
 	return s.recovery.ReconcilePending(ctx, run)
+}
+
+// observeLocalServiceImageInternal records the image-level local observation that
+// rebuild advice requires for the running image ID; registry-backed images stay untouched.
+func (s *UpdaterService) observeLocalServiceImageInternal(ctx context.Context, ref string) {
+	if s.deps.ImageUpdates == nil {
+		return
+	}
+	if _, err := s.deps.ImageUpdates.ReadLocalUpdateInfo(ctx, strings.TrimSpace(ref)); err != nil {
+		slog.WarnContext(ctx, "local service image observation failed", "code", policyCode(err, "update.check-unavailable"))
+	}
 }

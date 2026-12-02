@@ -72,6 +72,15 @@ func RegisterImageUpdates(
 	}, authz.PermImageUpdatesCheck, h.CheckImageUpdate)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "check-local-image-update",
+		Method:      http.MethodGet,
+		Path:        "/environments/{id}/image-updates/check-local",
+		Summary:     "Observe a local image without a registry check",
+		Tags:        []string{"Image Updates"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermImageUpdatesCheck, h.CheckLocalImageUpdate)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "check-image-update-by-id",
 		Method:      http.MethodGet,
 		Path:        "/environments/{id}/image-updates/check/{imageId}",

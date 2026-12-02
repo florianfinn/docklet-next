@@ -2,13 +2,15 @@
 // Revision: 37ee7825503944c425b0597baaa8cd690a699acb460f1883e7e3cbc7b06d9c8b
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Adapter port cleanup, demo-only options and coded run/event localization after the historical import. See web/PROVENANCE.md. #38 HTTP adapter, live channel, capabilities, run states and fixed history. #69 connected first-run identity flow. Review #95: preserve cached rows during refetches and fall back to stack IDs when names are absent. Issue #77: session-bound closure and identity generation cleanup. M9 #204: preserve partial topology observations. M10 #231: production stack updates and lifecycle UI. Held-host security recovery for #263. Simple-user management, assigned-stack access and mode-aware self-service. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. M23 #425: shared start-up auth reads. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags.
+// Deviations: Adapter port cleanup, demo-only options and coded run/event localization after the historical import. See web/PROVENANCE.md. #38 HTTP adapter, live channel, capabilities, run states and fixed history. #69 connected first-run identity flow. Review #95: preserve cached rows during refetches and fall back to stack IDs when names are absent. Issue #77: session-bound closure and identity generation cleanup. M9 #204: preserve partial topology observations. M10 #231: production stack updates and lifecycle UI. Held-host security recovery for #263. Simple-user management, assigned-stack access and mode-aware self-service. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. M23 #425: shared start-up auth reads. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M52 #724: runtime-only stacks query.
 
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
 import { useLocale } from "use-intl";
 
 import type { ContainerHistoryRef, HistoryRange } from "@/domain/history";
+import type { Stack } from "@/domain/model";
+import { normalizeProjectName } from "./http/project-ownership";
 import type { ServiceKind } from "@/domain/service-widgets";
 import type { AppLocale } from "@/domain/locale";
 import { copyInventoryAnswers, inventoryRecoveryInterval, inventoryStructuralSharing, INVENTORY_READ_TAG } from "./inventory-recovery";
@@ -55,6 +57,29 @@ export function useStacks(enabled = true) {
   const recovery = useInventoryRecovery();
   const client = useQueryClient();
   return useQuery({ ...recovery, queryKey: queryKeys.stacks, enabled, queryFn: ({ signal }) => adapter.listStacks(initialBatches(client, queryKeys.stacks, signal), signal, INVENTORY_READ_TAG) });
+}
+
+const NO_STACKS: Stack[] = [];
+
+/**
+ * Runtime-only stacks of the given hosts; each host answers on its own and a failed host adds
+ * nothing. A tracked stack with the same effective, normalised Compose name on the same host always wins.
+ */
+export function useRuntimeOnlyStacks(hostIds: string[], enabled: boolean, tracked: Stack[]): Stack[] {
+  const adapter = useAdapter();
+  const read = adapter.listRuntimeOnlyStacks;
+  const combine = useCallback((results: { data?: Stack[] }[]) => (enabled ? results.flatMap((result) => result.data ?? NO_STACKS) : NO_STACKS), [enabled]);
+  const rows = useQueries({
+    // Without the filter the hook observes nothing, so a running paginated read is aborted.
+    queries: (enabled ? hostIds : []).map((hostId) => ({ queryKey: queryKeys.runtimeOnlyStacks(hostId), enabled: enabled && !!read, retry: false, queryFn: ({ signal }: { signal: AbortSignal }) => read!.call(adapter, hostId, signal) })),
+    combine,
+  });
+  return useMemo(() => {
+    if (rows.length === 0) return NO_STACKS;
+    const key = (stack: Stack) => `${stack.hostId}\u0000${normalizeProjectName(stack.composeName || stack.name)}`;
+    const names = new Set(tracked.map(key));
+    return rows.filter((stack) => !names.has(key(stack)));
+  }, [rows, tracked]);
 }
 
 export function useStack(id: string | undefined) {

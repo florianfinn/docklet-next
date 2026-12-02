@@ -2,7 +2,7 @@
 // Revision: 4f3bdebc11c000b74cc60f3d5e648c846e3a36051286b245607bcbd4c16fc8b8
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M35 #555: the menu check runs in place. M48 #703: Stop for a failed stack.
+// Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M35 #555: the menu check runs in place. M48 #703: Stop for a failed stack. #754 item 1: settlement fence of the stack list.
 
 import { useIsUser } from "@/data/use-principal";
 import { useAdapter } from "@/data/use-adapter";
@@ -17,6 +17,7 @@ import { summarizeUpdates } from "@/domain/updates";
 import type { MenuAction, MenuGroups } from "@/shared/components/action-menu";
 import { useHideAction } from "@/shared/components/hide-action";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
+import { useStackRunLock } from "../run-lock";
 import { useStackStopMode } from "../stop-mode";
 
 /** Actions of one stack; the ellipsis button and the row's context menu show the same entries. */
@@ -38,15 +39,19 @@ export function useStackMenu(stack: Stack, hidden: boolean): MenuGroups {
   const stopMode = useStackStopMode();
   const stopText = useTranslations("stacks.stopMode");
   const busy = !!stack.busyActionId;
+  // Start, Stop and Restart wait for a fresh stack list read after each settled run, as the page actions do (#743).
+  const lock = useStackRunLock(stack.id, "stacks");
+  const locked = busy || lock.locked;
+  const lifecycle = (command: "start" | "stop" | "restart") => () => { if (!lock.blocked()) void cmd.run(stack.id, command); };
   const href = `/stacks/${stack.id}`;
-  const stop: MenuAction = { id: "stop", label: t("stop"), icon: <Square />, disabled: busy || stopMode.unavailable || !command.available || !!stack.inventory?.stale, title: stopMode.unavailable ? stopText("modeUnavailable") : command.reason, onSelect: () => void cmd.run(stack.id, "stop") };
+  const stop: MenuAction = { id: "stop", label: t("stop"), icon: <Square />, disabled: locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale, title: stopMode.unavailable ? stopText("modeUnavailable") : command.reason, onSelect: lifecycle("stop") };
   // Stopping a stack with a failed member acknowledges it: grey until its next start.
   const failed = stack.services.some((s) => s.state === "stopped" && s.condition?.condition === "down");
   const run: MenuAction[] = allStopped
-    ? [{ id: "start", label: t("start"), icon: <Play />, disabled: busy || !command.available || !!stack.inventory?.stale, title: command.reason, onSelect: () => void cmd.run(stack.id, "start") }, ...(failed ? [stop] : [])]
+    ? [{ id: "start", label: t("start"), icon: <Play />, disabled: locked || !command.available || !!stack.inventory?.stale, title: command.reason, onSelect: lifecycle("start") }, ...(failed ? [stop] : [])]
     : [
         stop,
-        { id: "restart", label: t("restart"), icon: <RotateCw />, disabled: busy || !command.available || !!stack.inventory?.stale, title: command.reason, onSelect: () => void cmd.run(stack.id, "restart") },
+        { id: "restart", label: t("restart"), icon: <RotateCw />, disabled: locked || !command.available || !!stack.inventory?.stale, title: command.reason, onSelect: lifecycle("restart") },
       ];
   return [
     [

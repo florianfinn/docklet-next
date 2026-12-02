@@ -93,6 +93,9 @@ func (s *UpdaterService) RunUpdateCheckHost(ctx context.Context, env string) (st
 }
 
 func (s *UpdaterService) runUpdateCheckHost(ctx context.Context, p *imagePolicyService, env string, plan hostPlan) (st.Outcome, error) {
+	if env == "0" {
+		ctx = s.beginLocalImageCheck(ctx)
+	}
 	reg, err := p.ports.host(ctx, env)
 	if err != nil {
 		return s.recordHostCheckFailure(ctx, p, env, plan)
@@ -174,6 +177,7 @@ func (s *UpdaterService) runUpdateCheckHost(ctx context.Context, p *imagePolicyS
 	if err := p.store.PruneAbsent(ctx, env, reg, present, time.Now().UTC()); err != nil {
 		return out, err
 	}
+	s.observeUntrackedComposeImages(ctx, env, targets, valid)
 	return checkResult(out), nil
 }
 

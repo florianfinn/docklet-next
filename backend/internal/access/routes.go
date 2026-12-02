@@ -112,6 +112,7 @@ var Routes = []Route{
 	{"GET", "/environments/{id}/diagnostics/actors", "get-environment-actor-diagnostics"},
 	{"GET", "/environments/{id}/image-updates/by-refs", "get-update-info-by-refs"},
 	{"GET", "/environments/{id}/image-updates/check", "check-image-update"},
+	{"GET", "/environments/{id}/image-updates/check-local", "check-local-image-update"},
 	{"GET", "/environments/{id}/image-updates/check/{imageId}", "check-image-update-by-id"},
 	{"GET", "/environments/{id}/image-updates/summary", "get-update-summary"},
 	{"GET", "/environments/{id}/images", "list-images"},

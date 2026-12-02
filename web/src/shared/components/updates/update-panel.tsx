@@ -2,7 +2,7 @@
 // Revision: 13a7ac760fa7be93eef992a9af0160a821915fd9cb12f70aff53cdbc187fe339
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups.
+// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details.
 
 import { UpdateSplitButton } from "./update-split-button";
 import { useIsUser } from "@/data/use-principal";
@@ -15,14 +15,15 @@ import { useTranslations } from "use-intl";
 
 import { formatDate, formatDateTime, formatDistinctDate, formatInstant, formatRelative } from "@/domain/format";
 import type { ImageVersion, Service, UpdateGaps, UpdateInfo } from "@/domain/model";
-import { hasUpdate, summarizeUpdates, updateVisual } from "@/domain/updates";
+import { hasUpdate, summarizeUpdates, updateChipVisual, withProjectPending } from "@/domain/updates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
 
 import { LuminousIcon, ToneBadge } from "../tone";
 import { checkTimes, type UpdateTimes } from "./update-times";
-import { latestOf, UPDATE_ICON, UPDATE_TONE, useUpdateCopy } from "./update-visuals";
+import { RebuildAdviceDetails } from "./rebuild-advice-details";
+import { latestOf, UPDATE_ICON, UPDATE_TONE, useStackUpdateLabel, useUpdateCopy } from "./update-visuals";
 
 export interface UpdateActions {
   resourceRef?: ResourceRef;
@@ -195,7 +196,7 @@ function DemoActionFooter({ actions, pending }: { actions: UpdateActions; pendin
  * Rich panel for a single image (container or service). `updatedAt` is the
  * caller's recorded last update; without it only the last check is shown.
  */
-export function UpdatePanel({ update, actions = {}, updatedAt }: { update: UpdateInfo; actions?: UpdateActions; updatedAt?: string | null }) {
+export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, adviceSourcePending }: { update: UpdateInfo; actions?: UpdateActions; updatedAt?: string | null; onNavigate?: () => void; adviceSourcePending?: boolean }) {
   const t = useTranslations("common.updates");
   const copy = useUpdateCopy()(update);
   const tone = UPDATE_TONE[copy.visual];
@@ -229,6 +230,7 @@ export function UpdatePanel({ update, actions = {}, updatedAt }: { update: Updat
           </>
         )}
       </div>
+      {update.state === "local" && update.rebuildAdvice && <RebuildAdviceDetails advice={update.rebuildAdvice} stale={update.stale} sourcePending={adviceSourcePending} onNavigate={onNavigate} />}
       {update.incomplete && <p className="px-4 pb-3 text-muted-foreground">{t("incomplete")}</p>}
       {update.stale && <p className="px-4 pb-3 text-muted-foreground">{t("stale")}</p>}
       <TimesList times={{ ...checkTimes([update]), updatedAt: updatedAt ?? undefined }} local={update.state === "local"} showUpdated={updatedAt !== undefined} />
@@ -255,13 +257,13 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
       <Header
         tone={summary.errors && !pending ? "err" : tone}
         icon={<Icon />}
-        title={pending ? t("titleStackPending", { count: summary.pending }) : summary.errors ? t("titleError") : unchecked ? t("titleStackUnchecked") : summary.visual === "local" ? t("titleLocal") : t("titleStackCurrent")}
-        desc={pending ? t("descStackPending", { services: affected }) : summary.errors ? t("descError") : unchecked ? services.some((s) => s.update.incomplete) ? t("incomplete") : t("descStackUnchecked", { count: unchecked }) : summary.visual === "local" ? t("descLocal") : t("descStackCurrent", { count: services.length })}
+        title={pending ? t("titleStackPending", { count: summary.pending }) : summary.errors ? t("titleError") : summary.visual === "local-advice" ? t("rebuildAdvice.title") : unchecked ? t("titleStackUnchecked") : summary.visual === "local" ? t("titleLocal") : t("titleStackCurrent")}
+        desc={pending ? t("descStackPending", { services: affected }) : summary.errors ? t("descError") : summary.visual === "local-advice" ? t("rebuildAdvice.description") : unchecked ? services.some((s) => s.update.incomplete) ? t("incomplete") : t("descStackUnchecked", { count: unchecked }) : summary.visual === "local" ? t("descLocal") : t("descStackCurrent", { count: services.length })}
       />
       <ul className="flex flex-col divide-y divide-border/50 px-4 py-1">
         {services.map((s) => {
           const copy = copyOf(s.update);
-          const v = updateVisual(s.update);
+          const v = updateChipVisual(s.update);
           const latest = latestOf(s.update);
           const rowTone = UPDATE_TONE[v];
           const RowIcon = UPDATE_ICON[v];
@@ -297,7 +299,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
 
 export function UpdateChip({ update }: { update: UpdateInfo }) {
   const t = useTranslations("common.updates");
-  const v = updateVisual(update);
+  const v = updateChipVisual(update);
   const Icon = UPDATE_ICON[v];
   const latest = latestOf(update);
   // Same-tag rebuilds read "tag · date" (build date, else check date); a changed version replaces the tag.
@@ -306,7 +308,7 @@ export function UpdateChip({ update }: { update: UpdateInfo }) {
   const build = stamp ? formatDistinctDate(stamp.at, currentStamp(update)?.at) : undefined;
   const title = stamp ? t(stamp.key, { date: formatInstant(stamp.at) }) : undefined;
   const text =
-    v === "current" ? t("chipCurrent") : v === "rebuild" ? (build ? `${rebuilt?.version ?? rebuilt?.tag} · ${build}` : rebuilt?.version ?? t("chipRebuild")) : v === "error" ? t("chipError") : v === "local" ? t("chipLocal") : v === "unknown" ? t("chipUnknown") : v === "unchecked" ? t("chipUnchecked") : (latest?.version ?? "");
+    v === "local-advice" ? t("rebuildAdvice.title") : v === "current" ? t("chipCurrent") : v === "rebuild" ? (build ? `${rebuilt?.version ?? rebuilt?.tag} · ${build}` : rebuilt?.version ?? t("chipRebuild")) : v === "error" ? t("chipError") : v === "local" ? t("chipLocal") : v === "unknown" ? t("chipUnknown") : v === "unchecked" ? t("chipUnchecked") : (latest?.version ?? "");
   return (
     <ToneBadge tone={UPDATE_TONE[v]} className="cursor-pointer" title={title}>
       <Icon aria-hidden />
@@ -315,11 +317,11 @@ export function UpdateChip({ update }: { update: UpdateInfo }) {
   );
 }
 
-export function StackUpdateChip({ services }: { services: Pick<Service, "name" | "update">[] }) {
-  const t = useTranslations("common.updates");
-  const s = summarizeUpdates(services);
+export function StackUpdateChip({ services, projectPending }: { services: Pick<Service, "name" | "update">[]; projectPending?: number }) {
+  const label = useStackUpdateLabel();
+  const s = withProjectPending(summarizeUpdates(services), projectPending);
   const Icon = UPDATE_ICON[s.visual];
-  const text = s.pending ? t("chipPending", { count: s.pending }) : s.errors ? t("chipError") : s.visual === "unknown" ? t("chipUnknown") : s.visual === "unchecked" ? t("chipUnchecked") : s.visual === "local" ? t("chipLocal") : t("chipCurrent");
+  const text = label(s);
   return (
     <ToneBadge tone={UPDATE_TONE[s.visual]} className="cursor-pointer">
       <Icon aria-hidden />

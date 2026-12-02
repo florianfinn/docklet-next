@@ -36,6 +36,8 @@ type Binding struct {
 	Reason  string `json:"reason" enum:"variable-reference,digest-pinned,build-service,include-extends,multiple-compose-files,outside-project,shared-image-anchor,nested-compose-file,unwritable-file,unparsable,file-missing"`
 	// Variable is the name of the variable an image is set through; never its value.
 	Variable string `json:"variable,omitzero" pattern:"^[A-Za-z_][A-Za-z0-9_]{0,127}$"`
+	// Path names an outside-project input as written in the Compose file; resolved inputs stay unnamed.
+	Path string `json:"path,omitzero" maxLength:"512"`
 }
 
 // ValidProblemCode uses the wire schema's narrower set, rather than run reasons.

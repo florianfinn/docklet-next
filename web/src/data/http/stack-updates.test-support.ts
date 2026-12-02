@@ -17,14 +17,14 @@ export const storedPolicy: StackUpdatePolicy = { mode: "check", revision: 1, env
 export const updateJob = { id: "update-check", enabled: true, schedule: "0 0 */12 * * *", timeZone: "UTC", nextRun: "2026-11-06T00:00:00Z" };
 export const systemHints: SystemHints = { hubVersion: "2.0.0", images: [{ kind: "agent", reference: "example:1.9.0", currentVersion: "1.9.0", candidateVersion: "2.0.0", state: "available", requiresHubUpdate: true, manualOnly: true }, { kind: "tools", reference: "example:4.0.0", currentVersion: "4.0.0", state: "pinned", requiresHubUpdate: false, manualOnly: true }] };
 export const updateOperations = ["deleteRestorePoint", "deleteHostRestorePoint", "listHostRestorePoints", "getUpdateBaseline", "listRestorePoints", "getAutoUpdatePolicy", "setAutoUpdate", "setAutoUpdateApply", "listSchedule", "listUpdatePolicies", "getUpdateSettings", "saveSettings", "checkAllUpdates", "installContainerUpdate", "restoreContainerImage", "recreateContainer", "listSystemComponents", "checkUpdates", "installStackUpdates", "restoreRestorePoint", "listHosts", "listActions", "redeployStack"];
-export function updateFixture() {
+export function updateFixture(extraOperations: readonly string[] = []) {
   const state = { isEdge: false, denied: new Set<string>(), baseline: structuredClone(base), policy: structuredClone(storedPolicy), points: [structuredClone(point)], job: structuredClone(updateJob), hints: structuredClone(systemHints), code: "", status: 409, malformed: false, hold: undefined as undefined | ((path: string, init: RequestInit) => Promise<Response> | undefined), hostFailure: "", user: "operator", policyList: undefined as unknown[] | undefined };
   const calls: { path: string; init: RequestInit }[] = [];
   const run = snapshot("direct", { type: "project_update", resourceType: "stack", resourceId: "project", outcomeState: "known" });
   const source = new ActivitySource();
   const fetcher = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input), "https://hub.example.com"), path = url.pathname; calls.push({ path, init });
-    if (path.endsWith("/capabilities")) return envelope(updateOperations.map((operationId) => ({ operationId, available: !state.denied.has(operationId), ...(state.denied.has(operationId) ? { disabledReasonCode: "capability.unavailable" } : {}), resourceRef: { kind: url.searchParams.get("kind") ?? "hub", id: url.searchParams.get("id") ?? "0" } })));
+    if (path.endsWith("/capabilities")) return envelope([...updateOperations, ...extraOperations].map((operationId) => ({ operationId, available: !state.denied.has(operationId), ...(state.denied.has(operationId) ? { disabledReasonCode: "capability.unavailable" } : {}), resourceRef: { kind: url.searchParams.get("kind") ?? "hub", id: url.searchParams.get("id") ?? "0" } })));
     if (path.endsWith("/auth/me")) return envelope({ id: state.user, username: state.user, requiresPasswordChange: false, isGlobalAdmin: true, permissionsByEnv: { global: ["activities:read"] }, locale: "de" });
     if (path.endsWith("/auth/mode")) return envelope({ mode: "local" });
     if (path.includes("/auth/")) return envelope({});

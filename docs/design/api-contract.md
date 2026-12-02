@@ -439,3 +439,40 @@ HTTP runtime failures and lifecycle result reasons. Deploy/redeploy keep the
 terminal `runtime.failed` message code and carry the safe 503 refusal in
 `imageLifecycle.code`. The minimum agent contract remains 18; older agents
 retain their previous behaviour. Historical v26 manifest bytes remain frozen.
+
+## Outside-project binding path
+
+Contract v28 adds an optional `path` to `ImageProblem.binding`. Only the
+`outside-project` reason sets it, and only for a literal `env_file`, `configs`
+or `secrets` path as written in the Compose file of at most 512 bytes. Resolved
+inputs may carry interpolated values or host translations, so they stay
+unnamed. The UI names the input and otherwise keeps the generic text. The minimum
+agent contract remains 18; historical v27 manifest bytes remain frozen.
+
+## Rebuild advice (v29)
+
+Contract v29 adds an optional `rebuildAdvice` object to `ImageUpdateInfo`:
+image ID, qualifying finding count, highest severity, KEV flag, completed scan
+time and image creation time. It appears only on results with state `local`
+whose latest completed scan of that image ID (and platform) has fixable findings
+that are not ignored and are High, Critical or, with threat intelligence
+enabled, KEV-listed. Container details may add `compose` (`build`, `image` or
+`external`). Only `build` carries a path: the host directory of the Docklet
+stack whose recorded build outputs include the container's image reference or
+the Compose default corresponding to its deterministic deploy tag.
+No path from container labels is read.
+The node that owns the scan data produces the field; the hub transports it
+unchanged. Callers without `vulnerabilities:read` never receive it: the hub
+marks forwarded requests with `X-Docklet-Vulnerabilities-Hidden` and keeps their
+inventory snapshots apart. The nested advice schemas are part of the
+fingerprint. The minimum agent contract remains 18; historical v28 manifest
+bytes remain frozen.
+
+`GET /api/environments/{id}/image-updates/check-local?imageRef=<ref>` uses the
+same permission and response as the reference check. It observes Docker
+provenance and stores checked-local results for the image and matching running
+image IDs. Digest and registry-backed references return `unchecked` with no
+write. An inspect failure returns a check-unavailable error with no write.
+The agent endpoint uses environment `0` and Edge command
+`image_update.check_local`. The hub gates remote dispatch at contract 29.
+The operation skips policy bookkeeping and performs no registry reads.

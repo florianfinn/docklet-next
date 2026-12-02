@@ -8,6 +8,7 @@ package updater
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -27,6 +28,12 @@ func (s *UpdaterService) enrichPolicyObservation(ctx context.Context, ref, targe
 		return
 	}
 	observed, err := s.deps.ImageUpdates.NativeServiceObservation(ctx, ref, target, platform, project, record.ServiceName)
+	if errors.Is(err, imageupdate.ErrLocalImage) {
+		record.HasUpdate, record.UpdateType, record.LastError = false, imageupdate.UpdateTypeLocal, nil
+		record.Platform, record.CurrentDigest, record.LatestDigest = nil, nil, nil
+		record.CurrentCreated, record.LatestCreated, record.LatestManifest = nil, nil, nil
+		return
+	}
 	if err != nil {
 		// The persisted reason stays neutral; the log keeps the cause for diagnosis.
 		slog.WarnContext(ctx, "Native update observation failed", "image", ref, "target", target, "project", project, "service", record.ServiceName, "elapsed", time.Since(record.CheckTime).String(), "code", imageDTO.Neutral(err, "", 0).Problem.Code, "error", err)

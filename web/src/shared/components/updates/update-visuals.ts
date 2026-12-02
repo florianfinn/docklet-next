@@ -1,18 +1,19 @@
-import { BadgeCheck, Box, CircleArrowUp, CircleDashed, CircleFadingArrowUp, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Box, CircleArrowUp, CircleDashed, CircleFadingArrowUp, Hammer, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useTranslations } from "use-intl";
 
 import { useImageError } from "@/features/images/use-image-error";
 import type { ImageVersion, UpdateInfo } from "@/domain/model";
-import { UPDATE_TONE, updateVisual, type UpdateVisual } from "@/domain/updates";
+import { UPDATE_TONE, updateChipVisual, type UpdateChipVisual, type UpdateSummary } from "@/domain/updates";
 import { useAdapterText } from "@/data/use-adapter-text";
 
-export const UPDATE_ICON: Record<UpdateVisual, LucideIcon> = {
+export const UPDATE_ICON: Record<UpdateChipVisual, LucideIcon> = {
   current: BadgeCheck,
   major: CircleArrowUp,
   minor: CircleArrowUp,
   patch: CircleArrowUp,
   rebuild: CircleFadingArrowUp,
   error: TriangleAlert,
+  "local-advice": Hammer,
   local: Box,
   unchecked: CircleDashed,
   unknown: CircleDashed,
@@ -28,7 +29,7 @@ export function useUpdateCopy() {
   const dt = useAdapterText();
   const errorText = useImageError();
   return (update: UpdateInfo) => {
-    const visual = updateVisual(update);
+    const visual = updateChipVisual(update);
     const version = latestOf(update)?.version ?? "";
     const reason = errorText(update.code);
     switch (visual) {
@@ -51,10 +52,27 @@ export function useUpdateCopy() {
         return { visual, title: t("titleError"), desc: update.code ? reason : update.state === "error" && update.message ? dt(update.message) : t("descError"), note: "" };
       case "unknown":
         return { visual, title: t("titleUnknown"), desc: update.code ? reason : t("descUnknown"), note: "" };
+      case "local-advice":
+        return { visual, title: t("rebuildAdvice.title"), desc: t("rebuildAdvice.description"), note: "" };
       case "local":
         return { visual, title: t("titleLocal"), desc: t("descLocal"), note: "" };
       default:
         return { visual, title: t("titleUnchecked"), desc: t("descUnchecked"), note: "" };
+    }
+  };
+}
+
+export function useStackUpdateLabel() {
+  const t = useTranslations("common.updates");
+  return ({ pending, errors, visual }: Pick<UpdateSummary, "pending" | "errors" | "visual">) => {
+    if (pending) return t("chipPending", { count: pending });
+    if (errors) return t("chipError");
+    switch (visual) {
+      case "local-advice": return t("rebuildAdvice.title");
+      case "local": return t("chipLocal");
+      case "unknown": return t("chipUnknown");
+      case "unchecked": return t("chipUnchecked");
+      default: return t("chipCurrent");
     }
   };
 }

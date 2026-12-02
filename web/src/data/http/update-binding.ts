@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original typed binding and read-only eligibility decoders.
+// Deviations: Original typed binding and read-only eligibility decoders; #735 outside-project path.
 
 import type { components } from "@/api/generated/schema";
 import { IMAGE_BINDING_KEYS } from "../wire-catalogue-update";
@@ -15,7 +15,9 @@ export function imageBinding(value: unknown): ImageBinding {
   if (scope === "project" && o.service !== undefined || scope === "service" && (typeof o.service !== "string" || !o.service.trim() || o.service.length > 128)) throw invalidUpdate();
   const variable = o.variable === undefined ? undefined : id(o.variable);
   if (variable !== undefined && (reason !== "variable-reference" || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(variable))) throw invalidUpdate();
-  return { scope, reason, ...(scope === "service" ? { service: id(o.service) } : {}), ...(variable === undefined ? {} : { variable }) };
+  const path = o.path === undefined ? undefined : id(o.path);
+  if (path !== undefined && (reason !== "outside-project" || path.length > 512)) throw invalidUpdate();
+  return { scope, reason, ...(scope === "service" ? { service: id(o.service) } : {}), ...(variable === undefined ? {} : { variable }), ...(path === undefined ? {} : { path }) };
 }
 export function updateEligibility(value: unknown): UpdateEligibility {
   const o = record(value);

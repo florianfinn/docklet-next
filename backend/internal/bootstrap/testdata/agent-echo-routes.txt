@@ -33,6 +33,7 @@ GET /api/environments/:id/diagnostics/actors
 GET /api/environments/:id/history/sample
 GET /api/environments/:id/image-updates/by-refs
 GET /api/environments/:id/image-updates/check
+GET /api/environments/:id/image-updates/check-local
 GET /api/environments/:id/image-updates/check/:imageId
 GET /api/environments/:id/image-updates/summary
 GET /api/environments/:id/images

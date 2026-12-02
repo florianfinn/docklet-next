@@ -30,6 +30,8 @@ const (
 	HeaderUpdateInitiatorDisplayName = "X-Arcane-Update-Initiator-Display-Name"
 	// HeaderPeerNamesHidden tells an agent that the hub caller sees assigned stacks only.
 	HeaderPeerNamesHidden = "X-Docklet-Peer-Names-Hidden"
+	// HeaderVulnerabilitiesHidden tells an agent that the hub caller lacks vulnerabilities:read.
+	HeaderVulnerabilitiesHidden = "X-Docklet-Vulnerabilities-Hidden"
 	// HeaderIconCatalog carries the requesting user's icon catalog preference to
 	// remote environments. Agents authenticate proxied calls as a synthetic user
 	// with no preferences, so without it every remote environment would resolve

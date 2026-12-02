@@ -2,13 +2,16 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-04
 // License: Apache-2.0
-// Deviations: Original complete inventory reads and read-only eligible target projection; #634 image-level fallback without build facts; #647 only on a proven equal platform.
+// Deviations: Original complete inventory reads and read-only eligible target projection; #634 image-level fallback without build facts; #647 only on a proven equal platform; #747 one hub-local container list per untracked observation pass.
 
 package updater
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,18 +20,22 @@ import (
 	containers "github.com/florianfinn/docklet-next/backend/internal/container"
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"github.com/florianfinn/docklet-next/types/base"
 	containerDTO "github.com/florianfinn/docklet-next/types/container"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
+	"go.getarcane.app/updater/refs"
 )
 
 type updateTarget struct {
 	Kind, ID, Name, ContainerID, ImageRef, Platform string
-	Eligible, AutoExcluded                          bool
+	Eligible, AutoExcluded, ObserveLocal            bool
 }
 
 func (p *imagePolicyService) findContainerTarget(ctx context.Context, env, name string) (updateTarget, error) {
@@ -112,9 +119,19 @@ func (s *UpdaterService) policyTargets(envs *environment.EnvironmentService, ser
 	}
 }
 
+type containerCheckResult struct {
+	*projectDTO.UpdateInfo
+	PlatformMismatch bool
+}
+
 func containerCheckProjection(target updateTarget, response *checkDTO.Response) (*projectDTO.UpdateInfo, error) {
+	result, err := projectContainerCheck(target, response)
+	return result.UpdateInfo, err
+}
+
+func projectContainerCheck(target updateTarget, response *checkDTO.Response) (containerCheckResult, error) {
 	if response == nil {
-		return nil, imageDTO.Failure("update.check-unavailable", 503)
+		return containerCheckResult{}, imageDTO.Failure("update.check-unavailable", 503)
 	}
 	// The image-level observation names no build of this container. A container
 	// with a known platform (containerd descriptor) takes its state only when the
@@ -122,6 +139,7 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	info := imageCheckInfo(response)
 	info.CurrentCreated, info.LatestCreated = nil, nil
 	info.LatestManifest = ""
+	mismatch := imageupdate.KnownPlatform(target.Platform) && imageupdate.KnownPlatform(response.Platform) && !imageupdate.SamePlatform(target.Platform, response.Platform)
 	if imageupdate.KnownPlatform(target.Platform) && response.Platform != "" && !imageupdate.SamePlatform(target.Platform, response.Platform) {
 		info.State = "unknown"
 		info.HasUpdate = false
@@ -129,6 +147,8 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	}
 	if one := response.ContainerUpdates[target.ContainerID]; one != nil {
 		info = imageCheckInfo(one)
+		// A consumer refusal (`unknown`) observes nothing; only a real container result replaces the proven mismatch.
+		mismatch = mismatch && one.State == "unknown"
 	}
 	status := "up_to_date"
 	if info.HasUpdate {
@@ -137,29 +157,37 @@ func containerCheckProjection(target updateTarget, response *checkDTO.Response) 
 	if info.State == "unknown" || info.State == "error" || info.State == "unchecked" {
 		status = "unknown"
 	}
-	return &projectDTO.UpdateInfo{Status: status, HasUpdate: info.HasUpdate, ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{target.Name: {ImageRef: target.ImageRef, UpdateInfo: info}}}, nil
+	return containerCheckResult{UpdateInfo: &projectDTO.UpdateInfo{Status: status, HasUpdate: info.HasUpdate, ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{target.Name: {ImageRef: target.ImageRef, UpdateInfo: info}}}, PlatformMismatch: mismatch}, nil
 }
 
 func (s *UpdaterService) policyContainerCheck(envs *environment.EnvironmentService) func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error) {
+	check := s.manualPolicyContainerCheck(envs)
 	return func(ctx context.Context, env string, target updateTarget) (*projectDTO.UpdateInfo, error) {
+		result, err := check(ctx, env, target)
+		return result.UpdateInfo, err
+	}
+}
+
+func (s *UpdaterService) manualPolicyContainerCheck(envs *environment.EnvironmentService) func(context.Context, string, updateTarget) (containerCheckResult, error) {
+	return func(ctx context.Context, env string, target updateTarget) (containerCheckResult, error) {
 		var result *checkDTO.Response
 		if env == "0" {
 			var err error
 			result, err = s.deps.ImageUpdates.ReadUpdateInfo(ctx, target.ImageRef)
 			if err != nil {
-				return nil, err
+				return containerCheckResult{}, err
 			}
 		} else {
 			var out base.ApiResponse[checkDTO.Response]
 			if err := envs.ProxyJSONRequest(ctx, env, http.MethodGet, "/api/environments/0/image-updates/check?imageRef="+url.QueryEscape(target.ImageRef), nil, &out); err != nil {
-				return nil, err
+				return containerCheckResult{}, err
 			}
 			if !out.Success {
-				return nil, imageDTO.Failure("update.check-unavailable", 503)
+				return containerCheckResult{}, imageDTO.Failure("update.check-unavailable", 503)
 			}
 			result = &out.Data
 		}
-		return containerCheckProjection(target, result)
+		return projectContainerCheck(target, result)
 	}
 }
 
@@ -225,7 +253,9 @@ func imageCheckInfo(r *checkDTO.Response) *imageDTO.UpdateInfo {
 
 func projectUpdateTargets(stacks []projectDTO.Details, inventory []containerDTO.Summary) ([]updateTarget, error) {
 	out := make([]updateTarget, 0, len(stacks)+len(inventory))
+	tracked := make(map[string]bool, len(stacks))
 	for _, stack := range stacks {
+		tracked[projects.NormalizeProjectName(cmp.Or(stack.ComposeProjectName, stack.Name))] = true
 		out = append(out, updateTarget{Kind: "stack", ID: stack.ID, Name: stack.Name, Eligible: true})
 	}
 	for _, row := range inventory {
@@ -233,7 +263,38 @@ func projectUpdateTargets(stacks []projectDTO.Details, inventory []containerDTO.
 			return nil, imageDTO.Failure("update.check-unavailable", 503)
 		}
 		name := strings.TrimPrefix(row.Names[0], "/")
-		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled})
+		composeName := projects.NormalizeProjectName(row.Labels["com.docker.compose.project"])
+		observeLocal := row.Origin == containerDTO.OriginCompose && composeName != "" && !tracked[composeName] && row.Image != row.ImageID && !imageref.IsUpdateCheckDisabled(row.Labels)
+		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled, ObserveLocal: observeLocal})
 	}
 	return out, nil
+}
+
+// observeUntrackedComposeImages uses the same inventory as target planning
+// without emitting target progress or touching policy state.
+func (s *UpdaterService) observeUntrackedComposeImages(ctx context.Context, env string, targets []updateTarget, valid func() bool) {
+	if s.deps.ImageUpdates == nil {
+		return
+	}
+	// Hub-local reads list containers once per pass; an agent lists per request.
+	ctx = identity.ShareContainerList(ctx)
+	seen := map[string]bool{}
+	for _, target := range targets {
+		if !target.ObserveLocal {
+			continue
+		}
+		ref := refs.NormalizeImageUpdateRef(target.ImageRef)
+		if ref == "" || seen[ref] {
+			continue
+		}
+		if ctx.Err() != nil || (valid != nil && !valid()) {
+			return
+		}
+		seen[ref] = true
+		if _, err := s.deps.ImageUpdates.ReadHostLocalUpdateInfo(ctx, env, target.ImageRef); err != nil {
+			if !errors.Is(err, environment.ErrAgentUpdateRequired) {
+				slog.WarnContext(ctx, "untracked Compose image observation failed", "code", policyCode(err, "update.check-unavailable"))
+			}
+		}
+	}
 }

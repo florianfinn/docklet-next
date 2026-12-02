@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 845b7d011be585ab324b0fda6e68e5247ab602c274536282f7c06078ee796c9a
+// Revision: 621a5b7b28a5095513d90e245ca8efa586aba243c25ab9825a88bbe05fba225c
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -1848,6 +1848,23 @@ export interface paths {
         put?: never;
         /** Check multiple images */
         post: operations["check-multiple-images"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{id}/image-updates/check-local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Observe a local image without a registry check */
+        get: operations["check-local-image-update"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11003,6 +11020,7 @@ export interface components {
             name: string;
         };
         ImageBinding: {
+            path?: string;
             /** @enum {string} */
             reason: "variable-reference" | "digest-pinned" | "build-service" | "include-extends" | "multiple-compose-files" | "outside-project" | "shared-image-anchor" | "nested-compose-file" | "unwritable-file" | "unparsable" | "file-missing";
             /** @enum {string} */
@@ -11131,6 +11149,26 @@ export interface components {
             /** @enum {string} */
             type: "activity";
         };
+        ImageRebuildAdvice: {
+            compose?: components["schemas"]["ImageRebuildCompose"];
+            /** Format: int64 */
+            findingCount: number;
+            /** @enum {string} */
+            highestSeverity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
+            /** Format: date-time */
+            imageCreated?: string;
+            imageId: string;
+            knownExploited: boolean;
+            /** Format: date-time */
+            scannedAt: string;
+        };
+        ImageRebuildCompose: {
+            project: string;
+            projectPath?: string;
+            service: string;
+            /** @enum {string} */
+            source: "build" | "image" | "external";
+        };
         ImageRuntimeIdentityBlocker: {
             archived: boolean;
             confirmable?: boolean;
@@ -11226,6 +11264,7 @@ export interface components {
             latestManifest?: string;
             latestVersion: string;
             platform?: string;
+            rebuildAdvice?: components["schemas"]["ImageRebuildAdvice"];
             /** Format: int64 */
             responseTimeMs: number;
             /** @enum {string} */
@@ -22673,6 +22712,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BaseApiResponseImageupdateBatchResponse"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["RequestProblem"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-local-image-update": {
+        parameters: {
+            query?: {
+                /** @description Image reference */
+                imageRef?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Environment ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseApiResponseImageupdateResponse"];
                 };
             };
             /** @description Typed neutral image or registry failure */

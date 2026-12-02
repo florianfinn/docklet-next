@@ -2,7 +2,7 @@
 // Revision: f25cf36c7495738d1c83aa44c9e20da905b50eb78fe158af11f89d4fe57c0e09
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. Acceptance #85: preserve live inventory state, names, host isolation and accurate resource presentation. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: preserve progress text, scoped controls and localized timestamps. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M48 #703: Stop for a failed stack.
+// Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. Acceptance #85: preserve live inventory state, names, host isolation and accurate resource presentation. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: preserve progress text, scoped controls and localized timestamps. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M48 #703: Stop for a failed stack. M53 #743: run-aware lifecycle lock.
 
 import { useStackDefinitionHint, useStackNamePeers } from "@/shared/hooks/use-stack-definition-hint";
 import { useAdapter } from "@/data/use-adapter";
@@ -15,6 +15,7 @@ import { useCapability } from "@/data/use-capability";
 import { ChevronDown, Copy, FlaskConical, Globe, Layers, Play, RefreshCw, RotateCw, Square, TriangleAlert } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { useStackStopMode } from "../stop-mode";
+import { useStackRunLock } from "../run-lock";
 
 import { formatRelative } from "@/domain/format";
 import type { Host, StackDetail } from "@/domain/model";
@@ -56,19 +57,22 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const stopMode = useStackStopMode();
   const stopText = useTranslations("stacks.stopMode");
   const busy = !!stack.busyActionId;
+  // Start, Stop and Restart wait for a fresh stack read after each settled run (#743).
+  const lock = useStackRunLock(stack.id);
+  const locked = busy || lock.locked;
+  const lifecycle = (command: "start" | "stop" | "restart") => () => { if (!lock.blocked()) void cmd.run(stack.id, command); };
   const updateTimes = useStackUpdateTimes(stack);
   const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
   const blockedReason = eligibility.blocksAll ? t("actions.updateUnsupported") : eligibility.checking ? t("actions.checkingSupport") : undefined;
   const allStopped = stack.services.every((s) => s.state === "stopped");
   const updateCount = stack.services.filter((s) => hasUpdate(s.update)).length;
   const install = useCapability("installStackUpdates", { kind: "stack", id: stack.id });
-  const stopDisabled = busy || !command.available || !!stack.inventory?.stale;
   // Stop names the hub stop mode; the arrow menu offers the explicit alternatives.
   const shutDown = stopMode.mode === "down";
   const stopControl = (
     <div className="flex">
       <HelpTarget topic={shutDown ? "action.shutDown" : "action.stop"}>
-        <Button size="sm" variant="outline" className="rounded-r-none" disabled={stopDisabled || stopMode.unavailable} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={() => void cmd.run(stack.id, "stop")}>
+        <Button size="sm" variant="outline" className="rounded-r-none" disabled={locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={lifecycle("stop")}>
           <Square data-icon="inline-start" /> {t(shutDown ? "actions.shutDown" : "actions.stop")}
         </Button>
       </HelpTarget>
@@ -80,7 +84,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>
-            {stopMode.alternates.map((alternate) => <DropdownMenuItem key={alternate} disabled={stopDisabled} title={command.reason} onSelect={() => void cmd.run(stack.id, alternate)}><Square /> {stopText(alternate)}</DropdownMenuItem>)}
+            {stopMode.alternates.map((alternate) => <DropdownMenuItem key={alternate} disabled={!command.available || !!stack.inventory?.stale} title={command.reason} onSelect={() => void cmd.run(stack.id, alternate)}><Square /> {stopText(alternate)}</DropdownMenuItem>)}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -121,7 +125,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           }} />
           {allStopped ? (
             <>
-              <Button size="sm" variant="outline" disabled={busy || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "start")}>
+              <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={lifecycle("start")}>
                 <Play data-icon="inline-start" /> {t("actions.start")}
               </Button>
               {failed && stopControl}
@@ -130,7 +134,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
             <>
               {stopControl}
               <HelpTarget topic="action.restart">
-                <Button size="sm" variant="outline" disabled={busy || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={() => void cmd.run(stack.id, "restart")} className="group">
+                <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={lifecycle("restart")} className="group">
                   <RotateCw data-icon="inline-start" className="spin-on-hover" /> {t("actions.restart")}
                 </Button>
               </HelpTarget>

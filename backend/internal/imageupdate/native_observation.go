@@ -8,6 +8,7 @@ package imageupdate
 
 import (
 	"context"
+	"errors"
 	"github.com/distribution/reference"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -28,6 +29,9 @@ func (s *ImageUpdateService) ResolveLocal(ctx context.Context, ref, platform str
 	return identity.Resolve(ctx, c, img.InspectResponse, platform, nil)
 }
 
+// ErrLocalImage is a successful local classification without a registry candidate.
+var ErrLocalImage = errors.New("local image has no registry source")
+
 // NativeResult carries a native observation with the image config build times
 // of the local image and the candidate.
 type NativeResult struct {
@@ -37,6 +41,7 @@ type NativeResult struct {
 }
 
 func (s *ImageUpdateService) NativeObservation(ctx context.Context, ref, target, platform string) (NativeResult, error) {
+	ctx = s.BeginCheck(ctx)
 	local, err := s.nativeReference(ctx, ref, platform)
 	if err != nil {
 		return NativeResult{}, err
@@ -72,22 +77,20 @@ func (i *ImageUpdateRecord) SetNativeObservation(n identity.NativeObservation) {
 // platform. A moved tag or mixed replica identity cannot borrow a newer image's
 // observation. With no containers, the effective Compose platform is used.
 func (s *ImageUpdateService) NativeServiceObservation(ctx context.Context, ref, target, platform, project, service string) (NativeResult, error) {
-	if s.registryService == nil {
-		return NativeResult{}, imageDTO.Failure("update.check-unavailable", 503)
-	}
+	ctx = s.BeginCheck(ctx)
 	if project == "" {
 		return s.NativeObservation(ctx, ref, target, platform)
 	}
 	c, err := s.dockerClientInternal(ctx)
 	if err != nil {
-		return NativeResult{}, err
+		return NativeResult{}, imageDTO.Neutral(err, "update.check-unavailable", 503)
 	}
 	img, err := c.ImageInspect(ctx, ref)
 	if err != nil {
 		return NativeResult{}, err
 	}
-	if !repositoryEvidence(ref, img.RepoDigests) {
-		return NativeResult{}, imageDTO.Failure("update.check-unavailable", 503)
+	if !identity.RegistrySource(ctx, c, img.InspectResponse, repositoryEvidence(ref, img.RepoDigests)) {
+		return NativeResult{}, ErrLocalImage
 	}
 	listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
@@ -116,6 +119,9 @@ func (s *ImageUpdateService) NativeServiceObservation(ctx context.Context, ref, 
 	}
 	if target == "" {
 		target = ref
+	}
+	if s.registryService == nil {
+		return NativeResult{}, imageDTO.Failure("update.check-unavailable", 503)
 	}
 	next, err := s.registryService.PlatformImage(ctx, target, current.Platform.Registry())
 	if err != nil {
@@ -154,8 +160,8 @@ func (s *ImageUpdateService) nativeReference(ctx context.Context, ref, platform 
 	if e != nil {
 		return identity.LocalImage{}, e
 	}
-	if !repositoryEvidence(ref, img.RepoDigests) {
-		return identity.LocalImage{}, imageDTO.Failure("update.check-unavailable", 503)
+	if !identity.RegistrySource(ctx, c, img.InspectResponse, repositoryEvidence(ref, img.RepoDigests)) {
+		return identity.LocalImage{}, ErrLocalImage
 	}
 	return identity.Resolve(ctx, c, img.InspectResponse, platform, nil)
 }

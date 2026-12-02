@@ -2,7 +2,7 @@
 // Revision: cc93f43359147e8e128b2ac00bcd410c055eb423
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability.
+// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability. M51 #737: only the newest run line; older runs stay in the activity history; activity links in foreground colour for contrast.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -23,6 +23,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CandidateContext, useCandidateContext } from "./candidate-context";
 import { currentProof } from "./candidate-proof";
 import { useCandidates } from "./use-candidates";
+
+// The primary link colour misses 4.5:1 on the dark surface at these sizes; foreground text with an underline keeps it.
+const ACTIVITY_LINK = "text-foreground underline";
 
 export function CandidateState({ state }: { state: CandidateResult["state"] }) {
   const t = useTranslations("security.candidates.states");
@@ -57,12 +60,12 @@ export function CandidateChecks({ host, advisory, children }: { host: string; ad
   };
   // A refresh keeps the shown verdict, offer and an open confirmation.
   return <CandidateContext value={{ data: read.data, unavailable: !!read.error || !read.active, reload: read.reload }}>
-    {advisory && read.active && codeOf(read.error) !== "feature-disabled" && capability.available && <Button size="sm" variant="outline" disabled={busy} onClick={() => void check()}>{t("check")}</Button>}
+    {advisory && read.active && codeOf(read.error) !== "feature-disabled" && capability.available && <Button size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => void check()}>{t("check")}</Button>}
     {advisory && !capability.pending && !capability.available && <p className="text-sm text-muted-foreground">{descriptor.data?.disabledReasonCode === "feature-disabled" ? <CandidateError code="feature-disabled" /> : capability.reason}</p>}
     {!!(error || (read.error && capability.available)) && <Alert><AlertDescription><CandidateError code={error ?? codeOf(read.error)} /></AlertDescription></Alert>}
-    {read.activityId && <Button variant="link" size="sm" onClick={() => openActivity(read.activityId)}>{t("activity")}</Button>}
-    {read.data?.runs.slice(0, 3).map((run) => <p key={run.id} className="text-xs text-muted-foreground">
-      {t(run.trigger)} · <CandidateRunStatus status={run.status} /> · {t("counts", run)} · <Button variant="link" size="sm" onClick={() => openActivity(run.activityId)}>{t("activity")}</Button>
+    {read.activityId && <Button variant="link" size="sm" className={ACTIVITY_LINK} onClick={() => openActivity(read.activityId)}>{t("activity")}</Button>}
+    {read.data?.runs.slice(0, 1).map((run) => <p key={run.id} data-candidate-run className="text-xs text-muted-foreground">
+      {t(run.trigger)} · <CandidateRunStatus status={run.status} /> · {t("counts", run)} · <Button variant="link" size="sm" className={`${ACTIVITY_LINK} h-auto p-0 text-xs`} onClick={() => openActivity(run.activityId)}>{t("activity")}</Button>
     </p>)}
     {children}
   </CandidateContext>;
@@ -146,7 +149,7 @@ function CandidateVerdictContent({ host, occurrence: o, container, update: obser
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("update")}</AlertDialogTitle><AlertDialogDescription className="break-all">{t("confirm", { consumer: stack ? `${container.project ?? container.projectId} / ${container.service}` : container.name, digest: dialog?.digest ?? digest! })}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t("cancel")}</AlertDialogCancel><AlertDialogAction disabled={busy || !verified || !dialog || dialog.digest !== digest} onClick={() => void update()}>{t("confirmAction")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>}
     {error && <p role="alert"><CandidateError code={error} /></p>}
-    {activity && <Button variant="link" size="sm" onClick={() => openActivity(activity.id)}>{t("activity")}</Button>}
+    {activity && <Button variant="link" size="sm" className={ACTIVITY_LINK} onClick={() => openActivity(activity.id)}>{t("activity")}</Button>}
     {!!candidate?.introduces.length && <div><p>{t("introduces")}</p><ul>{candidate.introduces.map((item, i) => <li key={i}>{item.advisory} · {item.package} {item.installed} · {t(`severity.${item.severity.toLowerCase() as "high"}`)}</li>)}</ul></div>}
   </div>;
 }

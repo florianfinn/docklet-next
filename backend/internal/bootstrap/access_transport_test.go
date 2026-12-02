@@ -28,6 +28,7 @@ import (
 	authDTO "github.com/florianfinn/docklet-next/types/auth"
 	"github.com/florianfinn/docklet-next/types/base"
 	"github.com/florianfinn/docklet-next/types/contract"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	userDTO "github.com/florianfinn/docklet-next/types/user"
 	"github.com/florianfinn/docklet-next/types/version"
@@ -53,12 +54,22 @@ type m15Transport struct {
 	reads   atomic.Int32
 	// peerHidden records the peer-names header of the last detail read.
 	peerHidden atomic.Value
+	// vulnHidden records the vulnerabilities-hidden header of the last detail read.
+	vulnHidden atomic.Value
 	// detailFailure makes the detail read answer with this agent code.
 	detailFailure atomic.Value
 	// wsQuery records the raw query of the last stream the agent received.
 	wsQuery atomic.Value
 	// baselineBody is the agent's exact baseline response.
 	baselineBody atomic.Value
+	// inventory, when set, serves container and image reads with real agent handlers.
+	inventory atomic.Pointer[http.Handler]
+	// listFailure makes the project list answer like an unavailable agent.
+	listFailure atomic.Bool
+	// discovered adds a runtime-only stack row with advice to the project list.
+	discovered atomic.Bool
+	// overlay, when set, is the hub's origin overlay for container inventory.
+	overlay atomic.Pointer[func(context.Context, string, []byte) ([]byte, error)]
 }
 
 // A named handler keeps the transport fixture independent of Echo context internals.
@@ -78,6 +89,10 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 		}
 		require.Empty(t, r.Header.Get("Cookie"))
 		require.Empty(t, r.Header.Get("Authorization"))
+		if inventory := x.inventory.Load(); inventory != nil && (strings.HasPrefix(r.URL.Path, "/api/environments/0/containers") || strings.HasPrefix(r.URL.Path, "/api/environments/0/images")) {
+			(*inventory).ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/api/app-version" {
 			_ = json.NewEncoder(w).Encode(version.Info{AgentContractVersion: contract.AgentHubVersion, AgentContractFingerprint: contract.AgentHubFingerprint})
 			return
@@ -96,11 +111,24 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 			return
 		}
 		if r.URL.Path == "/api/environments/0/projects" {
-			_ = json.NewEncoder(w).Encode(base.Paginated[projectDTO.Details]{Success: true, Data: []projectDTO.Details{{ID: "foreign", Name: "Alpha"}, {ID: "project-uuid", Name: "Zebra", ComposeNamePeers: []string{"foreign-private-name"}}}})
+			advised := &imageDTO.UpdateInfo{State: "local", RebuildAdvice: &imageDTO.RebuildAdvice{ImageID: "sha256:advised", FindingCount: 3, HighestSeverity: "CRITICAL"}}
+			updates := &projectDTO.UpdateInfo{Status: "up_to_date", ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{"web": {ImageRef: "example-app:latest", UpdateInfo: advised}}}
+			if x.listFailure.Load() {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(503)
+				_, _ = w.Write([]byte(`{"success":false,"code":"agent.unavailable"}`))
+				return
+			}
+			rows := []projectDTO.Details{{ID: "foreign", Name: "Alpha"}, {ID: "project-uuid", Name: "Zebra", ComposeNamePeers: []string{"foreign-private-name"}, UpdateInfo: updates}}
+			if x.discovered.Load() {
+				rows = append(rows, projectDTO.Details{ID: "compose:runtime-only", Name: "runtime-only", IsDiscovered: true, UpdateInfo: updates})
+			}
+			_ = json.NewEncoder(w).Encode(base.Paginated[projectDTO.Details]{Success: true, Data: rows})
 			return
 		}
 		if r.URL.Path == "/api/environments/0/projects/project-uuid" {
 			x.peerHidden.Store(r.Header.Get(middleware.HeaderPeerNamesHidden))
+			x.vulnHidden.Store(r.Header.Get(middleware.HeaderVulnerabilitiesHidden))
 			if code, _ := x.detailFailure.Load().(string); code != "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(503)
@@ -110,6 +138,10 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 			detail := projectDTO.Details{ID: "project-uuid", Name: "Zebra"}
 			if r.Header.Get(middleware.HeaderPeerNamesHidden) != "1" {
 				detail.ComposeNamePeers = []string{"foreign-private-name"}
+			}
+			// A v29 agent honours the marker like its producers do.
+			if r.Header.Get(middleware.HeaderVulnerabilitiesHidden) != "1" {
+				detail.UpdateInfo = &projectDTO.UpdateInfo{Status: "up_to_date", ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{"web": {ImageRef: "example-app:latest", UpdateInfo: &imageDTO.UpdateInfo{State: "local", RebuildAdvice: &imageDTO.RebuildAdvice{ImageID: "sha256:advised", FindingCount: 3, HighestSeverity: "CRITICAL"}}}}}
 			}
 			_ = json.NewEncoder(w).Encode(base.ApiResponse[projectDTO.Details]{Success: true, Data: detail})
 			return
@@ -207,7 +239,12 @@ func newM15Transport(t *testing.T, mode string) *m15Transport {
 	matcher.CollectFromHumaAPI(api.SetupAPIForSpec())
 	ws.AddProxiedPermissions(matcher)
 	authMiddleware := auth.NewAuthMiddleware(f.svc, f.cfg).WithApiKeyValidator(f.keys).WithPermissionResolver(f.roles)
-	router.Use(middleware.NewEnvProxyMiddlewareWithParamAndRegistry("0", "id", func(context.Context, string) (string, *string, bool, error) { return endpoint, &token, true, nil }, createAuthValidatorInternal(deps), matcher, registry, middleware.WebSocketOriginValidator(f.cfg, authMiddleware.ValidateNonCookieCredential), middleware.EnvironmentProxySecurity{Snapshots: hosts.ReadSnapshots(), VulnerabilityEnabled: func(context.Context) bool { return true }, VulnerabilityIgnoreUnfixed: func() bool { return false }}))
+	router.Use(middleware.NewEnvProxyMiddlewareWithParamAndRegistry("0", "id", func(context.Context, string) (string, *string, bool, error) { return endpoint, &token, true, nil }, createAuthValidatorInternal(deps), matcher, registry, middleware.WebSocketOriginValidator(f.cfg, authMiddleware.ValidateNonCookieCredential), middleware.EnvironmentProxySecurity{Snapshots: hosts.ReadSnapshots(), VulnerabilityEnabled: func(context.Context) bool { return true }, VulnerabilityIgnoreUnfixed: func() bool { return false }, OriginOverlay: func(ctx context.Context, host string, body []byte) ([]byte, error) {
+		if overlay := x.overlay.Load(); overlay != nil {
+			return (*overlay)(ctx, host, body)
+		}
+		return body, nil
+	}}))
 	router.Any("/api/environments/:id/*", func(c *echo.Context) error { return c.NoContent(599) })
 	x.hub = &echoRouterForM15{router}
 	return x
@@ -290,6 +327,56 @@ func TestPeerNamesHiddenForAssignedUsersRealDirectAndEdge(t *testing.T) {
 		})
 	}
 }
+
+// Rebuild advice is vulnerability data: an assigned user (no vulnerabilities:read)
+// is marked to the agent on Direct and Edge, and a client value never rides through.
+func TestVulnerabilitiesHiddenMarkerRealDirectAndEdge(t *testing.T) {
+	for _, mode := range []string{"direct", "edge"} {
+		t.Run(mode, func(t *testing.T) {
+			x := newM15Transport(t, mode)
+			f := x.fixture
+			u, err := f.users.CreateUser(t.Context(), &user.User{Username: "viewer"})
+			require.NoError(t, err)
+			require.NoError(t, f.users.SetAppAssignments(t.Context(), u.ID, []userDTO.AppAssignment{{EnvironmentID: "example", ProjectID: "project-uuid", Level: "restricted"}}))
+			tokens, err := f.svc.CompleteLogin(t.Context(), u, authDTO.SessionMeta{}, "local")
+			require.NoError(t, err)
+			request := func(browserToken string) string {
+				r := httptest.NewRequest("GET", "/api/environments/example/projects/project-uuid", nil)
+				r.Header.Set(middleware.HeaderVulnerabilitiesHidden, "spoofed")
+				r.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: browserToken})
+				w := httptest.NewRecorder()
+				x.hub.ServeHTTP(w, r)
+				require.Equal(t, 200, w.Code)
+				return w.Body.String()
+			}
+			request(tokens.BrowserToken)
+			require.Equal(t, "1", x.vulnHidden.Load())
+			// The assigned-stack list is filtered on the hub from agent-produced rows.
+			list := func(browserToken string) string {
+				r := httptest.NewRequest("GET", "/api/environments/example/projects?limit=5", nil)
+				r.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: browserToken})
+				w := httptest.NewRecorder()
+				x.hub.ServeHTTP(w, r)
+				require.Equal(t, 200, w.Code)
+				return w.Body.String()
+			}
+			require.Contains(t, list(f.tokens.BrowserToken), "rebuildAdvice", "precondition: the agent row carries advice")
+			assigned := list(tokens.BrowserToken)
+			require.Contains(t, assigned, "project-uuid")
+			require.NotContains(t, assigned, "rebuildAdvice")
+			// Live detail reads, then replays while the agent is unavailable.
+			require.NotContains(t, request(tokens.BrowserToken), "rebuildAdvice")
+			require.Contains(t, request(f.tokens.BrowserToken), "rebuildAdvice")
+			x.detailFailure.Store("agent.unavailable")
+			t.Cleanup(func() { x.detailFailure.Store("") })
+			require.NotContains(t, request(tokens.BrowserToken), "rebuildAdvice", "a restricted replay never serves the administrator snapshot")
+			require.Contains(t, request(f.tokens.BrowserToken), "rebuildAdvice", "the administrator replay keeps its own snapshot")
+			request(f.tokens.BrowserToken)
+			require.Equal(t, "", x.vulnHidden.Load(), "administrators see advice; a client value never rides through")
+		})
+	}
+}
+
 func TestUserListKeepsAdministratorSnapshotConcurrent(t *testing.T) {
 	x := newM15Transport(t, "direct")
 	f := x.fixture

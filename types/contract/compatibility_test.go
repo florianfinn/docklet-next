@@ -71,3 +71,17 @@ func TestAttributionContractPreservesReleasedV26(t *testing.T) {
 	require.False(t, AgentCompatible(26, "different"))
 	require.False(t, ModuleCompatible(26, AgentHubFingerprint))
 }
+
+func TestBindingPathContractPreservesReleasedV27(t *testing.T) {
+	require.True(t, AgentCompatible(27, AgentHubV27Fingerprint))
+	require.True(t, ModuleCompatible(27, AgentHubV27Fingerprint))
+	require.False(t, AgentCompatible(27, "different"))
+	require.False(t, ModuleCompatible(27, AgentHubFingerprint))
+}
+
+func TestRebuildAdviceContractPreservesReleasedV28(t *testing.T) {
+	require.True(t, AgentCompatible(28, AgentHubV28Fingerprint))
+	require.True(t, ModuleCompatible(28, AgentHubV28Fingerprint))
+	require.False(t, AgentCompatible(28, "different"))
+	require.False(t, ModuleCompatible(28, AgentHubFingerprint))
+}

@@ -187,6 +187,10 @@ type RuntimeService struct {
 	// ImageManifestDescriptor proves the container's platform for shared-index update checks.
 	ImageManifestDescriptor *ocispec.Descriptor `json:"-"`
 
+	// ImageIdentityMixed marks a collapsed entry whose replicas run different image IDs
+	// or platforms; image-specific rebuild advice then does not apply (#736).
+	ImageIdentityMixed bool `json:"-"`
+
 	// Name is the service name from the compose file.
 	//
 	// Required: true
@@ -674,4 +678,32 @@ type ImagePullRequest struct {
 	//
 	// Required: false
 	Credentials []containerregistry.Credential `json:"credentials,omitempty"`
+}
+
+// WithoutRebuildAdvice returns a copy without vulnerability-derived rebuild advice
+// for callers lacking vulnerabilities:read; the receiver is never modified.
+func (u *UpdateInfo) WithoutRebuildAdvice() *UpdateInfo {
+	if u == nil {
+		return nil
+	}
+	copied := *u
+	if u.ServiceUpdates != nil {
+		copied.ServiceUpdates = make(map[string]ServiceUpdateInfo, len(u.ServiceUpdates))
+		for name, entry := range u.ServiceUpdates {
+			if entry.UpdateInfo != nil && entry.UpdateInfo.RebuildAdvice != nil {
+				info := *entry.UpdateInfo
+				info.RebuildAdvice = nil
+				entry.UpdateInfo = &info
+			}
+			copied.ServiceUpdates[name] = entry
+		}
+	}
+	if u.UpdateInfoByRef != nil {
+		copied.UpdateInfoByRef = make(map[string]imagetypes.UpdateInfo, len(u.UpdateInfoByRef))
+		for ref, info := range u.UpdateInfoByRef {
+			info.RebuildAdvice = nil
+			copied.UpdateInfoByRef[ref] = info
+		}
+	}
+	return &copied
 }

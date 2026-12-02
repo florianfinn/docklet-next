@@ -161,7 +161,7 @@ func qualifiedCreated(ctx context.Context, c *client.Client, id string, p Platfo
 }
 
 func daemonPlatform(ctx context.Context, c *client.Client, img image.InspectResponse) (Platform, error) {
-	info, e := c.Info(ctx, client.InfoOptions{})
+	info, e := operationInfo(ctx, c)
 	if e != nil {
 		return Platform{}, unavailable()
 	}

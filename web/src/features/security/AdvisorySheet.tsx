@@ -2,8 +2,9 @@
 // Revision: 2c49b8db789d39b644e27a85a09e277707b4fe12
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original URL-owned detail sheet with explicit invoking-row focus restoration. M21 #437: advisory detail.
+// Deviations: Original URL-owned detail sheet with explicit invoking-row focus restoration. M21 #437: advisory detail. M51 #737: compact header with page link icon, no horizontal overflow.
 
+import { Maximize2 } from "lucide-react";
 import { useEffect, useRef, type RefObject } from "react";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
@@ -21,17 +22,19 @@ export function AdvisorySheet({ finding, selected, hostIds, hosts, origin, onClo
   useEffect(() => { if (finding) lastFinding.current = finding; }, [finding]);
   const label = finding ? advisoryLabel(finding) : "";
   return <Sheet open={!!finding} onOpenChange={(open) => { if (!open) onClose(); }}>
-    <SheetContent className="w-full overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={(event) => {
+    <SheetContent className="w-full overflow-x-hidden overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={(event) => {
       event.preventDefault();
       const target = origin.current?.isConnected ? origin.current : document.querySelector<HTMLElement>(`[data-advisory-key="${lastFinding.current && /^[A-Za-z0-9_-]+$/.test(lastFinding.current) ? lastFinding.current : ""}"]`) ?? document.querySelector<HTMLElement>("[data-slot=security-table]");
       target?.focus({ preventScroll: true });
     }}>
-      <SheetHeader>
-        <SheetTitle>{label || t("detail.title")}</SheetTitle>
-        <SheetDescription>{hostIds.length ? t("detail.scopeSelected", { hosts: hostIds.map((id) => hosts.get(id)?.name ?? id).join(", ") }) : t("detail.scopeAll")}</SheetDescription>
-        {finding && label && <Button asChild variant="outline" size="sm"><Link to={`/security/vulnerabilities/${finding}${selected ? `?occ=${selected}` : ""}`}>{t("detail.openPage")}</Link></Button>}
+      <SheetHeader className="min-w-0 pr-12">
+        <div className="flex min-w-0 items-center gap-1">
+          <SheetTitle className="min-w-0 font-mono text-base [overflow-wrap:anywhere]">{label || t("detail.title")}</SheetTitle>
+          {finding && label && <Button asChild variant="ghost" size="icon" className="size-7 shrink-0"><Link to={`/security/vulnerabilities/${finding}${selected ? `?occ=${selected}` : ""}`} aria-label={t("detail.openPage")} title={t("detail.openPage")}><Maximize2 aria-hidden /></Link></Button>}
+        </div>
+        <SheetDescription className="text-xs">{hostIds.length ? t("detail.scopeSelected", { hosts: hostIds.map((id) => hosts.get(id)?.name ?? id).join(", ") }) : t("detail.scopeAll")}</SheetDescription>
       </SheetHeader>
-      <div className="px-4 pb-6"><AdvisoryContent {...detail} hosts={hosts} selected={selected} onRetry={detail.reload} /></div>
+      <div className="min-w-0 px-4 pb-6"><AdvisoryContent {...detail} hosts={hosts} selected={selected} onRetry={detail.reload} /></div>
     </SheetContent>
   </Sheet>;
 }

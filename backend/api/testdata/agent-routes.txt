@@ -30,6 +30,7 @@ GET /environments/{id}/diagnostics/actors
 GET /environments/{id}/history/sample
 GET /environments/{id}/image-updates/by-refs
 GET /environments/{id}/image-updates/check
+GET /environments/{id}/image-updates/check-local
 GET /environments/{id}/image-updates/check/{imageId}
 GET /environments/{id}/image-updates/summary
 GET /environments/{id}/images
