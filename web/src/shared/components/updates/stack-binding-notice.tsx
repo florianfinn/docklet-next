@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original contract-gated read-only binding explanations.
+// Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions.
 
 import { useQuery } from "@tanstack/react-query";
 import { useAdapter } from "@/data/use-adapter";
@@ -12,6 +12,7 @@ import { splitInventoryId } from "@/data/http/inventory-mapping";
 import { hasUpdate } from "@/domain/updates";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { BindingRefusal } from "./binding-refusal";
+import { useBindingText } from "./binding-text";
 
 /** Bindings that refuse a selection: project scope, the selected service, or for
  * the whole stack only services with a pending update (the server skips the rest).
@@ -42,4 +43,16 @@ export function StackBindingNotice({ stackId, enabled = true }: { stackId: strin
   if (!enabled) return null;
   // Every current binding is explained, also for a service the update leaves out (#594).
   return <>{eligibility.bindings.map((binding, index) => <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
+}
+
+/** Why an update of the selection ("*" = whole stack, else one service) is not
+ * offered, for action surfaces that hide their update button; undefined when offered. */
+export function useStackUpdateBlock(stackId: string, enabled = true) {
+  const eligibility = useStackEligibility(stackId, enabled), text = useBindingText();
+  const reason = (selection: string) => {
+    if (selection === "*" && !eligibility.blocksAll) return undefined;
+    const blocking = blockingBindings(eligibility.bindings, selection, eligibility.updatable);
+    return blocking.length > 0 ? blocking.map(text).join(" ") : undefined;
+  };
+  return { checking: eligibility.checking, reason };
 }

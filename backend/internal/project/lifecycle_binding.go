@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Only inputs outside the projects directory refuse.
 
 package project
 
@@ -243,7 +243,9 @@ func outsideMergeKey(key *yaml.Node) bool {
 // profiles is the loader's COMPOSE_PROFILES selection; narrow reports that the
 // primary file alone is loaded, so profiles and references may narrow the scan.
 // A document whose aliases exceed the walk's bounds is refused as unparsable.
-func outsideBindingInput(document *yaml.Node, projectPath string, profiles []string, narrow bool) (string, bool, error) {
+// Only a path outside the projects directory (root) counts: one beside the stack
+// inside root is captured read-only by its hash.
+func outsideBindingInput(document *yaml.Node, root, projectPath string, profiles []string, narrow bool) (string, bool, error) {
 	if !narrow {
 		profiles = []string{"*"}
 	}
@@ -256,8 +258,7 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(projectPath, path)
 		}
-		rel, err := filepath.Rel(projectPath, path)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		if !lifecyclePathWithin(root, path) {
 			found = value
 			return true
 		}

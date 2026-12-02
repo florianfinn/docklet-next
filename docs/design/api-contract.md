@@ -449,6 +449,10 @@ inputs may carry interpolated values or host translations, so they stay
 unnamed. The UI names the input and otherwise keeps the generic text. The minimum
 agent contract remains 18; historical v27 manifest bytes remain frozen.
 
+Without a contract change, `outside-project` later narrowed to inputs outside
+the projects directory; files beside the stack inside it are hash-only lifecycle
+inputs (see stack-env-and-peers.md). Older agents keep refusing them.
+
 ## Rebuild advice (v29)
 
 Contract v29 adds an optional `rebuildAdvice` object to `ImageUpdateInfo`:

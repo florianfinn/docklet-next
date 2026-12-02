@@ -2,14 +2,14 @@
 // Revision: 13a7ac760fa7be93eef992a9af0160a821915fd9cb12f70aff53cdbc187fe339
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details.
+// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details. Refused updates show their reason as a warning.
 
 import { UpdateSplitButton } from "./update-split-button";
 import { useIsUser } from "@/data/use-principal";
 import type { ResourceRef } from "@/data/capability";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
-import { ArrowRight, Box, KeyRound, RefreshCw } from "lucide-react";
+import { ArrowRight, Box, KeyRound, RefreshCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
@@ -155,6 +155,10 @@ function VersionRow({ label, image, stamp, other, tone, latest, build, plain }: 
   );
 }
 
+function BlockedReason({ reason }: { reason: string }) {
+  return <p role="status" className="flex items-start gap-1.5 text-xs text-warning"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{reason}</p>;
+}
+
 function Footer({ actions, pending }: { actions: UpdateActions; pending: boolean }) {
   if (!actions.onUpdate && !actions.onRecheck && !actions.blockedReason) return null;
   return <ActionFooter actions={actions} pending={pending} />;
@@ -163,7 +167,7 @@ function Footer({ actions, pending }: { actions: UpdateActions; pending: boolean
 function ActionFooter({ actions, pending }: { actions: UpdateActions; pending: boolean }) {
   const adapter = useAdapter(), t = useTranslations("common.updates");
   const user = useIsUser();
-  if (adapter.kind === "http" && !user && actions.blockedReason) return <p role="status" className="p-3 text-xs text-muted-foreground">{actions.blockedReason}</p>;
+  if (adapter.kind === "http" && !user && actions.blockedReason) return <div className="p-3"><BlockedReason reason={actions.blockedReason} /></div>;
   if (adapter.kind === "http" && !user) return pending && actions.onUpdate ? <div className="p-3">{actions.onUpdateChecked ? <UpdateSplitButton label={actions.updateLabel ?? t("actionUpdateStack")} disabled={actions.busy} onUpdate={actions.onUpdate} onChecked={actions.onUpdateChecked} /> : <Button size="sm" onClick={actions.onUpdate}>{actions.updateLabel ?? t("actionUpdateStack")}</Button>}</div> : null;
   return <DemoActionFooter actions={actions} pending={pending} />;
 }
@@ -180,7 +184,7 @@ function DemoActionFooter({ actions, pending }: { actions: UpdateActions; pendin
           {actions.updateLabel ?? t(actions.updateOperation === "installStackUpdates" ? "actionUpdateStack" : "actionUpdateContainer")}
         </Button>
       )}
-      {actions.blockedReason && <p className="text-center text-xs text-muted-foreground">{actions.blockedReason}</p>}
+      {actions.blockedReason && <BlockedReason reason={actions.blockedReason} />}
       {actions.onRecheck && (
         <Button size="sm" variant={pending ? "ghost" : "secondary"} className="group w-full" onClick={actions.onRecheck} disabled={actions.busy || !check.available} title={check.reason}>
           <RefreshCw data-icon="inline-start" className="spin-on-hover" />

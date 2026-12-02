@@ -157,6 +157,20 @@ Docklet keeps only the checks that protect the action's own target.
   - Old snapshots without `External` decode as an empty list and so differ from
     a recorded selection. Deploying once captures the new baseline. No
     migration is needed because the payload is versionless encrypted JSON.
+- **Files beside the stack.** A Compose file may read an `env_file`, `configs`
+  or `secrets` file outside its own directory but inside the projects
+  directory, for example `env_file: ../.env` when the Compose file lives in a
+  subfolder of a repository checkout. Lifecycle snapshots record such a file
+  with its SHA-256 in a separate `Outside` list (no content), read confined to
+  the projects directory, so a symlink out of it still refuses.
+  - It follows the recorded-file rules above: never writable, bound into
+    `SavedRevision` only when non-empty (old payloads keep their hash), checked
+    fresh before every effect, `update.config-drift` for a changed baseline and
+    `update.target-changed` for a restore or recovery after it changed.
+  - The `outside-project` refusal now means outside the projects directory
+    only (absolute paths elsewhere, or `..` past the projects directory).
+  - A separate list keeps the two sources apart: a recorded file whose label
+    disappears must still differ from the fresh inputs.
 - **After `down`.** The containers and their labels are gone. The stack falls
   back to its own files and may show "required variable missing" again. This is
   a documented limit (AUTO-4).

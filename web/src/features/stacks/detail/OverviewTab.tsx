@@ -27,6 +27,7 @@ import { LabelEditor } from "../editor/fields";
 import { allLabels } from "../overview/stack-filters";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 import { ServicesCard } from "./ServicesCard";
+import { useStackBlockedReason } from "./use-stack-blocked-reason";
 import { StackHistory } from "@/shared/history/HistorySection";
 
 export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | undefined }) {
@@ -40,6 +41,7 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
   const stacks = useStacks();
   const unhealthy = stack.services.filter((s) => s.health === "unhealthy").map((s) => s.name);
   const busy = !!stack.busyActionId;
+  const blockedReason = useStackBlockedReason(stack)();
   const updateTimes = useStackUpdateTimes(stack);
   const autoRef = useRef<HTMLDivElement>(null);
   useHashFocus(AUTO_UPDATE_ANCHOR, autoRef);
@@ -80,7 +82,7 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
         </Card>
 
         <Card className="gap-0 overflow-hidden py-0">
-          <StackUpdatePanel services={stack.services} times={updateTimes} actions={{ onUpdate: () => void cmd.installUpdates(stack.id), onUpdateChecked: () => void cmd.installUpdates(stack.id, undefined, true), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
+          <StackUpdatePanel services={stack.services} times={updateTimes} actions={{ blockedReason, onUpdate: () => void cmd.installUpdates(stack.id), onUpdateChecked: () => void cmd.installUpdates(stack.id, undefined, true), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
           <div ref={autoRef} id={AUTO_UPDATE_ANCHOR} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-2 border-t p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
             <div className="flex items-center gap-2 text-sm font-medium">
               <CalendarClock className="size-4 text-muted-foreground" aria-hidden />

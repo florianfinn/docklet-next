@@ -82,6 +82,9 @@ type Snapshot struct {
 	AutoExcluded                                                   bool `json:"-"`
 	TargetID, TargetIdentity, RegistrationID, RunID, SavedRevision string
 	External                                                       []ExternalInput `json:",omitempty"`
+	// Outside lists files inside the projects directory but beside the stack
+	// directory by hash only; lifecycle operations never write them.
+	Outside []ExternalInput `json:",omitempty"`
 	Files                                                          []File
 	Model                                                          *compose.Project
 	Services                                                       map[string]ServiceImage
