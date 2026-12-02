@@ -236,33 +236,56 @@ until they are updated:
 Image update rows that an earlier release overwrote with another platform's
 check keep that platform until the next check rewrites them.
 
-Upgrading to 1.13.0: there is no migration and no new environment variable; hub
-and agent databases stay at schema 10. Still back up the hub database and, with
-each agent stopped, copy the host directory mounted as its `/app/data` before
-upgrading. Going back to 1.12.0 means restoring those copies with the 1.12.0
-images; this rollback path was not tested. The agent contract moves from 27 to
-29 in two additive steps and the minimum stays 18: contract 28 names the Compose
-input behind an `outside-project` update refusal, and contract 29 adds rebuild
-advice for local images whose latest completed scan has fixable High, Critical
-or known-exploited findings. Rebuild advice is a recommendation only; it never
-counts as an update and offers no update, pull or patch action. The release
-default tools helper stays `docklet-tools` 0.3.0.
+Upgrading to 1.13.0: 1.13.0 adds no migration and no environment variable
+since 1.12.0, so hub and agent databases already on 1.12.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.12.0, the conservative path is to restore those copies with the 1.12.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested.
+
+The agent contract moves from 27 to 29 in two additive steps and the minimum
+stays 18:
+- Contract 28 lets an `outside-project` update refusal name the literal
+  `env_file`, `configs.file` or `secrets.file` path written in the Compose file,
+  up to 512 bytes. Resolved inputs, longer paths and older agents keep the
+  generic text.
+- Contract 29 adds rebuild advice to local images. It appears only while
+  vulnerability management is enabled, for users who may read
+  vulnerabilities, when the image's latest completed scan has fixable, not
+  ignored High or Critical findings, or known-exploited ones while threat
+  intelligence is enabled. Stack service advice also needs a checked-local
+  observation of the running image. Rebuild advice is a recommendation only;
+  it never counts as an update and offers no update, pull or patch action.
+
+The release default tools helper stays `docklet-tools` 0.3.0.
 
 Update the hub first, then update every agent to 1.13.0 with "Update
 everything" or **Update agent**; a manual or custom installation follows
 [Upgrade manually](#upgrade-manually). Agents on 1.6.0 to 1.12.0 keep working;
 until they are updated:
-- their hosts show local images as plain "Local" without rebuild advice, and
-  the hub never sends them the local-only image check, so untracked Compose
-  images on those hosts get no local observation;
-- an `outside-project` update refusal on their hosts keeps the generic text
-  without the Compose input;
+- their hosts show local images as plain "Local" without rebuild advice;
+- they record no local observation for managed build-only Compose services
+  under Docklet's build tag, and the hub never sends them the new local-only
+  host check, so untracked Compose images on those hosts get no local
+  observation either;
+- an `outside-project` update refusal on their hosts never names the Compose
+  input;
 - their `outside-project` pre-scan still refuses updates because of `env_file`
   entries in unused `x-*` blocks, services in inactive profiles, and top-level
   `configs` or `secrets` files no active service uses;
-- on a containerd image store, their built or loaded images keep the earlier
-  classification instead of `local`, and they miss the retry after a transient
-  daemon `Info` failure.
+- on a containerd image store with Docker API 1.53 or later, they keep the
+  previous classification rule for built or loaded images instead of using the
+  missing pull identity as local provenance, and they miss the retry after a
+  transient daemon `Info` failure.
+
+Updated agents narrow the `outside-project` pre-scan by profiles and resource
+references only when the primary Compose file alone is loaded and can be read
+literally. With an override file, a `COMPOSE_FILE` selection, interpolated
+references or YAML the scan cannot narrow safely, the scan stays conservative
+and can still refuse.
 
 Hub-side changes need no agent update: the stack Start, Stop and Restart
 actions stay locked until the stack read after a settled run, the vulnerability
