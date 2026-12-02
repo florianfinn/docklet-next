@@ -30,7 +30,8 @@ import (
 
 // absenceDockerServer answers container lists with the containers matching every label filter, as
 // the daemon does, so a list scoped to one Compose name cannot see another name's containers.
-// failGlobal fails only the unscoped Compose list (label key without value).
+// failGlobal fails only the unscoped Compose list (label key without value). A container labelled
+// example.hidden-from-ps appears only in the unscoped list, as one created between both reads would.
 func absenceDockerServer(t *testing.T, containers []container.Summary, failScoped, failGlobal bool) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +56,7 @@ func absenceDockerServer(t *testing.T, containers []container.Summary, failScope
 			}
 			matched := []container.Summary{}
 			for _, c := range containers {
-				ok := true
+				ok := !scoped || c.Labels["example.hidden-from-ps"] == ""
 				for label := range filters["label"] {
 					key, value, hasValue := strings.Cut(label, "=")
 					actual, present := c.Labels[key]
@@ -186,6 +187,15 @@ func TestRuntimeDetailConfirmedAbsence(t *testing.T) {
 		runAbsenceCase(t, absenceCase{compose: absenceTwoServices, failGlobal: true,
 			containers: func(path string) []container.Summary {
 				return []container.Summary{composeContainer("c-app", "alpha", "app", path, container.StateRunning)}
+			},
+			want: map[string]string{"app": "running", "db": "stopped"}})
+	})
+	t.Run("container appears only in the absence list", func(t *testing.T) {
+		runAbsenceCase(t, absenceCase{compose: absenceTwoServices,
+			containers: func(path string) []container.Summary {
+				late := composeContainer("c-late", "alpha", "db", path, container.StateCreated)
+				late.Labels["example.hidden-from-ps"] = "true"
+				return []container.Summary{composeContainer("c-app", "alpha", "app", path, container.StateRunning), late}
 			},
 			want: map[string]string{"app": "running", "db": "stopped"}})
 	})

@@ -111,9 +111,9 @@ func (s *Service) ComposeServices(
 		slog.ErrorContext(ctx, "compose ps error", "projectName", composeProject.Name, "error", err)
 		return nil, fmt.Errorf("failed to get compose services status: %w", err)
 	}
-	// Compose ps omits image IDs, so one container list supplies them; a listing
-	// failure only leaves image-level checks unmatched.
-	// The same list proves that a service without a Ps container has none at all.
+	// Compose ps omits image IDs, so one container list supplies them. The same
+	// list proves that a service without a ps container has none at all; when it
+	// fails, image-level checks stay unmatched and such services stay unresolved.
 	imageIDs := make(map[string]string)
 	imageRefs := make(map[string]string)
 	descriptors := make(map[string]*ocispec.Descriptor)
