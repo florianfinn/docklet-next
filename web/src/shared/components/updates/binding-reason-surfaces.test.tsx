@@ -5,6 +5,7 @@
 // Deviations: Original regressions: update actions name the concrete binding reason; the dialog shows it once as a warning.
 
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
@@ -19,7 +20,7 @@ import { useStackUpdateBlock } from "./stack-binding-notice";
 const de = catalogs.de;
 const outside: ImageBinding = { scope: "project", reason: "outside-project", path: "/srv/elsewhere/app.env" };
 
-async function refusedStack(binding: { project?: ImageBinding; db?: ImageBinding }) {
+async function refusedStack(binding: { project?: ImageBinding; db?: ImageBinding }, appPending = false) {
   const f = updateFixture(); await f.adapter.getCurrentUser();
   const demo = createDemoAdapter(), host = (await demo.listHosts())[0]!;
   host.id = "direct"; host.componentVersion = { ...host.componentVersion, agentContractVersion: 23 } as NonNullable<typeof host.componentVersion>;
@@ -27,7 +28,7 @@ async function refusedStack(binding: { project?: ImageBinding; db?: ImageBinding
   const detail = await demo.getStack((await demo.listStacks())[0]!.id), template = detail.services[0]!;
   const current = { state: "current", current: { tag: "1.0.0" }, checkedAt: "2026-11-24T00:00:00Z", registry: "registry.example.com" } as unknown as typeof template.update;
   const version = { state: "version", current: { tag: "1.0.0" }, latest: { tag: "1.1.0" }, level: "minor", checkedAt: "2026-11-24T00:00:00Z", registry: "registry.example.com" } as unknown as typeof template.update;
-  detail.id = "direct~project"; detail.services = [{ ...template, name: "app", update: current }, { ...template, name: "db", update: version }];
+  detail.id = "direct~project"; detail.services = [{ ...template, name: "app", update: appPending ? version : current }, { ...template, name: "db", update: version }];
   f.adapter.getStack = async () => detail;
   f.adapter.getUpdateEligibility = async () => binding.project ? { project: binding.project, services: [] } : { services: [{ service: "app", eligible: true }, { service: "db", eligible: false, binding: binding.db! }] };
   // The baseline read refuses with the same binding as the eligibility read.
@@ -75,4 +76,26 @@ it("formats a binding refusal error with its reason instead of the generic code 
   const text = (await screen.findByTestId("text")).textContent ?? "";
   expect(text.includes("/srv/elsewhere/app.env")).toBe(true);
   expect(text === de.containers.updateCheck.generic).toBe(false);
+});
+
+// Review R1-08: the whole-stack action follows the dialog's rule; the eligible service keeps its own action.
+it("refuses the whole stack when one of two pending services is refused", async () => {
+  const f = await refusedStack({ db: { scope: "service", service: "db", reason: "digest-pinned" } }, true);
+  renderWithApp(<Reasons />, f.adapter);
+  await waitFor(() => expect(screen.getByTestId("stack").textContent?.startsWith("Update nicht angeboten:")).toBe(true));
+  expect(screen.getByTestId("app").textContent).toBe("offered");
+});
+
+// Review R1-09: a refusal returned by the submit shows one warning, not a second error line.
+it("shows a submit refusal once", async () => {
+  const f = await refusedStack({ db: { scope: "service", service: "db", reason: "digest-pinned" } }, true);
+  const refusal: ImageBinding = { scope: "service", service: "app", reason: "variable-reference", variable: "APP_TAG" };
+  f.adapter.installStackUpdates = async () => { throw new AdapterOutcomeError({ kind: "error", code: "update.image-binding-unsupported", status: 409, binding: refusal }); };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" services={["app"]} onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const button = dialog.getByRole("button", { name: de.common.stackUpdates.update });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  await userEvent.click(button);
+  await waitFor(() => expect(dialog.queryAllByText(/APP_TAG/).length).toBe(1));
+  expect(dialog.queryByRole("alert")?.textContent?.includes("APP_TAG") === true).toBe(false);
 });

@@ -2,7 +2,7 @@
 // Revision: 5e9ccaf032b1101b949f0ccbcb9dfd73b9541f9d
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Original regressions for hash-only inputs beside the stack directory inside the projects directory.
+// Deviations: Original regressions for hash-only inputs beside the stack directory inside the projects directory; review R1 fixes.
 
 package project
 
@@ -13,7 +13,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/compose-spec/compose-go/v2/loader"
+	compose "github.com/compose-spec/compose-go/v2/types"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/florianfinn/docklet-next/types/user"
 	"github.com/google/uuid"
@@ -159,4 +164,79 @@ func TestBesideStackSymlinkOutOfRootRefuses(t *testing.T) {
 	if err == nil {
 		require.False(t, eligibility.Project == nil && len(eligibility.Services) == 1 && eligibility.Services[0].Eligible, "a symlink out of the projects directory must not be eligible")
 	}
+}
+
+// Review R1-04: a failed restore whose point reads other beside-stack files than
+// the pre-attempt configuration still recovers while every file is unchanged.
+func TestBesideStackRecoveryAcrossDifferentInputs(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx, _, saved, _ := besideLifecycle(t, f)
+	run := uuid.NewString()
+	saved.RunID = run
+	point, err := f.service.lifecycleStore().Prepare(ctx, saved, run, "", "settled")
+	require.NoError(t, err)
+	require.NoError(t, f.service.lifecyclePinPoint(ctx, point, saved))
+	// The attempt wrote a configuration that reads another beside-stack file.
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "other.env"), []byte("SHARED_VALUE=other\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", "../other.env", 1)), 0600))
+	_, intended, err := f.service.lifecycleCurrent(ctx, f.project.ID, f.registration)
+	require.NoError(t, err)
+	require.NotEqual(t, saved.Outside, intended.Outside)
+	result := &dto.LifecycleResult{RunID: run, RestorePointID: point.ID}
+	point.Available = true
+	require.NoError(t, f.service.recoverOwnPoint(ctx, run, f.registration, &lifecycleExecution{point: point}, intended, user.Actor{ID: "operator"}, result))
+	require.NotNil(t, result.Recovery)
+	require.NotEqual(t, "unavailable", result.Recovery.Outcome, "recovery refused with %s", result.Recovery.Code)
+	require.Equal(t, besideCompose, lifecycleFile(t, f, "compose.yaml"))
+}
+
+// Review R1-06: a beside-stack file is read only up to the capture budget.
+func TestBesideStackOversizeInputRefuses(t *testing.T) {
+	f := newLifecycleFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE="+strings.Repeat("a", lifecycleInputBudget)+"\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose), 0600))
+	_, err := f.service.lifecycleInputs(t.Context(), f.project)
+	lifecycleCode(t, err, "update.snapshot-unavailable")
+	_, _, err = lifecycleOutsideInput(t.Context(), f.root, filepath.Join(f.root, "shared.env"), lifecycleInputBudget)
+	lifecycleCode(t, err, "update.snapshot-unavailable")
+}
+
+// Review R1-07: switching env files between the two loads cannot pair the new
+// Compose bytes with the old file's hash, even when the environment is equal.
+func TestBesideStackEnvFileSwitchBetweenLoadsRefuses(t *testing.T) {
+	f := newLifecycleFixture(t)
+	for _, name := range []string{"shared.env", "other.env"} {
+		require.NoError(t, os.WriteFile(filepath.Join(f.root, name), []byte("SHARED_VALUE=same\n"), 0600))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(besideCompose), 0600))
+	original := lifecycleLoadCompose
+	t.Cleanup(func() { lifecycleLoadCompose = original })
+	loads := 0
+	lifecycleLoadCompose = func(ctx context.Context, composeFile, projectName, projectsDirectory string, autoInjectEnv bool, pathMapper *projects.PathMapper, envOverride projects.EnvMap, configureLoader func(*loader.Options), lenient bool, dependencies *projectDTO.ComposeDependencies, services []string, prepare projects.PrepareProjectFunc) (*compose.Project, error) {
+		model, err := original(ctx, composeFile, projectName, projectsDirectory, autoInjectEnv, pathMapper, envOverride, configureLoader, lenient, dependencies, services, prepare)
+		if loads++; loads == 1 {
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(besideCompose, "../shared.env", "../other.env", 1)), 0600))
+		}
+		return model, err
+	}
+	_, err := f.service.lifecycleInputs(t.Context(), f.project)
+	lifecycleCode(t, err, "update.target-changed")
+}
+
+// Review R1-02: with a host path mapper, config and secret files carry Docker host
+// paths; outside the stack they refuse instead of hashing a local look-alike path.
+func TestBesideStackTranslatedConfigRefuses(t *testing.T) {
+	f := newLifecycleFixture(t)
+	mirror := filepath.Join(f.root, "mirror")
+	require.NoError(t, f.service.settingsService.SetStringSetting(t.Context(), "projectsDirectory", f.root+":"+mirror))
+	require.NoError(t, os.MkdirAll(mirror, 0700))
+	for _, dir := range []string{f.root, mirror} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.conf"), []byte("EXAMPLE=public\n"), 0600))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(withServiceKey("configs: [app_config]")+"configs:\n  app_config:\n    file: ../shared.conf\n"), 0600))
+	_, err := f.service.lifecycleInputs(t.Context(), f.project)
+	var problem *imageDTO.OperationError
+	require.ErrorAs(t, err, &problem)
+	require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+	require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
 }

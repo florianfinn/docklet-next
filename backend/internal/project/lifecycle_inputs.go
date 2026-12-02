@@ -52,6 +52,9 @@ func lifecycleFailure(code string) error {
 }
 func targetLifecycleIdentity(p *Project) string { return life.Hash([]any{p.ID, p.CreatedAt, p.Path}) }
 
+// lifecycleLoadCompose is the capture loader; tests swap files between loads.
+var lifecycleLoadCompose = projects.LoadComposeProject
+
 func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life.Snapshot, error) {
 	ctx = s.composeInputContext(ctx)
 	if err := s.EnsureProjectPathUnderRoot(ctx, p, false); err != nil {
@@ -103,11 +106,17 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
 	inject, _ := strconv.ParseBool(cfg.AutoInjectEnv.Value)
-	var deps projectDTO.ComposeDependencies
-	load := func() (*compose.Project, error) {
-		return projects.LoadComposeProject(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, nil, false, &deps, nil, nil)
+	mapper := s.projectPathMapper(ctx)
+	// Each load collects its own dependencies, so the double read below also
+	// compares which env files the model reads, not only the rendered model.
+	load := func() (*compose.Project, []string, error) {
+		var deps projectDTO.ComposeDependencies
+		model, err := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, mapper, nil, nil, false, &deps, nil, nil)
+		envFiles := slices.Clone(deps.EnvFiles)
+		slices.Sort(envFiles)
+		return model, slices.Compact(envFiles), err
 	}
-	model, err := load()
+	model, envFiles, err := load()
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
@@ -125,18 +134,23 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if len(model.ComposeFiles) != 1 {
 		return nil, bindingFailure("", "multiple-compose-files")
 	}
-	paths := slices.Concat(model.ComposeFiles, deps.EnvFiles)
+	paths := slices.Concat(model.ComposeFiles, envFiles)
 	if !input.Recorded() {
 		paths = append(paths, filepath.Join(p.Path, ".env"))
 	}
+	// A host path mapper rewrites config and secret files to Docker host paths,
+	// which name no local file; outside the stack they are refused as before.
+	translated := map[string]bool{}
 	for _, v := range model.Configs {
 		if v.File != "" {
 			paths = append(paths, v.File)
+			translated[v.File] = mapper != nil
 		}
 	}
 	for _, v := range model.Secrets {
 		if v.File != "" {
 			paths = append(paths, v.File)
+			translated[v.File] = mapper != nil
 		}
 	}
 	if input.Recorded() {
@@ -153,13 +167,14 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		for _, path := range paths {
 			rel, e := filepath.Rel(p.Path, path)
 			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-				entry, content, err := lifecycleOutsideInput(ctx, root, path)
+				if translated[path] {
+					return nil, nil, outsideFailure("")
+				}
+				entry, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-int64(total))
 				if err != nil {
 					return nil, nil, err
 				}
-				if total += len(content); total > 4<<20 {
-					return nil, nil, lifecycleFailure("update.snapshot-unavailable")
-				}
+				total += int(size)
 				outside = append(outside, entry)
 				continue
 			}
@@ -171,7 +186,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 				e = nil
 			}
 			total += len(content)
-			if e != nil || total > 4<<20 {
+			if e != nil || total > lifecycleInputBudget {
 				return nil, nil, lifecycleFailure("update.snapshot-unavailable")
 			}
 			files = append(files, life.File{Path: filepath.ToSlash(rel), Content: content, Present: present})
@@ -182,8 +197,8 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if err != nil {
 		return nil, err
 	}
-	next, err := load()
-	if err != nil || life.Hash(next) != life.Hash(model) {
+	next, nextEnvFiles, err := load()
+	if err != nil || life.Hash(next) != life.Hash(model) || !slices.Equal(envFiles, nextEnvFiles) {
 		return nil, lifecycleFailure("update.target-changed")
 	}
 	again, againOutside, err := read()

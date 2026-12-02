@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,18 +27,27 @@ func lifecyclePathWithin(base, path string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
 }
 
-// lifecycleOutsideInput hashes a file beside the stack directory, read confined to root.
-func lifecycleOutsideInput(ctx context.Context, root, path string) (life.ExternalInput, []byte, error) {
+// lifecycleInputBudget bounds the bytes one lifecycle capture reads.
+const lifecycleInputBudget = 4 << 20
+
+// lifecycleOutsideInput hashes a file beside the stack directory, streamed and
+// confined to root; a file larger than limit refuses without being read in full.
+func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) (life.ExternalInput, int64, error) {
 	if !lifecyclePathWithin(root, path) {
-		return life.ExternalInput{}, nil, outsideFailure("")
+		return life.ExternalInput{}, 0, outsideFailure("")
 	}
 	rel, _ := filepath.Rel(root, path)
-	content, err := (acfs.Root{Path: root}).ReadFile(ctx, "/"+filepath.ToSlash(rel))
+	reader, _, err := (acfs.Root{Path: root}).OpenRead(ctx, "/"+filepath.ToSlash(rel), limit+1)
 	if err != nil {
-		return life.ExternalInput{}, nil, lifecycleFailure("update.snapshot-unavailable")
+		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
 	}
-	sum := sha256.Sum256(content)
-	return life.ExternalInput{Path: path, SHA256: hex.EncodeToString(sum[:])}, content, nil
+	defer func() { _ = reader.Close() }()
+	hash := sha256.New()
+	size, err := io.Copy(hash, reader)
+	if err != nil || size > limit {
+		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
+	}
+	return life.ExternalInput{Path: path, SHA256: hex.EncodeToString(hash.Sum(nil))}, size, nil
 }
 
 func lifecycleSavedRevision(snapshot *life.Snapshot) string {
@@ -53,6 +63,14 @@ func lifecycleExternalEqual(a, b *life.Snapshot) bool {
 	return slices.Equal(a.External, b.External) && slices.Equal(a.Outside, b.Outside)
 }
 
+// lifecycleSourceExternalEqual accepts a source read after a failed attempt:
+// recorded inputs never move, while the beside-stack list follows the Compose
+// file on disk, which is the saved or the intended one.
+func lifecycleSourceExternalEqual(saved, intended, source *life.Snapshot) bool {
+	return slices.Equal(saved.External, source.External) &&
+		(slices.Equal(saved.Outside, source.Outside) || intended != nil && slices.Equal(intended.Outside, source.Outside))
+}
+
 func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots ...*life.Snapshot) error {
 	for _, snapshot := range snapshots {
 		if snapshot == nil || snapshot.Model == nil {
@@ -64,7 +82,7 @@ func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots .
 		}
 		// Beside-stack files are never restored, so their current bytes must still match.
 		for _, want := range snapshot.Outside {
-			if got, _, err := lifecycleOutsideInput(ctx, root, want.Path); err != nil || got != want {
+			if got, _, err := lifecycleOutsideInput(ctx, root, want.Path, lifecycleInputBudget); err != nil || got != want {
 				return lifecycleFailure("update.target-changed")
 			}
 		}

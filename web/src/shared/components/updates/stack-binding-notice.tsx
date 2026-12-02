@@ -33,9 +33,7 @@ export function useStackEligibility(stackId: string, enabled = true) {
   // a version change to an agent without the read predicts nothing.
   const data = enabled && supported && read.available && query.status === "success" ? query.data : undefined;
   const bindings = data?.project ? [data.project] : (data?.services ?? []).flatMap((row) => row.binding ? [row.binding] : []);
-  // The whole stack stays offered while one service with an update can still be installed alone.
-  const blocksAll = bindings.some((binding) => binding.scope === "project") || (!!updatable && updatable.size > 0 && [...updatable].every((name) => bindings.some((binding) => binding.service === name)));
-  return { ...query, bindings, updatable, blocksAll, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
+  return { ...query, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
 export function StackBindingNotice({ stackId, enabled = true }: { stackId: string; enabled?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);
@@ -46,11 +44,11 @@ export function StackBindingNotice({ stackId, enabled = true }: { stackId: strin
 }
 
 /** Why an update of the selection ("*" = whole stack, else one service) is not
- * offered, for action surfaces that hide their update button; undefined when offered. */
+ * offered, by the dialog's rule, for action surfaces that hide their update
+ * button; undefined when offered. A service without a binding keeps its own action. */
 export function useStackUpdateBlock(stackId: string, enabled = true) {
   const eligibility = useStackEligibility(stackId, enabled), text = useBindingText();
   const reason = (selection: string) => {
-    if (selection === "*" && !eligibility.blocksAll) return undefined;
     const blocking = blockingBindings(eligibility.bindings, selection, eligibility.updatable);
     return blocking.length > 0 ? blocking.map(text).join(" ") : undefined;
   };

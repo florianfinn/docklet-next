@@ -171,6 +171,13 @@ Docklet keeps only the checks that protect the action's own target.
     only (absolute paths elsewhere, or `..` past the projects directory).
   - A separate list keeps the two sources apart: a recorded file whose label
     disappears must still differ from the fresh inputs.
+  - Each file is hashed as a stream within the 4 MiB capture budget, also at
+    effect barriers. Both capture loads must name the same env files.
+  - Recovery after a failed restore accepts a fresh source whose list equals
+    the saved or the intended snapshot's list, since it follows the Compose file
+    on disk; every listed hash was checked fresh before.
+  - With a host path mapper, config and secret files carry Docker host paths,
+    so outside the stack they keep refusing as `outside-project`.
 - **After `down`.** The containers and their labels are gone. The stack falls
   back to its own files and may show "required variable missing" again. This is
   a documented limit (AUTO-4).
