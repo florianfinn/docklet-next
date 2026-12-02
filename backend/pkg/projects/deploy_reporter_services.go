@@ -184,6 +184,12 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 	rows := make([]map[string]any, 0, min(len(services), deployServiceRowLimit))
 	for _, service := range services[:min(len(services), deployServiceRowLimit)] {
 		row := map[string]any{"name": service.name}
+		if failure, ok := r.failures[service.name]; ok {
+			row["failure"] = failure.kind
+			if failure.kind == "exited" {
+				row["exitCode"] = failure.exitCode
+			}
+		}
 		if service.planBuild {
 			row["planBuild"] = true
 		}

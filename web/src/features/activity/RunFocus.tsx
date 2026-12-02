@@ -19,6 +19,7 @@ import { runtimeState } from "./runtime-presentation";
 import { ActionDetail } from "./ActionDetail";
 import { RunOutput } from "./RunOutput";
 import { deployServicesOf } from "./deploy-services";
+import { RunHealthFailures } from "./RunHealthFailures";
 import { ServiceProgress } from "./ServiceProgress";
 
 export function RunStatusLine({ run, className }: { run: ActionRun; className?: string }) {
@@ -74,6 +75,7 @@ export function RunErrorBox({ run }: { run: ActionRun }) {
   return (
     <div className="shrink-0 rounded-xl border border-destructive/35 bg-destructive/8 p-3 text-xs" data-slot="dialog-error">
       <p className="font-medium text-destructive [overflow-wrap:anywhere]">{run.error ?? t("toast.unknownError")}</p>
+      <RunHealthFailures run={run} />
       {diagnosis.length > 0 && <pre className="mt-2 rounded-lg bg-code p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-destructive/90 [overflow-wrap:anywhere]">{diagnosis.map((l) => l.text).join("\n")}</pre>}
       {run.restorePointId && <p className="mt-1.5 text-muted-foreground">{t("restoreHint")}</p>}
     </div>

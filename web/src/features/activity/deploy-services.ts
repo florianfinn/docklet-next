@@ -12,6 +12,8 @@ export const DEPLOY_IMAGE_OUTCOMES = ["pulled", "current", "present", "never", "
 export type DeployImageOutcome = (typeof DEPLOY_IMAGE_OUTCOMES)[number];
 export interface DeployServiceRow {
   image?: DeployImageOutcome;
+  failure?: "unhealthy" | "exited" | "timeout";
+  exitCode?: number;
   name: string;
   planBuild?: true;
   /** Compose declares a healthcheck (true), disables it (false) or leaves it to the image (absent). */
@@ -45,7 +47,11 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
     if (!row || typeof row.name !== "string" || !row.name || row.name.length > 256 || (row.check !== undefined && typeof row.check !== "boolean") || (row.planBuild !== undefined && row.planBuild !== true) || (row.completed !== undefined && row.completed !== true)) return undefined;
     if (!stage(row.build) || !stage(row.create) || !stage(row.start) || !stage(row.health)) return undefined;
     if (row.image !== undefined && !DEPLOY_IMAGE_OUTCOMES.includes(row.image as DeployImageOutcome)) return undefined;
+    if (row.failure !== undefined && !["unhealthy", "exited", "timeout"].includes(row.failure as string)) return undefined;
+    if (row.exitCode !== undefined && (row.failure !== "exited" || !integer(row.exitCode, Number.MAX_SAFE_INTEGER))) return undefined;
     const parsed: DeployServiceRow = { name: row.name };
+    if (row.failure !== undefined) parsed.failure = row.failure as DeployServiceRow["failure"];
+    if (row.exitCode !== undefined) parsed.exitCode = row.exitCode as number;
     if (row.image !== undefined) parsed.image = row.image as DeployImageOutcome;
     if (row.planBuild === true) parsed.planBuild = true;
     if (row.check !== undefined) parsed.check = row.check;
@@ -72,7 +78,7 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
 export type SegmentState = StepState | "interrupted";
 export interface ServiceSegment { stage: DeployStage; state: SegmentState; fraction?: number }
 export type ServiceSummary =
-  | { kind: "failed" } | { kind: "pulling"; fraction: number } | { kind: "building" | "creating" | "starting" | "waiting" }
+  | { kind: "unhealthy" | "timeout" } | { kind: "exited"; code?: number } | { kind: "failed" } | { kind: "pulling"; fraction: number } | { kind: "building" | "creating" | "starting" | "waiting" }
   | { kind: "healthy" | "ready" | "completed" | "running" | "interrupted" | "pending" | "notReached" };
 
 /** Share of the pull already transferred: bytes when every layer total is known, layers otherwise. */
@@ -96,7 +102,7 @@ export function serviceSegments(row: DeployServiceRow, run: Pick<ActionRun, "sta
     pull: row.pull ? row.pull.layersDone === row.pull.layersTotal ? "done" : active && !prepared ? "running" : "interrupted" : undefined,
     build: settle(row.build) ?? (plan && !row.planBuild ? "skipped" : undefined), create: settle(row.create), start: settle(row.start),
     // A disabled healthcheck is dashed, but a confirmed failed wait stays visible.
-    health: row.check === false && row.health !== "error" ? "skipped" : settle(row.health),
+    health: row.failure ? "error" : row.check === false && row.health !== "error" ? "skipped" : settle(row.health),
   };
   return DEPLOY_STAGES.map((key, index) => {
     const later = DEPLOY_STAGES.slice(index + 1).some((next) => observed[next] && observed[next] !== "skipped");
@@ -107,6 +113,7 @@ export function serviceSegments(row: DeployServiceRow, run: Pick<ActionRun, "sta
 
 /** The row's short status: an error, the running stage, the reached end state, or an interruption. */
 export function serviceSummary(row: DeployServiceRow, segments: ServiceSegment[], run: Pick<ActionRun, "status">): ServiceSummary {
+  if (row.failure) return row.failure === "exited" ? { kind: "exited", code: row.exitCode } : { kind: row.failure };
   if (segments.some((s) => s.state === "error")) return { kind: "failed" };
   const running = segments.find((s) => s.state === "running");
   if (running) {

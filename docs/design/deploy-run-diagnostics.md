@@ -104,10 +104,41 @@ run-level summary; that remains a follow-up.
 
 ## Failed service and health reason (#764)
 
-Decided at kickoff: a health failure names the service for every run reader; a
-project-wide wait timeout is shown as such, never as an unhealthy service;
-admins get the Health tab link and the last health probe output (bounded,
-redacted). Details follow with the step.
+The coordinator observes the original Compose v5.6.0 Up error before wrapping
+it, for deployments and service updates. Wrapped and joined wait errors resolve
+container names against the configured model (exact custom names first, then
+positive replica suffixes). Unknown or ambiguous names record nothing. Optional
+`failure` in deployServices v1 is `unhealthy`, `exited` (with `exitCode`), or
+`timeout`. A project-wide wait expiry marks only still-waiting health rows;
+healthy, completed and never-waited rows retain their observations. Non-health
+errors and run cancellation/deadline errors do not acquire a marker. Recovery
+keeps its existing reporter suppression. Run status and coded Activity.error
+remain unchanged. Direct and Edge relay the additive metadata unchanged.
+
+Every reader sees the service and reason in the row and error box. Timeout reads
+"Not healthy in time", never "Unhealthy". Unknown failure/exit-code values hide
+the entire projection; missing keys preserve old-producer rendering. Health keeps
+its fifth logical segment, marked failed when a failure reason exists.
+
+HTTP/demo admins additionally get the encoded stack Health link and the current
+container's latest failing probe, read through useStack and useContainerHealth.
+Probe output is live evidence, not a historical snapshot; nothing is persisted
+in the run. URL userinfo, Authorization lines and token/password values are
+redacted before whitespace collapse and the complete line is capped at 240
+characters. Assigned users mount neither the stack read nor the probe read.
+Missing containers/probes leave the reason and link available.
+
+| Case | Decision | Test / red mutation |
+|---|---|---|
+| standard, custom and scaled container names | resolve only the failed service | real SDK Start wait through coordinator / remove ObserveUpFailure |
+| exited container | preserve non-negative exit code | same Docker fake / omit exitCode emission |
+| project wait expiry with healthy sibling | timeout only on waiting rows | same SDK wait / remove waiting-state guard |
+| non-health, unknown name, custom precedence, wrapped/joined errors | no invented marker; exact names win | recognition tests / disable recognizer or exact-name pass |
+| Direct and Edge | failure reaches hub read without classification change | real runtime wait / drop failure emission |
+| invalid keys, old producer | fail closed, old rendering retained | parser tests / remove failure or exitCode validation |
+| failed health segment and named reason | translated reason, stable positions | rendered row tests / remove failure override or reason |
+| admin live diagnostics and assigned users | bounded redacted line, encoded link; no user probe read | error box tests / remove redaction, cap, encoding or admin guard |
+
 
 ## Continue without the final health wait (#765)
 

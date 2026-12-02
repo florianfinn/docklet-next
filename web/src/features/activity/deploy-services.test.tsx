@@ -232,3 +232,20 @@ it.each(["en-US", "de"] as const)("%s shows the image reason on its service row"
  expect(view.container.querySelector('[data-slot="service-image-reason"]')?.textContent).toBe(locale === "de" ? "Image unverändert" : "Image unchanged");
  view.unmount();
 });
+
+it("validates wait failure values and exit codes without changing old rows", () => {
+ for (const failure of ["unhealthy", "exited", "timeout"] as const) {
+  const row = { name: "app", failure, ...(failure === "exited" ? { exitCode: 7 } : {}) };
+  expect(parseDeployServices({ v: 1, services: [row] })?.rows).toEqual([row]);
+ }
+ for (const row of [{ name: "app", failure: "unknown" }, { name: "app", failure: null }, { name: "app", exitCode: 1 }, { name: "app", failure: "timeout", exitCode: 1 }, ...[-1, 1.5, "1"].map((exitCode) => ({ name: "app", failure: "exited", exitCode }))]) {
+  expect(parseDeployServices({ v: 1, services: [row] })).toBeUndefined();
+ }
+});
+it.each(["unhealthy", "exited", "timeout"] as const)("renders %s with a failed health segment", (failure) => {
+ const run = renderRun(mapActivitySummary(row("failed", "deploy", { v: 1, services: [{ name: "app", health: "running", failure, ...(failure === "exited" ? { exitCode: 7 } : {}) }] })), "en-US");
+ const view = wrap("en-US", <RunFocusBody run={run} now={Date.parse(run.startedAt)} />);
+ expect(view.container.querySelector('[data-service="app"] [data-stage="health"]')?.getAttribute("data-state")).toBe("error");
+ expect(view.container.querySelector('[data-service="app"]')?.textContent).toContain({ unhealthy: "Unhealthy", exited: "Exited (code 7)", timeout: "Not healthy in time" }[failure]);
+ view.unmount();
+});

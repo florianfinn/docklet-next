@@ -33,6 +33,7 @@ export function demoDeployServices(names: string[], step: DeployStepKey, fractio
       const state = stage(order);
       if (state) row[key] = state;
     }
+    if (failed && row.health === "error") row.failure = "unhealthy";
     return row;
   });
   return { rows, truncated: names.length > 64, prepared: reached > 0 };

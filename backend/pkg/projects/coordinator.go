@@ -90,6 +90,10 @@ func (c *composeCoordinatorInternal) Deploy(ctx context.Context, request project
 	removeOrphans := ResolveRemoveOrphans(request.Options)
 	slog.InfoContext(ctx, "starting compose up with health check support", "projectId", request.ProjectID, "projectName", model.Name, "services", len(model.Services), "removeOrphans", removeOrphans)
 	if upErr := c.commands.Up(ctx, model, nil, removeOrphans, forceRecreate, recreateVolumes, request.AuthConfigs, request.WaitTimeout); upErr != nil {
+		// Compose also uses its wait-timeout text when the parent run deadline expires.
+		if ctx.Err() == nil {
+			DeployReporterFromContext(ctx).ObserveUpFailure(upErr)
+		}
 		slog.ErrorContext(ctx, "compose up failed", "projectName", model.Name, "projectId", request.ProjectID, "error", upErr)
 		if strings.Contains(upErr.Error(), "timeout") || strings.Contains(upErr.Error(), "context deadline exceeded") {
 			return nil,
@@ -142,6 +146,10 @@ func (c *composeCoordinatorInternal) UpdateServices(ctx context.Context, request
 		slog.WarnContext(ctx, "compose stop failed, continuing", "error", stopErr)
 	}
 	if upErr := c.commands.Up(ctx, selected, scope, false, true, false, request.AuthConfigs, request.WaitTimeout); upErr != nil {
+		// Compose also uses its wait-timeout text when the parent run deadline expires.
+		if ctx.Err() == nil {
+			DeployReporterFromContext(ctx).ObserveUpFailure(upErr)
+		}
 		if request.Recover != nil {
 			request.Recover(ctx)
 		}

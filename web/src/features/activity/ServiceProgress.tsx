@@ -15,7 +15,7 @@ import { DEPLOY_STAGES, deployServicesOf, serviceSegments, serviceSummary, type 
 import { stepTone } from "./run-phase";
 
 const SUMMARY_TONE: Record<ServiceSummary["kind"], string> = {
-  failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
+  unhealthy: "err", exited: "err", timeout: "err", failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
   healthy: "ok", ready: "ok", completed: "ok", running: "ok", interrupted: "gray", pending: "gray", notReached: "gray",
 };
 
@@ -28,7 +28,7 @@ function ServiceLine({ row, run, prepared, plan, showBuild }: { row: DeployServi
   const pull = row.pull;
   const text = summary.kind === "pulling"
     ? [t("summary.pulling", { percent: Math.floor(summary.fraction * 100) }), pull?.bytesTotal ? t("bytes", { done: formatBytes(pull.bytesDone!), total: formatBytes(pull.bytesTotal) }) : t("layers", { done: pull!.layersDone, total: pull!.layersTotal })].join(" · ")
-    : t(`summary.${summary.kind}`);
+    : summary.kind === "exited" ? t(summary.code === undefined ? "summary.exitedUnknown" : "summary.exited", { code: summary.code ?? 0 }) : t(`summary.${summary.kind}`);
   return (
     <li className="flex min-w-0 flex-col gap-1" data-service={row.name} data-summary={summary.kind}>
       <div className="flex min-w-0 items-baseline gap-2 text-xs">

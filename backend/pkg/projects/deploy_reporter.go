@@ -28,6 +28,7 @@ type deployReporterKey struct{}
 // synchronous; the owner joins its periodic flush before the final Flush.
 type DeployReporter struct {
 	mu            sync.Mutex
+	failures      map[string]deployFailure
 	pullIntent    string
 	pullOutcome   string
 	imageOutcomes map[string]deployImageOutcome
@@ -111,17 +112,29 @@ func (r *DeployReporter) resourceService(id string) string {
 	if len(r.services) == 0 {
 		return name
 	}
-	for _, service := range r.services {
-		if service.custom != "" && name == service.custom {
-			return service.name
-		}
-		if suffix, ok := strings.CutPrefix(name, service.prefix); ok {
-			replica, err := strconv.Atoi(suffix)
-			if err == nil && replica > 0 {
-				return service.name
+	// Exact custom names take precedence over generated replica names.
+	for _, custom := range []bool{true, false} {
+		match := ""
+		for _, service := range r.services {
+			matches := custom && service.custom != "" && name == service.custom
+			if !custom {
+				if suffix, ok := strings.CutPrefix(name, service.prefix); ok {
+					replica, err := strconv.Atoi(suffix)
+					matches = err == nil && replica > 0
+				}
+			}
+			if matches {
+				if match != "" {
+					return ""
+				}
+				match = service.name
 			}
 		}
+		if match != "" {
+			return match
+		}
 	}
+
 	return ""
 }
 
