@@ -93,4 +93,28 @@ describe("running timer clock", () => {
     act(() => { vi.advanceTimersByTime(1000); });
     expect(result.current - first >= 500).toBe(true);
   });
+
+  it("holds a running timer when a narrower answer moves the estimate back", () => {
+    // Synchronised clocks: a slow first answer, then a fast one with the same whole-second header.
+    vi.useFakeTimers({ now: T0 });
+    observeServerDate(header(T0), T0 - 2000, T0);
+    const { result } = renderHook(() => useNow(true));
+    const readings = [result.current];
+    act(() => { vi.advanceTimersByTime(998); });
+    observeServerDate(header(T0), T0 + 998, T0 + 999);
+    for (let tick = 0; tick < 3; tick++) {
+      act(() => { vi.advanceTimersByTime(1000); });
+      readings.push(result.current);
+    }
+    for (let i = 1; i < readings.length; i++) expect(readings[i]! >= readings[i - 1]!).toBe(true);
+    expect(Math.abs(readings.at(-1)! - Date.now()) <= 1000).toBe(true);
+  });
+
+  it("ignores an answer whose round trip spans a backward browser clock step", () => {
+    vi.useFakeTimers({ now: T0 });
+    observeServerDate(header(T0 + 120_000), T0, T0 + 100);
+    const established = serverOffset();
+    observeServerDate(header(T0 + 500_000), T0 + 2000, T0);
+    expect(serverOffset()).toBe(established);
+  });
 });

@@ -10,7 +10,7 @@
  *
  * Each answer bounds the offset: the header truncates to whole seconds and was
  * stamped between sending and receiving. Bounds of successive answers are
- * intersected, so the estimate only narrows instead of jumping with the truncation;
+ * intersected, so the estimate stays within the first answer's bound as it narrows;
  * a contradicting answer (the browser clock was changed) starts a new interval. The
  * correction applies continuously, without a threshold that would switch it on and off.
  */
@@ -23,7 +23,9 @@ const MAX_ROUND_TRIP_MS = 2000;
 /** Records one hub answer's Date header against the local send and receive times. */
 export function observeServerDate(header: string | null, sentAt: number, receivedAt: number) {
   const server = header ? Date.parse(header) : NaN;
-  if (!Number.isFinite(server) || receivedAt - sentAt > MAX_ROUND_TRIP_MS) return;
+  const roundTrip = receivedAt - sentAt;
+  // A negative round trip means the browser clock stepped back during the request.
+  if (!Number.isFinite(server) || roundTrip < 0 || roundTrip > MAX_ROUND_TRIP_MS) return;
   const nextLow = server - receivedAt;
   const nextHigh = server + 1000 - sentAt;
   if (nextLow > high || nextHigh < low) {
