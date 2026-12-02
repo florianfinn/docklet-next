@@ -49,3 +49,31 @@ it("keeps Pull & Redeploy primary without pending updates", async () => {
   expect(screen.queryByRole("button", { name: /Updates installieren/ }) === null).toBe(true);
   expect(screen.getByRole("button", { name: /Pull & Redeploy/ }).getAttribute("data-variant")).toBe("default");
 });
+
+it("keeps the Stop label disabled until the hub stop mode is read", async () => {
+  const adapter = createDemoAdapter();
+  let resolve!: (mode: "down" | "stop") => void;
+  adapter.getStackStopMode = () => new Promise((r) => { resolve = r; });
+  const stack = renderStackDetail(await adapter.getStack("media"), "de");
+  const run = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run");
+  renderWithApp(<StackHeader stack={{ ...stack, services: stack.services.map(current) } as StackDetail} host={undefined} />, adapter);
+  expect((screen.getByRole("button", { name: "Stoppen" }) as HTMLButtonElement).disabled).toBe(true);
+  resolve("stop");
+  await waitFor(() => expect((screen.getByRole("button", { name: "Stoppen" }) as HTMLButtonElement).disabled).toBe(false));
+  await userEvent.click(screen.getByRole("button", { name: "Stoppen" }));
+  // The shown mode is sent explicitly, never re-resolved at dispatch.
+  await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(stack.id, "stop-containers"));
+});
+
+it.each([
+  ["kept containers", false, true],
+  ["removed containers", true, false],
+] as const)("a cleanly stopped stack with %s offers shutting down", async (_name, removed, offered) => {
+  const { stack, run } = await setup("stop", (s) => ({ ...current(s), state: "stopped", containersRemoved: removed }));
+  await screen.findByRole("button", { name: "Starten" });
+  const shutDown = screen.queryByRole("button", { name: "Herunterfahren (Container entfernen)" });
+  expect(shutDown !== null).toBe(offered);
+  if (!shutDown) return;
+  await userEvent.click(shutDown);
+  await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(stack.id, "down"));
+});

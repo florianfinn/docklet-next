@@ -60,31 +60,34 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   // Start, Stop and Restart wait for a fresh stack read after each settled run (#743).
   const lock = useStackRunLock(stack.id);
   const locked = busy || lock.locked;
-  const lifecycle = (command: "start" | "stop" | "restart") => () => { if (!lock.blocked()) void cmd.run(stack.id, command); };
+  const lifecycle = (command: "start" | "restart" | "down" | "stop-containers") => () => { if (!lock.blocked()) void cmd.run(stack.id, command); };
   const updateTimes = useStackUpdateTimes(stack);
   const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
   const blockedReason = eligibility.blocksAll ? t("actions.updateUnsupported") : eligibility.checking ? t("actions.checkingSupport") : undefined;
   const allStopped = stack.services.every((s) => s.state === "stopped");
   const updateCount = stack.services.filter((s) => hasUpdate(s.update)).length;
+  const offerInstall = updateCount > 0 && !blockedReason;
   const install = useCapability("installStackUpdates", { kind: "stack", id: stack.id });
-  // Stop names the hub stop mode; the arrow menu offers the explicit alternatives.
+  // Stop names the hub stop mode and sends that explicit command, so the label always matches
+  // the effect; it waits until the mode is read. The arrow menu offers the alternatives.
   const shutDown = stopMode.mode === "down";
+  const stopLocked = locked || !command.available || !!stack.inventory?.stale;
   const stopControl = (
     <div className="flex">
       <HelpTarget topic={shutDown ? "action.shutDown" : "action.stop"}>
-        <Button size="sm" variant="outline" className="rounded-r-none" disabled={locked || stopMode.unavailable || !command.available || !!stack.inventory?.stale} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={lifecycle("stop")}>
+        <Button size="sm" variant="outline" className="rounded-r-none" disabled={stopLocked || stopMode.unavailable || !stopMode.mode} title={stopMode.unavailable ? stopText("modeUnavailable") : command.reason} onClick={lifecycle(shutDown ? "down" : "stop-containers")}>
           <Square data-icon="inline-start" /> {t(shutDown ? "actions.shutDown" : "actions.stop")}
         </Button>
       </HelpTarget>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" className="rounded-l-none border-l-0 px-2" disabled={busy} aria-label={t("stopMenu")}>
+          <Button size="sm" variant="outline" className="rounded-l-none border-l-0 px-2" disabled={locked} aria-label={t("stopMenu")}>
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>
-            {stopMode.alternates.map((alternate) => <DropdownMenuItem key={alternate} disabled={!command.available || !!stack.inventory?.stale} title={command.reason} onSelect={() => void cmd.run(stack.id, alternate)}><Square /> {stopText(alternate)}</DropdownMenuItem>)}
+            {stopMode.alternates.map((alternate) => <DropdownMenuItem key={alternate} disabled={stopLocked} title={command.reason} onSelect={lifecycle(alternate)}><Square /> {stopText(alternate)}</DropdownMenuItem>)}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -92,6 +95,8 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   );
   // Stopping a stack with a failed member acknowledges it: grey until its next start.
   const failed = stack.services.some((s) => s.state === "stopped" && s.condition?.condition === "down");
+  // A stack stopped with its containers kept can still be shut down from here.
+  const retained = stack.services.some((s) => !s.containersRemoved);
   return (
     <header className="mb-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-start gap-4">
@@ -128,7 +133,13 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
               <Button size="sm" variant="outline" disabled={locked || !command.available || !!stack.inventory?.stale} title={command.reason} onClick={lifecycle("start")}>
                 <Play data-icon="inline-start" /> {t("actions.start")}
               </Button>
-              {failed && stopControl}
+              {failed ? stopControl : retained && (
+                <HelpTarget topic="action.shutDown">
+                  <Button size="sm" variant="outline" disabled={stopLocked} title={command.reason} onClick={lifecycle("down")}>
+                    <Square data-icon="inline-start" /> {stopText("down")}
+                  </Button>
+                </HelpTarget>
+              )}
             </>
           ) : (
             <>
@@ -140,16 +151,16 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
               </HelpTarget>
             </>
           )}
-          {updateCount > 0 && !blockedReason && <UpdateSplitButton size="sm" label={t("actions.installUpdates", { count: updateCount })} disabled={busy || !install.available} title={install.reason} onUpdate={() => present(() => cmd.installUpdates(stack.id))} onChecked={() => present(() => cmd.installUpdates(stack.id, undefined, true))} />}
+          {offerInstall && <UpdateSplitButton size="sm" label={t("actions.installUpdates", { count: updateCount })} disabled={busy || !install.available} title={install.reason} onUpdate={() => present(() => cmd.installUpdates(stack.id))} onChecked={() => present(() => cmd.installUpdates(stack.id, undefined, true))} />}
           <div className="flex">
             <HelpTarget topic="action.redeploy">
-              <Button size="sm" variant={updateCount > 0 ? "outline" : "default"} className={cn("group", import.meta.env.DEV && "rounded-r-none")} disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
+              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", import.meta.env.DEV && "rounded-r-none")} disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
                 <RefreshCw data-icon="inline-start" className={busy ? "animate-spin" : "spin-on-hover"} /> {t("actions.redeploy")}
               </Button>
             </HelpTarget>
             {import.meta.env.DEV && <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant={updateCount > 0 ? "outline" : "default"} className="rounded-l-none border-l border-primary-foreground/20 px-2" disabled={busy} aria-label={t("redeployMenu")}>
+                <Button size="sm" variant={offerInstall ? "outline" : "default"} className="rounded-l-none border-l border-primary-foreground/20 px-2" disabled={busy} aria-label={t("redeployMenu")}>
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>

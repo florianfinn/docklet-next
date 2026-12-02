@@ -92,8 +92,12 @@ it("offers the same lazy hint and link from the ServicesCard status badge", asyn
 
 it("links each ServicesCard service name to its filtered stack logs", async () => {
   const { adapter, stack } = await setup();
+  stack.services = [stack.services[0]!, { ...stack.services[1]!, containersRemoved: true }];
   renderWithApp(<ServicesCard stack={stack} host={undefined} />, adapter);
   expect(screen.getByRole("link", { name: "web app" }).getAttribute("href")).toBe(`/stacks/${stack.id}?tab=logs&service=web%20app`);
+  // Without containers there are no logs, so the name stays plain text.
+  expect(screen.queryByRole("link", { name: "healthy" }) === null).toBe(true);
+  expect(screen.getByText("healthy") !== null).toBe(true);
 });
 
 it("keeps overview previews without admin context free of health reads and links", async () => {

@@ -25,5 +25,5 @@ export function useStackStopMode(): { unavailable: boolean; mode?: "down" | "sto
   });
   if (read.isError) return { unavailable: true, alternates: ["down", "stop-containers"] };
   const mode = read.data ?? "down";
-  return { unavailable: false, mode, alternates: [mode === "down" ? "stop-containers" : "down"] };
+  return { unavailable: false, mode: read.data, alternates: [mode === "down" ? "stop-containers" : "down"] };
 }
