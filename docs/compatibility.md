@@ -155,5 +155,5 @@ the advisory description and references, which the advisory detail still
 returns. The security page requests it so that large finding lists stay below
 the hub's response limit for agent replies. Agents up to contract 29 ignore the
 option and send full rows; a host whose full list exceeds the limit keeps
-showing "Scan data unavailable" with the size reason until its agent is
-upgraded. The minimum agent contract remains 18.
+showing "Scan data unavailable" until its agent is upgraded. The minimum agent
+contract remains 18.
