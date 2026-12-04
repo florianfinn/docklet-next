@@ -49,10 +49,13 @@ type RuntimeExecutionRefused struct{ Code activitytypes.Code }
 func (e *RuntimeExecutionRefused) Error() string { return "runtime execution refused" }
 
 type RuntimeSender struct {
-	target  RuntimeRemoteTarget
-	access  remenv.AgentAccessCheck
-	client  *http.Client
-	tunnels *edge.TunnelRegistry
+	target RuntimeRemoteTarget
+	access remenv.AgentAccessCheck
+	client *http.Client
+	// lifecycle serves update/restore target resolution only: the agent checks
+	// every image at the registry first, which outlasts the shared client timeout.
+	lifecycle *http.Client
+	tunnels   *edge.TunnelRegistry
 }
 
 func NewRuntimeSender(target RuntimeRemoteTarget, access remenv.AgentAccessCheck, client *http.Client, tunnels *edge.TunnelRegistry) (*RuntimeSender, error) {
@@ -86,7 +89,9 @@ func NewRuntimeSender(target RuntimeRemoteTarget, access remenv.AgentAccessCheck
 			return nil, ErrRuntimeTransport
 		}
 	}
-	return &RuntimeSender{target: target, access: access, client: &copyClient, tunnels: tunnels}, nil
+	lifecycle := copyClient
+	lifecycle.Timeout = 30 * time.Minute
+	return &RuntimeSender{target: target, access: access, client: &copyClient, lifecycle: &lifecycle, tunnels: tunnels}, nil
 }
 func (s *RuntimeSender) Execute(ctx context.Context, envelope activitytypes.RuntimeExecutionEnvelope) (activitytypes.RuntimeExecutionOutcome, error) {
 	if s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion && envelope.Options.AcknowledgedUncertainty != "" {
@@ -113,7 +118,7 @@ func (s *RuntimeSender) request(ctx context.Context, method, path, query string,
 	if s == nil || !activitytypes.RuntimeIdentityValid(id) || len(body) > activitytypes.RuntimeMaxBodyBytes {
 		return empty, ErrRuntimeTransport
 	}
-	status, response, err := s.roundTrip(ctx, method, path, query, body)
+	status, response, err := s.roundTrip(ctx, false, method, path, query, body)
 	if err != nil {
 		return empty, err
 	}
@@ -135,9 +140,13 @@ func (s *RuntimeSender) request(ctx context.Context, method, path, query string,
 
 // Metadata requests use the identical authenticated one-shot transport and Edge
 // ingress bounds, without granting an Execute refusal any broader authority.
-func (s *RuntimeSender) roundTrip(ctx context.Context, method, path, query string, body []byte) (int, []byte, error) {
+func (s *RuntimeSender) roundTrip(ctx context.Context, lifecycle bool, method, path, query string, body []byte) (int, []byte, error) {
 	if s == nil || len(body) > activitytypes.RuntimeMaxBodyBytes {
 		return 0, nil, ErrRuntimeTransport
+	}
+	client := s.client
+	if lifecycle {
+		client = s.lifecycle
 	}
 	ctx, cancelBudget := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancelBudget()
@@ -200,7 +209,7 @@ func (s *RuntimeSender) roundTrip(ctx context.Context, method, path, query strin
 		for key, value := range headers {
 			req.Header.Set(key, value)
 		}
-		resp, err := s.client.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			return 0, nil, ErrRuntimeTransport
 		}
@@ -227,7 +236,7 @@ func (s *RuntimeSender) roundTrip(ctx context.Context, method, path, query strin
 
 func (s *RuntimeSender) Register(ctx context.Context, registration activitytypes.RuntimeRegistration) (activitytypes.RuntimeExecutorIdentity, error) {
 	var result activitytypes.RuntimeExecutorIdentity
-	err := s.metadata(ctx, "/api/environments/0/runtime-registration", registration, &result)
+	err := s.metadata(ctx, false, "/api/environments/0/runtime-registration", registration, &result)
 	if err == nil && (result.ManagerID != registration.ManagerID || result.RegistrationID != registration.RegistrationID || result.ExecutorGeneration == "") {
 		err = ErrRuntimeTransport
 	}
@@ -238,7 +247,7 @@ func (s *RuntimeSender) Resolve(ctx context.Context, request activitytypes.Runti
 	if request.AcknowledgedUncertainty != "" && s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion {
 		return result, remenv.ErrAgentUpdateRequired
 	}
-	err := s.metadata(ctx, "/api/environments/0/runtime-target", request, &result)
+	err := s.metadata(ctx, request.Lifecycle != nil, "/api/environments/0/runtime-target", request, &result)
 	if err == nil && (result.Target.Kind != request.Target.Kind || !runtimeTargetValidInternal(result.Target) ||
 		(result.Target.ID != request.Target.ID && (request.Target.Kind != "container" || runtimeFullContainerID(request.Target.ID) || !runtimeFullContainerID(result.Target.ID)))) {
 		err = ErrRuntimeTransport
@@ -251,12 +260,12 @@ func (s *RuntimeSender) Resolve(ctx context.Context, request activitytypes.Runti
 	}
 	return result, err
 }
-func (s *RuntimeSender) metadata(ctx context.Context, path string, value, result any) error {
+func (s *RuntimeSender) metadata(ctx context.Context, lifecycle bool, path string, value, result any) error {
 	body, err := json.Marshal(value)
 	if err != nil {
 		return ErrRuntimeTransport
 	}
-	status, response, err := s.roundTrip(ctx, http.MethodPost, path, "", body)
+	status, response, err := s.roundTrip(ctx, lifecycle, http.MethodPost, path, "", body)
 	if err != nil {
 		return err
 	}

@@ -165,6 +165,18 @@ it("a conflicting local intent is shown inline without sending a second effect",
   held.resolve(response({ success: true, data: { code: "run.started", activityId: f.run.id, activity: f.run } }, 202)); await first;
 });
 
+it("a slow update preflight shows a waiting status until the hub answers", async () => {
+  const f = await ready(), held = deferred<Response>(), started = deferred<void>();
+  f.state.hold = (path, init) => { if (path.endsWith("/update") && init.method === "POST") { started.resolve(); return held.promise; } };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const send = await screen.findByRole("button", { name: t.update }); await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
+  expect(screen.queryByText(t.preparingUpdate) === null).toBe(true);
+  await userEvent.click(send); await started.promise;
+  expect((await screen.findByRole("status")).textContent).toBe(t.preparingUpdate);
+  held.resolve(response({ success: true, data: { code: "run.started", activityId: f.run.id, activity: f.run } }, 202));
+  await waitFor(() => expect(screen.queryByText(t.preparingUpdate) === null).toBe(true));
+});
+
 it("an uncertain policy save blocks further inline writes", async () => {
   const f = await ready();
   f.state.hold = (path, init) => { if (path.includes("/policies/") && init.method === "PUT") { f.state.policy = { ...f.state.policy, mode: "scheduled", window: { kind: "daily", time: "04:00" }, revision: 2 }; return Promise.reject(new TypeError("network")); } };
