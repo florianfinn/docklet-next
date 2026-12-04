@@ -188,8 +188,8 @@ func TestBindingCaptureMultipleAndOutsideFiles(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "extra.yaml"), []byte("services:\n  app:\n    environment:\n      EXTRA: example\n"), 0600))
 				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte("COMPOSE_FILE=compose.yaml:extra.yaml\n"), 0600))
 			} else {
-				require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("EXAMPLE=public\n"), 0600))
-				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(lifecycleOriginal, "    image:", "    env_file: ../shared.env\n    image:", 1)), 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(f.root), "shared.env"), []byte("EXAMPLE=public\n"), 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(lifecycleOriginal, "    image:", "    env_file: ../../shared.env\n    image:", 1)), 0600))
 			}
 			_, err := f.service.lifecycleInputs(t.Context(), f.project)
 			var problem *imageDTO.OperationError
@@ -222,17 +222,17 @@ func withServiceKey(line string) string {
 // #735: every outside-project producer names the input it refused.
 func TestOutsideProjectRefusalNamesInput(t *testing.T) {
 	for name, tc := range map[string]struct{ compose, want string }{
-		"env_file": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../shared.env", 1), want: "../shared.env"},
-		"configs":  {compose: withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ../shared.conf\n", want: "../shared.conf"},
-		"secrets":  {compose: withServiceKey("secrets: [app_secret]") + "secrets:\n  app_secret:\n    file: ../shared.secret\n", want: "../shared.secret"},
+		"env_file": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../../shared.env", 1), want: "../../shared.env"},
+		"configs":  {compose: withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ../../shared.conf\n", want: "../../shared.conf"},
+		"secrets":  {compose: withServiceKey("secrets: [app_secret]") + "secrets:\n  app_secret:\n    file: ../../shared.secret\n", want: "../../shared.secret"},
 		// Resolved inputs may carry interpolated values or host paths, so they stay unnamed.
-		"resolved": {compose: strings.Replace(lifecycleOriginal, "    env_file:", "    label_file: ../shared.env\n    env_file:", 1)},
-		"too long": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../"+strings.Repeat("a", 510), 1)},
+		"resolved": {compose: strings.Replace(lifecycleOriginal, "    env_file:", "    label_file: ../../shared.env\n    env_file:", 1)},
+		"too long": {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../../"+strings.Repeat("a", 507), 1)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
 			for _, file := range []string{"shared.env", "shared.conf", "shared.secret"} {
-				require.NoError(t, os.WriteFile(filepath.Join(f.root, file), []byte("EXAMPLE=public\n"), 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(f.root), file), []byte("EXAMPLE=public\n"), 0600))
 			}
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
 			_, err := f.service.lifecycleInputs(t.Context(), f.project)
@@ -250,19 +250,19 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 		compose string
 		want    string
 	}{
-		"unused extension": {compose: "x-defaults:\n  env_file: ../shared.env\n" + lifecycleOriginal},
-		"unused anchor":    {compose: "x-defaults: &defaults\n  env_file:\n    - path: ../shared.env\n" + lifecycleOriginal},
-		"service level":    {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../shared.env", 1), want: "../shared.env"},
-		"merged anchor":    {compose: "x-defaults: &defaults\n  env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "    env_file: service.env\n", "    <<: *defaults\n", 1), want: "../shared.env"},
-		"aliased value":    {compose: "x-files: &files\n  - path: ../shared.env\n" + strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: *files", 1), want: "../shared.env"},
+		"unused extension": {compose: "x-defaults:\n  env_file: ../../shared.env\n" + lifecycleOriginal},
+		"unused anchor":    {compose: "x-defaults: &defaults\n  env_file:\n    - path: ../../shared.env\n" + lifecycleOriginal},
+		"service level":    {compose: strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: ../../shared.env", 1), want: "../../shared.env"},
+		"merged anchor":    {compose: "x-defaults: &defaults\n  env_file: ../../shared.env\n" + strings.Replace(lifecycleOriginal, "    env_file: service.env\n", "    <<: *defaults\n", 1), want: "../../shared.env"},
+		"aliased value":    {compose: "x-files: &files\n  - path: ../../shared.env\n" + strings.Replace(lifecycleOriginal, "env_file: service.env", "env_file: *files", 1), want: "../../shared.env"},
 		// A service merged in at the services level is a service Compose loads.
 		// The YAML decoder merges any key tagged !!merge, not only a plain "<<".
-		"tagged merge":   {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  !!merge more: *more\n", 1), want: "../shared.env"},
-		"merged service": {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  <<: *more\n", 1), want: "../shared.env"},
+		"tagged merge":   {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  !!merge more: *more\n", 1), want: "../../shared.env"},
+		"merged service": {compose: "x-services: &more\n  extra:\n    image: registry.example.com/extra:1.0.0\n    env_file: ../../shared.env\n" + strings.Replace(lifecycleOriginal, "services:\n", "services:\n  <<: *more\n", 1), want: "../../shared.env"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
-			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("EXAMPLE=public\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(f.root), "shared.env"), []byte("EXAMPLE=public\n"), 0600))
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
 			_, err := f.service.lifecycleInputs(t.Context(), f.project)
 			if tc.want == "" {
@@ -283,31 +283,31 @@ func TestOutsideProjectEnvFileOnlyWhereComposeApplies(t *testing.T) {
 // COMPOSE_FILE selection keep every service in the scan.
 func TestOutsideProjectEnvFileFollowsProfiles(t *testing.T) {
 	debug := func(profiles string) string {
-		return lifecycleOriginal + "  debug:\n    image: registry.example.com/debug:1.0.0\n    profiles: " + profiles + "\n    env_file: ../shared.env\n"
+		return lifecycleOriginal + "  debug:\n    image: registry.example.com/debug:1.0.0\n    profiles: " + profiles + "\n    env_file: ../../shared.env\n"
 	}
 	for name, tc := range map[string]struct {
 		compose, env, override, want string
 	}{
 		"inactive profile":        {compose: debug("[debug]")},
 		"other profile active":    {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools\n"},
-		"merged inactive profile": {compose: "x-debug: &debug\n  profiles: [debug]\n" + lifecycleOriginal + "  debug:\n    <<: *debug\n    image: registry.example.com/debug:1.0.0\n    env_file: ../shared.env\n"},
-		"active profile":          {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools,debug\n", want: "../shared.env"},
-		"all profiles":            {compose: debug("[debug]"), env: "COMPOSE_PROFILES=*\n", want: "../shared.env"},
-		"empty profiles":          {compose: debug("[]"), want: "../shared.env"},
-		"interpolated profile":    {compose: debug("[\"${DEBUG_PROFILE:-debug}\"]"), want: "../shared.env"},
+		"merged inactive profile": {compose: "x-debug: &debug\n  profiles: [debug]\n" + lifecycleOriginal + "  debug:\n    <<: *debug\n    image: registry.example.com/debug:1.0.0\n    env_file: ../../shared.env\n"},
+		"active profile":          {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools,debug\n", want: "../../shared.env"},
+		"all profiles":            {compose: debug("[debug]"), env: "COMPOSE_PROFILES=*\n", want: "../../shared.env"},
+		"empty profiles":          {compose: debug("[]"), want: "../../shared.env"},
+		"interpolated profile":    {compose: debug("[\"${DEBUG_PROFILE:-debug}\"]"), want: "../../shared.env"},
 		// Compose removes a !reset value before selecting profiles: the service is active.
-		"reset profile":    {compose: debug("!reset [debug]"), want: "../shared.env"},
-		"non-string entry": {compose: debug("[1]"), env: "COMPOSE_PROFILES=tools\n", want: "../shared.env"},
-		"tagged service":   {compose: strings.Replace(debug("[debug]"), "  debug:\n", "  debug: !override\n", 1), want: "../shared.env"},
+		"reset profile":    {compose: debug("!reset [debug]"), want: "../../shared.env"},
+		"non-string entry": {compose: debug("[1]"), env: "COMPOSE_PROFILES=tools\n", want: "../../shared.env"},
+		"tagged service":   {compose: strings.Replace(debug("[debug]"), "  debug:\n", "  debug: !override\n", 1), want: "../../shared.env"},
 		// An override file or a COMPOSE_FILE selection can add an active profile to the service.
-		"override file":    {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools\n", override: "services:\n  debug:\n    profiles: [tools]\n", want: "../shared.env"},
-		"COMPOSE_FILE set": {compose: debug("[debug]"), env: "COMPOSE_FILE=compose.yaml\n", want: "../shared.env"},
+		"override file":    {compose: debug("[debug]"), env: "COMPOSE_PROFILES=tools\n", override: "services:\n  debug:\n    profiles: [tools]\n", want: "../../shared.env"},
+		"COMPOSE_FILE set": {compose: debug("[debug]"), env: "COMPOSE_FILE=compose.yaml\n", want: "../../shared.env"},
 		// A later YAML document can add an active profile to the service.
-		"second document": {compose: debug("[debug]") + "---\nservices:\n  debug:\n    profiles: [tools]\n", env: "COMPOSE_PROFILES=tools\n", want: "../shared.env"},
+		"second document": {compose: debug("[debug]") + "---\nservices:\n  debug:\n    profiles: [tools]\n", env: "COMPOSE_PROFILES=tools\n", want: "../../shared.env"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
-			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("EXAMPLE=public\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(f.root), "shared.env"), []byte("EXAMPLE=public\n"), 0600))
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
 			if tc.env != "" {
 				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte(tc.env), 0600))
@@ -335,7 +335,7 @@ func TestOutsideProjectEnvFileFollowsProfiles(t *testing.T) {
 // literally, an override file and a COMPOSE_FILE selection count every
 // definition.
 func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
-	const definitions = "configs:\n  app_config:\n    file: ../shared.conf\nsecrets:\n  app_secret:\n    file: ../shared.secret\n"
+	const definitions = "configs:\n  app_config:\n    file: ../../shared.conf\nsecrets:\n  app_secret:\n    file: ../../shared.secret\n"
 	debug := func(key string) string {
 		return lifecycleOriginal + "  debug:\n    image: registry.example.com/debug:1.0.0\n    profiles: [debug]\n    " + key + "\n" + definitions
 	}
@@ -343,36 +343,36 @@ func TestOutsideProjectConfigsAndSecretsFollowReferences(t *testing.T) {
 		compose, env, override, want string
 	}{
 		"unused definitions":      {compose: lifecycleOriginal + definitions},
-		"used config":             {compose: withServiceKey("configs: [app_config]") + definitions, want: "../shared.conf"},
-		"used secret long syntax": {compose: withServiceKey("secrets:\n      - source: app_secret\n        target: token") + definitions, want: "../shared.secret"},
-		"build secret":            {compose: withServiceKey("build:\n      context: .\n      secrets: [app_secret]") + definitions, want: "../shared.secret"},
+		"used config":             {compose: withServiceKey("configs: [app_config]") + definitions, want: "../../shared.conf"},
+		"used secret long syntax": {compose: withServiceKey("secrets:\n      - source: app_secret\n        target: token") + definitions, want: "../../shared.secret"},
+		"build secret":            {compose: withServiceKey("build:\n      context: .\n      secrets: [app_secret]") + definitions, want: "../../shared.secret"},
 		"other definition used":   {compose: withServiceKey("configs: [local_config]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
 		"inactive profile user":   {compose: debug("secrets: [app_secret]")},
-		"active profile user":     {compose: debug("secrets: [app_secret]"), env: "COMPOSE_PROFILES=debug\n", want: "../shared.secret"},
-		"merged definition used":  {compose: "x-configs: &more\n  app_config:\n    file: ../shared.conf\n" + withServiceKey("configs: [app_config]") + "configs:\n  <<: *more\n", want: "../shared.conf"},
-		"aliased file used":       {compose: "x-path: &path ../shared.conf\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: *path\n", want: "../shared.conf"},
-		"interpolated reference":  {compose: withServiceKey("configs: [\"${APP_CONFIG:-local_config}\"]") + definitions, want: "../shared.conf"},
-		"tagged reference list":   {compose: withServiceKey("configs: !override [local_config]") + definitions, want: "../shared.conf"},
-		"override file":           {compose: lifecycleOriginal + definitions, override: "services:\n  app:\n    configs: [app_config]\n", want: "../shared.conf"},
-		"COMPOSE_FILE set":        {compose: lifecycleOriginal + definitions, env: "COMPOSE_FILE=compose.yaml\n", want: "../shared.conf"},
+		"active profile user":     {compose: debug("secrets: [app_secret]"), env: "COMPOSE_PROFILES=debug\n", want: "../../shared.secret"},
+		"merged definition used":  {compose: "x-configs: &more\n  app_config:\n    file: ../../shared.conf\n" + withServiceKey("configs: [app_config]") + "configs:\n  <<: *more\n", want: "../../shared.conf"},
+		"aliased file used":       {compose: "x-path: &path ../../shared.conf\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: *path\n", want: "../../shared.conf"},
+		"interpolated reference":  {compose: withServiceKey("configs: [\"${APP_CONFIG:-local_config}\"]") + definitions, want: "../../shared.conf"},
+		"tagged reference list":   {compose: withServiceKey("configs: !override [local_config]") + definitions, want: "../../shared.conf"},
+		"override file":           {compose: lifecycleOriginal + definitions, override: "services:\n  app:\n    configs: [app_config]\n", want: "../../shared.conf"},
+		"COMPOSE_FILE set":        {compose: lifecycleOriginal + definitions, env: "COMPOSE_FILE=compose.yaml\n", want: "../../shared.conf"},
 		// Review R1-01..R1-03: what the raw scan cannot read as the loader does keeps every definition.
-		"second document reference": {compose: lifecycleOriginal + definitions + "---\nservices:\n  app:\n    configs: [app_config]\n", want: "../shared.conf"},
-		"aliased definition key":    {compose: "x-key: &config_key app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  *config_key :\n    file: ../shared.conf\n", want: "../shared.conf"},
+		"second document reference": {compose: lifecycleOriginal + definitions + "---\nservices:\n  app:\n    configs: [app_config]\n", want: "../../shared.conf"},
+		"aliased definition key":    {compose: "x-key: &config_key app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  *config_key :\n    file: ../../shared.conf\n", want: "../../shared.conf"},
 		// An alias key named like a direct key still decodes to its own definition.
-		"alias key collides with direct key": {compose: "x-key: &app_config extra_config\nx-more: &more\n  *app_config :\n    file: ../shared.conf\n" + withServiceKey("configs: [extra_config]") + "configs:\n  <<: *more\n  app_config:\n    file: ./local.conf\n", want: "../shared.conf"},
+		"alias key collides with direct key": {compose: "x-key: &app_config extra_config\nx-more: &more\n  *app_config :\n    file: ../../shared.conf\n" + withServiceKey("configs: [extra_config]") + "configs:\n  <<: *more\n  app_config:\n    file: ./local.conf\n", want: "../../shared.conf"},
 		// Repeated keys in one mapping: the decoder assigns them in order, so the later one is used.
-		"later repeated definition key": {compose: "x-key: &k app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./local.conf\n  *k :\n    file: ../shared.conf\n", want: "../shared.conf"},
-		"later repeated file key":       {compose: "x-file: &f file\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./local.conf\n    *f : ../shared.conf\n", want: "../shared.conf"},
-		"reset merge source":            {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
+		"later repeated definition key": {compose: "x-key: &k app_config\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./local.conf\n  *k :\n    file: ../../shared.conf\n", want: "../../shared.conf"},
+		"later repeated file key":       {compose: "x-file: &f file\n" + withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./local.conf\n    *f : ../../shared.conf\n", want: "../../shared.conf"},
+		"reset merge source":            {compose: withServiceKey("<<: [!reset {configs: [local_config]}, {configs: [app_config]}]") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../../shared.conf"},
 		// Review R1-04: service mounts are unique by target and the last entry wins.
 		"later local mount same target":   {compose: withServiceKey("configs:\n      - source: app_config\n        target: /etc/app.conf\n      - source: local_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
 		"short and long same target":      {compose: withServiceKey("configs:\n      - app_config\n      - source: local_config\n        target: /app_config") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1)},
-		"later outside mount same target": {compose: withServiceKey("configs:\n      - source: local_config\n        target: /etc/app.conf\n      - source: app_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../shared.conf"},
+		"later outside mount same target": {compose: withServiceKey("configs:\n      - source: local_config\n        target: /etc/app.conf\n      - source: app_config\n        target: /etc/app.conf") + strings.Replace(definitions, "configs:\n", "configs:\n  local_config:\n    file: ./local.conf\n", 1), want: "../../shared.conf"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
 			for _, file := range []string{"shared.conf", "shared.secret"} {
-				require.NoError(t, os.WriteFile(filepath.Join(f.root, file), []byte("EXAMPLE=public\n"), 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(f.root), file), []byte("EXAMPLE=public\n"), 0600))
 			}
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "local.conf"), []byte("EXAMPLE=public\n"), 0600))
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
@@ -409,7 +409,7 @@ func TestOutsideProjectScanBudgetFitsGeneratedProject(t *testing.T) {
 	}
 	var document yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(compose.String()), &document))
-	path, outside, err := outsideBindingInput(&document, "/srv/projects/app", []string{"p"}, true)
+	path, outside, err := outsideBindingInput(&document, []string{"/srv/projects"}, "/srv/projects/app", []string{"p"}, true)
 	require.NoError(t, err)
 	require.False(t, outside)
 	require.Empty(t, path)
@@ -439,7 +439,7 @@ func TestOutsideProjectScanBoundsAliases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var document yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(compose), &document))
-			path, outside, err := outsideBindingInput(&document, "/srv/projects/app", nil, true)
+			path, outside, err := outsideBindingInput(&document, []string{"/srv/projects"}, "/srv/projects/app", nil, true)
 			var problem *imageDTO.OperationError
 			require.ErrorAs(t, err, &problem)
 			require.Equal(t, "unparsable", problem.Problem.Binding.Reason)

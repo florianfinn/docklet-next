@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them.
 
 package project
 
@@ -243,12 +243,15 @@ func outsideMergeKey(key *yaml.Node) bool {
 // profiles is the loader's COMPOSE_PROFILES selection; narrow reports that the
 // primary file alone is loaded, so profiles and references may narrow the scan.
 // A document whose aliases exceed the walk's bounds is refused as unparsable.
-func outsideBindingInput(document *yaml.Node, projectPath string, profiles []string, narrow bool) (string, bool, error) {
+// A literal env file outside the projects directory (as configured or resolved,
+// roots), or a config or secret outside the stack directory, counts. Env files
+// beside the stack are left to the capture, which resolves them as Compose does.
+func outsideBindingInput(document *yaml.Node, roots []string, projectPath string, profiles []string, narrow bool) (string, bool, error) {
 	if !narrow {
 		profiles = []string{"*"}
 	}
 	found := ""
-	outside := func(value string) bool {
+	check := func(value string, envFile bool) bool {
 		if value == "" || strings.Contains(value, "$") {
 			return false
 		}
@@ -256,13 +259,17 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(projectPath, path)
 		}
-		rel, err := filepath.Rel(projectPath, path)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		// A link alias of the projects directory is decided by the capture.
+		inRoot := slices.ContainsFunc(roots, func(root string) bool {
+			return lifecyclePathWithin(root, path) || envFile && lifecycleResolvesInside(root, path)
+		})
+		if !inRoot || !envFile && !lifecyclePathWithin(projectPath, path) {
 			found = value
 			return true
 		}
 		return false
 	}
+	outside := func(value string) bool { return check(value, true) }
 	// The raw document is not validated yet: aliases may be cyclic or expand
 	// exponentially, so a shared budget and a depth limit end the walk.
 	budget, exhausted := outsideScanBudget, false
@@ -526,7 +533,7 @@ func outsideBindingInput(document *yaml.Node, projectPath string, profiles []str
 						return false
 					}
 					for _, file := range fields(definition, "file", 2) {
-						if file = resolve(file, 2); file != nil && file.Kind == yaml.ScalarNode && outside(file.Value) {
+						if file = resolve(file, 2); file != nil && file.Kind == yaml.ScalarNode && check(file.Value, false) {
 							return true
 						}
 					}

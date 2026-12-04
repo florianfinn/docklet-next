@@ -2,7 +2,7 @@
 // Revision: 92ca1a3ea43cfdc211ca561a968e09c8e8f747b1
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original conservative recovery from the observed stack run's own retained point. M34 #548: recorded Compose environment inputs. #655: recovery deploys keep the failed update's service rows.
+// Deviations: Original conservative recovery from the observed stack run's own retained point. M34 #548: recorded Compose environment inputs. #655: recovery deploys keep the failed update's service rows. Beside-stack inputs of a fresh source follow the Compose file on disk.
 
 package project
 
@@ -75,7 +75,7 @@ func (s *ProjectService) recoverOwnPoint(ctx context.Context, run, registration 
 	if err != nil {
 		return finish(lifecycleFailure("restore.unavailable"))
 	}
-	if !lifecycleExternalEqual(saved, source) {
+	if !lifecycleSourceExternalEqual(saved, intended, source) {
 		return finish(lifecycleFailure("update.target-changed"))
 	}
 	if life.Hash(files) != life.Hash(source.Files) {
@@ -176,6 +176,10 @@ func (s *ProjectService) recoverOwnPoint(ctx context.Context, run, registration 
 	_, restored, err = s.lifecycleCurrent(ctx, point.TargetID, registration)
 	if err != nil || !lifecycleFilesEqual(restored, saved) {
 		return finish(lifecycleFailure("restore.image-mismatch"))
+	}
+	// The baseline records the deployed inputs, never an edit made meanwhile.
+	if !lifecycleExternalEqual(restored, saved) {
+		return finish(lifecycleFailure("update.target-changed"))
 	}
 	if execution.enteredDeploy {
 		if err = verifyRecoveredLifecycle(saved, restored); err != nil {
