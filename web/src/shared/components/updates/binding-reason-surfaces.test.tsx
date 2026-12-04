@@ -2,12 +2,13 @@
 // Revision: 5e9ccaf032b1101b949f0ccbcb9dfd73b9541f9d
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Original regressions: update actions name the concrete binding reason; the dialog shows it once as a warning.
+// Deviations: Original regressions: update actions name the concrete binding reason; the dialog and the stack page show it once as a warning.
 
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { catalogs } from "@/app/i18n/catalog";
+import { renderStackDetail } from "@/data/message-code";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { updateFixture } from "@/data/http/stack-updates.test-support";
 import { AdapterOutcomeError } from "@/data/capability";
@@ -15,6 +16,8 @@ import type { ImageBinding } from "@/data/http/update-binding";
 import { useImageError } from "@/features/images/use-image-error";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialog } from "./stack-update-dialog";
+import { OverviewTab } from "@/features/stacks/detail/OverviewTab";
+import { StackHeader } from "@/features/stacks/detail/StackHeader";
 import { useStackUpdateBlock } from "./stack-binding-notice";
 
 const de = catalogs.de;
@@ -109,4 +112,17 @@ it("keeps a differing baseline refusal visible", async () => {
   const dialog = within(await screen.findByRole("dialog"));
   await waitFor(() => expect(dialog.queryAllByText(/\/srv\/elsewhere\/newer\.env/).length).toBe(1));
   expect(dialog.queryAllByText(/\/srv\/elsewhere\/app\.env/).length).toBe(1);
+});
+
+// Sandbox PR #774: the stack page shows a project refusal once, in the header notice;
+// the overview's update panel withholds its button without repeating the reason.
+it("shows a project refusal once on the stack page", async () => {
+  const f = await refusedStack({ project: outside }, true);
+  const stack = renderStackDetail(await f.adapter.getStack("direct~project"), "de");
+  renderWithApp(<><StackHeader stack={stack} host={undefined} /><OverviewTab stack={stack} host={undefined} /></>, f.adapter);
+  // The auto-update policy reports its own baseline read separately.
+  const notices = () => screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).filter((el) => el.closest("#auto-update") === null);
+  await waitFor(() => expect(screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).length > 0).toBe(true));
+  await waitFor(() => expect(notices().length).toBe(1));
+  expect(screen.queryByRole("button", { name: de.common.updates.actionUpdateStack }) === null).toBe(true);
 });
