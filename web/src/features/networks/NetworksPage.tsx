@@ -5,7 +5,7 @@ import "@xyflow/react/dist/style.css";
 import "./topology.css";
 
 import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useReactFlow, type FitViewOptions, type NodeMouseHandler, type OnNodesChange } from "@xyflow/react";
-import { AlertTriangle, ChevronsDownUp, ChevronsUpDown, FlaskConical, GitBranch, Link2, Maximize, Network, Plus, Search } from "lucide-react";
+import { AlertTriangle, ChevronsDownUp, ChevronsUpDown, CircleStop, FlaskConical, GitBranch, Link2, Maximize, Network, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { useTopology } from "@/data/queries";
 import { hostTone } from "@/domain/hosts";
 import type { ContainerInfo, Host, Topology, TopologyNetwork } from "@/domain/model";
 import { networkComposeOwner, removeBlock, sortNetworks } from "@/domain/networks";
+import { containerRuntime } from "@/domain/status";
 import { useMotionEnabled, useTokens } from "@/shared/theme/use-design-tokens";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { EmptyState, PageHeader, QueryError } from "@/shared/components/page";
@@ -133,6 +134,8 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
   const [query, setQuery] = useState("");
   const [dependencies, setDependencies] = useState(true);
   const [problems, setProblems] = useState(false);
+  // Stopped containers stay out of the graph until asked for; the table and details still list them.
+  const [showStopped, setShowStopped] = useState(false);
   const [expandedByHost, setExpandedByHost] = useState<Record<string, string[]>>({});
   const [connectRequest, setConnectRequest] = useState<ConnectRequest | null>(null);
   const [removing, setRemoving] = useState<TopologyNetwork | null>(null);
@@ -178,7 +181,7 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
 
   // Positions depend on data, expansion and the canvas width budget only; metrics ticks, search and focus never recompute them.
   const budget = layoutBudget(canvasSize.width);
-  const layout = useMemo(() => (host ? layoutHost({ topology: source.topology, containers: source.containers, host, expanded, budget }) : null), [source.topology, source.containers, host, expanded, budget]);
+  const layout = useMemo(() => (host ? layoutHost({ topology: source.topology, containers: source.containers, host, expanded, budget, hideStopped: !showStopped }) : null), [source.topology, source.containers, host, expanded, budget, showStopped]);
 
   // Fits on load, host switch, resize and layout changes until the user pans or zooms; "Gesamtansicht" fits again.
   const bounds = layout?.bounds;
@@ -208,14 +211,16 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
   const focus = requestedFocus && (hostNets.some((n) => n.id === requestedFocus) || hostContainers.some((c) => c.id === requestedFocus)) ? requestedFocus : null;
   const graph = useMemo(() => (layout ? decorate(layout, { query, onlyProblems: problems, focus, showDependencies: dependencies }) : { nodes: [], edges: [] }), [layout, query, problems, focus, dependencies]);
 
-  /** Focuses a node; a container inside a collapsed network expands that network first. */
+  /** Focuses a node; a container inside a collapsed network expands that network first, a hidden stopped one shows stopped containers. */
   const focusNode = useCallback(
     (id: string | null) => {
+      const target = id ? hostContainers.find((c) => c.id === id) : undefined;
+      if (target && !showStopped && containerRuntime(target, host) === "stopped") setShowStopped(true);
       const home = id ? layout?.homeOf.get(id) : undefined;
       if (home && !expanded.has(home)) setExpanded([...expanded, home]);
       navigate({ node: id });
     },
-    [layout, expanded, setExpanded, navigate],
+    [layout, expanded, setExpanded, navigate, hostContainers, showStopped, host],
   );
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
@@ -250,7 +255,9 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
               <FlaskConical /> {t("bench", { count: source.containers.length })}
             </ToneBadge>
           )}
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{t("stats", { networks: layout?.stats.networks ?? 0, shown: layout?.stats.shown ?? 0, containers: layout?.stats.containers ?? 0 })}</span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{t("stats", { networks: layout?.stats.networks ?? 0, shown: layout?.stats.shown ?? 0, containers: layout?.stats.containers ?? 0 })}
+            {!!layout?.stats.stopped && ` · ${t("stoppedHidden", { count: layout.stats.stopped })}`}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <InputGroup className="w-full sm:w-64">
@@ -269,6 +276,9 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
           </Tooltip>
           <Toggle variant="outline" size="sm" pressed={problems} onPressedChange={setProblems} className="gap-1.5 px-3">
             <AlertTriangle /> {t("toggles.problems")}
+          </Toggle>
+          <Toggle variant="outline" size="sm" pressed={showStopped} onPressedChange={setShowStopped} className="gap-1.5 px-3">
+            <CircleStop /> {t("toggles.stopped")}
           </Toggle>
           <Button variant="outline" size="sm" onClick={() => setExpanded(hostNets.map((n) => n.id))}>
             <ChevronsUpDown data-icon="inline-start" /> {t("expandAll")}
