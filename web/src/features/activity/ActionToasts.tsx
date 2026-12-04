@@ -28,6 +28,7 @@ import { ActionToastView } from "./ActionToastView";
 import { ActionDetail } from "./ActionDetail";
 import { classifiedCopy, isScanRun } from "./scan-counts";
 import { ScanGroupToast } from "./ScanGroupToast";
+import { serverNow } from "@/shared/lib/server-clock";
 import { createStore, useStore, type Store } from "@/shared/lib/store";
 import type { ActionRun } from "@/domain/model";
 import { useNow } from "./run-phase";
@@ -206,7 +207,7 @@ export function ActionToasts() {
       } else if (n.reason === "busy") {
         toast.warning(title ? tr("busy", { title }) : tr("busyUnknown"), { id: `gate:${n.key}` });
       } else {
-        const seconds = n.finishedAt ? Math.max(1, Math.round((Date.now() - Date.parse(n.finishedAt)) / 1000)) : 0;
+        const seconds = n.finishedAt ? Math.max(1, Math.round((serverNow() - Date.parse(n.finishedAt)) / 1000)) : 0;
         const retry = n.retry;
         toast.info(title && seconds ? tr("fresh", { title, seconds }) : tr("freshUnknown"), {
           id: `gate:${n.key}`,

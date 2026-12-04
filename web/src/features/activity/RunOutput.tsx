@@ -74,7 +74,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
       open={view.open}
       onOpenChange={(open) => setView({ open })}
       // Inline-size containment keeps unwrapped lines from widening grid or flex ancestors.
-      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && view.open && "flex min-h-0 flex-col", className)}
+      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && view.open && "flex min-h-64 flex-col", className)}
       data-slot="run-output"
       data-run={run.id}
     >
@@ -124,7 +124,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
               const el = e.currentTarget;
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
             }}
-            className={cn("min-w-0 max-w-full overflow-auto border-t bg-code py-1.5 font-mono text-[11.5px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring", fill ? "min-h-40 flex-1" : "max-h-80")}
+            className={cn("min-w-0 max-w-full overflow-auto border-t bg-code py-1.5 font-mono text-[11.5px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring", fill ? "min-h-0 flex-1" : "max-h-80")}
           >
             {shown.map((r) => (
               <LineView key={r.index} row={r} timeZone={timeZone} />
