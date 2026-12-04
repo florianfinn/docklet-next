@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original live update UI for issue #231.
+// Deviations: Original live update UI for issue #231. A binding refusal the stack page already explains is not repeated.
 
 import { PolicyCandidates } from "./policy-candidates";
 import { PolicyControl } from "./policy-control";
@@ -18,6 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
+import { AdapterOutcomeError } from "@/data/capability";
 import type { UpdatePoint } from "@/domain/stack-updates";
 import { useImageError } from "@/features/images/use-image-error";
 import { Button } from "@/shared/ui/button";
@@ -27,7 +28,8 @@ import { RestorePointState } from "./restore-point-state";
 import { DeletePointDialog } from "./delete-point-dialog";
 import { UpdateUnavailable } from "./live-state";
 
-export function LiveStackUpdates({ stackId }: { stackId: string }) {
+/** `explained`: the stack page's binding notice already names why updates are refused. */
+export function LiveStackUpdates({ stackId, explained = false }: { stackId: string; explained?: boolean }) {
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
   const read = useCapability("getAutoUpdatePolicy", { kind: "stack", id: stackId }), check = useCapability("checkUpdates", { kind: "stack", id: stackId });
   const policy = useQuery({ queryKey: ["stack", stackId, "update-policy"], queryFn: () => adapter.getAutoUpdatePolicy!(stackId), enabled: read.available && !!adapter.getAutoUpdatePolicy });
@@ -36,7 +38,7 @@ export function LiveStackUpdates({ stackId }: { stackId: string }) {
   const baseline = useQuery({ queryKey: ["stack", stackId, "update-baseline"], queryFn: () => adapter.getUpdateBaseline!(stackId), enabled: baselineRead.available && !!adapter.getUpdateBaseline });
   const p = policy.data;
   return <section id={AUTO_UPDATE_ANCHOR} className="flex flex-col gap-3 rounded-xl border p-4"><h3>{t("policy")}</h3>
-    {!baselineRead.available ? <UpdateUnavailable reason={baselineRead.reason} /> : baseline.isError ? <p role="alert">{errorText(baseline.error)}</p> : baseline.data && !baseline.data.available && <p role="status">{errorText(baseline.data.code ?? "update.baseline-unavailable")}</p>}
+    {!baselineRead.available ? <UpdateUnavailable reason={baselineRead.reason} /> : baseline.isError ? !(explained && bindingRefusal(baseline.error)) && <p role="alert">{errorText(baseline.error)}</p> : baseline.data && !baseline.data.available && <p role="status">{errorText(baseline.data.code ?? "update.baseline-unavailable")}</p>}
     {!read.available ? <UpdateUnavailable reason={read.reason} /> : policy.isError ? <p role="alert">{errorText(policy.error)}</p> : p ? <>
       <p>{t(p.mode === "check" ? "checkOnly" : "scheduled")}{p.stale && ` · ${t("stale")}`}</p>
       <p>{t("checked")}: {p.checkedAt ? formatDateTime(p.checkedAt) : t("unknown")} {p.code && errorText(p.code)}</p>
@@ -48,6 +50,9 @@ export function LiveStackUpdates({ stackId }: { stackId: string }) {
     <Button disabled={!check.available || action.busy} title={check.reason} onClick={() => void action.run(() => adapter.checkStackUpdates!(stackId), () => { void policy.refetch(); })}>{t("check")}</Button>
     {action.error && <p role="alert">{action.error}</p>}
   </section>;
+}
+function bindingRefusal(error: unknown) {
+  return error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.code === "update.image-binding-unsupported";
 }
 export function LiveRestorePoints({ stackId }: { stackId: string }) {
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();

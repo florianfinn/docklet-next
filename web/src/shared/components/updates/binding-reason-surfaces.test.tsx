@@ -114,15 +114,29 @@ it("keeps a differing baseline refusal visible", async () => {
   expect(dialog.queryAllByText(/\/srv\/elsewhere\/app\.env/).length).toBe(1);
 });
 
-// Sandbox PR #774: the stack page shows a project refusal once, in the header notice;
-// the overview's update panel withholds its button without repeating the reason.
+// Sandbox PR #774: the stack page shows a project refusal once, in the header notice.
+// The overview's update panel withholds its button without repeating the reason, and
+// the policy card does not add the generic text of the baseline refusal, which the
+// real baseline read returns without the binding.
 it("shows a project refusal once on the stack page", async () => {
   const f = await refusedStack({ project: outside }, true);
+  let baselineRead = false;
+  f.adapter.getUpdateBaseline = async () => { baselineRead = true; throw new AdapterOutcomeError({ kind: "error", code: "update.image-binding-unsupported", status: 409 }); };
   const stack = renderStackDetail(await f.adapter.getStack("direct~project"), "de");
   renderWithApp(<><StackHeader stack={stack} host={undefined} /><OverviewTab stack={stack} host={undefined} /></>, f.adapter);
-  // The auto-update policy reports its own baseline read separately.
-  const notices = () => screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).filter((el) => el.closest("#auto-update") === null);
-  await waitFor(() => expect(screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).length > 0).toBe(true));
-  await waitFor(() => expect(notices().length).toBe(1));
+  await waitFor(() => expect(screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).length).toBe(1));
+  await waitFor(() => expect(baselineRead).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(screen.queryAllByText(de.containers.updateCheck.generic).length + screen.queryAllByText(/Image-Zuordnung unterstützt/).length).toBe(0);
   expect(screen.queryByRole("button", { name: de.common.updates.actionUpdateStack }) === null).toBe(true);
+});
+
+// Sandbox review PR #774: while the support read is pending, the overview names the
+// check instead of silently withholding the update.
+it("names a pending support check in the overview", async () => {
+  const f = await refusedStack({ project: outside }, true);
+  f.adapter.getUpdateEligibility = () => new Promise(() => {});
+  const stack = renderStackDetail(await f.adapter.getStack("direct~project"), "de");
+  renderWithApp(<OverviewTab stack={stack} host={undefined} />, f.adapter);
+  expect((await screen.findAllByText(de.stacks.detail.actions.checkingSupport)).length).toBe(1);
 });
