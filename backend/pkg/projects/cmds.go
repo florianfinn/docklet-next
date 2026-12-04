@@ -16,6 +16,7 @@ import (
 	"time"
 
 	composetypes "github.com/compose-spec/compose-go/v2/types"
+	"github.com/docker/compose/v5/cmd/display"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/docker/compose/v5/pkg/compose"
 	"github.com/moby/moby/api/types/container"
@@ -137,7 +138,38 @@ func ComposeUp(ctx context.Context,
 	preserveOrphans, _ := composeCtx.Value(preserveComposeOrphansKey{}).(bool)
 	upOptions, startOptions := composeUpOptionsInternal(proj, services, removeOrphans, forceRecreate, waitTimeout, envOpts, preserveOrphans)
 
-	return c.svc.Up(composeCtx, proj, api.UpOptions{Create: upOptions, Start: startOptions})
+	h := HealthWaitSkipFromContext(composeCtx)
+	if h == nil {
+		return c.svc.Up(composeCtx, proj, api.UpOptions{Create: upOptions, Start: startOptions})
+	}
+	if err := c.svc.Create(composeCtx, proj, upOptions); err != nil {
+		return err
+	}
+	snapshot, err := composeWaitSnapshot(composeCtx, c.dockerCli.Client(), proj.Name)
+	if err != nil {
+		return err
+	}
+	startOptions.Wait = false
+	if err := c.svc.Start(composeCtx, proj.Name, startOptions); err != nil {
+		return err
+	}
+	if err := composeCtx.Err(); err != nil {
+		return err
+	}
+	waitCtx, waitCancel := context.WithTimeout(composeCtx, waitTimeout)
+	defer waitCancel()
+	waitCtx = h.begin(waitCtx)
+	defer h.cancel(nil)
+	var plain api.EventProcessor = &discardWaitEvents{}
+	if c.logWriter != nil {
+		plain = display.Plain(c.logWriter)
+	}
+	events := deployEventTee{plain: plain, reporter: DeployReporterFromContext(composeCtx)}
+	err = composeFinalWait(waitCtx, c.dockerCli.Client(), events, proj, snapshot, waitTimeout, h.ready)
+	if h.finish(err) {
+		return nil
+	}
+	return err
 }
 
 // ComposeCreate force-recreates services without starting them, so a stopped
@@ -368,3 +400,9 @@ func uniquePorts(values []string) []string {
 	}
 	return result
 }
+
+type discardWaitEvents struct{}
+
+func (*discardWaitEvents) Start(context.Context, string) {}
+func (*discardWaitEvents) Done(string, bool)             {}
+func (*discardWaitEvents) On(...api.Resource)            {}

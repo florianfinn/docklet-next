@@ -107,6 +107,9 @@ func (r *DeployReporter) observeStage(event api.Resource) {
 		stages = &deployStages{}
 		r.containers[event.ID] = stages
 	}
+	if stages.health == "skipped" {
+		return
+	}
 	switch {
 	case event.Status == api.Error:
 		switch {
@@ -148,6 +151,8 @@ func mergeStage(current, next string) string {
 		return deployStageError
 	case current == deployStageRunning || next == deployStageRunning:
 		return deployStageRunning
+	case current == "skipped" || next == "skipped":
+		return "skipped"
 	case current == deployStageDone || next == deployStageDone:
 		return deployStageDone
 	}
@@ -252,4 +257,23 @@ func deployLayerSum(layers map[string]*deployLayer) (done int, current, total in
 		total = saturatingDeployAdd(total, layer.total)
 	}
 	return done, current, total, known
+}
+
+// HealthWaitState publishes eligibility and freezes only still-waiting health rows.
+func (r *DeployReporter) HealthWaitState(skippable, skipped bool) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.healthWaitSeen, r.healthWaitEligible = true, skippable
+	if skipped {
+		for _, stages := range r.containers {
+			if stages.health == deployStageRunning {
+				stages.health = "skipped"
+			}
+		}
+	}
+	r.dirty = true
+	r.flushLocked(true)
 }

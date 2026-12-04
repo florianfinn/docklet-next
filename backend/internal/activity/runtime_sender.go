@@ -152,6 +152,9 @@ func (s *RuntimeSender) roundTrip(ctx context.Context, method, path, query strin
 	if accessCtx.Err() != nil {
 		return 0, nil, ErrRuntimeTransport
 	}
+	if strings.HasSuffix(path, "/skip-health-wait") && !remenv.AgentAdmissionAllows(accessCtx, s.target.Endpoint, 30) {
+		return 0, nil, remenv.ErrAgentUpdateRequired
+	}
 	headers := map[string]string{"Content-Type": "application/json", "Accept": "application/json", remenv.HeaderAgentToken: s.target.Token, activitytypes.RuntimeHubContractHeader: strconv.Itoa(contract.AgentHubVersion)}
 	var status int
 	var contentType string
@@ -162,6 +165,9 @@ func (s *RuntimeSender) roundTrip(ctx context.Context, method, path, query strin
 		}
 		tunnel, ok := s.tunnels.Get(s.target.EnvironmentID).Get()
 		if !ok || edge.RequireSessionKey(accessCtx, tunnel) != nil {
+			if strings.HasSuffix(path, "/skip-health-wait") {
+				return 0, nil, remenv.ErrAgentUpdateRequired
+			}
 			return 0, nil, ErrRuntimeTransport
 		}
 		command, ok := edge.RuntimeCommandName(method, path)
@@ -281,4 +287,28 @@ func (s *RuntimeSender) metadata(ctx context.Context, path string, value, result
 		return ErrRuntimeTransport
 	}
 	return nil
+}
+
+// SkipHealthWait decodes accepted and refused answers through the same bounded decoder.
+func (s *RuntimeSender) SkipHealthWait(ctx context.Context, id activitytypes.RuntimeRunIdentity) (activitytypes.RuntimeHealthSkip, error) {
+	refused := activitytypes.RuntimeHealthSkip{Result: "refused", Reason: "unsupported-agent"}
+	if !activitytypes.RuntimeIdentityValid(id) {
+		return refused, ErrRuntimeTransport
+	}
+	body, err := json.Marshal(activitytypes.RuntimeCancellation{Identity: id})
+	if err != nil {
+		return refused, ErrRuntimeTransport
+	}
+	status, response, err := s.roundTrip(ctx, http.MethodPost, "/api/environments/0/runtime-runs/"+url.PathEscape(id.RunID)+"/skip-health-wait", "", body)
+	if errors.Is(err, remenv.ErrAgentUpdateRequired) {
+		return refused, nil
+	}
+	if err != nil {
+		return refused, err
+	}
+	var answer activitytypes.RuntimeHealthSkip
+	if (status != 200 && status != 409) || activitytypes.DecodeRuntimeJSON(response, &answer) != nil || !answer.Valid() || (status == 200) != (answer.Result == "accepted") {
+		return refused, ErrRuntimeTransport
+	}
+	return answer, nil
 }

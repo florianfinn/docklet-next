@@ -84,6 +84,8 @@ export const enActivity = {
     scan: "Scan",
     config: "Configuration",
   },
+  healthWaitSkipped: "Deployment health wait skipped",
+  healthWaitSkipAccepted: "Health wait skip accepted",
   runKind: {
     activity: "Activity",
     deploy: "Deploy",

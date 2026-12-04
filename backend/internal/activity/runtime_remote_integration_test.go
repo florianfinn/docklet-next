@@ -25,6 +25,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
+	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/sqlitestore"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
@@ -35,26 +36,28 @@ import (
 )
 
 type remoteIntegration struct {
-	endpoint        string
-	handlerMu       sync.RWMutex
-	receiverHandler http.Handler
-	onConnect       func(context.Context)
-	agent           *runtimeServicesFixture
-	db              *database.DB
-	hub             *activity.RuntimeService
-	hubActivity     *activity.ActivityService
-	control         *activity.RuntimeRemoteCoordinator
-	sender          *activity.RuntimeSender
-	store           activity.RuntimeStoreBinding
-	token           string
-	executeCalls    atomic.Int32
-	accessCalls     atomic.Int32
-	loseAck         atomic.Bool
-	dropTerminal    atomic.Bool
-	lostTerminal    atomic.Int32
-	accessMu        sync.Mutex
-	executeCancel   context.CancelFunc
-	tunnels         *edge.TunnelRegistry
+	endpoint         string
+	handlerMu        sync.RWMutex
+	receiverHandler  http.Handler
+	onConnect        func(context.Context)
+	agent            *runtimeServicesFixture
+	db               *database.DB
+	hub              *activity.RuntimeService
+	hubActivity      *activity.ActivityService
+	control          *activity.RuntimeRemoteCoordinator
+	sender           *activity.RuntimeSender
+	store            activity.RuntimeStoreBinding
+	token            string
+	executeCalls     atomic.Int32
+	skipCalls        atomic.Int32
+	admittedContract atomic.Int64
+	accessCalls      atomic.Int32
+	loseAck          atomic.Bool
+	dropTerminal     atomic.Bool
+	lostTerminal     atomic.Int32
+	accessMu         sync.Mutex
+	executeCancel    context.CancelFunc
+	tunnels          *edge.TunnelRegistry
 }
 type remoteDiscardResponse struct {
 	http.ResponseWriter
@@ -74,6 +77,7 @@ func newRemoteIntegration(t *testing.T, isEdge bool, customize ...func(*runtimeS
 	}
 	configureRuntimeServicesFixture(t, agent)
 	f := &remoteIntegration{agent: agent, token: uuid.NewString()}
+	f.admittedContract.Store(30)
 	receiver, err := activity.NewRuntimeReceiver(agent.runtime)
 	require.NoError(t, err)
 	receiverHandler, err := activity.NewRuntimeReceiverHTTP(receiver, &auth.AuthService{}, &config.Config{AgentMode: true, AgentToken: f.token}, time.Minute)
@@ -87,6 +91,9 @@ func newRemoteIntegration(t *testing.T, isEdge bool, customize ...func(*runtimeS
 		require.Empty(t, r.Header.Get("Authorization"))
 		require.Empty(t, r.Header.Get("Cookie"))
 		require.Equal(t, f.token, r.Header.Get("X-Arcane-Agent-Token"))
+		if strings.HasSuffix(r.URL.Path, "/skip-health-wait") {
+			f.skipCalls.Add(1)
+		}
 		execute := r.Method == http.MethodPost && r.URL.Path == "/api/environments/0/runtime-runs"
 		if execute {
 			f.executeCalls.Add(1)
@@ -183,7 +190,7 @@ func newRemoteIntegration(t *testing.T, isEdge bool, customize ...func(*runtimeS
 		if id != f.store.EnvironmentID || token == nil || *token != f.token {
 			return nil, nil, errors.New("registration mismatch")
 		}
-		bound := edge.WithSessionCredential(ctx, "example-key", f.token, nil)
+		bound := edge.WithSessionCredential(remenv.WithAgentAdmission(ctx, direct.URL, int(f.admittedContract.Load())), "example-key", f.token, nil)
 		if isEdge {
 			tunnel, ok := registry.Get(id).Get()
 			if !ok {

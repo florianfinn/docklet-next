@@ -27,30 +27,32 @@ type deployReporterKey struct{}
 // DeployReporter observes one executor-owned run. Callbacks are serialized and
 // synchronous; the owner joins its periodic flush before the final Flush.
 type DeployReporter struct {
-	mu            sync.Mutex
-	failures      map[string]deployFailure
-	pullIntent    string
-	pullOutcome   string
-	imageOutcomes map[string]deployImageOutcome
-	phase         string
-	images        map[string]map[string]*deployLayer
-	layers        int
-	incomplete    bool
-	resources     map[string]deployResource
-	services      []deployService
-	activity      map[string]any
-	activitySeen  bool
-	builds        map[string]string
-	pullSent      bool
-	prepared      bool
-	plan          bool
-	bindings      map[string]string
-	containers    map[string]*deployStages
-	dirty         bool
-	lastPatch     time.Time
-	now           func() time.Time
-	appendPhase   func(string, bool)
-	patch         func(map[string]any)
+	mu                 sync.Mutex
+	failures           map[string]deployFailure
+	pullIntent         string
+	pullOutcome        string
+	imageOutcomes      map[string]deployImageOutcome
+	phase              string
+	images             map[string]map[string]*deployLayer
+	layers             int
+	incomplete         bool
+	resources          map[string]deployResource
+	services           []deployService
+	activity           map[string]any
+	activitySeen       bool
+	healthWaitSeen     bool
+	healthWaitEligible bool
+	builds             map[string]string
+	pullSent           bool
+	prepared           bool
+	plan               bool
+	bindings           map[string]string
+	containers         map[string]*deployStages
+	dirty              bool
+	lastPatch          time.Time
+	now                func() time.Time
+	appendPhase        func(string, bool)
+	patch              func(map[string]any)
 }
 
 type deployResource struct{ label, service string }
@@ -372,6 +374,12 @@ func (r *DeployReporter) flushLocked(final bool) {
 	if r.layers > 0 {
 		patch["deployPull"] = r.pullLocked()
 		r.pullSent = true
+	}
+	if r.healthWaitSeen {
+		patch["healthWait"] = nil
+		if r.healthWaitEligible {
+			patch["healthWait"] = map[string]any{"skippable": true}
+		}
 	}
 	if r.activitySeen {
 		patch["deployActivity"] = r.activity

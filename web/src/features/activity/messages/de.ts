@@ -85,6 +85,8 @@ export const deActivity: typeof enActivity = {
     scan: "Scan",
     config: "Konfiguration",
   },
+  healthWaitSkipped: "Warten auf Deployment-Zustand übersprungen",
+  healthWaitSkipAccepted: "Überspringen der Zustandsprüfung angenommen",
   runKind: {
     activity: "Aktivität",
     deploy: "Deploy",

@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../api/${name}`, import.meta.url), "utf8"));
 const methods = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
 const laterOperations = new Map([
+ ["POST /environments/0/runtime-runs/{runId}/skip-health-wait", "skip-runtime-health-wait"],
   // M38 contract foundation: proxy adoption (#592) and update eligibility (#594).
   ["POST /modules/proxy/instances/{instanceId}/adopt", "adopt-proxy-instance"],
   ["GET /environments/{id}/updater/projects/{projectId}/update-eligibility", "get-update-eligibility"],
@@ -142,6 +143,7 @@ const laterOperations = new Map([
   ["POST /environments/0/runtime-runs/{runId}/cancel", "cancel-runtime-run"],
   ["POST /environments/0/runtime-target", "resolve-runtime-target"],
   ["POST /environments/{id}/runtime-runs/{runId}/cancel", "cancel-hub-runtime-run"],
+  ["POST /environments/{id}/runtime-runs/{runId}/skip-health-wait", "skip-hub-runtime-health-wait"],
   ["POST /environments/{id}/runtime-runs/{runId}/release", "release-runtime-run"],
   ["GET /environments/{id}/volumes/_collection/counts", "get-volume-usage-counts"],
   ["GET /environments/{id}/volumes/_collection/sizes", "get-volume-sizes"],
@@ -217,5 +219,59 @@ test("the functional cut removes only the reviewed OpenAPI operations", () => {
       continue;
     }
     assert.ok(baseline.has(key), `unexpected operation added during the cut: ${key}`);
+  }
+});
+
+test("health-wait skip has typed hub and receiver controls with cancel access", () => {
+  const spec = read("openapi.json");
+  const path = "/environments/{id}/runtime-runs/{runId}/skip-health-wait";
+  const operation = spec.paths[path].post;
+  assert.equal(operation.operationId, "skip-hub-runtime-health-wait");
+  assert.deepEqual(operation.responses["409"].content["application/json"].schema,
+    operation.responses["200"].content["application/json"].schema);
+  assert.equal(spec.paths["/environments/0/runtime-runs/{runId}/skip-health-wait"].post.operationId, "skip-runtime-health-wait");
+  const receiver = spec.paths["/environments/0/runtime-runs/{runId}/skip-health-wait"].post;
+  assert.ok(Array.isArray(receiver.responses["409"].content["application/json"].schema.oneOf), "control refusal and receipt identity error are both declared");
+  assert.deepEqual(receiver.responses["409"].content["application/json"].schema.oneOf[0], receiver.responses["200"].content["application/json"].schema);
+  assert.ok(receiver.responses["409"].content["application/json"].schema.oneOf[1], "receipt identity errors remain documented");
+  const rules = readFileSync(new URL("../backend/internal/access/rules.go", import.meta.url), "utf8");
+  assert.match(rules, /"skip-hub-runtime-health-wait":\s+Rule\{Kind: OwnRun\}/);
+});
+
+test("health-wait handle registration stays confined to plain deploy workers", () => {
+  const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const worker = source("backend/internal/activity/runtime_worker.go");
+  assert.match(worker, /case RuntimeDeployProject, RuntimeRedeployProject:[\s\S]*?projects.NewHealthWaitSkip[\s\S]*?case RuntimeUpdateProject:/);
+  for (const [entry, path] of [
+    ["update and restore", "backend/internal/project/lifecycle_workflow.go"],
+    ["recovery", "backend/internal/project/lifecycle_recovery.go"],
+    ["observed update", "backend/internal/project/lifecycle_observed.go"],
+    ["UpdateServices", "backend/pkg/projects/coordinator.go"],
+    ["proxy", "backend/internal/proxy/resolver/runtime.go"],
+    ["self-update", "backend/internal/selfupdate/runtime.go"],
+  ]) {
+    assert.doesNotMatch(source(path), /(?:New|With)HealthWaitSkip\(/, entry);
+  }
+  assert.match(source("backend/pkg/projects/cmds.go"), /Wait:\s+true/);
+  // The key is private to projects; these are all production constructor/attachment sites.
+  const registrations = readdirSync(new URL("../backend/", import.meta.url), {recursive: true})
+    .filter(path => path.endsWith(".go") && !path.endsWith("_test.go"))
+    .flatMap(path => [...source(`backend/${path}`).matchAll(/(?:New|With)HealthWaitSkip\(/g)].map(match => `${path}:${match[0]}`)).sort();
+  assert.deepEqual(registrations, [
+    "internal/activity/runtime_worker.go:NewHealthWaitSkip(",
+    "internal/activity/runtime_worker.go:WithHealthWaitSkip(",
+    "pkg/projects/health_wait_skip.go:NewHealthWaitSkip(",
+    "pkg/projects/health_wait_skip.go:WithHealthWaitSkip(",
+    "pkg/projects/health_wait_skip.go:WithHealthWaitSkip(",
+  ]);
+  assert.doesNotMatch(source("backend/internal/selfupdate/runtime.go"), /projects\.ComposeUp\(/);
+
+});
+
+test("health-wait producer message codes belong to the published activity vocabulary", () => {
+  const spec = read("openapi.json");
+  const published = spec.components.schemas.ActivityMessage.properties.code.enum;
+  for (const code of ["deploy.health-wait-skipped", "runtime.health-wait-skip-accepted"]) {
+    assert.ok(published.includes(code), `${code} must be declared before its producer emits it`);
   }
 });

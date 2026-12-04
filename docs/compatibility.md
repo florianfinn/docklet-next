@@ -149,3 +149,11 @@ carries a recommendation to rebuild it. It is never an update and offers no
 update, pull or patch action. Agents up to contract 28 do not send it, so their
 hosts show such images as plain "Local" until the agent is upgraded. The minimum
 agent contract remains 18.
+
+Contract 30 adds the final health-wait skip control for plain deploy/redeploy.
+Only agents with a contract 30 verdict for the admitted connection receive it;
+older agents return the typed `unsupported-agent` control refusal without traffic.
+The global minimum remains 18 and ordinary reads stay compatible with v29.
+Successful skips carry a warning and skipped health rows through Direct and Edge.
+Acceptance is in memory until settlement; a crash before settlement interrupts
+the run and the hub never replays a skip.

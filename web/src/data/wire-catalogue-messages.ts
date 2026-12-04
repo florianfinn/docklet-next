@@ -45,6 +45,8 @@ export const MESSAGE_CODE_KEYS = {
   "activity.failed": "activity.status.failed",
   "activity.cancelled": "activity.status.cancelled",
   "activity.message": "activity.message",
+  "deploy.health-wait-skipped": "activity.healthWaitSkipped",
+  "runtime.health-wait-skip-accepted": "activity.healthWaitSkipAccepted",
   "deploy.pull": "activity.runKind.pull",
   "job.queued": "activity.jobStep.queued",
   "job.waiting": "activity.jobStep.waiting",

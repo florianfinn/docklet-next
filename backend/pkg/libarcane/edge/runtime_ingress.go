@@ -65,6 +65,9 @@ func RuntimeCommandName(method, path string) (string, bool) {
 		if !strings.Contains(suffix, "/") && suffix != "" && method == http.MethodGet {
 			return "runtime.query", true
 		}
+		if strings.HasSuffix(suffix, "/skip-health-wait") && strings.Count(suffix, "/") == 1 && strings.TrimSuffix(suffix, "/skip-health-wait") != "" && method == http.MethodPost {
+			return "runtime.skip_health_wait", true
+		}
 		if strings.HasSuffix(suffix, "/cancel") && strings.Count(suffix, "/") == 1 && method == http.MethodPost {
 			return "runtime.cancel", true
 		}

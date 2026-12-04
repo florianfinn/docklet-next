@@ -66,14 +66,15 @@ func composeWaitReplica(ctr container.Summary) bool {
 
 // composeFinalWait consumes a fixed snapshot and latches each service independently.
 // The caller can cancel a child context to end only this wait; plain cancellation
-// is silent, as in Compose. No deploy operation installs that hook yet.
-func composeFinalWait(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, project *types.Project, snapshot []container.Summary, waitTimeout time.Duration) error {
+// is silent, as in Compose. The runtime owner controls only the final wait.
+func composeFinalWait(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, project *types.Project, snapshot []container.Summary, waitTimeout time.Duration, setupFinished ...func()) error {
 	project = project.WithoutUnresolvedOptionalDependencies()
 	if waitTimeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, waitTimeout)
 		defer cancel()
 	}
+	ctx = context.WithValue(ctx, finalWaitSetupKey{}, setupFinished)
 	err := composeWaitDependencies(ctx, apiClient, events, project, snapshot)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("application not healthy after %s", waitTimeout)
@@ -81,8 +82,11 @@ func composeFinalWait(ctx context.Context, apiClient client.APIClient, events ap
 	return err
 }
 
+type finalWaitSetupKey struct{}
+
 func composeWaitDependencies(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, project *types.Project, snapshot []container.Summary) error {
 	eg, ctx := errgroup.WithContext(ctx)
+	var tasks []func() error
 	for _, service := range project.Services {
 		condition := composeWaitCondition(service, project)
 		shouldWait, err := composeShouldWait(service.Name, types.ServiceDependency{Condition: condition, Required: true}, project)
@@ -102,9 +106,22 @@ func composeWaitDependencies(ctx context.Context, apiClient client.APIClient, ev
 		if len(waitingFor) == 0 {
 			return fmt.Errorf("%s is missing dependency %s", project.Name, service.Name)
 		}
-		eg.Go(func() error {
+		if h := HealthWaitSkipFromContext(ctx); h != nil {
+			for _, ctr := range waitingFor {
+				h.expect(ctr.ID, service.Name)
+			}
+		}
+		tasks = append(tasks, func() error {
 			return composeWaitDependency(ctx, apiClient, events, service.Name, condition, waitingFor)
 		})
+	}
+	if callbacks, ok := ctx.Value(finalWaitSetupKey{}).([]func()); ok {
+		for _, callback := range callbacks {
+			callback()
+		}
+	}
+	for _, task := range tasks {
+		eg.Go(task)
 	}
 	err := eg.Wait()
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -204,6 +221,9 @@ func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, cont
 		if err != nil {
 			return false, err
 		}
+		if h := HealthWaitSkipFromContext(ctx); h != nil {
+			h.observe(ctr.ID, res.Container.State, false)
+		}
 		ctr := res.Container
 		name := ctr.Name[1:]
 
@@ -239,6 +259,9 @@ func composeServiceCompleted(ctx context.Context, apiClient client.APIClient, co
 		res, err := apiClient.ContainerInspect(ctx, ctr.ID, client.ContainerInspectOptions{})
 		if err != nil {
 			return false, 0, err
+		}
+		if h := HealthWaitSkipFromContext(ctx); h != nil {
+			h.observe(ctr.ID, res.Container.State, true)
 		}
 		if res.Container.State != nil && res.Container.State.Status == container.StateExited {
 			return true, res.Container.State.ExitCode, nil

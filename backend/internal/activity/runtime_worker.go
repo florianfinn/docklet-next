@@ -9,6 +9,7 @@ package activity
 import (
 	"context"
 	"errors"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	"io"
 	"time"
@@ -44,6 +45,7 @@ var ErrRuntimeNotSettled = errors.New("runtime owner has not settled")
 // joins the initial worker attempt, including output and its terminal write.
 // Failed persistence retains this owner and its immutable result for retry.
 type runtimeOwnerInternal struct {
+	healthWait      *projects.HealthWaitSkip
 	command         runtimeCanonicalCommandInternal
 	id              runtimeIdentityInternal
 	ctx             context.Context
@@ -114,6 +116,13 @@ func (s *RuntimeService) runLocalInternal(owner *runtimeOwnerInternal) {
 			switch command.Operation {
 			case RuntimeDeployProject, RuntimeRedeployProject:
 				execution, finishProgress = s.deployReporter(execution, command.ProposedRunID, true)
+				reporter := projects.DeployReporterFromContext(execution)
+				var handle *projects.HealthWaitSkip
+				handle = projects.NewHealthWaitSkip(owner.ctx, func() { reporter.HealthWaitState(handle.Eligible(), handle.Skipped()) })
+				s.activity.runningMu.Lock()
+				owner.healthWait = handle
+				s.activity.runningMu.Unlock()
+				execution = projects.WithHealthWaitSkip(execution, handle)
 			case RuntimeUpdateProject:
 				// Update runs keep their lifecycle trace; only service rows are observed.
 				execution, finishProgress = s.deployReporter(execution, command.ProposedRunID, false)
@@ -133,6 +142,9 @@ func (s *RuntimeService) runLocalInternal(owner *runtimeOwnerInternal) {
 		return
 	}
 	owner.result = runtimeResultInternal(owner, phaseErr, outputErr, recreateResult != nil || runtimeJoinedRecovery(imageResult), runtimeTimeInternal(s.activity.nowInternal()))
+	if owner.result.state == "success" && owner.healthWait.Skipped() {
+		owner.result.healthWaitSkipped = owner.healthWait.Params()
+	}
 	owner.result.imageLifecycle = imageResult
 	owner.result.recreate = recreateResult
 	_, owner.err = s.settleOwnerInternal(owner)
