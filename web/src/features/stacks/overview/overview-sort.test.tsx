@@ -25,10 +25,15 @@ const stackNames = () => screen.getAllByRole("link", { name: /^Stack .+ öffnen$
 const header = (name: string) => screen.getByRole("button", { name: `Nach ${name} sortieren` }).closest("th") as HTMLElement;
 
 describe("stack overview sorting", () => {
-  it("sorts by clickable headers with aria-sort, host then name by default", async () => {
+  it("sorts by clickable headers with aria-sort, state then host and name by default", async () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     expect(screen.queryByRole("combobox", { name: "Sortierung" }) === null).toBe(true);
+    expect([header("Zustand").getAttribute("aria-sort"), header("Host").getAttribute("aria-sort")]).toEqual(["ascending", "none"]);
+    // Problems first (Wiki on an unreachable host, then unhealthy Craft), then running stacks by host and name.
+    expect(stackNames()).toEqual(["Wiki", "Craft", "Home", "Media", "Paperless", "Cloud", "Monitoring", "DNS", "Git"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Nach Host sortieren" }));
     expect(header("Host").getAttribute("aria-sort")).toBe("ascending");
     // Atlas: Home, Media, Paperless · Boreal: Cloud, Craft, Monitoring · Cedar: Wiki · Delta: DNS, Git
     expect(stackNames()).toEqual(["Home", "Media", "Paperless", "Cloud", "Craft", "Monitoring", "Wiki", "DNS", "Git"]);

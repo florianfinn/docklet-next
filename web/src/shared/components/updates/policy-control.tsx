@@ -4,28 +4,28 @@
 // License: Apache-2.0
 // Deviations: Original shared v14 policy controls for stack and container targets. M24 S6: observed recovery and update UI follow-ups.
 
+import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
-import type { StackUpdatePolicy, UpdateWindow, PolicyMode } from "@/domain/stack-updates";
-import type { Schedule } from "@/domain/schedule";
+import { windowSchedule, type StackUpdatePolicy, type PolicyMode } from "@/domain/stack-updates";
 import { SchedulePopover } from "@/shared/components/schedule/schedule-popover";
 import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { useUpdateAction } from "./use-update-action";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-function windowSchedule(window: UpdateWindow): Schedule {
-  return window.kind === "daily" ? { mode: "daily", time: window.time } : { mode: "weekly", time: window.time, day: DAYS[window.day ?? 0]! };
-}
 export function PolicyControl({ policy, timeZone, saved, render }: { policy: StackUpdatePolicy; timeZone: string; saved: () => void; render?: (mode: ReactNode, window: ReactNode) => ReactNode }) {
   const adapter = useAdapter(), t = useTranslations("settings.updates"), common = useTranslations("common.stackUpdates");
   const id = `${policy.environmentId}~${policy.targetId}`, ref = { kind: policy.targetKind, id };
   const check = useCapability("setAutoUpdate", ref), scheduled = useCapability("setAutoUpdateApply", ref);
   const action = useUpdateAction(`${id}:${policy.registrationId}:${policy.targetIdentity}`);
-  const save = (mode: PolicyMode, window = policy.window ?? { kind: "weekly" as const, day: 0, time: "04:00" }) => void action.run(() => policy.targetKind === "stack" ? adapter.saveAutoUpdatePolicy!(id, mode, policy.revision, window) : adapter.saveContainerUpdatePolicy!(id, mode, policy.revision, window), saved);
+  const client = useQueryClient();
+  // The stack overview shows scheduled policies as badges from its own per-host read.
+  const done = () => { void client.invalidateQueries({ queryKey: ["stack", "auto-update-schedules"] }); saved(); };
+  const save = (mode: PolicyMode, window = policy.window ?? { kind: "weekly" as const, day: 0, time: "04:00" }) => void action.run(() => policy.targetKind === "stack" ? adapter.saveAutoUpdatePolicy!(id, mode, policy.revision, window) : adapter.saveContainerUpdatePolicy!(id, mode, policy.revision, window), done);
   const mode = <div className="flex min-w-0 flex-wrap items-start gap-2">
     {render ? <ToggleGroup type="single" variant="outline" value={policy.mode} disabled={action.busy || !check.available} aria-label={`${t("mode")}: ${policy.targetName}`} onValueChange={(mode) => { if (mode) save(mode as PolicyMode); }}>
       <ToggleGroupItem value="check">{t("check")}</ToggleGroupItem><ToggleGroupItem value="scheduled" disabled={!scheduled.available}>{t("scheduled")}</ToggleGroupItem>

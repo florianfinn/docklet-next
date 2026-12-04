@@ -1,5 +1,5 @@
 import { ArrowDownAZ, ArrowUpZA } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { hostTone } from "@/domain/hosts";
 import type { Host } from "@/domain/model";
@@ -77,7 +77,9 @@ interface HostBlocksProps<T, K extends string> {
 /**
  * Host blocks on one responsive grid without horizontal scrolling. Every
  * column has the same width at a given screen, also in the last row; the
- * number of columns follows the available width and the mode's minimum. Each
+ * number of columns follows the available width and the mode's minimum.
+ * Blocks pack like masonry: 1px grid rows, each block spanning its measured
+ * height plus the gap, so a short block does not leave a gap below it. Each
  * block measures its own table and falls back to the condensed table or
  * cards when its column is too narrow. Filters, sort and selection are the
  * page's own.
@@ -105,7 +107,7 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
         aria-label={labels.region}
         data-slot="host-block-grid"
         data-max-columns={props.maxColumns}
-        className={cn("grid w-full items-start gap-4", !props.maxColumns && "[grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--hb-min)),1fr))]")}
+        className={cn("grid w-full auto-rows-[1px] items-start gap-x-4", !props.maxColumns && "[grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--hb-min)),1fr))]")}
         style={{ "--hb-min": minWidth, ...(props.maxColumns ? cappedGrid(props.maxColumns, blocks.length, props.maxBlockWidth) : {}) } as React.CSSProperties}
       >
         {blocks.map(({ host, rows: own, hidden: ownHidden }) => (
@@ -120,8 +122,10 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
   const { view, ref } = useFitView<HTMLElement>(`${p.fitKey}|${rows.length}`);
   useEffect(() => onCards(view === "cards"), [view, onCards]);
   const columns = p.columns(view === "cards" ? "table" : view);
+  const pack = useRowSpan();
   return (
     <section
+      ref={pack}
       data-host-block={host.id}
       data-view={view}
       data-glow
@@ -173,4 +177,24 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
       {hiddenRows.length > 0 && p.renderHidden && <div className="pb-1.5">{p.renderHidden(host, hiddenRows)}</div>}
     </section>
   );
+}
+
+/** Grid rows a block spans on the 1px masonry grid: its height plus the 1rem gap; updated on every resize. */
+function useRowSpan() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const height = el.getBoundingClientRect().height;
+      const gap = parseFloat(getComputedStyle(el.parentElement ?? el).columnGap) || 16;
+      el.style.gridRowEnd = height > 0 ? `span ${Math.ceil(height + gap)}` : "";
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el, { box: "border-box" });
+    return () => ro.disconnect();
+  }, []);
+  return ref;
 }

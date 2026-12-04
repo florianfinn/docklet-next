@@ -6,8 +6,7 @@
 
 import { useStackDefinitionHint, useStackNamePeers } from "@/shared/hooks/use-stack-definition-hint";
 import { useIsUser } from "@/data/use-principal";
-import { useAdapter } from "@/data/use-adapter";
-import { Copy, Globe, Layers, TriangleAlert } from "lucide-react";
+import { CalendarClock, Copy, Globe, Layers, TriangleAlert } from "lucide-react";
 import { memo, useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
@@ -15,13 +14,14 @@ import { useTranslations } from "use-intl";
 import { useMetrics } from "@/data/live";
 import { formatPorts, formatRelative } from "@/domain/format";
 import type { Host, Stack } from "@/domain/model";
+import type { Schedule } from "@/domain/schedule";
 import { LoadView } from "@/shared/components/container-load";
 import { HostChip } from "@/shared/components/host-chip";
 import { LabelChips } from "@/shared/components/label-chips";
 import { OverviewRowView, type OverviewColumn } from "@/shared/components/overview/overview-table";
 import { useScheduleText } from "@/shared/components/schedule/use-schedule-text";
 import { ServicesHover } from "@/shared/components/services-hover";
-import { IconTile } from "@/shared/components/tone";
+import { IconTile, ToneBadge } from "@/shared/components/tone";
 import { StackUpdateIndicator } from "@/shared/components/updates/update-indicator";
 import { useAdapterText } from "@/data/use-adapter-text";
 import type { FitView } from "@/shared/lib/fit-view";
@@ -49,6 +49,8 @@ interface StackRowProps {
   memLimitMb: number;
   /** Row inside a host block: the host is the block heading. */
   inBlock?: boolean;
+  /** Window of a scheduled auto-update; shown as a badge next to the update state. */
+  autoUpdate?: Schedule;
 }
 
 /** Live CPU and memory of all running services; null when none is measured. */
@@ -70,7 +72,7 @@ function useStackLoad(stack: Stack): { cpu: number; memMb: number } | null {
 }
 
 /** One stack as table row or card; the whole entry navigates, nested controls keep their own behaviour. */
-export const StackRow = memo(function StackRow({ stack, host, mode, view, columns, selecting, selected, onSelect, memLimitMb, inBlock }: StackRowProps) {
+export const StackRow = memo(function StackRow({ stack, host, mode, view, columns, selecting, selected, onSelect, memLimitMb, inBlock, autoUpdate }: StackRowProps) {
   const t = useTranslations("stacks");
   const dt = useAdapterText();
   const rowNav = useRowNavigation();
@@ -96,9 +98,13 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
   const status = <StackStatusBadge stack={stack} host={host} />;
   const services = <ServicesHover stackId={user ? undefined : stack.id} services={stack.services} host={host} name={stack.name} />;
   const ports = <span className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{formatPorts(stack.services.flatMap((s) => s.ports)) || "–"}</span>;
-  const live = useAdapter().kind === "http";
-  const policyText = useTranslations("common.stackUpdates");
-  const auto = live ? <span className="text-xs text-muted-foreground">{policyText("unknown")}</span> : <span className="text-xs">{stack.autoUpdate.mode === "check" ? t("auto.check") : t("auto.scheduled", { window: scheduleText.summary(stack.autoUpdate.schedule) })}</span>;
+  const autoText = autoUpdate && t("auto.scheduled", { window: scheduleText.summary(autoUpdate) });
+  const auto = autoText && (
+    <ToneBadge tone="info" className="h-5 gap-1 px-1.5 text-[10.5px]" title={autoText} aria-label={autoText}>
+      <CalendarClock className="size-3" aria-hidden />
+      {t("auto.badge")}
+    </ToneBadge>
+  );
   const deploy = <span className="text-xs text-muted-foreground">{stack.lastDeployAt ? formatRelative(stack.lastDeployAt) : "–"}</span>;
   const showTile = compact && !inBlock && view !== "cards";
 
@@ -148,15 +154,18 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
         {services}
       </div>
     ),
-    updates: <StackUpdateIndicator name={stack.name} services={stack.services} gaps={stack.updateGaps} actions={updateActions} />,
+    updates: (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <StackUpdateIndicator name={stack.name} services={stack.services} gaps={stack.updateGaps} actions={updateActions} />
+        {auto}
+      </div>
+    ),
     load: <LoadView values={online ? load : null} memLimitMb={memLimitMb} />,
     ports,
-    auto,
     deploy,
     details: (
       <div className="flex max-w-56 flex-col gap-0.5">
         {ports}
-        {auto}
         {deploy}
       </div>
     ),

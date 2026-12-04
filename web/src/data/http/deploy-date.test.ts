@@ -25,3 +25,12 @@ it("carries the container's deploy date to the running image", () => {
   expect(mapStack(row, "h1", [mapped], inventory).services[0]!.update.current.deployed).toBe("2026-11-10T07:00:00.000Z");
   expect(mapContainer({ ...container, created: 0 }, "h1", [], inventory).update.current.deployed).toBe(undefined);
 });
+
+// Without deploy history a stack's last deploy is its newest container creation; no container leaves it open.
+it("dates a stack's last deploy by its newest container", () => {
+  const row: ProjectRow = { ...identity, path: "/srv/projects/example-project", status: "running", serviceCount: 2, runningCount: 2, isArchived: false, createdAt: "", updatedAt: "", tags: [], runtimeServices: [{ name: "web", image: ref, status: "running", containerId: "c1" }, { name: "db", image: ref, status: "running", containerId: "c2" }] };
+  const older = mapContainer(container, "h1", [row], inventory);
+  const newer = mapContainer({ ...container, id: "c2", names: ["/beta_stack-db-1"], created: 1794297600 }, "h1", [row], inventory);
+  expect(mapStack(row, "h1", [older, newer], inventory).lastDeployAt).toBe("2026-11-10T08:00:00.000Z");
+  expect("lastDeployAt" in mapStack(row, "h1", [mapContainer({ ...container, created: 0 }, "h1", [row], inventory)], inventory)).toBe(false);
+});

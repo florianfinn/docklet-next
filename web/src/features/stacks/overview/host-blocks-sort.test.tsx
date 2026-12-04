@@ -80,6 +80,14 @@ describe("stack host blocks", () => {
     expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0rem)"]);
   });
 
+  it("pack blocks like masonry: each spans its measured height plus the gap on 1px rows", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 900, height: 240.4, top: 0, left: 0, right: 900, bottom: 240.4, x: 0, y: 0, toJSON: () => ({}) });
+    renderWithApp(<StacksPage />);
+    await screen.findByRole("link", { name: "Stack Media öffnen" });
+    expect(document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!.classList.contains("auto-rows-[1px]")).toBe(true);
+    expect([...document.querySelectorAll<HTMLElement>("[data-host-block]")].map((b) => b.style.gridRowEnd)).toEqual(["span 257", "span 257", "span 257", "span 257"]);
+  });
+
   it("derive the column floor from the cap so no further column fits", () => {
     const style = cappedGrid(3, 5, "56rem");
     expect([style.gridTemplateColumns, style.maxWidth]).toEqual(["repeat(auto-fit, minmax(min(100%, max(var(--hb-min), calc((100% - 2rem) / 3))), 1fr))", "calc(3 * 56rem + 2rem)"]);
