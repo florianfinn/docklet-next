@@ -42,7 +42,8 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
   const unhealthy = stack.services.filter((s) => s.health === "unhealthy").map((s) => s.name);
   const busy = !!stack.busyActionId;
   // The header's binding notice explains a refusal on every tab; the panel withholds its
-  // button without repeating it and still names a pending support check.
+  // button without repeating it and still names a pending support check. Until that
+  // check settles, the policy card holds back the generic binding refusal as well.
   const blocked = useStackBlockedReason(stack), refused = blocked.refused();
   const blockedReason = refused ? undefined : blocked();
   const updateTimes = useStackUpdateTimes(stack);
@@ -91,7 +92,7 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
               <CalendarClock className="size-4 text-muted-foreground" aria-hidden />
               {t("autoTitle")}
             </div>
-            {adapter.kind === "http" ? <LiveStackUpdates key={stack.id} stackId={stack.id} explained={refused} /> : <CapabilityGate operation="setAutoUpdate">
+            {adapter.kind === "http" ? <LiveStackUpdates key={stack.id} stackId={stack.id} explained={refused || blockedReason !== undefined} /> : <CapabilityGate operation="setAutoUpdate">
             <SegmentedToggle
               value={stack.autoUpdate.mode}
               onChange={(v) => void cmd.setAutoUpdate(stack.id, v === "check" ? { mode: "check" } : { mode: "scheduled", schedule: DEFAULT_UPDATE_SCHEDULE })}

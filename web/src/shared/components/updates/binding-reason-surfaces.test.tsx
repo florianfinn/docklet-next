@@ -117,17 +117,23 @@ it("keeps a differing baseline refusal visible", async () => {
 // Sandbox PR #774: the stack page shows a project refusal once, in the header notice.
 // The overview's update panel withholds its button without repeating the reason, and
 // the policy card does not add the generic text of the baseline refusal, which the
-// real baseline read returns without the binding.
+// real baseline read returns without the binding, also before the support read settles.
 it("shows a project refusal once on the stack page", async () => {
   const f = await refusedStack({ project: outside }, true);
-  let baselineRead = false;
+  let baselineRead = false, settle: () => void = () => {};
   f.adapter.getUpdateBaseline = async () => { baselineRead = true; throw new AdapterOutcomeError({ kind: "error", code: "update.image-binding-unsupported", status: 409 }); };
+  const eligibility = f.adapter.getUpdateEligibility!;
+  f.adapter.getUpdateEligibility = (id) => new Promise((resolve) => { settle = () => resolve(eligibility(id)); });
   const stack = renderStackDetail(await f.adapter.getStack("direct~project"), "de");
   renderWithApp(<><StackHeader stack={stack} host={undefined} /><OverviewTab stack={stack} host={undefined} /></>, f.adapter);
-  await waitFor(() => expect(screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).length).toBe(1));
+  const generic = () => screen.queryAllByText(/Image-Zuordnung unterstützt/).length;
+  // The baseline refusal arrives first; the support read is still pending.
   await waitFor(() => expect(baselineRead).toBe(true));
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(screen.queryAllByText(de.containers.updateCheck.generic).length + screen.queryAllByText(/Image-Zuordnung unterstützt/).length).toBe(0);
+  await screen.findAllByText(de.stacks.detail.actions.checkingSupport);
+  expect(generic()).toBe(0);
+  settle();
+  await waitFor(() => expect(screen.queryAllByText(/\/srv\/elsewhere\/app\.env/).length).toBe(1));
+  expect(generic()).toBe(0);
   expect(screen.queryByRole("button", { name: de.common.updates.actionUpdateStack }) === null).toBe(true);
 });
 
