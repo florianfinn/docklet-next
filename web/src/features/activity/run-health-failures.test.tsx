@@ -17,6 +17,8 @@ import { renderRun } from "@/data/message-code";
 import { renderWithApp } from "@/test/render";
 import { RunErrorBox } from "./RunFocus";
 import { safeProbeOutput } from "./RunHealthFailures";
+import { actionDialogStore, openActionDialog } from "./action-dialog-store";
+import { activityStore } from "./activity-store";
 
 const mask = "•••";
 
@@ -54,6 +56,9 @@ it.each([false, true])("names the failure for assigned user=%s; only admins read
   getStack.mockResolvedValue({ ...stack, services: [{ ...stack.services[0]!, containerId: "replacement-container" }] });
   fireEvent.click(screen.getByRole("button", { name: "Refresh stack" }));
   await waitFor(() => expect(health).toHaveBeenCalledWith("replacement-container"));
+  openActionDialog(run.id); activityStore.set((s) => ({ ...s, open: true }));
+  fireEvent.click(screen.getByRole("link", { name: "Show Health" }));
+  expect(actionDialogStore.get().runId === undefined).toBe(true); expect(activityStore.get().open).toBe(false);
  }
  view.unmount();
 });
