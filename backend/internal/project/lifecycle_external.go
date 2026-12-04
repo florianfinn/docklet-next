@@ -2,25 +2,107 @@
 // Revision: be6efa6e1470df78a90c7d485bc781be1206737a
 // Retrieved: 2026-11-21
 // License: Apache-2.0
-// Deviations: Immutable lifecycle external dependency barriers; M34 #548.
+// Deviations: Immutable lifecycle external dependency barriers; M34 #548. Files beside the stack inside the projects directory are hash-only inputs.
 
 package project
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	dto "github.com/florianfinn/docklet-next/types/updater"
-	"slices"
+	"go.getarcane.app/acfs"
 )
 
+// lifecyclePathWithin reports whether the cleaned path is base or lies below it.
+func lifecyclePathWithin(base, path string) bool {
+	rel, err := filepath.Rel(base, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+}
+
+// lifecycleResolvesOutside reports whether an existing path, resolved as the OS
+// opens it, lies outside the resolved directory dir.
+func lifecycleResolvesOutside(dir, path string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	return err == nil && !lifecyclePathWithin(dir, real)
+}
+
+// lifecycleResolvesInside reports whether an existing path resolves inside the
+// resolved directory dir.
+func lifecycleResolvesInside(dir, path string) bool {
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(path)
+	return err == nil && lifecyclePathWithin(realDir, real)
+}
+
+// lifecycleInputBudget bounds the bytes one lifecycle capture reads.
+const lifecycleInputBudget = 4 << 20
+
+// lifecycleOutsideInput hashes a file beside the stack directory, streamed and
+// within limit. It resolves links as the OS (and so Compose) does and reads that
+// resolved file inside root; only a path with nothing at it counts as absent.
+func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) (life.ExternalInput, int64, error) {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) && (lifecyclePathWithin(root, path) || lifecyclePathWithin(realRoot, path)) {
+		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+			// An optional env file may be absent; an empty hash records that, so a
+			// file that appears later reads as a change. Compose refuses a required one.
+			return life.ExternalInput{Path: path}, 0, nil
+		}
+	}
+	if err != nil || !lifecyclePathWithin(realRoot, real) {
+		return life.ExternalInput{}, 0, outsideFailure("")
+	}
+	rel, _ := filepath.Rel(realRoot, real)
+	reader, _, err := (acfs.Root{Path: realRoot}).OpenRead(ctx, "/"+filepath.ToSlash(rel), limit+1)
+	if err != nil {
+		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
+	}
+	defer func() { _ = reader.Close() }()
+	hash := sha256.New()
+	size, err := io.Copy(hash, reader)
+	if err != nil || size > limit {
+		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
+	}
+	return life.ExternalInput{Path: path, SHA256: hex.EncodeToString(hash.Sum(nil))}, size, nil
+}
+
 func lifecycleSavedRevision(snapshot *life.Snapshot) string {
+	if len(snapshot.Outside) > 0 {
+		return life.Hash([]any{snapshot.Files, snapshot.Model, snapshot.External, snapshot.Outside})
+	}
 	if len(snapshot.External) > 0 {
 		return life.Hash([]any{snapshot.Files, snapshot.Model, snapshot.External})
 	}
 	return life.Hash([]any{snapshot.Files, snapshot.Model})
 }
-func lifecycleExternalEqual(a, b *life.Snapshot) bool { return slices.Equal(a.External, b.External) }
+func lifecycleExternalEqual(a, b *life.Snapshot) bool {
+	return slices.Equal(a.External, b.External) && slices.Equal(a.Outside, b.Outside)
+}
+
+// lifecycleSourceExternalEqual accepts a source read after a failed attempt:
+// recorded inputs never move, while the beside-stack list follows the Compose
+// file on disk, which is the saved or the intended one.
+func lifecycleSourceExternalEqual(saved, intended, source *life.Snapshot) bool {
+	return slices.Equal(saved.External, source.External) &&
+		(slices.Equal(saved.Outside, source.Outside) || intended != nil && slices.Equal(intended.Outside, source.Outside))
+}
 
 func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots ...*life.Snapshot) error {
 	for _, snapshot := range snapshots {
@@ -30,6 +112,12 @@ func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots .
 		root, err := s.GetProjectsDirectory(ctx)
 		if err != nil {
 			return lifecycleFailure("update.target-changed")
+		}
+		// Beside-stack files are never restored, so their current bytes must still match.
+		for _, want := range snapshot.Outside {
+			if got, _, err := lifecycleOutsideInput(ctx, root, want.Path, lifecycleInputBudget); err != nil || got != want {
+				return lifecycleFailure("update.target-changed")
+			}
 		}
 		input, err := projects.FreshComposeInputs(s.composeInputContext(ctx), root, snapshot.Model.WorkingDir, false)
 		if err != nil {

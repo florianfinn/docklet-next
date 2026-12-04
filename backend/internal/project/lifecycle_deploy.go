@@ -126,6 +126,11 @@ func (s *ProjectService) PrepareDeployPoint(ctx context.Context, id, run, regist
 			return ctx, nil
 		}
 	}
+	// Changed env inputs make the baseline unrestorable: no point, and no failure.
+	if s.checkLifecycleExternal(ctx, saved) != nil {
+		unavailable("deploy.point-unavailable")
+		return ctx, nil
+	}
 	point, err := s.lifecycleStore().Prepare(ctx, saved, run, "", "settled")
 	if err != nil {
 		unavailable("update.persistence-failed")

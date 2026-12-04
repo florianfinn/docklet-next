@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references.
+// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references. Files beside the stack inside the projects directory are captured by hash only.
 
 package project
 
@@ -52,6 +52,9 @@ func lifecycleFailure(code string) error {
 }
 func targetLifecycleIdentity(p *Project) string { return life.Hash([]any{p.ID, p.CreatedAt, p.Path}) }
 
+// lifecycleLoadCompose is the capture loader; tests swap files between loads.
+var lifecycleLoadCompose = projects.LoadComposeProject
+
 func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life.Snapshot, error) {
 	ctx = s.composeInputContext(ctx)
 	if err := s.EnsureProjectPathUnderRoot(ctx, p, false); err != nil {
@@ -92,22 +95,32 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	// service and every config and secret is scanned.
 	narrow := len(projects.ComposeFileEntriesFromEnv(input.Environment)) == 0 && projects.DetectComposeOverrideFile(p.Path) == "" &&
 		narrowableSource(source, &sourceDocument)
-	if outside, ok, err := outsideBindingInput(&sourceDocument, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
+	root, err := s.GetProjectsDirectory(ctx)
+	if err != nil {
+		return nil, lifecycleFailure("update.snapshot-unavailable")
+	}
+	// A projects directory reached through a link has two spellings of one tree.
+	roots := []string{root}
+	if real, err := filepath.EvalSymlinks(root); err == nil && real != root {
+		roots = append(roots, real)
+	}
+	if outside, ok, err := outsideBindingInput(&sourceDocument, roots, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, outsideFailure(outside)
 	}
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
-	root, err := s.GetProjectsDirectory(ctx)
-	if err != nil {
-		return nil, lifecycleFailure("update.snapshot-unavailable")
-	}
 	inject, _ := strconv.ParseBool(cfg.AutoInjectEnv.Value)
-	var deps projectDTO.ComposeDependencies
-	load := func() (*compose.Project, error) {
-		return projects.LoadComposeProject(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, nil, false, &deps, nil, nil)
+	// Each load collects its own dependencies, so the double read below also
+	// compares which env files the model reads, not only the rendered model.
+	load := func() (*compose.Project, []string, error) {
+		var deps projectDTO.ComposeDependencies
+		model, err := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, nil, false, &deps, nil, nil)
+		envFiles := slices.Clone(deps.EnvFiles)
+		slices.Sort(envFiles)
+		return model, slices.Compact(envFiles), err
 	}
-	model, err := load()
+	model, envFiles, err := load()
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
@@ -125,18 +138,42 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if len(model.ComposeFiles) != 1 {
 		return nil, bindingFailure("", "multiple-compose-files")
 	}
-	paths := slices.Concat(model.ComposeFiles, deps.EnvFiles)
+	paths := slices.Concat(model.ComposeFiles, envFiles)
 	if !input.Recorded() {
 		paths = append(paths, filepath.Join(p.Path, ".env"))
 	}
+	realProject, err := filepath.EvalSymlinks(p.Path)
+	if err != nil {
+		return nil, lifecycleFailure("update.snapshot-unavailable")
+	}
+	// Only env files may sit beside the stack: a config, secret or label file there
+	// refuses, also when it resolves to a path an env file names or through a link.
+	stackFile := func(file string) error {
+		if !lifecyclePathWithin(p.Path, file) || lifecycleResolvesOutside(realProject, file) {
+			return outsideFailure("")
+		}
+		paths = append(paths, file)
+		return nil
+	}
 	for _, v := range model.Configs {
 		if v.File != "" {
-			paths = append(paths, v.File)
+			if err := stackFile(v.File); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, v := range model.Secrets {
 		if v.File != "" {
-			paths = append(paths, v.File)
+			if err := stackFile(v.File); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, service := range model.Services {
+		for _, label := range service.LabelFiles {
+			if !lifecyclePathWithin(p.Path, label) || lifecycleResolvesOutside(realProject, label) {
+				return nil, outsideFailure("")
+			}
 		}
 	}
 	if input.Recorded() {
@@ -144,13 +181,24 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	slices.Sort(paths)
 	paths = slices.Compact(paths)
-	read := func() ([]life.File, error) {
+	// Files beside the stack directory but inside the projects directory are
+	// captured by hash only: never part of the writable set, never restored. A
+	// path that lexically names the stack but resolves (as Compose opens it)
+	// outside the stack is beside it too.
+	read := func() ([]life.File, []life.ExternalInput, error) {
 		var files []life.File
+		var outside []life.ExternalInput
 		total := 0
 		for _, path := range paths {
 			rel, e := filepath.Rel(p.Path, path)
-			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-				return nil, outsideFailure("")
+			if e != nil || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) || lifecycleResolvesOutside(realProject, path) {
+				entry, size, err := lifecycleOutsideInput(ctx, root, path, lifecycleInputBudget-int64(total))
+				if err != nil {
+					return nil, nil, err
+				}
+				total += int(size)
+				outside = append(outside, entry)
+				continue
 			}
 			content, e := (acfs.Root{Path: p.Path}).ReadFile(ctx, "/"+filepath.ToSlash(rel))
 			present := true
@@ -160,23 +208,23 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 				e = nil
 			}
 			total += len(content)
-			if e != nil || total > 4<<20 {
-				return nil, lifecycleFailure("update.snapshot-unavailable")
+			if e != nil || total > lifecycleInputBudget {
+				return nil, nil, lifecycleFailure("update.snapshot-unavailable")
 			}
 			files = append(files, life.File{Path: filepath.ToSlash(rel), Content: content, Present: present})
 		}
-		return files, nil
+		return files, outside, nil
 	}
-	files, err := read()
+	files, outside, err := read()
 	if err != nil {
 		return nil, err
 	}
-	next, err := load()
-	if err != nil || life.Hash(next) != life.Hash(model) {
+	next, nextEnvFiles, err := load()
+	if err != nil || life.Hash(next) != life.Hash(model) || !slices.Equal(envFiles, nextEnvFiles) {
 		return nil, lifecycleFailure("update.target-changed")
 	}
-	again, err := read()
-	if err != nil || life.Hash(files) != life.Hash(again) {
+	again, againOutside, err := read()
+	if err != nil || life.Hash(files) != life.Hash(again) || !slices.Equal(outside, againOutside) {
 		return nil, lifecycleFailure("update.target-changed")
 	}
 	// An include may resolve into a merged model while ComposeFiles lists only
@@ -193,7 +241,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 			}
 		}
 	}
-	snapshot := &life.Snapshot{TargetID: p.ID, TargetIdentity: targetLifecycleIdentity(p), Files: files, Model: model}
+	snapshot := &life.Snapshot{TargetID: p.ID, TargetIdentity: targetLifecycleIdentity(p), Files: files, Outside: outside, Model: model}
 	for _, external := range input.External {
 		snapshot.External = append(snapshot.External, life.ExternalInput{Path: external.Path, SHA256: external.SHA256})
 	}

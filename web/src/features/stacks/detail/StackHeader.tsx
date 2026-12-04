@@ -6,7 +6,8 @@
 
 import { useStackDefinitionHint, useStackNamePeers } from "@/shared/hooks/use-stack-definition-hint";
 import { useAdapter } from "@/data/use-adapter";
-import { StackBindingNotice, useStackEligibility } from "@/shared/components/updates/stack-binding-notice";
+import { StackBindingNotice } from "@/shared/components/updates/stack-binding-notice";
+import { useStackBlockedReason } from "./use-stack-blocked-reason";
 import { hasUpdate } from "@/domain/updates";
 import { CheckUpdatesButton } from "@/shared/components/updates/check-updates-button";
 import { useIsUser } from "@/data/use-principal";
@@ -62,8 +63,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const locked = busy || lock.locked;
   const lifecycle = (command: "start" | "restart" | "down" | "stop-containers") => () => { if (!lock.blocked()) void cmd.run(stack.id, command); };
   const updateTimes = useStackUpdateTimes(stack);
-  const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
-  const blockedReason = eligibility.blocksAll ? t("actions.updateUnsupported") : eligibility.checking ? t("actions.checkingSupport") : undefined;
+  const blockedReason = useStackBlockedReason(stack)();
   const allStopped = stack.services.every((s) => s.state === "stopped");
   const updateCount = stack.services.filter((s) => hasUpdate(s.update)).length;
   const offerInstall = updateCount > 0 && !blockedReason;
