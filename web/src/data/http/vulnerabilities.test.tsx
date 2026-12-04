@@ -166,9 +166,9 @@ it("discards a late vulnerability response after identity replacement and releas
 it("recovers an unavailable host's security data on an environment state notification", async () => {
   const f = securityFixture(); f.state.failureHost = "second";
   renderRoutes([{ path: "/security", element: <SecurityPage /> }], ["/security?tab=images"], f.adapter);
-  await screen.findByText("Scan-Daten für second nicht verfügbar. Ergebnisse anderer Hosts bleiben verfügbar.");
+  await screen.findByText(/^Scan-Daten für second nicht verfügbar\./);
   f.state.failureHost = "";
   act(() => f.source.onmessage?.({ data: JSON.stringify({ channel: "environments", timestamp: "2026-10-27T03:00:00Z", environment: { type: "updated" } }), lastEventId: "1" } as MessageEvent));
-  await waitFor(() => expect(screen.queryByText("Scan-Daten für second nicht verfügbar. Ergebnisse anderer Hosts bleiben verfügbar.") === null).toBe(true));
+  await waitFor(() => expect(screen.queryByText(/^Scan-Daten für second nicht verfügbar\./) === null).toBe(true));
   expect(screen.getAllByText("example:1.0.0")).toHaveLength(2);
 });

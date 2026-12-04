@@ -3,7 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslations } from "use-intl";
 
-import { useAdapter } from "@/data/use-adapter";
+import { scopedKey, wireKey } from "@/data/wire-catalogue";
+import { IMAGE_ERROR_KEYS } from "@/data/wire-catalogue-errors";
 import { useCapability } from "@/data/use-capability";
 import { useActionRuns } from "@/data/live";
 import { useScanAction } from "./use-scan-action";
@@ -23,6 +24,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
+import type { FilterValues } from "@/shared/lib/column-filter";
+
+import { HelpTap } from "./HelpTap";
 import { ScanScheduleLink, ScanToggle } from "./ScanControls";
 import { advisoryKey } from "@/data/vulnerability-advisory";
 import { AdvisorySheet } from "./AdvisorySheet";
@@ -57,7 +61,7 @@ function SecuritySkeleton() {
 
 export default function SecurityPage() {
   const t = useTranslations("security");
-  const adapter = useAdapter();
+  const errors = useTranslations("images.errors");
   const action = useScanAction();
   const scanCapability = useCapability("runScan");
   const enableCapability = useCapability("setScanEnabled");
@@ -70,6 +74,8 @@ export default function SecurityPage() {
   const [params, setParams] = useSearchParams();
   const origin = useRef<HTMLElement | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  // Each overview image click remounts the findings table with that image's filters.
+  const [imageFilter, setImageFilter] = useState<{ values: FilterValues; n: number }>({ values: {}, n: 0 });
   const tab = (["overview", "findings", "images"].includes(params.get("tab") ?? (params.has("finding") ? "findings" : "")) ? (params.get("tab") ?? "findings") : "overview") as "overview" | "findings" | "images";
   const scan = runs.find((r) => r.kind === "scan" && r.status === "running" && isHostVisible(hosts.selection, r.hostId ?? "0"));
 
@@ -89,7 +95,7 @@ export default function SecurityPage() {
     <>
       <PageHeader
         title={t("title")}
-        description={t("description")}
+        description={<>{t("description")} <HelpTap label={t("separateLabel")} help={t("separate")} /></>}
         actions={
           <>
             {security.data && <ScanToggle enabled={security.data.enabled} />}
@@ -106,12 +112,10 @@ export default function SecurityPage() {
       <ScanProgress selection={hosts.selection} />
       {action.note && <p role="status">{action.note}</p>}
       {action.error && <p role="alert" className="mb-3">{action.error}</p>}
-      {security.data?.unavailable?.filter((h) => isHostVisible(hosts.selection, h.hostId)).map((h) => <Alert key={h.hostId} className="mb-3"><AlertDescription>{t("hostUnavailable", { host: hosts.byId.get(h.hostId)?.name ?? h.hostId })}</AlertDescription></Alert>)}
-      {adapter.kind === "http" && <p className="mb-3 text-sm text-muted-foreground">{t("notCovered")}</p>}
-      <Alert className="mb-5 border-info/25 bg-info/6">
-        <AlertTriangle className="text-info" />
-        <AlertDescription className="text-xs">{t("separate")}</AlertDescription>
-      </Alert>
+      {security.data?.unavailable?.filter((h) => isHostVisible(hosts.selection, h.hostId)).map((h) => {
+        const reason = wireKey(IMAGE_ERROR_KEYS, h.code);
+        return <Alert key={h.hostId} className="mb-3"><AlertDescription>{t("hostUnavailable", { host: hosts.byId.get(h.hostId)?.name ?? h.hostId })}{reason && ` ${errors(scopedKey(reason, "images.errors."))}`}</AlertDescription></Alert>;
+      })}
       {security.isPending || hosts.isPending ? (
         <SecuritySkeleton />
       ) : security.isError ? (
@@ -144,10 +148,15 @@ export default function SecurityPage() {
                 setHighlight(id);
                 setTab("findings");
               }}
+              onImage={(values) => {
+                setHighlight(null);
+                setImageFilter((current) => ({ values, n: current.n + 1 }));
+                setTab("findings");
+              }}
             />
           </TabsContent>
           <TabsContent value="findings">
-            <FindingsTab findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
+            <FindingsTab key={imageFilter.n} initialFilters={imageFilter.values} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
               origin.current = element;
               setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceSelectionKey({ host: f.hostId, imageId: f.imageId ?? "", package: f.pkg, installed: f.installed, class: (f as { class?: string }).class ?? "", type: (f as { type?: string }).type ?? "" })); return p; });
             }} />

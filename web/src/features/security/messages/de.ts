@@ -63,11 +63,11 @@ export const deSecurity: typeof enSecurity = {
     attempt: {"pending": "Ausstehend", "scanning": "Scan läuft", "completed": "Abgeschlossen", "failed": "Fehlgeschlagen"},
   },
   title: "Sicherheit",
-  description: "Schwachstellen in Images der gefilterten Hosts. Optional und unabhängig von Image-Updates.",
+  description: "Schwachstellen in Images der gefilterten Hosts.",
   kev: "Bekannt ausgenutzt",
   epss: "EPSS",
   riskSort: "Risiko",
-  hostUnavailable: "Scan-Daten für {host} nicht verfügbar. Ergebnisse anderer Hosts bleiben verfügbar.",
+  hostUnavailable: "Scan-Daten für {host} nicht verfügbar.",
   scannedPlatform: "Gescannte Plattform: {platform}",
   coverage: {
     notCovered: "Nicht abgedeckt: {names}",
@@ -102,6 +102,7 @@ export const deSecurity: typeof enSecurity = {
     restored: "Der vorherige Zustand ist wiederhergestellt.",
   },
   separate: "Getrennt von Updates: Ein Update-Hinweis bedeutet keine behobene Lücke, ein Befund keinen verfügbaren Update-Stand.",
+  separateLabel: "Hinweis zu Updates",
   off: {
     title: "Schwachstellenscans sind deaktiviert",
     body: "Scans laufen nur nach Aktivierung – manuell oder nach Zeitplan. Die Update-Erkennung ist davon unabhängig.",

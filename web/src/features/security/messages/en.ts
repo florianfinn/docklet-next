@@ -62,11 +62,11 @@ export const enSecurity = {
     attempt: {"pending": "Pending", "scanning": "Scanning", "completed": "Completed", "failed": "Failed"},
   },
   title: "Security",
-  description: "Vulnerabilities in images of the filtered hosts. Optional and independent of image updates.",
+  description: "Vulnerabilities in images of the filtered hosts.",
   kev: "Known exploited",
   epss: "EPSS",
   riskSort: "Risk",
-  hostUnavailable: "Scan data unavailable for {host}. Results from other hosts remain available.",
+  hostUnavailable: "Scan data unavailable for {host}.",
   scannedPlatform: "Scanned platform: {platform}",
   coverage: {
     notCovered: "Not covered: {names}",
@@ -101,6 +101,7 @@ export const enSecurity = {
     restored: "The previous state has been restored.",
   },
   separate: "Separate from updates: an update notice does not mean a fixed vulnerability, and a finding does not mean an update is available.",
+  separateLabel: "About updates",
   off: {
     title: "Vulnerability scans are disabled",
     body: "Scans only run after activation – manually or on a schedule. Update detection is independent of this.",

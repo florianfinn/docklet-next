@@ -37,7 +37,7 @@ interface Data {
 
 const short = (ref: string) => ref.split("/").pop() ?? ref;
 
-export function OverviewTab({ images: allImages, findings: allFindings, history, stacks, hosts, animate, onFocus }: Data & { animate: boolean; onFocus: (id: string) => void }) {
+export function OverviewTab({ images: allImages, findings: allFindings, history, stacks, hosts, animate, onFocus, onImage }: Data & { animate: boolean; onFocus: (id: string) => void; onImage?: (filters: FilterValues) => void }) {
   const t = useTranslations("security");
   const adapter = useAdapter();
   const read = useCapability("getScanSettings");
@@ -58,6 +58,13 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
   const usage = (u: ScannedImage["usage"]) => images.filter((i) => i.usage === u && totalOf(i) > 0).length;
   const max = Math.max(1, ...images.map(totalOf));
   const stackName = (id?: string) => stacks.find((s) => s.id === id)?.name;
+  // The findings tab filters by the scan's image name, which can differ from the inventory reference.
+  const imageFilters = (im: ScannedImage): FilterValues | undefined => {
+    let local: string | undefined;
+    try { local = im.id ? splitInventoryId(im.id)[1] : undefined; } catch { return undefined; }
+    const name = findings.find((f) => f.hostId === im.hostId && (local ? f.imageId === local : f.image === im.ref))?.image;
+    return name ? { image: short(name), host: im.hostId } : undefined;
+  };
   if (allImages.length && !images.length) return <p role="status">{t(allImages.some((i) => i.unavailable) ? "scanUnavailable" : "notScanned")}</p>;
   return (
     <div className="flex flex-col gap-6">
@@ -127,18 +134,26 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
         <section>
           <h3 className="mb-3 text-sm font-medium">{t("perImage")}</h3>
           <ul>
-            {images.map((im) => (
-              <li key={`${im.hostId}:${im.id ?? im.ref}`} className="border-t border-border/50 px-2 py-2.5 first:border-0">
-                <div className="flex items-center gap-2">
+            {images.map((im) => {
+              const filters = onImage && totalOf(im) > 0 ? imageFilters(im) : undefined;
+              const body = <>
+                <span className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{im.ref}</span>
                   {stackName(im.stackId) && <ToneBadge tone="accent">{stackName(im.stackId)}</ToneBadge>}
                   <b className="text-sm tabular">{totalOf(im)}</b>
-                </div>
-                <div className="mt-1.5 flex h-1.5 gap-0.5" style={{ width: `${Math.max(6, (totalOf(im) / max) * 100)}%` }}>
+                </span>
+                <span className="mt-1.5 flex h-1.5 gap-0.5" style={{ width: `${Math.max(6, (totalOf(im) / max) * 100)}%` }}>
                   {SEVERITIES.map((s) => (im.counts[s.key] ? <span key={s.key} className="rounded-full" style={{ flexGrow: im.counts[s.key], background: s.color }} /> : null))}
-                </div>
-              </li>
-            ))}
+                </span>
+              </>;
+              return (
+                <li key={`${im.hostId}:${im.id ?? im.ref}`} className="border-t border-border/50 first:border-0">
+                  {filters
+                    ? <button type="button" onClick={() => onImage?.(filters)} className="block w-full rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-muted">{body}</button>
+                    : <div className="px-2 py-2.5">{body}</div>}
+                </li>
+              );
+            })}
           </ul>
         </section>
       </div>
@@ -174,10 +189,10 @@ const findingOccurrence = (f: Finding) => JSON.stringify([f.hostId, f.imageId ??
 
 const worst = (i: ScannedImage) => SEVERITIES.find((s) => (i.counts[s.key] ?? 0) > 0)?.color ?? "var(--border)";
 
-export function FindingsTab({ findings, hosts, highlight, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
+export function FindingsTab({ findings, hosts, highlight, initialFilters, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; initialFilters?: FilterValues; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
   const t = useTranslations("security");
   const tf = useTranslations("common.columnFilters");
-  const [values, setValues] = useState<FilterValues>({});
+  const [values, setValues] = useState<FilterValues>(initialFilters ?? {});
   const [sort, onSort] = useTableSort<FindingKey>({ key: "risk", dir: "desc" }, ["cvss", "severity", "risk", "epss"]);
   const filters = useMemo<ColumnFilter<Finding>[]>(() => {
     const images = [...new Set(findings.map((f) => short(f.image)))].sort(COLLATOR.compare);
