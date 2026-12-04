@@ -157,6 +157,48 @@ Docklet keeps only the checks that protect the action's own target.
   - Old snapshots without `External` decode as an empty list and so differ from
     a recorded selection. Deploying once captures the new baseline. No
     migration is needed because the payload is versionless encrypted JSON.
+- **Env files beside the stack.** A Compose file may read an `env_file`
+  outside its own directory but inside the projects directory, for example
+  `env_file: ../.env` when the Compose file lives in a subfolder of a
+  repository checkout. Lifecycle snapshots record such a file with its SHA-256
+  in a separate `Outside` list (no file content). The maintainer chose this
+  simple rule (2026-12-02): the update should work, without new isolation
+  machinery.
+  - It follows the recorded-file rules above: never writable, bound into
+    `SavedRevision` only when non-empty (old payloads keep their hash), checked
+    fresh before every effect, `update.config-drift` for a changed baseline and
+    `update.target-changed` for a restore or recovery after it changed.
+    Restore and recovery recheck both the source and the desired list at every
+    image tag barrier, including the point retention tags before a restore, and recovery after a failed restore accepts a fresh
+    source whose list equals the saved or the intended snapshot's list. An
+    absent optional env file (`required: false`) is recorded with an empty
+    hash, so its later appearance reads as a change. Recovery saves its
+    baseline only when the list still equals the recovered snapshot's. A
+    redeploy after such a file changed retains no point for the old baseline
+    and reports `deploy.point-unavailable`.
+  - Every env file Compose reads outside the stack directory qualifies,
+    literal or interpolated, once capture resolves it as the OS (and so
+    Compose) does: it must lie inside the projects directory (either spelling
+    of a linked projects directory) and is hashed there within the 4 MiB
+    capture budget. A path that names the stack directory but resolves
+    outside it counts as beside the stack. Both capture loads must name the
+    same env files. The pre-scan only names a literal path that lies outside
+    the projects directory both by spelling and resolved.
+  - `configs`, `secrets` and `label_file` stay inside the stack directory, also
+    when an interpolated path or an in-stack link resolves beside it; they
+    refuse as `outside-project`, as before.
+  - Accepted limits: Compose opens the env file by path before capture hashes
+    it, as it does for files inside the stack and at every deploy, so a file
+    swapped in between is noticed only by later hash checks; a file shared by
+    several services counts once against the budget; a beside file that is a
+    link to a writable stack file shows up as drift after an update. The
+    checks run before each effect phase, not between the Docker calls inside
+    one (stop-signal stops, Compose `Up`, restore stops and removals), the
+    same as for recorded inputs and stack files; the deployed model is the
+    one loaded and verified before `Up`. A point recorded before this rule
+    may hold the in-stack file that a lexical path names while Compose
+    resolves it beside the stack; restoring it writes that in-stack file back
+    to its own recorded bytes.
 - **After `down`.** The containers and their labels are gone. The stack falls
   back to its own files and may show "required variable missing" again. This is
   a documented limit (AUTO-4).

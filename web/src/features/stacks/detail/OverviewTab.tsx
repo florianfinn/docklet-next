@@ -27,6 +27,7 @@ import { LabelEditor } from "../editor/fields";
 import { allLabels } from "../overview/stack-filters";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 import { ServicesCard } from "./ServicesCard";
+import { useStackBlockedReason } from "./use-stack-blocked-reason";
 import { StackHistory } from "@/shared/history/HistorySection";
 
 export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | undefined }) {
@@ -40,6 +41,11 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
   const stacks = useStacks();
   const unhealthy = stack.services.filter((s) => s.health === "unhealthy").map((s) => s.name);
   const busy = !!stack.busyActionId;
+  // The header's binding notice explains a refusal on every tab; the panel withholds its
+  // button without repeating it and still names a pending support check. Until that
+  // check settles, the policy card holds back the generic binding refusal as well.
+  const blocked = useStackBlockedReason(stack), refused = blocked.refused();
+  const blockedReason = refused ? undefined : blocked();
   const updateTimes = useStackUpdateTimes(stack);
   const autoRef = useRef<HTMLDivElement>(null);
   useHashFocus(AUTO_UPDATE_ANCHOR, autoRef);
@@ -80,13 +86,13 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
         </Card>
 
         <Card className="gap-0 overflow-hidden py-0">
-          <StackUpdatePanel services={stack.services} times={updateTimes} actions={{ onUpdate: () => void cmd.installUpdates(stack.id), onUpdateChecked: () => void cmd.installUpdates(stack.id, undefined, true), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
+          <StackUpdatePanel services={stack.services} times={updateTimes} actions={{ blockedReason, onUpdate: refused ? undefined : () => void cmd.installUpdates(stack.id), onUpdateChecked: refused ? undefined : () => void cmd.installUpdates(stack.id, undefined, true), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
           <div ref={autoRef} id={AUTO_UPDATE_ANCHOR} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-2 border-t p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
             <div className="flex items-center gap-2 text-sm font-medium">
               <CalendarClock className="size-4 text-muted-foreground" aria-hidden />
               {t("autoTitle")}
             </div>
-            {adapter.kind === "http" ? <LiveStackUpdates key={stack.id} stackId={stack.id} /> : <CapabilityGate operation="setAutoUpdate">
+            {adapter.kind === "http" ? <LiveStackUpdates key={stack.id} stackId={stack.id} explained={refused || blockedReason !== undefined} /> : <CapabilityGate operation="setAutoUpdate">
             <SegmentedToggle
               value={stack.autoUpdate.mode}
               onChange={(v) => void cmd.setAutoUpdate(stack.id, v === "check" ? { mode: "check" } : { mode: "scheduled", schedule: DEFAULT_UPDATE_SCHEDULE })}
