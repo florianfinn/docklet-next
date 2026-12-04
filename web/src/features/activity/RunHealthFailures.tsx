@@ -4,15 +4,15 @@
 // License: Apache-2.0
 // Deviations: Original named wait failures and admin-only live probe diagnostics.
 
+import { useContext } from "react";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 import { useStack, useContainerHealth } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
 import { useIsUser } from "@/data/use-principal";
 import type { ActionRun } from "@/domain/model";
-import { closeActionDialog } from "./action-dialog-store";
-import { activityStore } from "./activity-store";
 import { deployServicesOf, type DeployServiceRow } from "./deploy-services";
+import { RunLeaveContext } from "./run-leave";
 
 /** Redact before collapsing/truncating, so a cut never exposes part of a secret. */
 export function safeProbeOutput(output: string): string {
@@ -32,18 +32,14 @@ function LiveProbe({ containerId }: { containerId?: string }) {
   return <p className="font-mono [overflow-wrap:anywhere]" data-slot="failure-probe">{line.length > 240 ? `${line.slice(0, 239)}…` : line}</p>;
 }
 
-// The link leaves the run view: the modal dialog and the activity centre must not cover the Health tab.
-function leaveRun() {
-  closeActionDialog();
-  activityStore.set((s) => ({ ...s, open: false }));
-}
 
 function AdminHealthFailure({ stackId, row }: { stackId: string; row: DeployServiceRow }) {
   const t = useTranslations("activity.healthFailure");
+  const leave = useContext(RunLeaveContext);
   const stack = useStack(stackId);
   const containerId = stack.data?.services.find((service) => service.name === row.name)?.containerId;
   return <>
-    <Link className="underline" to={`/stacks/${encodeURIComponent(stackId)}?tab=health&service=${encodeURIComponent(row.name)}`} onClick={leaveRun}>{t("link")}</Link>
+    <Link className="underline" to={`/stacks/${encodeURIComponent(stackId)}?tab=health&service=${encodeURIComponent(row.name)}`} onClick={leave}>{t("link")}</Link>
     <LiveProbe key={containerId} containerId={containerId} />
   </>;
 }

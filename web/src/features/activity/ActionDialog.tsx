@@ -29,6 +29,7 @@ import { RunBadge, RunIconTile, StepList, StepTrack } from "./ActionSteps";
 import { useOutputOpen } from "./output-view-store";
 import { elapsedSeconds, RUN_ICON, RUN_TONE, runPhase, useNow } from "./run-phase";
 import { RunErrorBox, RunFacts, RunFocusBody, RunStatusLine } from "./RunFocus";
+import { RunLeaveContext } from "./run-leave";
 import { RuntimeControls } from "./RuntimeControls";
 import { runtimeState } from "./runtime-presentation";
 import { ActionDetail } from "./ActionDetail";
@@ -152,6 +153,7 @@ export function ActionDialog() {
 function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiting: string[]; feedback: DialogCommand }) {
   const user = useIsUser();
   const close = () => { feedback.dismiss(); closeActionDialog(); };
+  const leave = () => { close(); activityStore.set((s) => ({ ...s, open: false })); };
   const t = useTranslations("activity");
   const design = useUiStyle("actionDialogDesign");
   const now = useNow(run.status === "running");
@@ -195,10 +197,10 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
       </header>
       <WaitingOffer waiting={waiting} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-5" data-slot="dialog-body">
-        <ActionDetail run={run}>{(detail) => <>
+        <RunLeaveContext.Provider value={leave}><ActionDetail run={run}>{(detail) => <>
           <RuntimeControls key={`controls-${detail.id}`} run={detail} feedback={feedback} />
           <Body key={`body-${detail.id}`} run={detail.outcomeState === "unknown" ? { ...detail, steps: [], progress: 0 } : detail} now={now} />
-        </>}</ActionDetail>
+        </>}</ActionDetail></RunLeaveContext.Provider>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3">
         <p className="min-w-48 flex-1 text-[11px] text-muted-foreground">{t(user ? "dialog.closeHintUser" : "dialog.closeHint")}</p>

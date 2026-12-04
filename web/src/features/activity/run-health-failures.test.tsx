@@ -4,14 +4,23 @@
 // License: Apache-2.0
 // Deviations: Original live admin probe and assigned-user isolation tests.
 
-import { useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { IntlProvider } from "use-intl";
+import { catalogs } from "@/app/i18n/catalog";
+import { AdapterContext } from "@/data/use-adapter";
+import { envelope, response, RUN_ID, runtimeDetail, runtimeFixture, snapshot } from "@/data/http/runtime-commands.test-support";
+import type { CodedActionRun } from "@/data/message-code";
+import * as dialogCommand from "@/shared/components/use-dialog-command";
+import { TooltipProvider } from "@/shared/ui/tooltip";
+import { ActionDialog } from "./ActionDialog";
 import { queryKeys } from "@/data/query-keys";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import * as principal from "@/data/use-principal";
-import { activity } from "@/data/http/activity-reader.test-support";
+import { activity, type Activity } from "@/data/http/activity-reader.test-support";
 import { mapActivitySummary } from "@/data/http/map-dto";
 import { renderRun } from "@/data/message-code";
 import { renderWithApp } from "@/test/render";
@@ -56,12 +65,38 @@ it.each([false, true])("names the failure for assigned user=%s; only admins read
   getStack.mockResolvedValue({ ...stack, services: [{ ...stack.services[0]!, containerId: "replacement-container" }] });
   fireEvent.click(screen.getByRole("button", { name: "Refresh stack" }));
   await waitFor(() => expect(health).toHaveBeenCalledWith("replacement-container"));
-  openActionDialog(run.id); activityStore.set((s) => ({ ...s, open: true }));
+  // Outside the action dialog the link only closes the activity centre.
+  activityStore.set((s) => ({ ...s, open: true }));
   fireEvent.click(screen.getByRole("link", { name: "Show Health" }));
-  expect(actionDialogStore.get().runId === undefined).toBe(true); expect(activityStore.get().open).toBe(false);
+  expect(activityStore.get().open).toBe(false);
  }
  view.unmount();
 });
 it("redacts quoted values and mixed-case keys before truncation", () => {
  expect(safeProbeOutput('TOKEN="<two words>" password=example&ok=yes\nAUTHORIZATION: Basic abc\nhttps://user:pass@example.com/')).toBe(`TOKEN=${mask} password=${mask}&ok=yes AUTHORIZATION: ${mask} https://${mask}@example.com/`);
+});
+it("the Health link in the action dialog uses the dialog's own close, command feedback included", async () => {
+ vi.spyOn(principal, "useIsUser").mockReturnValue(false);
+ const original = dialogCommand.useDialogCommand, dismiss = vi.fn();
+ vi.spyOn(dialogCommand, "useDialogCommand").mockImplementation((...args) => {
+  const feedback = original(...args);
+  return { ...feedback, dismiss: () => { dismiss(); feedback.dismiss(); } };
+ });
+ const f = runtimeFixture();
+ f.state.run = snapshot("0", { status: "failed", type: "project_deploy", resourceType: "stack", resourceId: "example-project", step: "deploy", metadata: { deployServices: { v: 1, services: [{ name: "app", failure: "unhealthy" }] } } } as Partial<ReturnType<typeof snapshot>>);
+ f.state.read = () => envelope(runtimeDetail(f.state.run));
+ f.state.activity = (url: URL) => url.pathname.endsWith("/activities") ? response({ success: true, data: [f.state.run], pagination: { totalItems: 1 } }) : envelope(runtimeDetail(f.state.run));
+ const coded = mapActivitySummary(f.state.run as Activity);
+ const adapter = { ...f.adapter, listActions: async () => [coded], subscribeActions: (push: (runs: CodedActionRun[]) => void) => { push([coded]); return () => {}; } };
+ openActionDialog(RUN_ID); activityStore.set((s) => ({ ...s, open: true }));
+ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+ const view = render(<QueryClientProvider client={client}><AdapterContext.Provider value={adapter}>
+  <IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><TooltipProvider><MemoryRouter><ActionDialog /></MemoryRouter></TooltipProvider></IntlProvider>
+ </AdapterContext.Provider></QueryClientProvider>);
+ try {
+  const link = await screen.findByRole("link", { name: "Show Health" });
+  fireEvent.click(link);
+  expect(dismiss).toHaveBeenCalled();
+  expect(actionDialogStore.get().runId === undefined).toBe(true); expect(activityStore.get().open).toBe(false);
+ } finally { view.unmount(); client.clear(); actionDialogStore.reset(); f.helper.reset(); }
 });
