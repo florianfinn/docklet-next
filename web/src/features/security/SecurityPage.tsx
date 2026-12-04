@@ -16,6 +16,7 @@ import { NAV_TAB, NAV_TABS_LIST } from "@/shared/components/nav-tabs";
 import { EmptyState, PageHeader, QueryError } from "@/shared/components/page";
 import { HelpTarget } from "@/shared/help/help-tooltip";
 import { useHostScope } from "@/shared/hooks/use-host-scope";
+import type { Finding } from "@/domain/model";
 import { cn } from "@/shared/lib/utils";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
@@ -26,7 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
 import { HelpTap } from "./HelpTap";
 import { ScanScheduleLink, ScanToggle } from "./ScanControls";
-import { advisoryKey } from "@/data/vulnerability-advisory";
+import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
 import { AdvisorySheet } from "./AdvisorySheet";
 import { occurrenceSelectionKey } from "./advisory-selection";
 import { weightOf } from "./severity";
@@ -56,6 +57,8 @@ function SecuritySkeleton() {
     </div>
   );
 }
+
+const occurrenceOf = (f: Finding) => occurrenceSelectionKey({ host: f.hostId, imageId: f.imageId ?? "", package: f.pkg, installed: f.installed, class: (f as { class?: string }).class ?? "", type: (f as { type?: string }).type ?? "" });
 
 export default function SecurityPage() {
   const t = useTranslations("security");
@@ -97,7 +100,14 @@ export default function SecurityPage() {
     if (shownTab === "findings") setScope(undefined);
   }
   const urlFinding = params.get("finding");
-  if (scope && urlFinding && data && !data.findings.some((f) => f.hostId === scope.hostId && (f.imageId ?? f.image) === scope.image && advisoryKey(f.id) === urlFinding)) setScope(undefined);
+  if (scope && urlFinding && data) {
+    // Same target resolution as the findings table: encoded or legacy plain advisory id, optionally one occurrence.
+    let advisory = urlFinding;
+    try { advisory = decodeAdvisoryKey(urlFinding); } catch { /* Legacy plain advisory ids remain valid. */ }
+    const occ = params.get("occ");
+    const linked = data.findings.filter((f) => f.id === advisory && (!occ || occurrenceOf(f) === occ));
+    if (linked.length && !linked.some((f) => f.hostId === scope.hostId && (f.imageId ?? f.image) === scope.image)) setScope(undefined);
+  }
 
   return (
     <>
@@ -168,7 +178,7 @@ export default function SecurityPage() {
           <TabsContent value="findings">
             <FindingsTab scope={scope} onClearScope={() => setScope(undefined)} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
               origin.current = element;
-              setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceSelectionKey({ host: f.hostId, imageId: f.imageId ?? "", package: f.pkg, installed: f.installed, class: (f as { class?: string }).class ?? "", type: (f as { type?: string }).type ?? "" })); return p; });
+              setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceOf(f)); return p; });
             }} />
           </TabsContent>
           <TabsContent value="images">

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { advisoryKey } from "@/data/vulnerability-advisory";
+import { occurrenceSelectionKey } from "./advisory-selection";
 import { HOSTS } from "@/data/demo/fixtures/hosts";
 import { simulationStore } from "@/data/demo/simulation";
 import { catalogs } from "@/app/i18n/catalog";
@@ -120,5 +121,33 @@ describe("security page", () => {
     await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("findings"));
     expect(document.querySelector('[data-slot="image-scope"]')).toBe(null);
     expect(document.querySelector('[data-slot="security-table"]')!.textContent!.includes(other.image)).toBe(true);
+  });
+
+  it("resolves advisory links like the findings table: a legacy id inside the scope keeps it, an occurrence outside ends it", async () => {
+    setAppLocale("en-US");
+    const adapter = createDemoAdapter();
+    const read = adapter.getSecurity.bind(adapter);
+    // The first finding's advisory also affects another image on the same host.
+    adapter.getSecurity = async (...args) => {
+      const data = await read(...args);
+      const [first] = data.findings;
+      const other = data.findings.find((f) => f.hostId === first!.hostId && f.image !== first!.image)!;
+      return { ...data, findings: [...data.findings, { ...other, id: first!.id, pkg: "shared-package" }] };
+    };
+    const all = (await adapter.getSecurity()).findings;
+    const shared = all[0]!;
+    const elsewhere = all.at(-1)!;
+    expect(elsewhere.id === shared.id && elsewhere.image !== shared.image).toBe(true);
+    const { router } = renderRoutes([{ path: "/security", element: <SecurityPage /> }], ["/security"], adapter);
+    const security = catalogs["en-US"].security;
+    const rows = [...(await screen.findByText(security.perImage)).parentElement!.querySelectorAll("li button")] as HTMLButtonElement[];
+    const row = rows.find((button) => button.querySelector(".font-mono")!.textContent === shared.image)!;
+    await userEvent.click(row);
+    await waitFor(() => expect(document.querySelector('[data-slot="image-scope"]') !== null).toBe(true));
+    await act(async () => { await router.navigate(`/security?tab=findings&finding=${encodeURIComponent(shared.id)}`); });
+    expect(document.querySelector('[data-slot="image-scope"]') !== null).toBe(true);
+    const occ = occurrenceSelectionKey({ host: elsewhere.hostId, imageId: elsewhere.imageId ?? "", package: elsewhere.pkg, installed: elsewhere.installed, class: "", type: "" });
+    await act(async () => { await router.navigate(`/security?tab=findings&finding=${encodeURIComponent(advisoryKey(shared.id))}&occ=${encodeURIComponent(occ)}`); });
+    await waitFor(() => expect(document.querySelector('[data-slot="image-scope"]')).toBe(null));
   });
 });
