@@ -69,6 +69,7 @@ export const deSecurity: typeof enSecurity = {
   riskSort: "Risiko",
   hostUnavailable: "Scan-Daten für {host} nicht verfügbar.",
   scannedPlatform: "Gescannte Plattform: {platform}",
+  platformHelp: "Hinweis zur gescannten Plattform",
   coverage: {
     notCovered: "Nicht abgedeckt: {names}",
     unknown: "Abdeckung unbekannt: {names}",
@@ -103,6 +104,7 @@ export const deSecurity: typeof enSecurity = {
   },
   separate: "Getrennt von Updates: Ein Update-Hinweis bedeutet keine behobene Lücke, ein Befund keinen verfügbaren Update-Stand.",
   separateLabel: "Hinweis zu Updates",
+  imageScope: { label: "Nur {image} auf {host}", clear: "Image-Filter entfernen", open: "{count, plural, one {# Befund} other {# Befunde}} in {image} auf {host} anzeigen" },
   off: {
     title: "Schwachstellenscans sind deaktiviert",
     body: "Scans laufen nur nach Aktivierung – manuell oder nach Zeitplan. Die Update-Erkennung ist davon unabhängig.",

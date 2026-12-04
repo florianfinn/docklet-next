@@ -24,15 +24,13 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
-import type { FilterValues } from "@/shared/lib/column-filter";
-
 import { HelpTap } from "./HelpTap";
 import { ScanScheduleLink, ScanToggle } from "./ScanControls";
 import { advisoryKey } from "@/data/vulnerability-advisory";
 import { AdvisorySheet } from "./AdvisorySheet";
 import { occurrenceSelectionKey } from "./advisory-selection";
 import { weightOf } from "./severity";
-import { FindingsTab, ImagesTab, OverviewTab } from "./SecurityTabs";
+import { FindingsTab, ImagesTab, OverviewTab, type ImageScope } from "./SecurityTabs";
 
 const TABS = [
   { id: "overview", icon: Activity },
@@ -74,8 +72,9 @@ export default function SecurityPage() {
   const [params, setParams] = useSearchParams();
   const origin = useRef<HTMLElement | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
-  // Each overview image click remounts the findings table with that image's filters.
-  const [imageFilter, setImageFilter] = useState<{ values: FilterValues; n: number }>({ values: {}, n: 0 });
+  // An overview image row narrows the findings tab until the user clears it, leaves the tab or opens another overview target.
+  const [scope, setScope] = useState<ImageScope | undefined>();
+  const findingsTab = useRef<HTMLButtonElement | null>(null);
   const tab = (["overview", "findings", "images"].includes(params.get("tab") ?? (params.has("finding") ? "findings" : "")) ? (params.get("tab") ?? "findings") : "overview") as "overview" | "findings" | "images";
   const scan = runs.find((r) => r.kind === "scan" && r.status === "running" && isHostVisible(hosts.selection, r.hostId ?? "0"));
 
@@ -89,7 +88,10 @@ export default function SecurityPage() {
     };
   }, [security.data, hosts.selection]);
 
-  const setTab = (v: string) => setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true });
+  const setTab = (v: string) => {
+    if (v !== "findings") setScope(undefined);
+    setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true });
+  };
 
   return (
     <>
@@ -133,7 +135,7 @@ export default function SecurityPage() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList aria-label={t("tabsLabel")} className={cn("mb-4", NAV_TABS_LIST)}>
             {TABS.map(({ id, icon: Icon }) => (
-              <TabsTrigger key={id} value={id} data-active={tab === id} className={NAV_TAB}>
+              <TabsTrigger key={id} value={id} ref={id === "findings" ? findingsTab : undefined} data-active={tab === id} className={NAV_TAB}>
                 <Icon aria-hidden /> {t(`tabs.${id}`)}
               </TabsTrigger>
             ))}
@@ -145,18 +147,21 @@ export default function SecurityPage() {
               hosts={hosts.byId}
               animate={animate}
               onFocus={(id) => {
+                setScope(undefined);
                 setHighlight(id);
                 setTab("findings");
               }}
-              onImage={(values) => {
+              onImage={(next) => {
                 setHighlight(null);
-                setImageFilter((current) => ({ values, n: current.n + 1 }));
+                setScope(next);
                 setTab("findings");
+                // The clicked row unmounts with the overview; keyboard focus continues on the findings tab.
+                requestAnimationFrame(() => findingsTab.current?.focus());
               }}
             />
           </TabsContent>
           <TabsContent value="findings">
-            <FindingsTab key={imageFilter.n} initialFilters={imageFilter.values} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
+            <FindingsTab scope={scope} onClearScope={() => setScope(undefined)} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
               origin.current = element;
               setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceSelectionKey({ host: f.hostId, imageId: f.imageId ?? "", package: f.pkg, installed: f.installed, class: (f as { class?: string }).class ?? "", type: (f as { type?: string }).type ?? "" })); return p; });
             }} />

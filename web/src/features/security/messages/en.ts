@@ -68,6 +68,7 @@ export const enSecurity = {
   riskSort: "Risk",
   hostUnavailable: "Scan data unavailable for {host}.",
   scannedPlatform: "Scanned platform: {platform}",
+  platformHelp: "About the scanned platform",
   coverage: {
     notCovered: "Not covered: {names}",
     unknown: "Coverage unknown: {names}",
@@ -102,6 +103,7 @@ export const enSecurity = {
   },
   separate: "Separate from updates: an update notice does not mean a fixed vulnerability, and a finding does not mean an update is available.",
   separateLabel: "About updates",
+  imageScope: { label: "Only {image} on {host}", clear: "Remove image filter", open: "Show {count, plural, one {# finding} other {# findings}} in {image} on {host}" },
   off: {
     title: "Vulnerability scans are disabled",
     body: "Scans only run after activation – manually or on a schedule. Update detection is independent of this.",
