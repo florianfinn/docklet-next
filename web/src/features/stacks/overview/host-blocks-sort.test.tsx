@@ -80,12 +80,23 @@ describe("stack host blocks", () => {
     expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0rem)"]);
   });
 
-  it("pack blocks like masonry: each spans its measured height plus the gap on 1px rows", async () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 900, height: 240.4, top: 0, left: 0, right: 900, bottom: 240.4, x: 0, y: 0, toJSON: () => ({}) });
+  const packed = async (height: number) => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 900, height, top: 0, left: 0, right: 900, bottom: height, x: 0, y: 0, toJSON: () => ({}) });
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
-    expect(document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!.classList.contains("auto-rows-[1px]")).toBe(true);
-    expect([...document.querySelectorAll<HTMLElement>("[data-host-block]")].map((b) => b.style.gridRowEnd)).toEqual(["span 257", "span 257", "span 257", "span 257"]);
+    const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
+    const spans = [...document.querySelectorAll<HTMLElement>("[data-host-block]")].map((b) => Number(b.style.gridRowEnd.replace("span ", "")));
+    return { unit: parseFloat(grid.style.gridAutoRows), rowGap: grid.style.rowGap, spans };
+  };
+
+  it("pack blocks like masonry: each spans its measured height plus the gap", async () => {
+    expect(await packed(240.4)).toEqual({ unit: 4, rowGap: "0px", spans: [65, 65, 65, 65] });
+  });
+
+  // Browsers cap a grid's tracks (Firefox at 10,000); tall blocks must neither exceed it nor overlap.
+  it("keep even very tall blocks within a bounded number of grid tracks", async () => {
+    const { unit, spans } = await packed(20_000);
+    expect([spans.reduce((n, s) => n + s, 0) <= 5000 + spans.length, spans.every((s) => s * unit >= 20_016)]).toEqual([true, true]);
   });
 
   it("derive the column floor from the cap so no further column fits", () => {

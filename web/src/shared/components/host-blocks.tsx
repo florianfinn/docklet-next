@@ -78,8 +78,8 @@ interface HostBlocksProps<T, K extends string> {
  * Host blocks on one responsive grid without horizontal scrolling. Every
  * column has the same width at a given screen, also in the last row; the
  * number of columns follows the available width and the mode's minimum.
- * Blocks pack like masonry: 1px grid rows, each block spanning its measured
- * height plus the gap, so a short block does not leave a gap below it. Each
+ * Blocks pack like masonry (see usePacking), so a short block does not leave
+ * a gap below it. Each
  * block measures its own table and falls back to the condensed table or
  * cards when its column is too narrow. Filters, sort and selection are the
  * page's own.
@@ -92,6 +92,8 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
     .map((h) => ({ host: h, rows: rows.filter((r) => hostOf(r) === h.id), hidden: hidden.filter((r) => hostOf(r) === h.id) }))
     .filter((b) => !hideEmpty || b.rows.length || b.hidden.length);
   const anyCards = (props.sortBar ?? "top") === "top" && blocks.some((b) => cardBlocks[b.host.id]);
+  const grid = useRef<HTMLDivElement>(null);
+  usePacking(grid, blocks.map((b) => b.host.id).join());
   return (
     <div className="flex flex-col gap-2" data-slot="host-blocks" data-live-sort={props.liveSort || undefined}>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -103,11 +105,12 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
         </Button>
       </div>
       <div
+        ref={grid}
         role="region"
         aria-label={labels.region}
         data-slot="host-block-grid"
         data-max-columns={props.maxColumns}
-        className={cn("grid w-full auto-rows-[1px] items-start gap-x-4", !props.maxColumns && "[grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--hb-min)),1fr))]")}
+        className={cn("grid w-full items-start gap-4", !props.maxColumns && "[grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--hb-min)),1fr))]")}
         style={{ "--hb-min": minWidth, ...(props.maxColumns ? cappedGrid(props.maxColumns, blocks.length, props.maxBlockWidth) : {}) } as React.CSSProperties}
       >
         {blocks.map(({ host, rows: own, hidden: ownHidden }) => (
@@ -122,10 +125,8 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
   const { view, ref } = useFitView<HTMLElement>(`${p.fitKey}|${rows.length}`);
   useEffect(() => onCards(view === "cards"), [view, onCards]);
   const columns = p.columns(view === "cards" ? "table" : view);
-  const pack = useRowSpan();
   return (
     <section
-      ref={pack}
       data-host-block={host.id}
       data-view={view}
       data-glow
@@ -179,22 +180,33 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
   );
 }
 
-/** Grid rows a block spans on the 1px masonry grid: its height plus the 1rem gap; updated on every resize. */
-function useRowSpan() {
-  const ref = useRef<HTMLElement>(null);
+/** Grid tracks the packing may use; browsers cap a grid's tracks (Firefox at 10,000). */
+const MAX_TRACKS = 5000;
+
+/**
+ * Masonry packing: rows of one shared unit without row gap, each block spanning
+ * its measured height plus the gap. The unit grows with the blocks' total
+ * height, so even one column of very tall blocks stays within MAX_TRACKS. Until
+ * every block has a height the grid keeps its plain rows and gap.
+ */
+function usePacking(ref: React.RefObject<HTMLDivElement | null>, blockKey: string) {
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const grid = ref.current;
+    if (!grid) return;
+    const items = [...grid.children] as HTMLElement[];
     const measure = () => {
-      const height = el.getBoundingClientRect().height;
-      const gap = parseFloat(getComputedStyle(el.parentElement ?? el).columnGap) || 16;
-      el.style.gridRowEnd = height > 0 ? `span ${Math.ceil(height + gap)}` : "";
+      const heights = items.map((el) => el.getBoundingClientRect().height);
+      const gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
+      const on = heights.length > 0 && heights.every((h) => h > 0);
+      const unit = Math.max(4, Math.ceil(heights.reduce((n, h) => n + h + gap, 0) / MAX_TRACKS));
+      grid.style.gridAutoRows = on ? `${unit}px` : "";
+      grid.style.rowGap = on ? "0px" : "";
+      items.forEach((el, i) => (el.style.gridRowEnd = on ? `span ${Math.ceil((heights[i]! + gap) / unit)}` : ""));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
-    ro.observe(el, { box: "border-box" });
+    for (const el of items) ro.observe(el, { box: "border-box" });
     return () => ro.disconnect();
-  }, []);
-  return ref;
+  }, [ref, blockKey]);
 }

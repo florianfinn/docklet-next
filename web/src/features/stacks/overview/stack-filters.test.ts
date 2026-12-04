@@ -18,8 +18,9 @@ const live = (id: string, containerIds: (string | undefined)[]): Stack => ({ ...
 
 // Live metrics are keyed by inventory container ids, not by stack and service names.
 it("reads a stack's load from its services' container ids", () => {
-  const quiet = live("quiet", ["atlas~c1"]), busy = live("busy", ["atlas~c2", "atlas~c3", undefined]);
+  // Names sort the other way, so only the load can put "zulu" first.
+  const quiet = live("alpha", ["atlas~c1"]), busy = live("zulu", ["atlas~c2", "atlas~c3", undefined]);
   expect(stackContainerIds(busy)).toEqual(["atlas~c2", "atlas~c3"]);
   const snapshot = { containers: { "atlas~c1": { cpu: 1, memMb: 10 }, "atlas~c2": { cpu: 3, memMb: 10 }, "atlas~c3": { cpu: 4, memMb: 10 } } } as unknown as MetricsSnapshot;
-  expect(sortStacks([quiet, busy], hosts, { key: "load", dir: "desc" }, { snapshot, metric: "cpu" }).map((s) => s.name)).toEqual(["busy", "quiet"]);
+  expect(sortStacks([quiet, busy], hosts, { key: "load", dir: "desc" }, { snapshot, metric: "cpu" }).map((s) => s.name)).toEqual(["zulu", "alpha"]);
 });

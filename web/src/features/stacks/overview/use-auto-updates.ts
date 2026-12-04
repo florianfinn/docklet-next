@@ -16,7 +16,9 @@ import { windowSchedule } from "@/domain/stack-updates";
 /**
  * Scheduled auto-update windows by stack id. The hub keeps stack policies apart
  * from the inventory, so each online host's policy list is read once; without
- * the grant a host contributes none. The demo keeps the policy on the stack.
+ * the grant a host contributes none. A failed read shows no badges rather than
+ * retained ones, and a policy whose target is gone never counts. The demo keeps
+ * the policy on the stack. Policy saves refresh it through the "stacks" topic.
  */
 export function useAutoUpdateSchedules(stacks: Stack[], hosts: Host[]): Map<string, Schedule> {
   const adapter = useAdapter();
@@ -29,7 +31,7 @@ export function useAutoUpdateSchedules(stacks: Stack[], hosts: Host[]): Map<stri
     })),
   });
   // Recompute when a host's list changes, not on every new results array.
-  const stamp = `${online.map((h) => h.id).join()}|${queries.map((q) => q.dataUpdatedAt).join()}`;
+  const stamp = `${online.map((h) => h.id).join()}|${queries.map((q) => `${q.dataUpdatedAt}:${q.isError}`).join()}`;
   return useMemo(() => {
     const out = new Map<string, Schedule>();
     if (!live) {
@@ -37,8 +39,9 @@ export function useAutoUpdateSchedules(stacks: Stack[], hosts: Host[]): Map<stri
       return out;
     }
     queries.forEach((q, i) => {
+      if (q.isError) return;
       for (const p of q.data ?? []) {
-        if (p.targetKind !== "stack" || p.mode !== "scheduled" || !p.window) continue;
+        if (p.targetKind !== "stack" || p.mode !== "scheduled" || !p.window || p.targetMissing) continue;
         out.set(inventoryId(online[i]!.id, p.targetId), windowSchedule(p.window));
       }
     });
