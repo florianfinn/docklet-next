@@ -20,6 +20,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
+	"github.com/florianfinn/docklet-next/types/updater"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -93,13 +94,18 @@ func TestRuntimeSenderActualHTTPStrictRefusalAndNoRedirect(t *testing.T) {
 	}
 }
 
-// The shared hub client carries a short generic timeout; a slow agent preflight
-// (registry checks before an update) must still answer within the runtime budget.
-func TestRuntimeSenderIgnoresSharedClientTimeout(t *testing.T) {
+// The shared hub client carries a short generic timeout. Only update/restore
+// target resolution, where the agent checks every image at the registry, gets
+// the runtime budget; every other runtime call keeps the shared bound.
+func TestRuntimeSenderLifecycleResolveOutlastsSharedClientTimeout(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		time.Sleep(300 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/runtime-target") {
+			_, _ = io.WriteString(w, `{"target":{"kind":"stack","id":"example-stack","parentProjectId":null},"composeManaged":false}`)
+			return
+		}
 		_, _ = io.WriteString(w, `{"managerId":"example-manager","registrationId":"example-registration","executorGeneration":"example-generation"}`)
 	}))
 	defer server.Close()
@@ -109,8 +115,15 @@ func TestRuntimeSenderIgnoresSharedClientTimeout(t *testing.T) {
 		return ctx, func() {}, nil
 	}, shared, nil)
 	require.NoError(t, err)
+	request := activitytypes.RuntimeTargetRequest{Registration: activitytypes.RuntimeExecutorIdentity{ManagerID: "example-manager", RegistrationID: "example-registration", ExecutorGeneration: "example-generation"}, Target: activitytypes.RuntimeTarget{Kind: "stack", ID: "example-stack"}}
+	_, err = sender.Resolve(t.Context(), request)
+	require.ErrorIs(t, err, ErrRuntimeTransport, "plain resolution keeps the shared bound")
 	_, err = sender.Register(t.Context(), activitytypes.RuntimeRegistration{ManagerID: "example-manager", RegistrationID: "example-registration"})
+	require.ErrorIs(t, err, ErrRuntimeTransport, "registration keeps the shared bound")
+	request.Lifecycle = &updater.LifecycleRequest{}
+	resolved, err := sender.Resolve(t.Context(), request)
 	require.NoError(t, err)
+	require.Equal(t, "example-stack", resolved.Target.ID)
 }
 
 func TestRuntimeSenderAccessAndOldContractRefuseBeforeTransport(t *testing.T) {

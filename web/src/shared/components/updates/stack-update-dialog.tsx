@@ -63,7 +63,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
     {!point && <StackBindingNotice stackId={stackId} />}
     {action.binding && <BindingRefusal binding={action.binding} />}
-    {action.busy && !action.error && <p role="status">{t(point ? "preparingRestore" : "preparingUpdate")}</p>}
+    {action.pending && <p role="status">{t(point ? "preparingRestore" : "preparingUpdate")}</p>}
     {action.error && <p role="alert">{action.error}</p>}
     <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void action.run(() => point ? adapter.restoreRestorePoint(stackId, point.id, { expectedRevision: data!.savedRevision, replaceConfiguration: ack }) : adapter.installStackUpdates(stackId, { expectedRevision: data!.savedRevision, ...(autoRestore ? { autoRestore: true } : {}), ...(service === "*" ? {} : { services: [service] }) }), () => close(), (error) => setWholeStackHint(error instanceof AdapterOutcomeError && error.outcome.kind === "error" && ["update.service-coupled", "update.image-binding-unsupported"].includes(error.outcome.code)))}>{t(point ? "restore" : "update")}</Button>}</div>
   </DialogContent></Dialog>;

@@ -134,7 +134,7 @@ export const enActivity = {
     busyBody: "Another command holds this target or its parent. Nothing new was started.", cancellingConflictBody: "A command is still stopping on this target. Wait for its recorded outcome.",
     busy: "Another command holds this target or its parent. Nothing new was started.", cancellingConflict: "A command is still stopping on this target. Wait for its recorded outcome.",
     mismatch: "The request key does not match this caller or intent. No replacement command was sent.",
-    ambiguous: "The hub returned no valid answer, so it is unclear whether the operation started. Check Activities and the target state to see what happened. Until the page is reloaded, this browser sends no further command for this target.",
+    ambiguous: "The response was lost or invalid, so the result is unconfirmed. Check Activities and the actual state of the target before trying again. Nothing is resent automatically.",
     parentUnresolved: "The server could not confirm the Compose parent. No command was admitted.", targetRemoved: "The target registration was removed. No command was sent.", targetChanged: "The target identity changed. Refresh its state before another deliberate action.",
     volumeExists: "A volume with this name already exists on this host.",
     releaseInvalid: "Enter a recovery reason and confirm that the executor is stopped and Docker state was checked.", signIn: "Sign in again to access this action.", denied: "You do not have permission for this action.", requestFailed: "The request could not be completed. No successful execution is claimed.", openRun: "Open run",
