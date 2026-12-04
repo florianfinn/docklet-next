@@ -181,7 +181,12 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
 
   // Positions depend on data, expansion and the canvas width budget only; metrics ticks, search and focus never recompute them.
   const budget = layoutBudget(canvasSize.width);
-  const layout = useMemo(() => (host ? layoutHost({ topology: source.topology, containers: source.containers, host, expanded, budget, hideStopped: !showStopped }) : null), [source.topology, source.containers, host, expanded, budget, showStopped]);
+  const requestedFocus = params.get("node");
+  const focus = requestedFocus && (hostNets.some((n) => n.id === requestedFocus) || hostContainers.some((c) => c.id === requestedFocus)) ? requestedFocus : null;
+  // A focused stopped container is drawn even while stopped ones are hidden (links, details, table).
+  const focusedContainer = focus ? hostContainers.find((c) => c.id === focus) : undefined;
+  const keep = focusedContainer && host && containerRuntime(focusedContainer, host) === "stopped" ? focusedContainer.id : undefined;
+  const layout = useMemo(() => (host ? layoutHost({ topology: source.topology, containers: source.containers, host, expanded, budget, hideStopped: !showStopped, keep }) : null), [source.topology, source.containers, host, expanded, budget, showStopped, keep]);
 
   // Fits on load, host switch, resize and layout changes until the user pans or zooms; "Gesamtansicht" fits again.
   const bounds = layout?.bounds;
@@ -207,21 +212,16 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
     if (!moved.current) fit();
   }, [fit, height, host?.id]);
 
-  const requestedFocus = params.get("node");
-  const focus = requestedFocus && (hostNets.some((n) => n.id === requestedFocus) || hostContainers.some((c) => c.id === requestedFocus)) ? requestedFocus : null;
   const graph = useMemo(() => (layout ? decorate(layout, { query, onlyProblems: problems, focus, showDependencies: dependencies }) : { nodes: [], edges: [] }), [layout, query, problems, focus, dependencies]);
 
-  /** Focuses a node; a container inside a collapsed network expands that network first, a hidden stopped one shows stopped containers. */
-  const focusNode = useCallback(
-    (id: string | null) => {
-      const target = id ? hostContainers.find((c) => c.id === id) : undefined;
-      if (target && !showStopped && containerRuntime(target, host) === "stopped") setShowStopped(true);
-      const home = id ? layout?.homeOf.get(id) : undefined;
-      if (home && !expanded.has(home)) setExpanded([...expanded, home]);
-      navigate({ node: id });
-    },
-    [layout, expanded, setExpanded, navigate, hostContainers, showStopped, host],
-  );
+  // A newly focused container inside a collapsed network expands that network once, also for links and kept stopped containers.
+  const [expandedFor, setExpandedFor] = useState<string | null>(null);
+  if (focus !== expandedFor) {
+    setExpandedFor(focus);
+    const home = focus ? layout?.homeOf.get(focus) : undefined;
+    if (home && !expanded.has(home)) setExpanded([...expanded, home]);
+  }
+  const focusNode = useCallback((id: string | null) => navigate({ node: id }), [navigate]);
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
       const next = focusFromChanges(changes);

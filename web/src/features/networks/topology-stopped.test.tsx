@@ -22,7 +22,7 @@ const containers = [
 const topology: Topology = {
   networks: [{ id: "n1", name: "app", hostId: host.id, driver: "bridge", internal: false } as Topology["networks"][number]],
   attachments: ["run", "stop", "crash"].map((id) => ({ containerId: id, networkId: "n1" })) as Topology["attachments"],
-  dependencies: [{ from: "run", to: "stop" }] as Topology["dependencies"],
+  dependencies: [{ from: "run", to: "stop" }, { from: "crash", to: "run" }] as Topology["dependencies"],
 };
 const ids = (l: ReturnType<typeof layoutHost>) => l.nodes.filter((n) => n.type === "container").map((n) => n.id).toSorted();
 
@@ -32,6 +32,11 @@ describe("topology without stopped containers", () => {
     const hidden = layoutHost({ topology, containers, host, expanded: new Set(["n1"]), hideStopped: true });
     expect([ids(all), all.stats.stopped]).toEqual([["alone", "crash", "run", "stop"], 0]);
     expect([ids(hidden), hidden.stats.stopped, hidden.stats.containers]).toEqual([["crash", "run"], 2, 2]);
-    expect([hidden.memberships.map((m) => m.containerId).toSorted(), hidden.dependencies.length, hidden.nodes.some((n) => n.id === "lane-isolated")]).toEqual([["crash", "run"], 0, false]);
+    expect([hidden.memberships.map((m) => m.containerId).toSorted(), hidden.dependencies.map((d) => `${d.from}>${d.to}`), hidden.nodes.some((n) => n.id === "lane-isolated")]).toEqual([["crash", "run"], ["crash>run"], false]);
+  });
+
+  it("keeps the named container even while stopped ones are hidden", () => {
+    const kept = layoutHost({ topology, containers, host, expanded: new Set(["n1"]), hideStopped: true, keep: "stop" });
+    expect([ids(kept), kept.stats.stopped, kept.dependencies.length]).toEqual([["crash", "run", "stop"], 1, 2]);
   });
 });

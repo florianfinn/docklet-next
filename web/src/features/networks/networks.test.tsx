@@ -67,6 +67,26 @@ describe("topology focus", () => {
   });
 });
 
+describe("stopped containers", () => {
+  const drawn = (id: string) => document.querySelector(`.react-flow__node[data-id="${id}"]`) !== null;
+  it("hides them by default, shows them with the toggle and draws a focused one inside its collapsed network", async () => {
+    const { router } = renderRoutes([{ path: "/networks", element: <NetworksPage /> }], ["/networks?host=boreal"]);
+    await waitFor(() => node("n-boreal-bridge"));
+    await waitFor(() => expect(screen.getByText(/gestoppter Container ausgeblendet/) !== null).toBe(true));
+    expect(drawn("c-whoami-test")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Gestoppte" }));
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(true));
+    await userEvent.click(screen.getByRole("button", { name: "Gestoppte" }));
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(false));
+
+    // A link or a details choice focuses the stopped container: it is drawn and its collapsed network opens.
+    await userEvent.click(screen.getByRole("button", { name: "Alle zuklappen" }));
+    await act(async () => { await router.navigate("/networks?host=boreal&node=c-whoami-test"); });
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(true));
+    expect([node("c-whoami-test").classList.contains("selected"), screen.getByRole("button", { name: "Gestoppte" }).getAttribute("aria-pressed")]).toEqual([true, "false"]);
+  });
+});
+
 describe("network wizards", () => {
   it("connects a container through choice, review and confirmation and refreshes the view", async () => {
     const adapter = createDemoAdapter();

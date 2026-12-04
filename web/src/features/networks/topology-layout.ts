@@ -67,6 +67,8 @@ export interface HostLayoutInput {
   budget?: number;
   /** Leaves out cleanly stopped (grey) containers; failed ones stay as problems. */
   hideStopped?: boolean;
+  /** Container drawn despite hideStopped, e.g. the focused one. */
+  keep?: string;
 }
 
 export interface Membership {
@@ -104,10 +106,10 @@ export interface HostLayout {
  * positions never encode traffic. Pure and memoised by the caller; search,
  * focus and filters only decorate the result (see decorate).
  */
-export function layoutHost({ topology, containers, host, expanded, budget = Infinity, hideStopped = false }: HostLayoutInput): HostLayout {
+export function layoutHost({ topology, containers, host, expanded, budget = Infinity, hideStopped = false, keep }: HostLayoutInput): HostLayout {
   if (typeof performance !== "undefined") performance.mark("topology-layout:start");
   const ofHost = containers.filter((c) => c.hostId === host.id);
-  const drawn = hideStopped ? ofHost.filter((c) => containerRuntime(c, host) !== "stopped") : ofHost;
+  const drawn = hideStopped ? ofHost.filter((c) => c.id === keep || containerRuntime(c, host) !== "stopped") : ofHost;
   const byId = new Map(drawn.map((c) => [c.id, c]));
   const nets = sortNetworks(topology.networks.filter((n) => n.hostId === host.id));
   const netIds = new Set(nets.map((n) => n.id));
