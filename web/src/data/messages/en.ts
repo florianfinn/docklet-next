@@ -38,7 +38,7 @@ export const enBackend = {
       "target-changed": "The target identity changed. Refresh before trying again.",
       "target-unavailable": "The target is unavailable. Check the host connection.",
       "parent-unresolved": "Resolve the previous operation before starting another one.",
-      "outcome-unknown": "The operation may still be running. Inspect its receipt before retrying.",
+      "outcome-unknown": "The result could not be confirmed. Check Activities and the actual state of the target before trying again.",
       "interrupted": "This interrupted job was reconciled without replaying its effects.",
     },
     "run": {
