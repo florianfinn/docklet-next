@@ -8,6 +8,7 @@ package activity
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -15,10 +16,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
+	"github.com/florianfinn/docklet-next/types/updater"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -91,6 +94,62 @@ func TestRuntimeSenderActualHTTPStrictRefusalAndNoRedirect(t *testing.T) {
 		})
 	}
 }
+
+// The shared hub client carries a short generic timeout. Only update/restore
+// target resolution, where the agent checks the images for updates first, gets
+// the runtime budget; every other runtime call keeps the shared bound.
+func TestRuntimeSenderLifecycleResolveOutlastsSharedClientTimeout(t *testing.T) {
+	revision := strings.Repeat("a", 64)
+	target := activitytypes.RuntimeTarget{Kind: "stack", ID: "example-stack"}
+	// Like RuntimeReceiver.Resolve, the agent prepares an intent only for a lifecycle request.
+	plainBody, err := json.Marshal(activitytypes.RuntimeTargetMetadata{Target: target})
+	require.NoError(t, err)
+	intent := updater.LifecycleIntent{Request: updater.LifecycleRequest{ExpectedRevision: revision}, TargetIdentity: strings.Repeat("b", 64), SavedRevision: revision, ObservedRevision: revision, BaselineRevision: strings.Repeat("c", 64), Selections: []updater.ImageSelection{}}
+	lifecycleBody, err := json.Marshal(activitytypes.RuntimeTargetMetadata{Target: target, Lifecycle: &intent})
+	require.NoError(t, err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, readErr := io.ReadAll(r.Body)
+		time.Sleep(300 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/runtime-target") {
+			var request activitytypes.RuntimeTargetRequest
+			if readErr != nil || activitytypes.DecodeRuntimeJSON(raw, &request) != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if request.Lifecycle != nil && request.Lifecycle.ExpectedRevision == revision {
+				_, _ = w.Write(lifecycleBody)
+			} else {
+				_, _ = w.Write(plainBody)
+			}
+			return
+		}
+		_, _ = io.WriteString(w, `{"managerId":"example-manager","registrationId":"example-registration","executorGeneration":"example-generation"}`)
+	}))
+	defer server.Close()
+	shared := server.Client()
+	shared.Timeout = 50 * time.Millisecond
+	sender, err := NewRuntimeSender(RuntimeRemoteTarget{EnvironmentID: "example-remote", Endpoint: server.URL, Token: uuid.NewString(), AgentContractVersion: contract.AgentHubVersion}, func(ctx context.Context, _ string, _ *string, _ string, _ string) (context.Context, context.CancelFunc, error) {
+		return ctx, func() {}, nil
+	}, shared, nil)
+	require.NoError(t, err)
+	request := activitytypes.RuntimeTargetRequest{Registration: activitytypes.RuntimeExecutorIdentity{ManagerID: "example-manager", RegistrationID: "example-registration", ExecutorGeneration: "example-generation"}, Target: activitytypes.RuntimeTarget{Kind: "stack", ID: "example-stack"}}
+	_, err = sender.Resolve(t.Context(), request)
+	require.ErrorIs(t, err, ErrRuntimeTransport, "plain resolution keeps the shared bound")
+	_, err = sender.Register(t.Context(), activitytypes.RuntimeRegistration{ManagerID: "example-manager", RegistrationID: "example-registration"})
+	require.ErrorIs(t, err, ErrRuntimeTransport, "registration keeps the shared bound")
+	request.Lifecycle = &updater.LifecycleRequest{ExpectedRevision: revision}
+	resolved, err := sender.Resolve(t.Context(), request)
+	require.NoError(t, err)
+	require.Equal(t, "example-stack", resolved.Target.ID)
+	require.NotNil(t, resolved.Lifecycle)
+	require.Equal(t, revision, resolved.Lifecycle.SavedRevision)
+
+	var missing *RuntimeSender
+	_, err = missing.Register(t.Context(), activitytypes.RuntimeRegistration{})
+	require.ErrorIs(t, err, ErrRuntimeTransport, "a nil sender refuses instead of panicking")
+}
+
 func TestRuntimeSenderAccessAndOldContractRefuseBeforeTransport(t *testing.T) {
 	for _, isEdge := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "edge"}[isEdge], func(t *testing.T) {
