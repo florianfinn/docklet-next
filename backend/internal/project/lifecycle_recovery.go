@@ -177,6 +177,10 @@ func (s *ProjectService) recoverOwnPoint(ctx context.Context, run, registration 
 	if err != nil || !lifecycleFilesEqual(restored, saved) {
 		return finish(lifecycleFailure("restore.image-mismatch"))
 	}
+	// The baseline records the deployed inputs, never an edit made meanwhile.
+	if !lifecycleExternalEqual(restored, saved) {
+		return finish(lifecycleFailure("update.target-changed"))
+	}
 	if execution.enteredDeploy {
 		if err = verifyRecoveredLifecycle(saved, restored); err != nil {
 			return finish(err)

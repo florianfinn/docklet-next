@@ -2,7 +2,7 @@
 // Revision: 5e9ccaf032b1101b949f0ccbcb9dfd73b9541f9d
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Original regressions for hash-only inputs beside the stack directory inside the projects directory; review R1 fixes.
+// Deviations: Original regressions for hash-only inputs beside the stack directory inside the projects directory; review R1 fixes; R9 regressions.
 
 package project
 
@@ -15,8 +15,10 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/loader"
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	activityDTO "github.com/florianfinn/docklet-next/types/activity"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
@@ -475,4 +477,67 @@ func TestBesideStackRestorePointTagsCheckDesired(t *testing.T) {
 	_, err = f.service.ExecuteImageLifecycle(ctx, f.project.ID, uuid.NewString(), f.registration, restore, user.Actor{ID: "operator"})
 	lifecycleCode(t, err, "update.target-changed")
 	require.Equal(t, 1, tags, "a further tag was written after the desired file changed")
+}
+
+// Review R9-03: own-point recovery never saves a beside-stack file edited during
+// its deploy as the baseline of the deployed model.
+func TestBesideStackRecoveryBaselineRefusesEditDuringDeploy(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx, path, saved, _ := besideLifecycle(t, f)
+	run := uuid.NewString()
+	saved.RunID = run
+	point, err := f.service.lifecycleStore().Prepare(ctx, saved, run, "", "settled")
+	require.NoError(t, err)
+	require.NoError(t, f.service.lifecyclePinPoint(ctx, point, saved))
+	point.Available = true
+	f.up = func(context.Context, *compose.Project) error {
+		return os.WriteFile(path, []byte("SHARED_VALUE=changed\n"), 0600)
+	}
+	result := &dto.LifecycleResult{RunID: run, RestorePointID: point.ID}
+	require.NoError(t, f.service.recoverOwnPoint(ctx, run, f.registration, &lifecycleExecution{point: point, enteredDeploy: true}, saved, user.Actor{ID: "operator"}, result))
+	require.Equal(t, 1, f.deploys)
+	require.NotNil(t, result.Recovery)
+	require.NotEqual(t, "restored", result.Recovery.Outcome)
+	require.Equal(t, "update.target-changed", result.Recovery.Code)
+}
+
+// Review R9-05: a config, secret or label file in the stack that links beside it
+// refuses like one named beside it; an env file through the same link is captured.
+func TestBesideStackLinkedResourceRefuses(t *testing.T) {
+	for name, tc := range map[string]struct{ compose string }{
+		"config":     {compose: withServiceKey("configs: [app_config]") + "configs:\n  app_config:\n    file: ./linked.env\n"},
+		"secret":     {compose: withServiceKey("secrets: [app_secret]") + "secrets:\n  app_secret:\n    file: ./linked.env\n"},
+		"label file": {compose: strings.Replace(lifecycleOriginal, "    env_file:", "    label_file: linked.env\n    env_file:", 1)},
+		"env file":   {compose: strings.Replace(besideCompose, "../shared.env", "linked.env", 1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			require.NoError(t, os.WriteFile(filepath.Join(f.root, "shared.env"), []byte("SHARED_VALUE=original\n"), 0600))
+			require.NoError(t, os.Symlink("../shared.env", filepath.Join(f.project.Path, "linked.env")))
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.compose), 0600))
+			snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+			if name == "env file" {
+				require.NoError(t, err)
+				require.Len(t, snapshot.Outside, 1)
+				return
+			}
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.NotNil(t, problem.Problem.Binding, "refusal %s", problem.Problem.Code)
+			require.Equal(t, "outside-project", problem.Problem.Binding.Reason)
+		})
+	}
+}
+
+// Review R9-08: a redeploy after a beside-stack edit records no point for the
+// old baseline and reports that plainly, not as a persistence failure.
+func TestBesideStackRedeployAfterEditReportsNoPoint(t *testing.T) {
+	f := newLifecycleFixture(t)
+	_, path, _, _ := besideLifecycle(t, f)
+	require.NoError(t, os.WriteFile(path, []byte("SHARED_VALUE=changed\n"), 0600))
+	out := runDeployPoint(t, f, activity.RuntimeDeployProject)
+	require.Equal(t, activityDTO.StatusSuccess, out.Status)
+	require.NotNil(t, out.ImageLifecycle)
+	require.Equal(t, "deploy.point-unavailable", out.ImageLifecycle.PointCode)
+	require.Empty(t, lifecyclePoints(t, f))
 }

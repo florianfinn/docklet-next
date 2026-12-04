@@ -142,10 +142,14 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if !input.Recorded() {
 		paths = append(paths, filepath.Join(p.Path, ".env"))
 	}
+	realProject, err := filepath.EvalSymlinks(p.Path)
+	if err != nil {
+		return nil, lifecycleFailure("update.snapshot-unavailable")
+	}
 	// Only env files may sit beside the stack: a config, secret or label file there
-	// refuses, also when it resolves to a path an env file names.
+	// refuses, also when it resolves to a path an env file names or through a link.
 	stackFile := func(file string) error {
-		if !lifecyclePathWithin(p.Path, file) {
+		if !lifecyclePathWithin(p.Path, file) || lifecycleResolvesOutside(realProject, file) {
 			return outsideFailure("")
 		}
 		paths = append(paths, file)
@@ -167,7 +171,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	for _, service := range model.Services {
 		for _, label := range service.LabelFiles {
-			if !lifecyclePathWithin(p.Path, label) {
+			if !lifecyclePathWithin(p.Path, label) || lifecycleResolvesOutside(realProject, label) {
 				return nil, outsideFailure("")
 			}
 		}
@@ -181,10 +185,6 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	// captured by hash only: never part of the writable set, never restored. A
 	// path that lexically names the stack but resolves (as Compose opens it)
 	// outside the stack is beside it too.
-	realProject, err := filepath.EvalSymlinks(p.Path)
-	if err != nil {
-		return nil, lifecycleFailure("update.snapshot-unavailable")
-	}
 	read := func() ([]life.File, []life.ExternalInput, error) {
 		var files []life.File
 		var outside []life.ExternalInput
