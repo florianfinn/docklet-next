@@ -85,3 +85,10 @@ func TestRebuildAdviceContractPreservesReleasedV28(t *testing.T) {
 	require.False(t, AgentCompatible(28, "different"))
 	require.False(t, ModuleCompatible(28, AgentHubFingerprint))
 }
+
+func TestCompactListContractPreservesReleasedV29(t *testing.T) {
+	require.True(t, AgentCompatible(29, AgentHubV29Fingerprint))
+	require.True(t, ModuleCompatible(29, AgentHubV29Fingerprint))
+	require.False(t, AgentCompatible(29, "different"))
+	require.False(t, ModuleCompatible(29, AgentHubFingerprint))
+}

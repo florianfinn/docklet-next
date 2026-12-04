@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 621a5b7b28a5095513d90e245ca8efa586aba243c25ab9825a88bbe05fba225c
+// Revision: b571889b5302b18b1458935c5613503dcb3abec475b656362c860cb23d418ea3
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -36894,6 +36894,8 @@ export interface operations {
                 ignored?: boolean;
                 /** @description Show only vulnerabilities with a fixed version */
                 fixAvailable?: boolean;
+                /** @description Omit description and references from each row; the advisory read still returns them */
+                compact?: boolean;
             };
             header?: never;
             path: {

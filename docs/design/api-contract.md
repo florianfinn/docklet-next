@@ -481,3 +481,14 @@ write. An inspect failure returns a check-unavailable error with no write.
 The agent endpoint uses environment `0` and Edge command
 `image_update.check_local`. The hub gates remote dispatch at contract 29.
 The operation skips policy bookkeeping and performs no registry reads.
+
+## Compact finding list (v30)
+
+`GET /api/environments/{id}/vulnerabilities/all?compact=true` returns the same
+rows, order and pagination without `description` and `references`. Those two
+fields make up most of a row; the advisory read
+(`vulnerabilities/advisories/{key}`) still returns them. The web transport
+always requests the compact form for its full per-host list, which keeps the
+relayed response below `vulnerability.ResponseLimit` (32 MiB). Agents up to
+contract 29 ignore the parameter and send full rows. The minimum agent contract
+remains 18; historical v29 manifest bytes remain frozen.
