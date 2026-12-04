@@ -40,7 +40,7 @@ export const deBackend: typeof enBackend = {
       "target-changed": "Die Zielidentität hat sich geändert. Aktualisiere die Ansicht vor einem neuen Versuch.",
       "target-unavailable": "Das Ziel ist nicht verfügbar. Prüfe die Verbindung zum Host.",
       "parent-unresolved": "Kläre den vorherigen Vorgang, bevor du einen weiteren startest.",
-      "outcome-unknown": "Der Vorgang läuft möglicherweise noch. Prüfe seinen Ausführungsnachweis vor einem neuen Versuch.",
+      "outcome-unknown": "Der Host hat nicht rechtzeitig geantwortet, daher ist unklar, ob der Vorgang gestartet wurde. Prüfe unter Aktivitäten, ob es einen Lauf für dieses Ziel gibt, bevor du es erneut versuchst.",
       "interrupted": "Dieser unterbrochene Job wurde abgeglichen, ohne seine Änderungen erneut auszuführen.",
     },
     "run": {

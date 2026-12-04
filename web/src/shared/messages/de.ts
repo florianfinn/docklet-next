@@ -84,6 +84,8 @@ export const deCommon: typeof enCommon = {
     window: "Installationsfenster",
     service: "Dienst {name} aktualisieren",
     deployNow: "Jetzt bereitstellen",
+    preparingUpdate: "Images werden bei der Registry geprüft und ein Wiederherstellungspunkt gesichert. Bei großen Stacks kann das eine Minute dauern.",
+    preparingRestore: "Wiederherstellungspunkt und aktuelle Images werden geprüft. Bei großen Stacks kann das eine Minute dauern.",
     wholeStack: "Stattdessen den gesamten Stack aktualisieren.",
     previousImage: "Vorheriges Image wiederherstellen",
     previousImageHelp: "Mit dem vorherigen Image neu erstellen. Volume- und Bind-Daten bleiben unverändert.",

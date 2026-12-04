@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
@@ -91,6 +92,26 @@ func TestRuntimeSenderActualHTTPStrictRefusalAndNoRedirect(t *testing.T) {
 		})
 	}
 }
+// The shared hub client carries a short generic timeout; a slow agent preflight
+// (registry checks before an update) must still answer within the runtime budget.
+func TestRuntimeSenderIgnoresSharedClientTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		time.Sleep(300 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"managerId":"example-manager","registrationId":"example-registration","executorGeneration":"example-generation"}`)
+	}))
+	defer server.Close()
+	shared := server.Client()
+	shared.Timeout = 50 * time.Millisecond
+	sender, err := NewRuntimeSender(RuntimeRemoteTarget{EnvironmentID: "example-remote", Endpoint: server.URL, Token: uuid.NewString(), AgentContractVersion: contract.AgentHubVersion}, func(ctx context.Context, _ string, _ *string, _ string, _ string) (context.Context, context.CancelFunc, error) {
+		return ctx, func() {}, nil
+	}, shared, nil)
+	require.NoError(t, err)
+	_, err = sender.Register(t.Context(), activitytypes.RuntimeRegistration{ManagerID: "example-manager", RegistrationID: "example-registration"})
+	require.NoError(t, err)
+}
+
 func TestRuntimeSenderAccessAndOldContractRefuseBeforeTransport(t *testing.T) {
 	for _, isEdge := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "edge"}[isEdge], func(t *testing.T) {

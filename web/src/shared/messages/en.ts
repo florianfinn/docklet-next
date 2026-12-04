@@ -83,6 +83,8 @@ export const enCommon = {
     window: "Install window",
     service: "Update service {name}",
     deployNow: "Deploy now",
+    preparingUpdate: "Checking images at the registry and saving a restore point. Large stacks can take a minute.",
+    preparingRestore: "Checking the restore point and current images. Large stacks can take a minute.",
     wholeStack: "Update the whole stack instead.",
     previousImage: "Restore previous image",
     previousImageHelp: "Recreate with the previous image. Volume and bind data are unchanged.",

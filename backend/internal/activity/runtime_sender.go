@@ -65,9 +65,9 @@ func NewRuntimeSender(target RuntimeRemoteTarget, access remenv.AgentAccessCheck
 	copyClient := *client
 	copyClient.Jar = nil
 	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	if copyClient.Timeout <= 0 || copyClient.Timeout > 30*time.Minute {
-		copyClient.Timeout = 30 * time.Minute
-	}
+	// The shared hub client's generic timeout (10 s by default) would cut slow agent
+	// preflights such as update registry checks; the runtime budget is 30 minutes.
+	copyClient.Timeout = 30 * time.Minute
 	// Only the standard one-shot transport is supported; no caller retry wrapper.
 	transport := client.Transport
 	if transport == nil {
