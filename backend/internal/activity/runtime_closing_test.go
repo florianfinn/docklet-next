@@ -130,7 +130,7 @@ func TestClosingPreflightBoundary(t *testing.T) {
 						_, _ = w.Write(body)
 					}))
 					var result any
-					err := sender.metadata(t.Context(), "/api/environments/0/runtime-target", map[string]string{}, &result)
+					err := sender.metadata(t.Context(), false, "/api/environments/0/runtime-target", map[string]string{}, &result)
 					if status == 401 || status == 403 {
 						require.ErrorIs(t, err, remenv.ErrAgentInvalidToken)
 					} else if code == "restore.unavailable" {

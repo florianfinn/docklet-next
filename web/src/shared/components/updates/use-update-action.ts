@@ -51,5 +51,5 @@ export function useUpdateAction(ownerKey = "", unknownText?: string, formatError
     }
     finally { if (owns()) setBusy(false); }
   }
-  return { binding: intentOwner === ownerKey ? binding : undefined, error: intentOwner === ownerKey ? error : undefined, busy: intentOwner === ownerKey && (busy || blocked), run, reset };
+  return { binding: intentOwner === ownerKey ? binding : undefined, error: intentOwner === ownerKey ? error : undefined, busy: intentOwner === ownerKey && (busy || blocked), pending: intentOwner === ownerKey && busy, run, reset };
 }
