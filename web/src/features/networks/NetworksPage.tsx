@@ -215,10 +215,12 @@ function Canvas({ source, onCreate }: { source: Source; onCreate: (hostId: strin
   const graph = useMemo(() => (layout ? decorate(layout, { query, onlyProblems: problems, focus, showDependencies: dependencies }) : { nodes: [], edges: [] }), [layout, query, problems, focus, dependencies]);
 
   // A newly focused container inside a collapsed network expands that network once, also for links and kept stopped containers.
+  // Keyed by focus and home: a home that appears or changes later (late topology) expands too; a manual collapse does not.
+  const home = focus ? layout?.homeOf.get(focus) : undefined;
+  const expandKey = focus ? `${focus}\u0000${home ?? ""}` : null;
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
-  if (focus !== expandedFor) {
-    setExpandedFor(focus);
-    const home = focus ? layout?.homeOf.get(focus) : undefined;
+  if (expandKey !== expandedFor) {
+    setExpandedFor(expandKey);
     if (home && !expanded.has(home)) setExpanded([...expanded, home]);
   }
   const focusNode = useCallback((id: string | null) => navigate({ node: id }), [navigate]);
