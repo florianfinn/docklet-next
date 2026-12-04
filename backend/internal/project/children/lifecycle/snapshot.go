@@ -2,14 +2,35 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Preserve Compose runtime fields omitted by its public JSON representation.
+// Deviations: Preserve Compose runtime fields omitted by its public JSON representation, including default-true OptOut values.
 
 package lifecycle
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	compose "github.com/compose-spec/compose-go/v2/types"
 	dto "github.com/florianfinn/docklet-next/types/updater"
+)
+
+// compose-go omits an OptOut field when it holds its default true, and plain
+// decoding reads the missing field as false. An omitted field decodes as true
+// here; an explicit false stays false.
+var composeDefaults = jsonv2.JoinUnmarshalers(
+	jsonv2.UnmarshalFunc(func(b []byte, bind *compose.ServiceVolumeBind) error {
+		type plain compose.ServiceVolumeBind
+		out := plain{CreateHostPath: true}
+		err := jsonv2.Unmarshal(b, &out, json.DefaultOptionsV1())
+		*bind = compose.ServiceVolumeBind(out)
+		return err
+	}),
+	jsonv2.UnmarshalFunc(func(b []byte, file *compose.EnvFile) error {
+		type plain compose.EnvFile
+		out := plain{Required: true}
+		err := jsonv2.Unmarshal(b, &out, json.DefaultOptionsV1())
+		*file = compose.EnvFile(out)
+		return err
+	}),
 )
 
 type snapshotAlias Snapshot
@@ -42,7 +63,7 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 }
 func (s *Snapshot) UnmarshalJSON(body []byte) error {
 	var wire snapshotWire
-	if err := json.Unmarshal(body, &wire); err != nil {
+	if err := jsonv2.Unmarshal(body, &wire, json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(composeDefaults)); err != nil {
 		return err
 	}
 	*s = Snapshot(wire.snapshotAlias)
