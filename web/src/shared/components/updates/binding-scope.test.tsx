@@ -2,7 +2,7 @@
 // Revision: 6e3c477e97192029f67bcf924da27b3b3849bbd8
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original review regression proofs: binding scope against the selection, no predicted refusal, repeatable checks.
+// Deviations: Original review regression proofs: binding scope against the selection, no predicted refusal, repeatable checks. Header decision through the shared refusal reason.
 
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,7 +15,7 @@ import { AdapterOutcomeError } from "@/data/capability";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialog } from "./stack-update-dialog";
 import { CheckUpdatesButton } from "./check-updates-button";
-import { StackBindingNotice, useStackEligibility } from "./stack-binding-notice";
+import { StackBindingNotice, useStackEligibility, useStackUpdateBlock } from "./stack-binding-notice";
 
 const de = catalogs.de;
 
@@ -54,10 +54,10 @@ it("refuses the whole-stack update when a service with an update has a binding",
   expect(dialog.getByRole("button", { name: de.common.stackUpdates.update }).hasAttribute("disabled")).toBe(true);
 });
 
-// The header hides its update action only when every service with an update is refused.
+// The header hides its whole-stack update action when a service with an update is refused.
 function HeaderDecision() {
-  const e = useStackEligibility("direct~project");
-  return <p>{e.checking || !e.isSuccess || !e.updatable ? "checking" : e.blocksAll ? "blocked" : "offered"}</p>;
+  const e = useStackEligibility("direct~project"), block = useStackUpdateBlock("direct~project");
+  return <p>{e.checking || !e.isSuccess || !e.updatable ? "checking" : block.reason("*") ? "blocked" : "offered"}</p>;
 }
 it.each([["app", "offered"], ["db", "blocked"]] as const)("header decision with a binding on %s is %s", async (bound, decision) => {
   const f = await stackFixture(bound);
@@ -89,7 +89,8 @@ it("drops a predicted refusal when the eligibility refetch fails", async () => {
   f.adapter.getUpdateEligibility = async () => { if (failed) throw new Error("failed read"); return { project: { scope: "project", reason: "unparsable" }, services: [] }; };
   function Probe() {
     const e = useStackEligibility("direct~project");
-    return <><p>{e.isError ? "failed" : e.isSuccess ? "ready" : "pending"}</p><p>{e.blocksAll ? "blocked" : "offered"}</p><button onClick={() => { failed = true; void e.refetch(); }}>refetch</button><StackBindingNotice stackId="direct~project" /></>;
+    const block = useStackUpdateBlock("direct~project");
+    return <><p>{e.isError ? "failed" : e.isSuccess ? "ready" : "pending"}</p><p>{block.reason("*") ? "blocked" : "offered"}</p><button onClick={() => { failed = true; void e.refetch(); }}>refetch</button><StackBindingNotice stackId="direct~project" /></>;
   }
   renderWithApp(<Probe />, f.adapter);
   await screen.findByText("ready");

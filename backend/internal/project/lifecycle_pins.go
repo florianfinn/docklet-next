@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Host image lease, verified retention pins and shared-reference restore guard. M18 deploy receipt associations retain durable point evidence after settlement. M24 tracks committed selection effects and recovery cancellation boundaries. M34 #548: recorded Compose environment inputs. #655: report pin pulls to deploy service rows.
+// Deviations: Host image lease, verified retention pins and shared-reference restore guard. M18 deploy receipt associations retain durable point evidence after settlement. M24 tracks committed selection effects and recovery cancellation boundaries. M34 #548: recorded Compose environment inputs. #655: report pin pulls to deploy service rows. Image tag barriers recheck the source and desired beside-stack env files.
 
 package project
 
@@ -94,7 +94,10 @@ func equalLifecycleReference(a, b string) bool {
 	y, f := reference.ParseNormalizedNamed(b)
 	return e == nil && f == nil && reference.TagNameOnly(x).String() == reference.TagNameOnly(y).String()
 }
-func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point, snapshot *life.Snapshot) error {
+
+// lifecyclePinPoint tags the point's images; every tag barrier also rechecks the
+// beside-stack env files of the other snapshots an operation depends on.
+func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point, snapshot *life.Snapshot, also ...*life.Snapshot) error {
 	c, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		return lifecycleFailure("update.snapshot-unavailable")
@@ -103,7 +106,7 @@ func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point
 		if !img.Present {
 			continue
 		}
-		if err := s.checkLifecycleExternal(ctx, snapshot); err != nil {
+		if err := s.checkLifecycleExternal(ctx, append([]*life.Snapshot{snapshot}, also...)...); err != nil {
 			return err
 		}
 		tag := life.Pin("points", point.ID, key)
@@ -200,11 +203,14 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 	if err = s.lifecycleObserve(ctx, current); err != nil || lifecycleObserved(current) != expectedObserved {
 		return lifecycleFailure("update.target-changed")
 	}
+	// Restore and recovery can read other beside-stack env files in the source
+	// than in the desired snapshot, so every tag barrier rechecks both.
+	source := current
 	for key, img := range desired.Services {
 		if !img.Present {
 			continue
 		}
-		if err := s.checkLifecycleExternal(ctx, desired); err != nil {
+		if err := s.checkLifecycleExternal(ctx, desired, source); err != nil {
 			return err
 		}
 		if err = lifecycleBeforeRecoveryEffect(ctx); err != nil {
@@ -213,7 +219,7 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 		if err = s.imageService.ImageGuard().Protect(ctx, guard.Protection{ImageID: img.ImageID, Reason: "active-update", OwnerID: run}); err != nil {
 			return err
 		}
-		if err := s.checkLifecycleExternal(ctx, desired); err != nil {
+		if err := s.checkLifecycleExternal(ctx, desired, source); err != nil {
 			return err
 		}
 		if err = lifecycleBeforeRecoveryEffect(ctx); err != nil {
@@ -229,7 +235,7 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 		if err = s.lifecycleEffect(ctx, run); err != nil {
 			return err
 		}
-		if err := s.checkLifecycleExternal(ctx, desired); err != nil {
+		if err := s.checkLifecycleExternal(ctx, desired, source); err != nil {
 			return err
 		}
 		if err = lifecycleBeforeRecoveryEffect(ctx); err != nil {
