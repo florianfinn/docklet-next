@@ -29,6 +29,7 @@ import (
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 type healthSkipExecutor struct {
@@ -225,4 +226,90 @@ func healthSkipInspect(f *runtimeHTTPFixture, w http.ResponseWriter, r *http.Req
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"Id": id, "Image": imageID, "Name": "/example_stack-app-1", "Config": map[string]any{"Image": "registry.example.com/app:1", "Labels": labels}, "State": map[string]any{"Status": state, "Running": running}, "NetworkSettings": map[string]any{"Networks": map[string]any{}}})
 	return true
+}
+
+// Row 8 at the real producer: DeployProject opens the skip only after the baseline invalidation
+// committed; a failing invalidation keeps the previous baseline as it was and the skip closed.
+func TestRuntimeHealthSkipRequiresConfirmedInvalidation(t *testing.T) {
+	f := newRuntimeServicesFixture(t, false)
+	framework := francistest.New(t)
+	gate := runs.NewAdmission(framework.Service(), t.Name())
+	require.NoError(t, gate.Register(framework))
+	francistest.Start(t, framework)
+	f.images.SetImageAdmission(gate, nil)
+	appContext, cancelApp := context.WithCancel(t.Context())
+	t.Cleanup(cancelApp)
+	f.runtime = activity.NewRuntimeService(f.activity, f.adapter)
+	generation, err := f.runtime.InitializeGeneration(t.Context())
+	require.NoError(t, err)
+	f.store = activity.RuntimeStoreBinding{StoreGeneration: generation, ExecutorGeneration: generation, ManagerID: "example-manager", RegistrationID: "example-registration", EnvironmentID: "0"}
+	require.NoError(t, f.runtime.ConfigureLocal(activity.RuntimeLocalConfig{ApplicationContext: appContext, Store: f.store, Executor: f.adapter}))
+	f.project("example-project", "example-project", deployProgressCompose)
+	f.http.setLabels(deployProgressLabels())
+	f.http.onCall = func(w http.ResponseWriter, r *http.Request) bool { return healthSkipInspect(f.http, w, r) }
+	initial := f.command(activity.RuntimeDeployProject, activity.RuntimeTarget{Kind: "stack", ID: "example-project"})
+	initial.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "never"}
+	f.run(initial)
+	f.http.setLabels(runtimeCreatedLabels(t, f.http.snapshot()))
+	crypto.InitEncryption(&crypto.Config{Environment: "test", EncryptionKey: "synthetic-lifecycle-encryption-key-32bytes"})
+	var stored project.Project
+	require.NoError(t, f.db.First(&stored, "id = ?", "example-project").Error)
+	snapshot := &lifecycle.Snapshot{TargetID: stored.ID, TargetIdentity: lifecycle.Hash([]any{stored.ID, stored.CreatedAt, stored.Path}), RegistrationID: f.store.RegistrationID, RunID: initial.ProposedRunID, SavedRevision: "example-revision", Model: &compose.Project{Name: "example_stack", WorkingDir: stored.Path, ComposeFiles: []string{filepath.Join(stored.Path, "compose.yaml")}, Services: compose.Services{"app": {Name: "app", Image: "registry.example.com/app:1"}}}, Files: []lifecycle.File{{Path: "compose.yaml", Content: []byte(deployProgressCompose), Present: true}}, Services: map[string]lifecycle.ServiceImage{}}
+	require.NoError(t, (lifecycle.Store{DB: f.db}).SaveBaseline(t.Context(), snapshot))
+	// The invalidation is the only update of deployment_baselines in this run; it fails.
+	require.NoError(t, f.db.Callback().Update().Before("gorm:update").Register("example:fail-baseline-invalidation", func(db *gorm.DB) {
+		if db.Statement.Table == (lifecycle.Baseline{}).TableName() {
+			_ = db.AddError(errors.New("synthetic invalidation failure"))
+		}
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Update().Remove("example:fail-baseline-invalidation") })
+
+	var runID string
+	ready := make(chan struct{})
+	answers := make(chan string, 1)
+	var once sync.Once
+	f.http.mu.Lock()
+	f.http.onCall = func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasSuffix(r.URL.Path, "/json") || strings.HasSuffix(r.URL.Path, "/containers/json") || !strings.Contains(r.URL.Path, "/containers/") {
+			return healthSkipInspect(f.http, w, r)
+		}
+		<-ready
+		// The final wait emits its Waiting rows and finishes setup before its first inspect, so once the
+		// persisted row shows the health wait, a skip request reaches a final wait that already began.
+		var row activity.Activity
+		if f.db.First(&row, "id = ?", runID).Error == nil && row.Metadata["deployServices"] != nil && deployServiceRow(t, row.Metadata, "app")["health"] == "running" {
+			once.Do(func() {
+				answer, err := f.runtime.SkipHealthWait(r.Context(), activity.RuntimeRunReference{Store: f.store, RunID: runID})
+				reason := "error"
+				if err == nil {
+					reason = answer.Result + ":" + answer.Reason
+				}
+				_, eligible := row.Metadata["healthWait"]
+				if eligible {
+					reason += ":eligible"
+				}
+				answers <- reason
+			})
+		}
+		return healthSkipInspect(f.http, w, r)
+	}
+	f.http.mu.Unlock()
+	command := f.command(activity.RuntimeDeployProject, activity.RuntimeTarget{Kind: "stack", ID: "example-project"})
+	command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "never"}
+	admitted, err := f.runtime.Admit(t.Context(), command)
+	require.NoError(t, err)
+	runID = admitted.ActivityID
+	close(ready)
+	select {
+	case answer := <-answers:
+		require.Equal(t, "refused:not-waiting", answer)
+	case <-time.After(30 * time.Second):
+		t.Fatal("final wait did not reach the skip request")
+	}
+	run, err := f.waitLocal(runID)
+	require.NoError(t, err)
+	require.NotContains(t, run.Metadata, "healthWait")
+	var warnings int64
+	require.NoError(t, f.db.Model(&activity.ActivityMessage{}).Where("activity_id = ? AND code = ?", runID, "deploy.health-wait-skipped").Count(&warnings).Error)
+	require.Zero(t, warnings)
 }
