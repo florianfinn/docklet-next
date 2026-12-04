@@ -120,6 +120,8 @@ func TestRuntimeHealthSkipSDKSettlement(t *testing.T) {
 			}
 			var point lifecycle.Point
 			require.NoError(t, f.db.Order("created_at DESC").First(&point, "target_id = ?", "example-project").Error)
+			var waitingRow activity.Activity
+			require.NoError(t, f.db.First(&waitingRow, "id = ?", runID).Error)
 			answer, err := f.runtime.SkipHealthWait(t.Context(), ref)
 			require.NoError(t, err)
 			require.Equal(t, "accepted", answer.Result)
@@ -154,6 +156,7 @@ func TestRuntimeHealthSkipSDKSettlement(t *testing.T) {
 				require.Len(t, detailWarnings, 1)
 				require.Equal(t, activitytypes.MessageLevelWarning, detailWarnings[0].Level)
 				require.NotEmpty(t, detailWarnings[0].Payload["awaitingVerification"])
+				healthSkipWebFixture(t, waitingRow.Metadata, run.Metadata, detailWarnings[0])
 			} else {
 				require.Empty(t, detailWarnings)
 			}

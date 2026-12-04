@@ -16,7 +16,7 @@ import { stepTone } from "./run-phase";
 
 const SUMMARY_TONE: Record<ServiceSummary["kind"], string> = {
   unhealthy: "err", exited: "err", timeout: "err", failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
-  healthy: "ok", ready: "ok", completed: "ok", running: "ok", interrupted: "gray", pending: "gray", notReached: "gray",
+  healthSkipped: "warn", healthy: "ok", ready: "ok", completed: "ok", running: "ok", interrupted: "gray", pending: "gray", notReached: "gray",
 };
 
 function ServiceLine({ row, run, prepared, plan, showBuild }: { row: DeployServiceRow; run: ActionRun; prepared: boolean; plan: boolean; showBuild: boolean }) {

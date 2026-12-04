@@ -22,7 +22,7 @@ export interface DeployServiceRow {
   build?: DeployStageState;
   create?: DeployStageState;
   start?: DeployStageState;
-  health?: DeployStageState;
+  health?: DeployStageState | "skipped";
   /** A one-shot container exited successfully while Compose waited for it. */
   completed?: boolean;
 }
@@ -45,7 +45,7 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
   for (const item of root.services) {
     const row = object(item);
     if (!row || typeof row.name !== "string" || !row.name || row.name.length > 256 || (row.check !== undefined && typeof row.check !== "boolean") || (row.planBuild !== undefined && row.planBuild !== true) || (row.completed !== undefined && row.completed !== true)) return undefined;
-    if (!stage(row.build) || !stage(row.create) || !stage(row.start) || !stage(row.health)) return undefined;
+    if (!stage(row.build) || !stage(row.create) || !stage(row.start) || (!stage(row.health) && row.health !== "skipped")) return undefined;
     if (row.image !== undefined && !DEPLOY_IMAGE_OUTCOMES.includes(row.image as DeployImageOutcome)) return undefined;
     if (row.failure !== undefined && !["unhealthy", "exited", "timeout"].includes(row.failure as string)) return undefined;
     if (row.exitCode !== undefined && (row.failure !== "exited" || !integer(row.exitCode, Number.MAX_SAFE_INTEGER))) return undefined;
@@ -60,6 +60,7 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
       const value = row[key];
       if (value === "running" || value === "done" || value === "error") parsed[key] = value;
     }
+    if (row.health === "skipped") parsed.health = "skipped";
     if (row.pull !== undefined) {
       const pull = object(row.pull);
       if (!pull || !integer(pull.layersDone, 512) || !integer(pull.layersTotal, 512) || pull.layersTotal === 0 || pull.layersDone > pull.layersTotal) return undefined;
@@ -79,7 +80,7 @@ export type SegmentState = StepState | "interrupted";
 export interface ServiceSegment { stage: DeployStage; state: SegmentState; fraction?: number }
 export type ServiceSummary =
   | { kind: "unhealthy" | "timeout" } | { kind: "exited"; code?: number } | { kind: "failed" } | { kind: "pulling"; fraction: number } | { kind: "building" | "creating" | "starting" | "waiting" }
-  | { kind: "healthy" | "ready" | "completed" | "running" | "interrupted" | "pending" | "notReached" };
+  | { kind: "healthSkipped" | "healthy" | "ready" | "completed" | "running" | "interrupted" | "pending" | "notReached" };
 
 /** Share of the pull already transferred: bytes when every layer total is known, layers otherwise. */
 export function pullFraction(pull: DeployServicePull): number {
@@ -97,7 +98,7 @@ export function pullFraction(pull: DeployServicePull): number {
  */
 export function serviceSegments(row: DeployServiceRow, run: Pick<ActionRun, "status">, prepared: boolean, plan = false): ServiceSegment[] {
   const active = run.status === "running" || run.status === "queued";
-  const settle = (state?: DeployStageState): SegmentState | undefined => state === "running" && !active ? "interrupted" : state;
+  const settle = (state?: DeployStageState | "skipped"): SegmentState | undefined => state === "running" && !active ? "interrupted" : state;
   const observed: Record<DeployStage, SegmentState | undefined> = {
     pull: row.pull ? row.pull.layersDone === row.pull.layersTotal ? "done" : active && !prepared ? "running" : "interrupted" : undefined,
     build: settle(row.build) ?? (plan && !row.planBuild ? "skipped" : undefined), create: settle(row.create), start: settle(row.start),
@@ -113,6 +114,7 @@ export function serviceSegments(row: DeployServiceRow, run: Pick<ActionRun, "sta
 
 /** The row's short status: an error, the running stage, the reached end state, or an interruption. */
 export function serviceSummary(row: DeployServiceRow, segments: ServiceSegment[], run: Pick<ActionRun, "status">): ServiceSummary {
+  if (row.health === "skipped") return { kind: "healthSkipped" };
   if (row.failure) return row.failure === "exited" ? { kind: "exited", code: row.exitCode } : { kind: row.failure };
   if (segments.some((s) => s.state === "error")) return { kind: "failed" };
   const running = segments.find((s) => s.state === "running");
