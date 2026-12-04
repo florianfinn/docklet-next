@@ -92,6 +92,7 @@ func TestRuntimeSenderActualHTTPStrictRefusalAndNoRedirect(t *testing.T) {
 		})
 	}
 }
+
 // The shared hub client carries a short generic timeout; a slow agent preflight
 // (registry checks before an update) must still answer within the runtime budget.
 func TestRuntimeSenderIgnoresSharedClientTimeout(t *testing.T) {
