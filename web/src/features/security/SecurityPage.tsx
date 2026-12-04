@@ -88,10 +88,16 @@ export default function SecurityPage() {
     };
   }, [security.data, hosts.selection]);
 
-  const setTab = (v: string) => {
-    if (v !== "findings") setScope(undefined);
-    setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true });
-  };
+  const setTab = (v: string) => setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true });
+  // The URL decides the tab (clicks, history, links): leaving findings ends the scope, and so does an advisory
+  // link to a finding outside it, so the linked row is never filtered away.
+  const [shownTab, setShownTab] = useState(tab);
+  if (shownTab !== tab) {
+    setShownTab(tab);
+    if (shownTab === "findings") setScope(undefined);
+  }
+  const urlFinding = params.get("finding");
+  if (scope && urlFinding && data && !data.findings.some((f) => f.hostId === scope.hostId && (f.imageId ?? f.image) === scope.image && advisoryKey(f.id) === urlFinding)) setScope(undefined);
 
   return (
     <>
@@ -147,7 +153,6 @@ export default function SecurityPage() {
               hosts={hosts.byId}
               animate={animate}
               onFocus={(id) => {
-                setScope(undefined);
                 setHighlight(id);
                 setTab("findings");
               }}

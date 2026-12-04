@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
+import { advisoryKey } from "@/data/vulnerability-advisory";
 import { HOSTS } from "@/data/demo/fixtures/hosts";
 import { simulationStore } from "@/data/demo/simulation";
 import { catalogs } from "@/app/i18n/catalog";
@@ -96,5 +97,28 @@ describe("security page", () => {
     await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("findings"));
     expect(document.querySelector('[data-slot="image-scope"]')).toBe(null);
     expect(table().includes(target.querySelector(".font-mono")!.textContent!)).toBe(true);
+  });
+
+  it.each(["history", "advisory link"] as const)("ends the image scope when the URL leaves it (%s)", async (via) => {
+    setAppLocale("en-US");
+    const adapter = createDemoAdapter();
+    const all = (await adapter.getSecurity()).findings;
+    const { router } = renderRoutes([{ path: "/security", element: <SecurityPage /> }], ["/security"], adapter);
+    const security = catalogs["en-US"].security;
+    const row = (await screen.findByText(security.perImage)).parentElement!.querySelector("li button") as HTMLButtonElement;
+    const ref = row.querySelector(".font-mono")!.textContent!;
+    await userEvent.click(row);
+    await waitFor(() => expect(document.querySelector('[data-slot="image-scope"]') !== null).toBe(true));
+    const other = all.find((f) => f.image !== ref)!;
+    if (via === "history") {
+      // Navigation that bypasses the tab handler, then back to findings.
+      await act(async () => { await router.navigate("/security?tab=images"); });
+      await userEvent.click(screen.getByRole("tab", { name: security.tabs.findings }));
+    } else {
+      await act(async () => { await router.navigate(`/security?tab=findings&finding=${encodeURIComponent(advisoryKey(other.id))}`); });
+    }
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("findings"));
+    expect(document.querySelector('[data-slot="image-scope"]')).toBe(null);
+    expect(document.querySelector('[data-slot="security-table"]')!.textContent!.includes(other.image)).toBe(true);
   });
 });
