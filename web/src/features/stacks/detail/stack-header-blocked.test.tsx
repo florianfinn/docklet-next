@@ -2,7 +2,7 @@
 // Revision: 08ae8351a8b22d8da22ade76786bf55d89b9f8b4
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Original coverage: a binding block keeps Pull & Redeploy as the primary action.
+// Deviations: Original coverage: a binding block keeps Pull & Redeploy as the primary action. Mocks the refusal reason hook.
 
 import { screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import { renderWithApp } from "@/test/render";
 import { StackHeader } from "./StackHeader";
 
 vi.mock("@/shared/components/updates/stack-binding-notice", () => ({
-  useStackEligibility: () => ({ blocksAll: true, checking: false }),
+  useStackUpdateBlock: () => ({ checking: false, reason: () => "Update nicht angeboten: example" }),
   StackBindingNotice: () => null,
 }));
 
