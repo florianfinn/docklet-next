@@ -8,6 +8,7 @@ package activity
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -98,12 +99,17 @@ func TestRuntimeSenderActualHTTPStrictRefusalAndNoRedirect(t *testing.T) {
 // target resolution, where the agent checks every image at the registry, gets
 // the runtime budget; every other runtime call keeps the shared bound.
 func TestRuntimeSenderLifecycleResolveOutlastsSharedClientTimeout(t *testing.T) {
+	revision := strings.Repeat("a", 64)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		time.Sleep(300 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/runtime-target") {
-			_, _ = io.WriteString(w, `{"target":{"kind":"stack","id":"example-stack","parentProjectId":null},"composeManaged":false}`)
+			// Shape of the agent's prepared lifecycle answer (RuntimeReceiver.Resolve).
+			intent := updater.LifecycleIntent{Request: updater.LifecycleRequest{ExpectedRevision: revision}, TargetIdentity: strings.Repeat("b", 64), SavedRevision: revision, ObservedRevision: revision, BaselineRevision: strings.Repeat("c", 64), Selections: []updater.ImageSelection{}}
+			body, err := json.Marshal(activitytypes.RuntimeTargetMetadata{Target: activitytypes.RuntimeTarget{Kind: "stack", ID: "example-stack"}, Lifecycle: &intent})
+			require.NoError(t, err)
+			_, _ = w.Write(body)
 			return
 		}
 		_, _ = io.WriteString(w, `{"managerId":"example-manager","registrationId":"example-registration","executorGeneration":"example-generation"}`)
@@ -120,10 +126,16 @@ func TestRuntimeSenderLifecycleResolveOutlastsSharedClientTimeout(t *testing.T) 
 	require.ErrorIs(t, err, ErrRuntimeTransport, "plain resolution keeps the shared bound")
 	_, err = sender.Register(t.Context(), activitytypes.RuntimeRegistration{ManagerID: "example-manager", RegistrationID: "example-registration"})
 	require.ErrorIs(t, err, ErrRuntimeTransport, "registration keeps the shared bound")
-	request.Lifecycle = &updater.LifecycleRequest{}
+	request.Lifecycle = &updater.LifecycleRequest{ExpectedRevision: revision}
 	resolved, err := sender.Resolve(t.Context(), request)
 	require.NoError(t, err)
 	require.Equal(t, "example-stack", resolved.Target.ID)
+	require.NotNil(t, resolved.Lifecycle)
+	require.Equal(t, revision, resolved.Lifecycle.SavedRevision)
+
+	var missing *RuntimeSender
+	_, err = missing.Register(t.Context(), activitytypes.RuntimeRegistration{})
+	require.ErrorIs(t, err, ErrRuntimeTransport, "a nil sender refuses instead of panicking")
 }
 
 func TestRuntimeSenderAccessAndOldContractRefuseBeforeTransport(t *testing.T) {
