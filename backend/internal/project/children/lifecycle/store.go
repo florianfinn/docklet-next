@@ -84,11 +84,11 @@ type Snapshot struct {
 	External                                                       []ExternalInput `json:",omitempty"`
 	// Outside lists files inside the projects directory but beside the stack
 	// directory by hash only; lifecycle operations never write them.
-	Outside []ExternalInput `json:",omitempty"`
-	Files                                                          []File
-	Model                                                          *compose.Project
-	Services                                                       map[string]ServiceImage
-	Containers                                                     map[string]ServiceImage
+	Outside    []ExternalInput `json:",omitempty"`
+	Files      []File
+	Model      *compose.Project
+	Services   map[string]ServiceImage
+	Containers map[string]ServiceImage
 }
 type Store struct{ DB *database.DB }
 

@@ -94,6 +94,7 @@ func equalLifecycleReference(a, b string) bool {
 	y, f := reference.ParseNormalizedNamed(b)
 	return e == nil && f == nil && reference.TagNameOnly(x).String() == reference.TagNameOnly(y).String()
 }
+
 // lifecyclePinPoint tags the point's images; every tag barrier also rechecks the
 // beside-stack env files of the other snapshots an operation depends on.
 func (s *ProjectService) lifecyclePinPoint(ctx context.Context, point life.Point, snapshot *life.Snapshot, also ...*life.Snapshot) error {
