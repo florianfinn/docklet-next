@@ -42,7 +42,7 @@ func TestLifecycleBindMountStackUpdatesAndRestores(t *testing.T) {
 			require.Len(t, points, 1)
 			saved, err := life.Open(points[0].Payload)
 			require.NoError(t, err)
-			require.Equal(t, points[0].Revision, life.SnapshotRevision(saved), "a stored point keeps its revision")
+			require.Equal(t, points[0].Revision, life.Hash(saved), "an opened point hashes like its stored revision, as recovery checks")
 
 			_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
 			require.NoError(t, err)

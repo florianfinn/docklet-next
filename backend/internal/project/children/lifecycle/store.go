@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Executor-local encrypted deployment evidence and durable pin ownership. M34 #548: recorded Compose environment inputs. Revisions hash the JSON-read-back form.
+// Deviations: Executor-local encrypted deployment evidence and durable pin ownership. M34 #548: recorded Compose environment inputs.
 
 package lifecycle
 
@@ -94,23 +94,6 @@ func Hash(value any) string {
 	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:])
 }
-
-// canonicalHash hashes v as it reads back from JSON. compose-go omits some
-// default-true fields (bind create_host_path), so a stored or copied model
-// otherwise hashes differently from the freshly loaded one.
-func canonicalHash[T any](v *T) string {
-	body, err := json.Marshal(v)
-	var out T
-	if err != nil || json.Unmarshal(body, &out) != nil {
-		return Hash(v)
-	}
-	return Hash(&out)
-}
-func ModelHash(model *compose.Project) string { return canonicalHash(model) }
-
-// SnapshotRevision is the point and baseline revision; it matches the
-// revision of the same snapshot after Open.
-func SnapshotRevision(snapshot *Snapshot) string { return canonicalHash(snapshot) }
 func Pin(kind, owner, service string) string {
 	return guard.ReservedHost + "/" + kind + "/" + Hash([]string{kind, owner}) + "/" + Hash([]string{"service", service}) + map[string]string{"points": ":saved", "runs": ":frozen"}[kind]
 }
@@ -150,7 +133,7 @@ func (s Store) SaveBaseline(ctx context.Context, snapshot *Snapshot) error {
 	if err != nil {
 		return err
 	}
-	row := Baseline{TargetID: snapshot.TargetID, TargetIdentity: snapshot.TargetIdentity, RegistrationID: snapshot.RegistrationID, SourceRunID: snapshot.RunID, Revision: SnapshotRevision(snapshot), Payload: payload, Available: true}
+	row := Baseline{TargetID: snapshot.TargetID, TargetIdentity: snapshot.TargetIdentity, RegistrationID: snapshot.RegistrationID, SourceRunID: snapshot.RunID, Revision: Hash(snapshot), Payload: payload, Available: true}
 	return s.DB.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error
 }
 func (s Store) Invalidate(ctx context.Context, id string) error {
@@ -196,7 +179,7 @@ func (s Store) Prepare(ctx context.Context, snapshot *Snapshot, run, selected, s
 	if err != nil {
 		return Point{}, err
 	}
-	point := Point{ID: uuid.NewString(), TargetID: snapshot.TargetID, TargetIdentity: snapshot.TargetIdentity, RegistrationID: snapshot.RegistrationID, SourceRunID: run, CreatedAt: time.Now().UTC(), SourceState: state, Revision: SnapshotRevision(snapshot), Payload: payload}
+	point := Point{ID: uuid.NewString(), TargetID: snapshot.TargetID, TargetIdentity: snapshot.TargetIdentity, RegistrationID: snapshot.RegistrationID, SourceRunID: run, CreatedAt: time.Now().UTC(), SourceState: state, Revision: Hash(snapshot), Payload: payload}
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if selected != "" {
 			var recent []Point

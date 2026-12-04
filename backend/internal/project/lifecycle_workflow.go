@@ -251,7 +251,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	if err != nil {
 		return result, err
 	}
-	if !lifecycleFilesEqual(fresh, desired) || life.ModelHash(fresh.Model) != life.ModelHash(desired.Model) {
+	if !lifecycleFilesEqual(fresh, desired) || life.Hash(fresh.Model) != life.Hash(desired.Model) {
 		return result, lifecycleFailure("update.target-changed")
 	}
 	// Deploy from actual freshly loaded files, with complete frozen service IDs.
