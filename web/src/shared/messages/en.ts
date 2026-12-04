@@ -83,6 +83,8 @@ export const enCommon = {
     window: "Install window",
     service: "Update service {name}",
     deployNow: "Deploy now",
+    preparingUpdate: "Waiting for the host to accept the update. It checks the images for updates first; large stacks can take a minute.",
+    preparingRestore: "Waiting for the host to accept the restore. It first checks the restore point and the current images; large stacks can take a minute.",
     wholeStack: "Update the whole stack instead.",
     previousImage: "Restore previous image",
     previousImageHelp: "Recreate with the previous image. Volume and bind data are unchanged.",
