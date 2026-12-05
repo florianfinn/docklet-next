@@ -193,26 +193,39 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: strin
       for (const el of items) el.style.position = el.style.width = el.style.left = el.style.top = "";
       return null;
     };
+    // Repacks at the blocks' current widths and column offsets, resizing nothing. The plain stack is in flow and cannot overlap.
+    const repack = (gap: number) => {
+      if (items.some((el) => el.style.position !== "absolute")) return;
+      const lefts = [...new Set(items.map((el) => el.style.left))].sort((x, y) => parseFloat(x) - parseFloat(y));
+      const { places } = packBlocks(items.map((el) => el.getBoundingClientRect().height), lefts.length, gap);
+      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: lefts[c], top: `${top}px` }));
+    };
     /**
      * Places the blocks and returns the grid height, or null for the plain
-     * stack. With `resizeBlocks` false it changes no block size and returns
-     * undefined when the layout needs one (new column width or plain stack).
+     * stack. With `resizeBlocks` false it changes no block size: when the
+     * layout needs one (new column width, plain stack) it repacks at the
+     * current widths and returns undefined, and the full layout follows in
+     * the next frame.
      */
     const place = (resizeBlocks: boolean): number | null | undefined => {
       // Fractional width: clientWidth rounds, which could widen a capped column by a fraction of a pixel.
       const width = grid.getBoundingClientRect().width;
-      if (!width || !items.length) return resizeBlocks ? resetItems() : undefined;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       // The computed gap-4 follows density and root font size like the width cap (blockMaxWidth).
       const gap = parseFloat(getComputedStyle(grid).rowGap) || rem;
+      const defer = () => {
+        repack(gap);
+        return undefined;
+      };
+      if (!width || !items.length) return resizeBlocks ? resetItems() : defer();
       const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max, gap);
       const column = (width - (n - 1) * gap) / n;
       // Style serialisation rounds px values, so the current width counts as unchanged within 0.01 px and is not rewritten.
       const kept = items.every((el) => el.style.position === "absolute" && Math.abs(parseFloat(el.style.width) - column) < 0.01);
-      if (!resizeBlocks && !kept) return undefined;
+      if (!resizeBlocks && !kept) return defer();
       if (!kept) for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
       const heights = items.map((el) => el.getBoundingClientRect().height);
-      if (heights.some((h) => h <= 0)) return resizeBlocks ? resetItems() : undefined;
+      if (heights.some((h) => h <= 0)) return resizeBlocks ? resetItems() : defer();
       const { places, height } = packBlocks(heights, n, gap);
       places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + gap)}px`, top: `${top}px` }));
       return height;
@@ -232,9 +245,10 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: strin
     // delivered: the grid's own height always follows in the next frame, and
     // block widths change in the callback only when the grid itself was
     // delivered (the blocks are deeper). Otherwise, e.g. a density or font
-    // change that only moves the gap, the whole layout follows in the next
-    // frame. Pinning the grid's current height first keeps the blocks' switch
-    // to absolute positions from resizing it in between.
+    // change that only moves the gap, the blocks are repacked at their current
+    // widths and the new width follows in the next frame. Pinning the grid's
+    // current height first keeps the blocks' switch to absolute positions
+    // from resizing it in between.
     let frame = 0;
     const ro = new ResizeObserver((entries) => {
       if (!grid.style.height) grid.style.height = `${grid.getBoundingClientRect().height}px`;

@@ -153,6 +153,45 @@ describe("stack host blocks", () => {
     }
   });
 
+  // Review R2-01: a block that grows in the same notification as a gap change is repacked at once at the current widths; only the new width waits a frame.
+  it("repack a growing block at the current widths while a width change waits for the next frame", async () => {
+    const observers: { notify: ResizeObserverCallback; targets: Element[] }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      targets: Element[] = [];
+      constructor(notify: ResizeObserverCallback) { observers.push({ notify, targets: this.targets }); }
+      observe(el: Element) { this.targets.push(el); }
+      unobserve() {}
+      disconnect() {}
+    });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const heights: Record<string, number> = { atlas: 400, boreal: 400, cedar: 400, delta: 400 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.dataset.slot === "host-block-grid" ? 1200 : 592, height = heights[this.dataset.hostBlock ?? ""] ?? 40;
+      return { width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    try {
+      renderWithApp(<StacksPage />);
+      await screen.findByRole("link", { name: "Stack Media öffnen" });
+      const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
+      const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
+      const masonry = observers.findLast((o) => o.targets.includes(grid))!;
+      const place = () => blocks.map((b) => [b.dataset.hostBlock, b.style.width, b.style.left, b.style.top].join(" "));
+      expect(place()).toEqual(["atlas 592px 0px 0px", "boreal 592px 608px 0px", "cedar 592px 0px 416px", "delta 592px 608px 416px"]);
+      // Atlas expands its hidden rows while a larger root font widens the gap (20 px) and would need one 1,200 px column.
+      heights.atlas = 600;
+      document.documentElement.style.fontSize = "20px";
+      masonry.notify(blocks.map((target) => ({ target }) as unknown as ResizeObserverEntry), {} as ResizeObserver);
+      expect(place()).toEqual(["atlas 592px 0px 0px", "boreal 592px 608px 0px", "cedar 592px 608px 420px", "delta 592px 0px 620px"]);
+      frames.splice(0).forEach((f) => f(0));
+      expect(place()).toEqual(["atlas 1200px 0px 0px", "boreal 1200px 0px 620px", "cedar 1200px 0px 1040px", "delta 1200px 0px 1460px"]);
+    } finally {
+      document.documentElement.style.fontSize = "";
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stay a plain stack while nothing can be measured", async () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
