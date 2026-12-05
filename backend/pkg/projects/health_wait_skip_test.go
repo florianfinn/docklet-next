@@ -356,12 +356,14 @@ func TestHealthWaitSkipDecidingFailureIsReturned(t *testing.T) {
 		// The timer only guards against a hang; the errgroup's cancellation orders the two returns.
 		select {
 		case <-c.group().Done():
-			held.Store(true)
+			// The group cancels with the error it recorded; the parent deadline would carry another cause.
+			cause := context.Cause(c.group())
+			held.Store(cause != nil && cause.Error() == `service "late" didn't complete successfully: exit 4`)
 		case <-time.After(5 * time.Second):
 		}
 	}}
 	err = composeFinalWait(ctx, c, events, p, snapshot, 5*time.Second, h.ready)
-	require.True(t, held.Load(), "the errgroup received late's failure while job was still reporting")
+	require.True(t, held.Load(), "the errgroup recorded late's failure while job was still reporting")
 	require.EqualError(t, err, `service "job" didn't complete successfully: exit 3`)
 	require.Equal(t, "finished", h.Request())
 	require.False(t, h.finish(err))

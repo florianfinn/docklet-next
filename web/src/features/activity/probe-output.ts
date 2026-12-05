@@ -6,8 +6,9 @@
 
 // Names that mark the following value as a credential (header, key=value, JSON key or CLI flag).
 const KEY = "[\\w-]*(?:token|passw(?:or)?d|pwd|secret|api[-_]?key|access[-_]?key|auth)[\\w-]*";
-// Quoted values may contain escaped quotes; the alternatives are linear, so no backtracking blow-up.
-const VALUE = "(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^\\s&;,}]+)";
+// Double-quoted (JSON) values may contain escaped quotes; single quotes are literal, as in a shell.
+// The alternatives are linear, so no backtracking blow-up.
+const VALUE = "(?:\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|[^\\s&;,}]+)";
 
 /** Redact before collapsing/truncating, so a cut never exposes part of a secret. */
 export function safeProbeOutput(output: string): string {

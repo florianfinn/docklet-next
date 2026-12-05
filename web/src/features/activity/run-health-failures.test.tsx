@@ -86,6 +86,8 @@ it("redacts bare bearer tokens, API key headers, key=value pairs, JSON and CLI p
  const safe = safeProbeOutput(output);
  for (const value of ["example-key", "example-bearer", "example-q", "example-s", "example-j", "tail", "example-p", "example-f"]) expect(safe).not.toContain(value);
  expect(safeProbeOutput("--password example-start")).not.toContain("example-start");
+ // Shell single quotes are literal: a trailing backslash does not escape the closing quote.
+ expect(safeProbeOutput("--password 'example one\\' rest")).toBe("--password ••• rest");
  expect(safe).toContain("-p 8080");
  expect(safe).toContain("curl -H");
 });
