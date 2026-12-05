@@ -111,6 +111,48 @@ describe("stack host blocks", () => {
     }
   });
 
+  // Review R1-01: a gap change with an unchanged grid notifies only the blocks; resizing them inside that callback would be an undeliverable ResizeObserver loop.
+  it("resize blocks inside the observer callback only when the grid itself was delivered", async () => {
+    const observers: { notify: ResizeObserverCallback; targets: Element[] }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      targets: Element[] = [];
+      constructor(notify: ResizeObserverCallback) { observers.push({ notify, targets: this.targets }); }
+      observe(el: Element) { this.targets.push(el); }
+      unobserve() {}
+      disconnect() {}
+    });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.dataset.slot === "host-block-grid" ? 1200 : 592;
+      return { width, height: 400, top: 0, left: 0, right: width, bottom: 400, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    try {
+      renderWithApp(<StacksPage />);
+      await screen.findByRole("link", { name: "Stack Media öffnen" });
+      const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
+      const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
+      const masonry = observers.findLast((o) => o.targets.includes(grid))!;
+      const deliver = (targets: Element[]) => masonry.notify(targets.map((target) => ({ target }) as ResizeObserverEntry), {} as ResizeObserver);
+      const widths = () => [...new Set(blocks.map((b) => b.style.width))];
+      expect(widths()).toEqual(["592px"]);
+      // A larger root font widens the gap while the grid keeps its width: only the blocks are delivered.
+      document.documentElement.style.fontSize = "20px";
+      deliver(blocks);
+      expect(widths()).toEqual(["592px"]);
+      frames.splice(0).forEach((f) => f(0));
+      expect(widths()).toEqual(["1200px"]);
+      // With the grid among the delivered targets the blocks are deeper, so their widths follow at once.
+      document.documentElement.style.fontSize = "";
+      deliver([grid, ...blocks]);
+      expect(widths()).toEqual(["592px"]);
+    } finally {
+      document.documentElement.style.fontSize = "";
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stay a plain stack while nothing can be measured", async () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });

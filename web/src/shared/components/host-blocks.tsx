@@ -193,19 +193,26 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: strin
       for (const el of items) el.style.position = el.style.width = el.style.left = el.style.top = "";
       return null;
     };
-    // Places the blocks and returns the grid height, or null for the plain stack.
-    const place = (): number | null => {
+    /**
+     * Places the blocks and returns the grid height, or null for the plain
+     * stack. With `resizeBlocks` false it changes no block size and returns
+     * undefined when the layout needs one (new column width or plain stack).
+     */
+    const place = (resizeBlocks: boolean): number | null | undefined => {
       // Fractional width: clientWidth rounds, which could widen a capped column by a fraction of a pixel.
       const width = grid.getBoundingClientRect().width;
-      if (!width || !items.length) return resetItems();
+      if (!width || !items.length) return resizeBlocks ? resetItems() : undefined;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       // The computed gap-4 follows density and root font size like the width cap (blockMaxWidth).
       const gap = parseFloat(getComputedStyle(grid).rowGap) || rem;
       const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max, gap);
       const column = (width - (n - 1) * gap) / n;
-      for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
+      // Style serialisation rounds px values, so the current width counts as unchanged within 0.01 px and is not rewritten.
+      const kept = items.every((el) => el.style.position === "absolute" && Math.abs(parseFloat(el.style.width) - column) < 0.01);
+      if (!resizeBlocks && !kept) return undefined;
+      if (!kept) for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
       const heights = items.map((el) => el.getBoundingClientRect().height);
-      if (heights.some((h) => h <= 0)) return resetItems();
+      if (heights.some((h) => h <= 0)) return resizeBlocks ? resetItems() : undefined;
       const { places, height } = packBlocks(heights, n, gap);
       places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + gap)}px`, top: `${top}px` }));
       return height;
@@ -217,19 +224,23 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: strin
       size(null);
       resetItems();
     };
-    size(place());
+    size(place(true) ?? null);
     if (typeof ResizeObserver === "undefined") return reset;
     // Blocks move inside the callback, before paint, so a growing block never
-    // overlaps its neighbour. The grid's own height follows in the next frame:
-    // resizing the observed grid inside the callback would be an undeliverable
-    // ResizeObserver loop. Pinning its current height first keeps the blocks'
-    // switch to absolute positions from resizing it in between.
+    // overlaps its neighbour. Inside the callback nothing may resize an element
+    // at or above the delivered depth, or the notification loop cannot be
+    // delivered: the grid's own height always follows in the next frame, and
+    // block widths change in the callback only when the grid itself was
+    // delivered (the blocks are deeper). Otherwise, e.g. a density or font
+    // change that only moves the gap, the whole layout follows in the next
+    // frame. Pinning the grid's current height first keeps the blocks' switch
+    // to absolute positions from resizing it in between.
     let frame = 0;
-    const ro = new ResizeObserver(() => {
+    const ro = new ResizeObserver((entries) => {
       if (!grid.style.height) grid.style.height = `${grid.getBoundingClientRect().height}px`;
-      const height = place();
+      const height = place(entries.some((e) => e.target === grid));
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => size(height));
+      frame = requestAnimationFrame(() => size(height === undefined ? (place(true) ?? null) : height));
     });
     ro.observe(grid);
     for (const el of items) ro.observe(el, { box: "border-box" });

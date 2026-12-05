@@ -33,7 +33,9 @@ it("lists live scheduled stack policies with pending updates and their window", 
   const adapter = createDemoAdapter();
   adapter.getCapability = async () => ({ available: true }) as Awaited<ReturnType<typeof adapter.getCapability>>;
   const reads: Promise<StackUpdatePolicy[]>[] = [];
+  const queried: string[] = [];
   adapter.listUpdatePolicies = (host) => {
+    queried.push(host);
     const read = host === "boreal" ? Promise.reject(new Error("http.error"))
       : Promise.resolve(host === "atlas" ? [policy("media", {}), policy("home", { mode: "check", window: undefined }), policy("web", { targetMissing: true }), policy("idle", {})] : []);
     reads.push(read);
@@ -46,6 +48,8 @@ it("lists live scheduled stack policies with pending updates and their window", 
     await waitFor(() => expect(reads.length).toBe(3), { timeout: 1000 }).catch(() => undefined);
     await Promise.allSettled(reads);
   });
+  // Every online host was read, including boreal, whose read fails (review R1-02).
+  expect(queried.toSorted()).toEqual(["atlas", "boreal", "delta"]);
   const footer = screen.getByText(new RegExp(t.manual)).textContent!;
   expect(footer.startsWith("Automatisch: media · ")).toBe(true);
   expect(footer).toContain("03:30");
