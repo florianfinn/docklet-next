@@ -48,11 +48,17 @@ func TestObservedStackRecoveryKeepsUpdateServiceRows(t *testing.T) {
 	require.Equal(t, "error", rows[0]["health"], "the failed attempt's evidence stays on the row")
 }
 
-// The update's pin pull is the updated service's primary pull: the daemon trailer credits its row
-// even though preparation afterwards runs under the forced never policy.
+// An update switches the updated service's image, so its row reads "New image" whether the pin was
+// downloaded or already local, even though preparation afterwards runs under the forced never policy.
 func TestLifecycleUpdateCreditsPinPull(t *testing.T) {
+	for _, trailer := range []string{"Downloaded newer image", "Image is up to date"} {
+		t.Run(trailer, func(t *testing.T) { lifecycleUpdatePinPullRow(t, trailer) })
+	}
+}
+
+func lifecycleUpdatePinPullRow(t *testing.T, trailer string) {
 	f, _ := observedStackFixture(t)
-	f.pullTrailer = true
+	f.pullTrailer = trailer
 	intent := observedStackIntent(t, f, "manual", "version")
 	var patch map[string]any
 	reporter := projects.NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)

@@ -75,9 +75,11 @@ rebuild means both run the local build output, and a builder that reuses the
 pre-pulled image leaves both `pulled`.
 
 Update and restore runs prepare under a forced `never` policy. Updates pull the
-selected digest of each updated service as that service's primary pull bound to
-the pinned reference (#784), so its row shows `pulled` or `current`; preparation
-of the file tag afterwards cannot replace an outcome bound to another reference.
+selected digest of each updated service bound to the pinned reference (#784).
+An update always switches that service's image, so after a successful pin pull
+its row reads `pulled` ("New image"), also when the target was already local and
+Docker reported it up to date (maintainer decision); preparation of the file tag
+afterwards cannot replace an outcome bound to another reference.
 Restores skip the registry pull. The other rows of both kinds still show `never`
 from the forced policy, because the update writes `pull_policy: never` into the
 model itself; telling it apart from a file policy would need a lifecycle model

@@ -170,6 +170,9 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 			if err != nil {
 				return err
 			}
+			// An update always switches the service's image, also when the target was already local
+			// ("Image is up to date"), so the row reads as a new image (maintainer decision on #784).
+			reporter.ImageOutcome(sel.Service, immutable, projects.DeployImagePulled)
 
 			pulled, err := c.ImageInspect(ctx, immutable)
 			if err != nil {
