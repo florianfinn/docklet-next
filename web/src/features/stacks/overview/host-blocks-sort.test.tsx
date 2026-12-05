@@ -8,7 +8,7 @@ import { preferencesStore } from "@/shared/preferences/preferences-store";
 import { catalogs } from "@/app/i18n/catalog";
 import { renderWithApp } from "@/test/render";
 
-import { cappedGrid } from "@/shared/lib/host-block-grid";
+import { blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
 
 import StacksPage from "./StacksPage";
 
@@ -80,10 +80,40 @@ describe("stack host blocks", () => {
     expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0rem)"]);
   });
 
-  it("derive the column floor from the cap so no further column fits", () => {
-    const style = cappedGrid(3, 5, "56rem");
-    expect([style.gridTemplateColumns, style.maxWidth]).toEqual(["repeat(auto-fit, minmax(min(100%, max(var(--hb-min), calc((100% - 2rem) / 3))), 1fr))", "calc(3 * 56rem + 2rem)"]);
-    expect(cappedGrid(2, 1).maxWidth).toBe(undefined);
+  // Measured blocks are placed absolutely, each below the currently shortest column, all with one column width.
+  it("place measured blocks below the shortest column", async () => {
+    const heights: Record<string, number> = { atlas: 600, boreal: 500, cedar: 400, delta: 400 };
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = heights[this.dataset.hostBlock ?? ""] ?? 40;
+      return { width: 592, height, top: 0, left: 0, right: 592, bottom: height, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    renderWithApp(<StacksPage />);
+    await screen.findByRole("link", { name: "Stack Media öffnen" });
+    const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
+    const place = (id: string) => { const b = document.querySelector<HTMLElement>(`[data-host-block="${id}"]`)!.style; return [b.position, b.width, b.left, b.top].join(" "); };
+    expect([place("atlas"), place("boreal"), place("cedar"), place("delta"), grid.style.height]).toEqual(["absolute 592px 0px 0px", "absolute 592px 608px 0px", "absolute 592px 608px 516px", "absolute 592px 0px 616px", "1016px"]);
+  });
+
+  it("stay a plain stack while nothing can be measured", async () => {
+    renderWithApp(<StacksPage />);
+    await screen.findByRole("link", { name: "Stack Media öffnen" });
+    expect([...document.querySelectorAll<HTMLElement>("[data-host-block]")].every((b) => b.style.position === "" && b.style.top === "")).toBe(true);
+  });
+
+  it("pack each block below the shortest column in host order", () => {
+    // Report: Ionos (short) and Local Docker side by side; Unraid belongs below Ionos, not below the taller block.
+    expect(packBlocks([500, 1000, 1100], 2)).toEqual({ places: [{ column: 0, top: 0 }, { column: 1, top: 0 }, { column: 0, top: 516 }], height: 1616 });
+    // Review R3 probe: 600/500/400/400 px in two columns fit in 1,016 px (balanced CSS columns needed 1,114 px).
+    expect(packBlocks([600, 500, 400, 400], 2).height).toBe(1016);
+    // Row by row would put the last block below the tall one (1,116 px); the shortest column keeps 1,000 px.
+    expect(packBlocks([100, 1000, 100, 100], 2)).toEqual({ places: [{ column: 0, top: 0 }, { column: 1, top: 0 }, { column: 0, top: 116 }, { column: 0, top: 232 }], height: 1000 });
+    expect(packBlocks([], 3)).toEqual({ places: [], height: 0 });
+  });
+
+  it("fit columns to the width, the mode's cap and the number of blocks", () => {
+    expect([columnCount(1200, 576, 4, 3), columnCount(2400, 576, 4, 3), columnCount(2400, 576, 2, 3), columnCount(360, 576, 4, 3), columnCount(2400, 576, 9)]).toEqual([2, 3, 2, 1, 4]);
+    expect([blockMaxWidth(5, 3, "56rem"), blockMaxWidth(1, 3, "56rem"), blockMaxWidth(4)]).toEqual(["calc(3 * 56rem + 2rem)", "calc(1 * 56rem + 0rem)", undefined]);
   });
 });
 

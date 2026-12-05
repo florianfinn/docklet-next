@@ -41,6 +41,7 @@ import { allLabels, DEFAULT_STACK_SORT, filterStacks, sortStacks, stackSortDefau
 import { RuntimeOnlyStackRow } from "./RuntimeOnlyStackRow";
 import { StackRow } from "./StackRow";
 import { StacksToolbar } from "./StacksToolbar";
+import { useAutoUpdateSchedules } from "./use-auto-updates";
 
 export default function StacksPage() {
   const t = useTranslations("stacks");
@@ -109,6 +110,7 @@ export default function StacksPage() {
     for (const c of containers.visible) if (c.stackId) out.set(c.stackId, (out.get(c.stackId) ?? 0) + c.memLimitMb);
     return out;
   }, [containers.visible]);
+  const autoUpdates = useAutoUpdateSchedules(stacks.visible, hosts.visible);
   const labelOptions = useMemo(() => allLabels(stacks.visible), [stacks.visible]);
   const counts = useMemo(() => {
     const st = stacks.visible.map((s) => stackStatus(s, hosts.byId.get(s.hostId)));
@@ -161,8 +163,8 @@ export default function StacksPage() {
       }
       out.push({ id: "updates", label: t("columns.updates"), sorts: [key("updates")] }, { id: "load", label: t("columns.load"), sorts: [key("load")], head: loadHead, wide: true });
       if (mode === "advanced") {
-        if (condensed) out.push({ id: "details", label: to("details"), sorts: [key("auto"), key("deploy")], wide: true });
-        else out.push({ id: "ports", label: t("columns.ports"), className: "max-w-48", wide: true }, { id: "auto", label: t("columns.auto"), sorts: [key("auto")] }, { id: "deploy", label: t("columns.deploy"), sorts: [key("deploy")] });
+        if (condensed) out.push({ id: "details", label: to("details"), sorts: [key("deploy")], wide: true });
+        else out.push({ id: "ports", label: t("columns.ports"), className: "max-w-48", wide: true }, { id: "deploy", label: t("columns.deploy"), sorts: [key("deploy")] });
       }
       return out;
     };
@@ -272,7 +274,7 @@ export default function StacksPage() {
               own.map((s) => s.runtimeOnly ? (
                 <RuntimeOnlyStackRow key={s.id} stack={s} host={h} mode={mode} view={view} columns={cols} selecting={selecting} inBlock />
               ) : (
-                <StackRow key={s.id} stack={s} host={h} mode={mode} view={view} columns={cols} selecting={selecting} selected={selected.includes(s.id)} onSelect={onSelect} memLimitMb={memLimits.get(s.id) ?? 0} inBlock />
+                <StackRow key={s.id} stack={s} host={h} mode={mode} view={view} columns={cols} selecting={selecting} selected={selected.includes(s.id)} onSelect={onSelect} memLimitMb={memLimits.get(s.id) ?? 0} autoUpdate={autoUpdates.get(s.id)} inBlock />
               ))
             }
           </HostBlocks>
@@ -283,7 +285,7 @@ export default function StacksPage() {
                 rows.map((s) => s.runtimeOnly ? (
                   <RuntimeOnlyStackRow key={s.id} stack={s} host={hosts.byId.get(s.hostId)} mode={mode} view={view} columns={cols} selecting={selecting} />
                 ) : (
-                  <StackRow key={s.id} stack={s} host={hosts.byId.get(s.hostId)} mode={mode} view={view} columns={cols} selecting={selecting} selected={selected.includes(s.id)} onSelect={onSelect} memLimitMb={memLimits.get(s.id) ?? 0} />
+                  <StackRow key={s.id} stack={s} host={hosts.byId.get(s.hostId)} mode={mode} view={view} columns={cols} selecting={selecting} selected={selected.includes(s.id)} onSelect={onSelect} memLimitMb={memLimits.get(s.id) ?? 0} autoUpdate={autoUpdates.get(s.id)} />
                 ))
               }
             </OverviewTable>
