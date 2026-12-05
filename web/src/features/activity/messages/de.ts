@@ -132,6 +132,7 @@ export const deActivity: typeof enActivity = {
     alreadyRequested: "Das Fortfahren ohne Warten wurde bereits angefordert.",
     unsupportedRun: "Dieser Vorgang unterstützt das Überspringen nicht.",
     unsupportedAgent: "Dieser Agent unterstützt das Überspringen nicht. Agent-Vertragsversion 30 oder neuer ist erforderlich.",
+    unsupportedHere: "Das Überspringen des Wartens ist in dieser Ansicht nicht verfügbar.",
     warning: "Warten auf den Zustand übersprungen. Es wurde keine Konfigurationsbasis erfasst: Stack-Updates bleiben nicht verfügbar, bis wieder eine geprüfte Konfigurationsbasis gespeichert ist.",
     starting: "Noch nicht gesund: {services}",
     notRunningOrCompleted: "Nicht laufend oder nicht abgeschlossen: {services}",

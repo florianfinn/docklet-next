@@ -5,7 +5,7 @@
 // Deviations: Original health wait skip consumer.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, cleanup } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IntlProvider } from "use-intl";
 import { afterEach, expect, it, vi } from "vitest";
@@ -110,4 +110,45 @@ it("malformed or generic 409 responses stay errors and missing grants send no co
   const denied = runtimeFixture(); denied.state.permissions = [];
   await expect(denied.helper.skipRuntimeHealthWait("0", RUN_ID)).rejects.toMatchObject({ outcome: { status: 403 } });
   expect(denied.calls.some(({ url }) => url.pathname.endsWith("skip-health-wait"))).toBe(false);
+});
+it("a double click on Continue sends one control", async () => {
+  const f = mount();
+  const text = catalogs["en-US"].activity.healthSkip;
+  let answer!: (value: { result: "accepted" }) => void;
+  f.skip.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  await userEvent.click(screen.getByRole("button", { name: text.continue }));
+  const confirm = screen.getByRole("button", { name: text.confirm });
+  fireEvent.click(confirm); fireEvent.click(confirm);
+  await waitFor(() => expect(f.skip).toHaveBeenCalledTimes(1));
+  await act(async () => answer({ result: "accepted" }));
+  expect(f.skip).toHaveBeenCalledTimes(1);
+});
+it("a refusal that answers after the dialog was closed stays out of the reopened dialog", async () => {
+  const f = mount();
+  const text = catalogs["en-US"].activity.healthSkip;
+  let answer!: (value: { result: "refused"; reason: "not-waiting" }) => void;
+  f.skip.mockImplementation(() => new Promise((resolve) => { answer = resolve; }) as never);
+  await userEvent.click(screen.getByRole("button", { name: text.continue }));
+  await userEvent.click(screen.getByRole("button", { name: text.confirm }));
+  await userEvent.click(screen.getByRole("button", { name: text.back }));
+  await waitFor(() => expect(screen.queryByRole("dialog") === null).toBe(true));
+  await act(async () => answer({ result: "refused", reason: "not-waiting" }));
+  await userEvent.click(screen.getByRole("button", { name: text.continue }));
+  expect(screen.getByRole("dialog") !== null).toBe(true);
+  expect(screen.queryByRole("alert") === null).toBe(true);
+});
+it("without the adapter method the control is disabled with its own explanation, linked for assistive technology", async () => {
+  const f = runtimeFixture();
+  const metadata = structuredClone(fixture.waiting) as Record<string, unknown>;
+  const dto = snapshot("0", { type: "project_deploy", status: "running", outcomeState: "known", metadata });
+  const run = renderRun(mapRuntime(dto, "0", RUN_ID, runtimeDetail(dto, { messages: [] }), { canCancel: true }), "en-US");
+  const adapter = { ...f.adapter, skipRuntimeHealthWait: undefined, listHosts: async () => [{ id: "0", componentVersion: { agentContractVersion: 30 } }] as never };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
+  render(<AdapterContext.Provider value={adapter}><QueryClientProvider client={client}><IntlProvider locale="en-US" messages={catalogs["en-US"]}><RuntimeControls run={run} /></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
+  const text = catalogs["en-US"].activity.healthSkip;
+  const button = screen.getByRole("button", { name: text.continue });
+  expect(button.hasAttribute("disabled")).toBe(true);
+  expect(screen.queryByText(text.unsupportedAgent) === null).toBe(true);
+  const hint = screen.getByText(text.unsupportedHere);
+  expect(button.getAttribute("aria-describedby")).toBe(hint.id);
 });

@@ -324,14 +324,22 @@ func TestHealthWaitSkipConfirmedOneShot(t *testing.T) {
 }
 
 // The service whose result decided the failure supplies the returned error, even when another service
-// fails later and returns first while the deciding service is still reporting.
+// fails later while the deciding service is still reporting. Ordering is by poll tick and an explicit
+// handshake: the deciding job's error event is held until the later job has reported its own failure.
 func TestHealthWaitSkipDecidingFailureIsReturned(t *testing.T) {
-	replicas := []waitReplica{{"app", timedWaitHealth(700*time.Millisecond, "unhealthy")}, {"job", fixedWaitState("exited", "", 3)}}
+	lateExit := func(elapsed time.Duration) waitState {
+		if elapsed < 700*time.Millisecond {
+			return waitState{status: "running"}
+		}
+		return waitState{status: "exited", code: 4}
+	}
+	replicas := []waitReplica{{"job", fixedWaitState("exited", "", 3)}, {"late", lateExit}}
 	c := finalWaitDaemon(t, finalWaitCase{replicas: replicas})
 	p := waitProject(finalWaitCase{replicas: replicas, configure: func(p *types.Project) {
-		web := types.ServiceConfig{Name: "web", Image: "registry.example.com/app:1", Scale: new(0),
-			DependsOn: types.DependsOnConfig{"job": {Condition: types.ServiceConditionCompletedSuccessfully, Required: true}}}
-		p.Services["web"] = web
+		p.Services["web"] = types.ServiceConfig{Name: "web", Image: "registry.example.com/app:1", Scale: new(0), DependsOn: types.DependsOnConfig{
+			"job":  {Condition: types.ServiceConditionCompletedSuccessfully, Required: true},
+			"late": {Condition: types.ServiceConditionCompletedSuccessfully, Required: true},
+		}}
 	}})
 	snapshot, err := composeWaitSnapshot(t.Context(), c, "example")
 	require.NoError(t, err)
@@ -339,10 +347,54 @@ func TestHealthWaitSkipDecidingFailureIsReturned(t *testing.T) {
 	ctx := h.begin(t.Context())
 	defer h.cancel(nil)
 	h.ConfirmInvalidated()
-	// The job's error event is held until the app's later unhealthy probe has returned.
-	events := &healthSkipProbeEvents{onError: func() { time.Sleep(time.Second) }}
+	events := &healthSkipOrderedEvents{lateReported: make(chan struct{})}
 	err = composeFinalWait(ctx, c, events, p, snapshot, 5*time.Second, h.ready)
+	require.True(t, events.held.Load(), "the deciding job's report waited for the later failure")
 	require.EqualError(t, err, `service "job" didn't complete successfully: exit 3`)
 	require.Equal(t, "finished", h.Request())
 	require.False(t, h.finish(err))
+}
+
+type healthSkipOrderedEvents struct {
+	finalWaitEvents
+	lateReported chan struct{}
+	once         sync.Once
+	held         atomic.Bool
+}
+
+func (e *healthSkipOrderedEvents) On(resources ...api.Resource) {
+	e.finalWaitEvents.On(resources...)
+	for _, r := range resources {
+		switch {
+		case r.Status != api.Error:
+		case r.ID == "Container example-late-2":
+			e.once.Do(func() { close(e.lateReported) })
+		case r.ID == "Container example-job-1":
+			// The timer only guards against a hang; the handshake orders the two failures.
+			select {
+			case <-e.lateReported:
+				e.held.Store(true)
+			case <-time.After(5 * time.Second):
+			}
+		}
+	}
+}
+
+// Only state changes publish eligibility: refusals and a repeated invalidation write nothing.
+func TestHealthWaitSkipNotifiesOnlyOnChange(t *testing.T) {
+	var calls atomic.Int32
+	h := NewHealthWaitSkip(t.Context(), func() { calls.Add(1) })
+	require.Equal(t, "not-waiting", h.Request())
+	h.ConfirmInvalidated()
+	require.Zero(t, calls.Load(), "refusal and invalidation before setup change nothing")
+	h.begin(t.Context())
+	defer h.cancel(nil)
+	h.ready()
+	require.EqualValues(t, 1, calls.Load(), "setup publishes")
+	h.ConfirmInvalidated()
+	require.EqualValues(t, 1, calls.Load(), "a repeated invalidation changes nothing")
+	require.Equal(t, "accepted", h.Request())
+	require.EqualValues(t, 2, calls.Load())
+	require.Equal(t, "already-requested", h.Request())
+	require.EqualValues(t, 2, calls.Load(), "a refused request writes nothing")
 }

@@ -2,9 +2,9 @@
 // Revision: 140446a921e9ecce377a247e5f0d1ad00135a788
 // Retrieved: 2026-12-04
 // License: Apache-2.0
-// Deviations: Original health wait skip consumer.
+// Deviations: Original health wait skip consumer; #783 adapter-specific unavailable reason linked to the control.
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useHosts } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
@@ -19,6 +19,7 @@ export function HealthWaitControl({ run, pending }: { run: ActionRun; pending: b
   const t = useTranslations("activity.healthSkip");
   const adapter = useAdapter(), hosts = useHosts();
   const [open, setOpen] = useState(false), [sending, setSending] = useState(false);
+  const hintId = useId();
   const feedback = useDialogCommand(open, `${run.hostId}:${run.id}`);
   const evidence = runtimePresentation(run);
   const active = run.status === "running" || run.status === "queued";
@@ -44,8 +45,8 @@ export function HealthWaitControl({ run, pending }: { run: ActionRun; pending: b
   };
   if (!eligible) return null;
   return <>
-    <Button size="sm" variant="outline" disabled={pending || sending || run.cancelRequested || unavailable} onClick={() => setOpen(true)}>{t("continue")}</Button>
-    {unavailable && <p>{t("unsupportedAgent")}</p>}
+    <Button size="sm" variant="outline" disabled={pending || sending || run.cancelRequested || unavailable} aria-describedby={unavailable ? hintId : undefined} onClick={() => setOpen(true)}>{t("continue")}</Button>
+    {unavailable && <p id={hintId}>{t(oldAgent ? "unsupportedAgent" : "unsupportedHere")}</p>}
     <Dialog open={open} onOpenChange={(value) => feedback.change(value, setOpen)}>
       <DialogContent {...feedback.bindings}>
         <DialogTitle>{t("continue")}</DialogTitle>

@@ -131,6 +131,7 @@ export const enActivity = {
     alreadyRequested: "Continuing without waiting has already been requested.",
     unsupportedRun: "This run does not support skipping the health wait.",
     unsupportedAgent: "This agent does not support skipping the health wait. Agent contract version 30 or later is required.",
+    unsupportedHere: "Skipping the health wait is not available in this view.",
     warning: "Health wait skipped. No configuration baseline was recorded: stack updates stay unavailable until a verified configuration baseline is saved again.",
     starting: "Not healthy yet: {services}",
     notRunningOrCompleted: "Not running or not completed: {services}",

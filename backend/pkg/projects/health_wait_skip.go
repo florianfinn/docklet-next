@@ -62,10 +62,14 @@ func (h *HealthWaitSkip) ConfirmInvalidated() {
 		return
 	}
 	h.mu.Lock()
+	before := h.state
 	h.invalidated = true
 	h.open()
+	changed := h.state != before
 	h.mu.Unlock()
-	h.notify()
+	if changed {
+		h.notify()
+	}
 }
 func (h *HealthWaitSkip) open() {
 	if h.state == "pending" && h.invalidated && h.setup {
@@ -93,6 +97,7 @@ func deadlinePassed(ctx context.Context) bool {
 // Request freezes bounded service-name lists at the first successful decision.
 func (h *HealthWaitSkip) Request() string {
 	h.mu.Lock()
+	before := h.state
 	reason := "not-waiting"
 	switch {
 	case h.owner.Err() != nil:
@@ -109,9 +114,12 @@ func (h *HealthWaitSkip) Request() string {
 		h.frozen, h.pending = h.lists(), h.unverified()
 		reason = "accepted"
 	}
-	cancel := h.cancel
+	cancel, changed := h.cancel, h.state != before
 	h.mu.Unlock()
-	h.notify()
+	// Refusals change nothing, so they publish nothing.
+	if changed {
+		h.notify()
+	}
 	if reason == "accepted" {
 		cancel(errHealthWaitSkipped)
 	}
