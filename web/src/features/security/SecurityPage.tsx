@@ -3,7 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslations } from "use-intl";
 
-import { useAdapter } from "@/data/use-adapter";
+import { scopedKey, wireKey } from "@/data/wire-catalogue";
+import { IMAGE_ERROR_KEYS } from "@/data/wire-catalogue-errors";
 import { useCapability } from "@/data/use-capability";
 import { useActionRuns } from "@/data/live";
 import { useScanAction } from "./use-scan-action";
@@ -15,6 +16,7 @@ import { NAV_TAB, NAV_TABS_LIST } from "@/shared/components/nav-tabs";
 import { EmptyState, PageHeader, QueryError } from "@/shared/components/page";
 import { HelpTarget } from "@/shared/help/help-tooltip";
 import { useHostScope } from "@/shared/hooks/use-host-scope";
+import type { Finding } from "@/domain/model";
 import { cn } from "@/shared/lib/utils";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
@@ -23,12 +25,13 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
+import { HelpTap } from "./HelpTap";
 import { ScanScheduleLink, ScanToggle } from "./ScanControls";
-import { advisoryKey } from "@/data/vulnerability-advisory";
+import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
 import { AdvisorySheet } from "./AdvisorySheet";
 import { occurrenceSelectionKey } from "./advisory-selection";
 import { weightOf } from "./severity";
-import { FindingsTab, ImagesTab, OverviewTab } from "./SecurityTabs";
+import { FindingsTab, ImagesTab, OverviewTab, type ImageScope } from "./SecurityTabs";
 
 const TABS = [
   { id: "overview", icon: Activity },
@@ -55,9 +58,11 @@ function SecuritySkeleton() {
   );
 }
 
+const occurrenceOf = (f: Finding) => occurrenceSelectionKey({ host: f.hostId, imageId: f.imageId ?? "", package: f.pkg, installed: f.installed, class: (f as { class?: string }).class ?? "", type: (f as { type?: string }).type ?? "" });
+
 export default function SecurityPage() {
   const t = useTranslations("security");
-  const adapter = useAdapter();
+  const errors = useTranslations("images.errors");
   const action = useScanAction();
   const scanCapability = useCapability("runScan");
   const enableCapability = useCapability("setScanEnabled");
@@ -70,6 +75,9 @@ export default function SecurityPage() {
   const [params, setParams] = useSearchParams();
   const origin = useRef<HTMLElement | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  // An overview image row narrows the findings tab until the user clears it, leaves the tab or opens another overview target.
+  const [scope, setScope] = useState<ImageScope | undefined>();
+  const findingsTab = useRef<HTMLButtonElement | null>(null);
   const tab = (["overview", "findings", "images"].includes(params.get("tab") ?? (params.has("finding") ? "findings" : "")) ? (params.get("tab") ?? "findings") : "overview") as "overview" | "findings" | "images";
   const scan = runs.find((r) => r.kind === "scan" && r.status === "running" && isHostVisible(hosts.selection, r.hostId ?? "0"));
 
@@ -84,12 +92,28 @@ export default function SecurityPage() {
   }, [security.data, hosts.selection]);
 
   const setTab = (v: string) => setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true });
+  // The URL decides the tab (clicks, history, links): leaving findings ends the scope, and so does an advisory
+  // link to a finding outside it, so the linked row is never filtered away.
+  const [shownTab, setShownTab] = useState(tab);
+  if (shownTab !== tab) {
+    setShownTab(tab);
+    if (shownTab === "findings") setScope(undefined);
+  }
+  const urlFinding = params.get("finding");
+  if (scope && urlFinding && data) {
+    // Same target resolution as the findings table: encoded or legacy plain advisory id, optionally one occurrence.
+    let advisory = urlFinding;
+    try { advisory = decodeAdvisoryKey(urlFinding); } catch { /* Legacy plain advisory ids remain valid. */ }
+    const occ = params.get("occ");
+    const linked = data.findings.filter((f) => f.id === advisory && (!occ || occurrenceOf(f) === occ));
+    if (linked.length && !linked.some((f) => f.hostId === scope.hostId && (f.imageId ?? f.image) === scope.image)) setScope(undefined);
+  }
 
   return (
     <>
       <PageHeader
         title={t("title")}
-        description={t("description")}
+        description={<>{t("description")} <HelpTap label={t("separateLabel")} help={t("separate")} /></>}
         actions={
           <>
             {security.data && <ScanToggle enabled={security.data.enabled} />}
@@ -106,12 +130,10 @@ export default function SecurityPage() {
       <ScanProgress selection={hosts.selection} />
       {action.note && <p role="status">{action.note}</p>}
       {action.error && <p role="alert" className="mb-3">{action.error}</p>}
-      {security.data?.unavailable?.filter((h) => isHostVisible(hosts.selection, h.hostId)).map((h) => <Alert key={h.hostId} className="mb-3"><AlertDescription>{t("hostUnavailable", { host: hosts.byId.get(h.hostId)?.name ?? h.hostId })}</AlertDescription></Alert>)}
-      {adapter.kind === "http" && <p className="mb-3 text-sm text-muted-foreground">{t("notCovered")}</p>}
-      <Alert className="mb-5 border-info/25 bg-info/6">
-        <AlertTriangle className="text-info" />
-        <AlertDescription className="text-xs">{t("separate")}</AlertDescription>
-      </Alert>
+      {security.data?.unavailable?.filter((h) => isHostVisible(hosts.selection, h.hostId)).map((h) => {
+        const reason = wireKey(IMAGE_ERROR_KEYS, h.code);
+        return <Alert key={h.hostId} className="mb-3"><AlertDescription>{t("hostUnavailable", { host: hosts.byId.get(h.hostId)?.name ?? h.hostId })}{reason && ` ${errors(scopedKey(reason, "images.errors."))}`}</AlertDescription></Alert>;
+      })}
       {security.isPending || hosts.isPending ? (
         <SecuritySkeleton />
       ) : security.isError ? (
@@ -129,7 +151,7 @@ export default function SecurityPage() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList aria-label={t("tabsLabel")} className={cn("mb-4", NAV_TABS_LIST)}>
             {TABS.map(({ id, icon: Icon }) => (
-              <TabsTrigger key={id} value={id} data-active={tab === id} className={NAV_TAB}>
+              <TabsTrigger key={id} value={id} ref={id === "findings" ? findingsTab : undefined} data-active={tab === id} className={NAV_TAB}>
                 <Icon aria-hidden /> {t(`tabs.${id}`)}
               </TabsTrigger>
             ))}
@@ -144,12 +166,19 @@ export default function SecurityPage() {
                 setHighlight(id);
                 setTab("findings");
               }}
+              onImage={(next) => {
+                setHighlight(null);
+                setScope(next);
+                setTab("findings");
+                // The clicked row unmounts with the overview; keyboard focus continues on the findings tab.
+                requestAnimationFrame(() => findingsTab.current?.focus());
+              }}
             />
           </TabsContent>
           <TabsContent value="findings">
-            <FindingsTab findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
+            <FindingsTab scope={scope} onClearScope={() => setScope(undefined)} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
               origin.current = element;
-              setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceSelectionKey({ host: f.hostId, imageId: f.imageId ?? "", package: f.pkg, installed: f.installed, class: (f as { class?: string }).class ?? "", type: (f as { type?: string }).type ?? "" })); return p; });
+              setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceOf(f)); return p; });
             }} />
           </TabsContent>
           <TabsContent value="images">

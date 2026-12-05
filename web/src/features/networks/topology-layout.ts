@@ -65,6 +65,10 @@ export interface HostLayoutInput {
   expanded: ReadonlySet<string>;
   /** Widest lane row in layout px that stays legible on the canvas (see layoutBudget); unknown: Infinity. */
   budget?: number;
+  /** Leaves out cleanly stopped (grey) containers; failed ones stay as problems. */
+  hideStopped?: boolean;
+  /** Container drawn despite hideStopped, e.g. the focused one. */
+  keep?: string;
 }
 
 export interface Membership {
@@ -89,7 +93,8 @@ export interface HostLayout {
   homeOf: ReadonlyMap<string, string>;
   /** Extent of all blocks, for the canvas height and the fit. */
   bounds: Bounds;
-  stats: { networks: number; containers: number; shown: number };
+  /** containers: drawn on this host; stopped: left out by hideStopped. */
+  stats: { networks: number; containers: number; shown: number; stopped: number };
 }
 
 
@@ -101,9 +106,11 @@ export interface HostLayout {
  * positions never encode traffic. Pure and memoised by the caller; search,
  * focus and filters only decorate the result (see decorate).
  */
-export function layoutHost({ topology, containers, host, expanded, budget = Infinity }: HostLayoutInput): HostLayout {
+export function layoutHost({ topology, containers, host, expanded, budget = Infinity, hideStopped = false, keep }: HostLayoutInput): HostLayout {
   if (typeof performance !== "undefined") performance.mark("topology-layout:start");
-  const byId = new Map(containers.filter((c) => c.hostId === host.id).map((c) => [c.id, c]));
+  const ofHost = containers.filter((c) => c.hostId === host.id);
+  const drawn = hideStopped ? ofHost.filter((c) => c.id === keep || containerRuntime(c, host) !== "stopped") : ofHost;
+  const byId = new Map(drawn.map((c) => [c.id, c]));
   const nets = sortNetworks(topology.networks.filter((n) => n.hostId === host.id));
   const netIds = new Set(nets.map((n) => n.id));
   const attachments = topology.attachments.filter((a) => byId.has(a.containerId) && netIds.has(a.networkId));
@@ -226,7 +233,7 @@ export function layoutHost({ topology, containers, host, expanded, budget = Infi
     performance.measure("topology-layout", "topology-layout:start");
     performance.clearMarks("topology-layout:start");
   }
-  return { nodes, memberships, hostAddress: hostAddr, dependencies, homeOf, bounds: { x: left, y: 0, width: right - left, height: Math.max(0, y) }, stats: { networks: nets.length, containers: byId.size, shown: placed.size } };
+  return { nodes, memberships, hostAddress: hostAddr, dependencies, homeOf, bounds: { x: left, y: 0, width: right - left, height: Math.max(0, y) }, stats: { networks: nets.length, containers: byId.size, shown: placed.size, stopped: ofHost.length - drawn.length } };
 }
 
 export interface DecorateInput {

@@ -63,7 +63,7 @@ export function ServicesCard({ stack, host }: { stack: StackDetail; host: Host |
         </TableCell>
         <TableCell className="font-mono text-xs text-muted-foreground">{formatPorts(svc.ports) || "–"}</TableCell>
         <TableCell>
-          <ContainerLoad id={`c-${stack.id}-${svc.name}`} memLimitMb={svc.memLimitMb} unavailable={host?.status !== "online" || svc.state !== "running"} />
+          <ContainerLoad id={svc.containerId ?? ""} memLimitMb={svc.memLimitMb} unavailable={!svc.containerId || host?.status !== "online" || svc.state !== "running"} />
         </TableCell>
         <TableCell>
           <UpdateIndicator

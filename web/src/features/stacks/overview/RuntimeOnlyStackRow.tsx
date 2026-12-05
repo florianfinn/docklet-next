@@ -83,7 +83,6 @@ export const RuntimeOnlyStackRow = memo(function RuntimeOnlyStackRow({ stack, ho
     updates: <StackUpdateIndicator name={stack.name} services={stack.services} gaps={stack.updateGaps} projectPending={stack.projectPending} />,
     load: none,
     ports: none,
-    auto: none,
     deploy: none,
     details: none,
   };

@@ -1,3 +1,4 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -64,6 +65,44 @@ describe("topology focus", () => {
     // broker waits for webserver; webserver itself waits for nothing and db is not involved.
     expect(within(card).getByRole("button", { name: "broker" }) !== null && within(card).queryByRole("button", { name: "db" }) === null).toBe(true);
     expect(screen.queryByText(/Beobachtet/) === null && screen.queryByText(/Bewegung/) === null).toBe(true);
+  });
+});
+
+describe("stopped containers", () => {
+  const drawn = (id: string) => document.querySelector(`.react-flow__node[data-id="${id}"]`) !== null;
+  it("hides them by default, shows them with the toggle and draws a focused one inside its collapsed network", async () => {
+    const { router } = renderRoutes([{ path: "/networks", element: <NetworksPage /> }], ["/networks?host=boreal"]);
+    await waitFor(() => node("n-boreal-bridge"));
+    await waitFor(() => expect(screen.getByText(/gestoppter Container ausgeblendet/) !== null).toBe(true));
+    expect(drawn("c-whoami-test")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Gestoppte" }));
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(true));
+    await userEvent.click(screen.getByRole("button", { name: "Gestoppte" }));
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(false));
+
+    // A link or a details choice focuses the stopped container: it is drawn and its collapsed network opens.
+    await userEvent.click(screen.getByRole("button", { name: "Alle zuklappen" }));
+    await act(async () => { await router.navigate("/networks?host=boreal&node=c-whoami-test"); });
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(true));
+    expect([node("c-whoami-test").classList.contains("selected"), screen.getByRole("button", { name: "Gestoppte" }).getAttribute("aria-pressed")]).toEqual([true, "false"]);
+  });
+
+  it("opens the network a focused container joins only after the topology arrives late", async () => {
+    const adapter = createDemoAdapter();
+    await adapter.disconnectNetwork({ networkId: "n-boreal-bridge", containerId: "c-whoami-test" });
+    let client: QueryClient | undefined;
+    const Probe = () => { client = useQueryClient(); return null; };
+    const { router } = renderRoutes([{ path: "/networks", element: <><Probe /><NetworksPage /></> }], ["/networks?host=boreal"], adapter);
+    await waitFor(() => node("n-boreal-bridge"));
+    await userEvent.click(screen.getByRole("button", { name: "Alle zuklappen" }));
+    await act(async () => { await router.navigate("/networks?host=boreal&node=c-whoami-test"); });
+    // Without a network the focused container sits in its own lane.
+    await waitFor(() => expect(drawn("c-whoami-test")).toBe(true));
+    await adapter.connectNetwork({ networkId: "n-boreal-bridge", containerId: "c-whoami-test" });
+    await act(async () => { await client!.invalidateQueries({ queryKey: ["topology"] }); });
+    // The refetch has landed once the isolated lane is gone; the container must then sit in its opened network.
+    await waitFor(() => expect(drawn("lane-isolated")).toBe(false));
+    expect(drawn("c-whoami-test")).toBe(true);
   });
 });
 
