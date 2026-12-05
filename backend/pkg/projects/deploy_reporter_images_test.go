@@ -248,3 +248,25 @@ func TestImageOutcomeUpdatePinPull(t *testing.T) {
 		}
 	}
 }
+
+// Two different pins never share an outcome: each pull's trailer credits only its own service.
+func TestImageOutcomeDistinctPins(t *testing.T) {
+	pinA := "example/app@sha256:" + strings.Repeat("a", 64)
+	pinB := "example/app@sha256:" + strings.Repeat("b", 64)
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	r.ConfigureProject(stageProject())
+	r.BindImage("app", pinA)
+	r.BindImage("worker", pinB)
+	for pin, trailer := range map[string]string{pinA: "Image is up to date for ", pinB: "Downloaded newer image for "} {
+		require.NoError(t, r.ObservePrimaryImagePull(pin, func() error {
+			r.ObservePull(pin, []byte(`{"status":"Status: `+trailer+pin+`"}`))
+			return nil
+		}))
+	}
+	r.ImageOutcome("worker", pinA, DeployImagePresent)
+	r.Flush(true)
+	rows := serviceRows(t, patch)
+	require.Equal(t, "current", rows["app"]["image"])
+	require.Equal(t, "pulled", rows["worker"]["image"])
+}

@@ -6,7 +6,8 @@
 
 // Names that mark the following value as a credential (header, key=value, JSON key or CLI flag).
 const KEY = "[\\w-]*(?:token|passw(?:or)?d|pwd|secret|api[-_]?key|access[-_]?key|auth)[\\w-]*";
-const VALUE = "(?:\"[^\"]*\"|'[^']*'|[^\\s&;,}]+)";
+// Quoted values may contain escaped quotes; the alternatives are linear, so no backtracking blow-up.
+const VALUE = "(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^\\s&;,}]+)";
 
 /** Redact before collapsing/truncating, so a cut never exposes part of a secret. */
 export function safeProbeOutput(output: string): string {
@@ -15,6 +16,6 @@ export function safeProbeOutput(output: string): string {
     .replace(/(Authorization\s*:\s*)[^\r\n]*/gi, "$1•••")
     .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, "$1 •••")
     .replace(new RegExp(`(["']?${KEY}["']?\\s*[:=]\\s*)${VALUE}`, "gi"), "$1•••")
-    .replace(new RegExp(`(\\s--?${KEY}\\s+)${VALUE}`, "gi"), "$1•••")
+    .replace(new RegExp(`((?:^|\\s)--?${KEY}\\s+)${VALUE}`, "gi"), "$1•••")
     .replace(/\s+/g, " ").trim();
 }

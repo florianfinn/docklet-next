@@ -122,7 +122,9 @@ remain unchanged. Direct and Edge relay the additive metadata unchanged.
 Every reader sees the service and reason in the row and error box. Timeout reads
 "Not healthy in time", never "Unhealthy"; a row with the optional `oneShot` key
 (another service waits for it to complete) reads "Not completed in time" (#782).
-A truncated row list keeps every failing service. Unknown failure/exit-code values hide
+A truncated row list (64 rows) lists failing services first; when failures alone
+fill it, the error box adds that more services may have failed. No overflow count
+is sent. Unknown failure/exit-code values hide
 the entire projection; missing keys preserve old-producer rendering. Health keeps
 its fifth logical segment, marked failed when a failure reason exists.
 
@@ -194,7 +196,8 @@ without it. No baseline is captured: stack updates refuse with
 `update.baseline-unavailable` until a verified configuration baseline is saved
 again, and the previous restore point stays. Eligibility is published as
 activity metadata `healthWait.skippable` and cleared on resolution and
-settlement. Only state changes publish; refused requests write nothing.
+settlement. Only state changes publish; refused requests write nothing, except
+`finished`, which clears a control a probe failure left published.
 
 Remote. Contract 30 adds the agent route and the Edge command
 `runtime.skip_health_wait`. The hub sends the control only on a connection

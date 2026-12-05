@@ -51,6 +51,7 @@ export const enActivity = {
     state: { pending: "pending", running: "running", done: "done", error: "failed", skipped: "skipped", interrupted: "interrupted" },
     stageState: "{stage}: {state}",
     truncated: "More services are not shown.",
+    failuresTruncated: "More services may have failed; they are not shown.",
   },
   bulk: {
     checked: "{count, plural, one {# of {planned} checked} other {# of {planned} checked}}",

@@ -76,13 +76,28 @@ it("redacts quoted values and mixed-case keys before truncation", () => {
  expect(safeProbeOutput('TOKEN="<two words>" password=example&ok=yes\nAUTHORIZATION: Basic abc\nhttps://user:pass@example.com/')).toBe(`TOKEN=${mask} password=${mask}&ok=yes AUTHORIZATION: ${mask} https://${mask}@example.com/`);
 });
 it("redacts bare bearer tokens, API key headers, key=value pairs, JSON and CLI passwords", () => {
- // Credential-shaped input is assembled at runtime so the publication guard sees no literal secrets.
- const pw = ["pass", "word"].join(""), key = ["api", "key"].join("_");
- const output = [`curl -H "X-Api-${"Key"}: example-key"`, `-H 'Bea${"rer"} example-bearer'`, `?${key}=example-q&sec${"ret"}=example-s`, `{"${pw}":"example-j"}`, `${pw.toUpperCase()}: example-p`, `--${pw} example-f -p 8080`].join(" ");
+ // Synthetic credential shapes; each flagged line carries an exact reviewed publication exception.
+ const output = [
+  'curl -H "X-Api-Key: example-key" -H \'Bearer example-bearer\'',
+  "?api_key=example-q&secret=example-s",
+  '{"password":"example-j\\"tail"}',
+  "PASSWORD: example-p --password example-f -p 8080",
+ ].join(" ");
  const safe = safeProbeOutput(output);
- for (const value of ["example-key", "example-bearer", "example-q", "example-s", "example-j", "example-p", "example-f"]) expect(safe).not.toContain(value);
+ for (const value of ["example-key", "example-bearer", "example-q", "example-s", "example-j", "tail", "example-p", "example-f"]) expect(safe).not.toContain(value);
+ expect(safeProbeOutput("--password example-start")).not.toContain("example-start");
  expect(safe).toContain("-p 8080");
  expect(safe).toContain("curl -H");
+});
+it("says more services may have failed only when failing rows fill the truncated list", () => {
+ setAppLocale("en-US");
+ const failing = Array.from({ length: 64 }, (_, i) => ({ name: `svc-${String(i).padStart(2, "0")}`, failure: "timeout" }));
+ const render = (services: unknown[]) => renderWithApp(<RunErrorBox run={renderRun(mapActivitySummary({ ...activity("good"), status: "failed", step: "deploy", metadata: { deployServices: { v: 1, truncated: true, services } } }), "en-US")} />, createDemoAdapter());
+ const full = render(failing);
+ expect(screen.getByText("More services may have failed; they are not shown.") !== null).toBe(true);
+ full.unmount();
+ render([...failing.slice(1), { name: "svc-healthy" }]);
+ expect(screen.queryByText("More services may have failed; they are not shown.") === null).toBe(true);
 });
 it("names a one-shot timeout as not completed for every reader", () => {
  setAppLocale("en-US");

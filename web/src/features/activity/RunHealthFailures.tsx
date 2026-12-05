@@ -38,12 +38,16 @@ function AdminHealthFailure({ stackId, row }: { stackId: string; row: DeployServ
 
 export function RunHealthFailures({ run }: { run: ActionRun }) {
   const t = useTranslations("activity.serviceStages.summary");
+  const stages = useTranslations("activity.serviceStages");
   const user = useIsUser(), adapter = useAdapter();
-  const rows = deployServicesOf(run)?.services.rows.filter((row) => row.failure);
-  if (!rows?.length) return null;
+  const services = deployServicesOf(run)?.services;
+  const rows = services?.rows.filter((row) => row.failure);
+  if (!services || !rows?.length) return null;
+  // The producer lists failing services first; when they fill the capped list, more may be hidden.
+  const hidden = services.truncated === true && rows.length === services.rows.length;
   const admin = !user && (adapter.kind === "http" || adapter.kind === "demo");
   return <ul className="mt-2 grid gap-2">{rows.map((row) => <li key={row.name}>
     <p>{row.name}: {row.failure === "exited" ? t(row.exitCode === undefined ? "exitedUnknown" : "exited", { code: row.exitCode ?? 0 }) : t(row.failure === "timeout" && row.oneShot ? "notCompleted" : row.failure!)}</p>
     {admin && run.stackId && <AdminHealthFailure stackId={run.stackId} row={row} />}
-  </li>)}</ul>;
+  </li>)}{hidden && <li data-slot="failures-truncated">{stages("failuresTruncated")}</li>}</ul>;
 }

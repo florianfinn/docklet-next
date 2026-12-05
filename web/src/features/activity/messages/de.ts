@@ -52,6 +52,7 @@ export const deActivity: typeof enActivity = {
     state: { pending: "ausstehend", running: "läuft", done: "erledigt", error: "fehlgeschlagen", skipped: "übersprungen", interrupted: "unterbrochen" },
     stageState: "{stage}: {state}",
     truncated: "Weitere Dienste werden nicht angezeigt.",
+    failuresTruncated: "Weitere Dienste sind möglicherweise fehlgeschlagen; sie werden nicht angezeigt.",
   },
   bulk: {
     checked: "{count, plural, one {# von {planned} geprüft} other {# von {planned} geprüft}}",

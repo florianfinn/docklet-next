@@ -116,8 +116,9 @@ func (h *HealthWaitSkip) Request() string {
 	}
 	cancel, changed := h.cancel, h.state != before
 	h.mu.Unlock()
-	// Refusals change nothing, so they publish nothing.
-	if changed {
+	// Refusals change nothing and publish nothing, except finished: a probe failure decides without
+	// publishing, so that answer clears a control that is still shown.
+	if changed || reason == "finished" {
 		h.notify()
 	}
 	if reason == "accepted" {

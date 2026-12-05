@@ -119,6 +119,17 @@ func TestDeployServiceRowsBoundsAndRebinding(t *testing.T) {
 	require.Contains(t, names, "svc-68", "a failing service beyond the cap stays visible")
 	require.True(t, slices.IsSorted(names), "rows stay ordered by name")
 	require.Equal(t, "unhealthy", serviceRows(t, patch)["svc-68"]["failure"])
+	for i := range 70 {
+		r.ObserveUpFailure(fmt.Errorf("container example-svc-%02d-1 is unhealthy", i))
+	}
+	r.Flush(true)
+	result = patch["deployServices"].(map[string]any)
+	rows = result["services"].([]map[string]any)
+	require.Len(t, rows, deployServiceRowLimit, "failures alone fill the cap; the error box notes more may be hidden")
+	require.Equal(t, true, result["truncated"])
+	for _, row := range rows {
+		require.Equal(t, "unhealthy", row["failure"])
+	}
 	r.failures = nil
 
 	project := stageProject()
