@@ -6,7 +6,7 @@ import type { Host } from "@/domain/model";
 import { useFitView } from "@/shared/hooks/use-fit-view";
 import type { FitView } from "@/shared/lib/fit-view";
 import type { SortDir, SortState } from "@/shared/lib/table-sort";
-import { BLOCK_GAP, blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
+import { blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
 import { Button } from "@/shared/ui/button";
 
 import { CardSortBar, OverviewView, type OverviewColumn, type TableView } from "./overview/overview-table";
@@ -189,30 +189,47 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: strin
     const grid = ref.current;
     if (!grid) return;
     const items = [...grid.children] as HTMLElement[];
-    const reset = () => {
-      grid.style.height = "";
+    const resetItems = () => {
       for (const el of items) el.style.position = el.style.width = el.style.left = el.style.top = "";
+      return null;
     };
-    const apply = () => {
-      const width = grid.clientWidth;
-      if (!width || !items.length) return reset();
+    // Places the blocks and returns the grid height, or null for the plain stack.
+    const place = (): number | null => {
+      // Fractional width: clientWidth rounds, which could widen a capped column by a fraction of a pixel.
+      const width = grid.getBoundingClientRect().width;
+      if (!width || !items.length) return resetItems();
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max);
-      const column = (width - (n - 1) * BLOCK_GAP) / n;
+      // The computed gap-4 follows density and root font size like the width cap (blockMaxWidth).
+      const gap = parseFloat(getComputedStyle(grid).rowGap) || rem;
+      const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max, gap);
+      const column = (width - (n - 1) * gap) / n;
       for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
       const heights = items.map((el) => el.getBoundingClientRect().height);
-      if (heights.some((h) => h <= 0)) return reset();
-      const { places, height } = packBlocks(heights, n);
-      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + BLOCK_GAP)}px`, top: `${top}px` }));
-      grid.style.height = `${height}px`;
+      if (heights.some((h) => h <= 0)) return resetItems();
+      const { places, height } = packBlocks(heights, n, gap);
+      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + gap)}px`, top: `${top}px` }));
+      return height;
     };
-    apply();
+    const size = (height: number | null) => {
+      grid.style.height = height === null ? "" : `${height}px`;
+    };
+    const reset = () => {
+      size(null);
+      resetItems();
+    };
+    size(place());
     if (typeof ResizeObserver === "undefined") return reset;
-    // Applied in the next frame: resizing the grid inside the callback would be an undeliverable ResizeObserver loop.
+    // Blocks move inside the callback, before paint, so a growing block never
+    // overlaps its neighbour. The grid's own height follows in the next frame:
+    // resizing the observed grid inside the callback would be an undeliverable
+    // ResizeObserver loop. Pinning its current height first keeps the blocks'
+    // switch to absolute positions from resizing it in between.
     let frame = 0;
     const ro = new ResizeObserver(() => {
+      if (!grid.style.height) grid.style.height = `${grid.getBoundingClientRect().height}px`;
+      const height = place();
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(apply);
+      frame = requestAnimationFrame(() => size(height));
     });
     ro.observe(grid);
     for (const el of items) ro.observe(el, { box: "border-box" });

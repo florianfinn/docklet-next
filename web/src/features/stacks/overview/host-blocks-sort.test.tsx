@@ -71,28 +71,44 @@ describe("stack host blocks", () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     const grid = () => document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
-    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["3", "calc(3 * 56rem + 2rem)"]);
+    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["3", "calc(3 * 56rem + 2 * 4 * var(--spacing, 0.25rem))"]);
     await userEvent.click(screen.getByRole("radio", { name: /Advanced/ }));
-    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["2", "calc(2 * 84rem + 1rem)"]);
+    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["2", "calc(2 * 84rem + 1 * 4 * var(--spacing, 0.25rem))"]);
     await userEvent.click(screen.getByRole("radio", { name: /Compact/ }));
     // A search leaves one host block: the grid is one bounded block wide, not the whole row.
     await userEvent.type(screen.getByRole("searchbox", { name: /Stacks/ }), "Media");
-    expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0rem)"]);
+    expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0 * 4 * var(--spacing, 0.25rem))"]);
   });
 
   // Measured blocks are placed absolutely, each below the currently shortest column, all with one column width.
   it("place measured blocks below the shortest column", async () => {
     const heights: Record<string, number> = { atlas: 600, boreal: 500, cedar: 400, delta: 400 };
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const height = heights[this.dataset.hostBlock ?? ""] ?? 40;
-      return { width: 592, height, top: 0, left: 0, right: 592, bottom: height, x: 0, y: 0, toJSON: () => ({}) };
+      const height = heights[this.dataset.hostBlock ?? ""] ?? 40, width = this.dataset.slot === "host-block-grid" ? 1200 : 592;
+      return { width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) };
     });
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
     const place = (id: string) => { const b = document.querySelector<HTMLElement>(`[data-host-block="${id}"]`)!.style; return [b.position, b.width, b.left, b.top].join(" "); };
     expect([place("atlas"), place("boreal"), place("cedar"), place("delta"), grid.style.height]).toEqual(["absolute 592px 0px 0px", "absolute 592px 608px 0px", "absolute 592px 608px 516px", "absolute 592px 0px 616px", "1016px"]);
+  });
+
+  // Issue #781 R4-02: at a 20 px root the gap is 20 px like the width cap's gaps, so a capped column stays at 56rem.
+  it("keep capped columns within the block width at a 20 px root", async () => {
+    document.documentElement.style.fontSize = "20px";
+    try {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const width = this.dataset.slot === "host-block-grid" ? 3 * 1120 + 2 * 20 : 1120;
+        return { width, height: 400, top: 0, left: 0, right: width, bottom: 400, x: 0, y: 0, toJSON: () => ({}) };
+      });
+      renderWithApp(<StacksPage />);
+      await screen.findByRole("link", { name: "Stack Media öffnen" });
+      const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")].map((b) => `${b.style.width} ${b.style.left}`);
+      expect(blocks).toEqual(["1120px 0px", "1120px 1140px", "1120px 2280px", "1120px 0px"]);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
   });
 
   it("stay a plain stack while nothing can be measured", async () => {
@@ -113,7 +129,7 @@ describe("stack host blocks", () => {
 
   it("fit columns to the width, the mode's cap and the number of blocks", () => {
     expect([columnCount(1200, 576, 4, 3), columnCount(2400, 576, 4, 3), columnCount(2400, 576, 2, 3), columnCount(360, 576, 4, 3), columnCount(2400, 576, 9)]).toEqual([2, 3, 2, 1, 4]);
-    expect([blockMaxWidth(5, 3, "56rem"), blockMaxWidth(1, 3, "56rem"), blockMaxWidth(4)]).toEqual(["calc(3 * 56rem + 2rem)", "calc(1 * 56rem + 0rem)", undefined]);
+    expect([blockMaxWidth(5, 3, "56rem"), blockMaxWidth(1, 3, "56rem"), blockMaxWidth(4)]).toEqual(["calc(3 * 56rem + 2 * 4 * var(--spacing, 0.25rem))", "calc(1 * 56rem + 0 * 4 * var(--spacing, 0.25rem))", undefined]);
   });
 });
 

@@ -41,7 +41,7 @@ import { allLabels, DEFAULT_STACK_SORT, filterStacks, sortStacks, stackSortDefau
 import { RuntimeOnlyStackRow } from "./RuntimeOnlyStackRow";
 import { StackRow } from "./StackRow";
 import { StacksToolbar } from "./StacksToolbar";
-import { useAutoUpdateSchedules } from "./use-auto-updates";
+import { useAutoUpdateSchedules } from "@/shared/hooks/use-auto-update-schedules";
 
 export default function StacksPage() {
   const t = useTranslations("stacks");
