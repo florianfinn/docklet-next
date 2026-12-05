@@ -330,7 +330,7 @@
       {"method":"POST","path":"/environments/{id}/images/{imageId}/vulnerabilities/scan","operationId":"scan-image-vulnerabilities","sha256":"eee00cbcfd2baa1ff49878c3fa4e32ea012c64d5c384030c1afdebc17db18092"},
       {"method":"GET","path":"/environments/{id}/images/{imageId}/vulnerabilities/summary","operationId":"get-image-vulnerability-summary","sha256":"4b610815694435425978156597864c174f7a22aadcd4d29c434a4169cbe6b176"},
       {"method":"GET","path":"/environments/{id}/vulnerabilities/advisories/{key}","operationId":"get-vulnerability-advisory","sha256":"941a20c97f3fa0ea74ecf7b093be00d7ad27ae8449a67d23984927c1ca2f8874"},
-      {"method":"GET","path":"/environments/{id}/vulnerabilities/all","operationId":"list-environment-vulnerabilities","sha256":"9ddd290cd41dac04cd7702bdf5ab2622cb2d0864ed9dd89b7b8cf65591451ca9"},
+      {"method":"GET","path":"/environments/{id}/vulnerabilities/all","operationId":"list-environment-vulnerabilities","sha256":"2e8f2f02d22e7ec863a027dcd0eb6747abc1e7973787fae72d1dec87de14ce2f"},
       {"method":"GET","path":"/environments/{id}/vulnerabilities/candidates","operationId":"get-vulnerability-candidates","sha256":"16f9ce25c8b36ed73c10d166d6d4e6deabc7b183fce5966451d845c9d16904f6"},
       {"method":"GET","path":"/environments/{id}/vulnerabilities/candidates/runs/{activityId}","operationId":"get-vulnerability-candidate-run","sha256":"5f05069e4f449dc6df1da2dbc387f47b0dff658a59400f9bc611dd01735464c6"},
       {"method":"POST","path":"/environments/{id}/vulnerabilities/candidates/scan","operationId":"scan-vulnerability-candidates","sha256":"b6ccda78e9fc19e43cbd350cfac207ae8ecf9a337da701d92f5f8007a4445b1f"},

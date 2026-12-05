@@ -502,3 +502,16 @@ Cancelled or failed runs have no outcome warning. Previously recorded baseline
 payloads and restore points remain; the new deployment has no available baseline.
 An external actor replacing a replica between the snapshot and Compose Start's
 own container list is outside the supported wait parity boundary.
+
+## Compact finding list (v30, additive)
+
+`GET /api/environments/{id}/vulnerabilities/all?compact=true` returns the same
+rows, order and pagination without `description` and `references`. Those two
+fields make up most of a row; the advisory read
+(`vulnerabilities/advisories/{key}`) still returns them. The web transport
+always requests the compact form for its full per-host list, which keeps the
+relayed response below `vulnerability.ResponseLimit` (32 MiB). Agents up to
+contract 29 ignore the parameter and send full rows. The minimum agent contract
+remains 18; historical v29 manifest bytes remain frozen.
+The option belongs to the same unreleased v30 surface as the health-wait
+control; agents need no separate negotiation for it.

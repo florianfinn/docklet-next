@@ -125,6 +125,8 @@ func newM27ModuleFixture(t *testing.T, mode string, probe bool, extend ...func(*
 			fingerprint = contract.AgentHubV24Fingerprint
 		case 28:
 			fingerprint = contract.AgentHubV28Fingerprint
+		case 29:
+			fingerprint = contract.AgentHubV29Fingerprint
 		}
 		if x.wrongFingerprint.Load() {
 			fingerprint = "different"

@@ -111,7 +111,7 @@ export function createVulnerabilities(o: Options): Pick<DockletAdapter, "getSecu
     // One capped response avoids page cuts across changing exposure/intelligence scores.
     const findings: Finding[] = [];
     const localIds = new Set(ids);
-    const page = object(await request(`${base}/vulnerabilities/all?limit=-1&sort=vulnerabilityId&order=asc`, "GET", undefined, true, signal, true, "background"));
+    const page = object(await request(`${base}/vulnerabilities/all?limit=-1&sort=vulnerabilityId&order=asc&compact=true`, "GET", undefined, true, signal, true, "background"));
     const data = array(page.data), total = count(object(page.pagination).totalItems);
     if (data.length !== total) invalid();
     for (const raw of data) {

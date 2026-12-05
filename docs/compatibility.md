@@ -3,7 +3,7 @@ Source: docklet-next/issues/363
 Revision: b11b3e70e671dd3c862b966b1d279251842c7319
 Retrieved: 2026-11-09
 License: Apache-2.0
-Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736).
+Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (health-wait skip control, compact vulnerability list).
 -->
 
 # Compatibility
@@ -31,14 +31,14 @@ that external Compose version. Updates require the supported layout described in
 
 | Boundary | This release |
 | --- | --- |
-| Agent contract advertised by hub and agent (`AgentHubVersion`) | `29` |
+| Agent contract advertised by hub and agent (`AgentHubVersion`) | `30` |
 | Minimum accepted agent contract (`MinimumAgentVersion`) | `18` |
 | Edge protocol marker | `edge-protocol/1` |
 | Minimum Edge marker value | `1` |
 
 Contract numbers are wire-contract versions, not product SemVer. Agents with
 contracts older than 18 cannot become compatible hosts; the hub reports
-`update-required` and `agent.update-required`. Contracts 18 to 29 must also have
+`update-required` and `agent.update-required`. Contracts 18 to 30 must also have
 their expected schema fingerprints. Health/version reads and the agent update
 recovery routes remain available with authentication. This is the first release
 compatibility boundary for both Direct and Edge agents.
@@ -157,3 +157,11 @@ The global minimum remains 18 and ordinary reads stay compatible with v29.
 Successful skips carry a warning and skipped health rows through Direct and Edge.
 Acceptance is in memory until settlement; a crash before settlement interrupts
 the run and the hub never replays a skip.
+
+Contract 30 also adds a `compact` option to the full vulnerability list: rows omit
+the advisory description and references, which the advisory detail still
+returns. The security page requests it so that large finding lists stay below
+the hub's response limit for agent replies. Agents up to contract 29 ignore the
+option and send full rows; a host whose full list exceeds the limit keeps
+showing "Scan data unavailable" until its agent is upgraded. The minimum agent
+contract remains 18.
