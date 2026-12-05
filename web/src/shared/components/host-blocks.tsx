@@ -1,12 +1,12 @@
 import { ArrowDownAZ, ArrowUpZA } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { hostTone } from "@/domain/hosts";
 import type { Host } from "@/domain/model";
 import { useFitView } from "@/shared/hooks/use-fit-view";
 import type { FitView } from "@/shared/lib/fit-view";
 import type { SortDir, SortState } from "@/shared/lib/table-sort";
-import { blockColumns } from "@/shared/lib/host-block-grid";
+import { BLOCK_GAP, blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
 import { Button } from "@/shared/ui/button";
 
 import { CardSortBar, OverviewView, type OverviewColumn, type TableView } from "./overview/overview-table";
@@ -74,11 +74,10 @@ interface HostBlocksProps<T, K extends string> {
 }
 
 /**
- * Host blocks in balanced CSS columns without horizontal scrolling. Every
- * column has the same width at a given screen; the number of columns follows
- * the available width and the mode's minimum. Blocks never break across
- * columns and fill them top to bottom in host order, so a short block leaves
- * no gap below it. Each block measures its own table and falls back to the
+ * Host blocks in masonry columns without horizontal scrolling (see
+ * useMasonry). Every column has the same width at a given screen; the number
+ * of columns follows the available width and the mode's minimum. A short
+ * block leaves no gap below it. Each block measures its own table and falls back to the
  * condensed table or cards when its column is too narrow. Filters, sort and
  * selection are the page's own.
  */
@@ -90,6 +89,8 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
     .map((h) => ({ host: h, rows: rows.filter((r) => hostOf(r) === h.id), hidden: hidden.filter((r) => hostOf(r) === h.id) }))
     .filter((b) => !hideEmpty || b.rows.length || b.hidden.length);
   const anyCards = (props.sortBar ?? "top") === "top" && blocks.some((b) => cardBlocks[b.host.id]);
+  const grid = useRef<HTMLDivElement>(null);
+  useMasonry(grid, minWidth, props.maxColumns, blocks.map((b) => b.host.id).join());
   return (
     <div className="flex flex-col gap-2" data-slot="host-blocks" data-live-sort={props.liveSort || undefined}>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -101,12 +102,13 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
         </Button>
       </div>
       <div
+        ref={grid}
         role="region"
         aria-label={labels.region}
         data-slot="host-block-grid"
         data-max-columns={props.maxColumns}
-        className="w-full"
-        style={{ "--hb-min": minWidth, ...blockColumns(blocks.length, props.maxColumns, props.maxBlockWidth) } as React.CSSProperties}
+        className="relative flex w-full flex-col gap-4"
+        style={{ maxWidth: blockMaxWidth(blocks.length, props.maxColumns, props.maxBlockWidth) }}
       >
         {blocks.map(({ host, rows: own, hidden: ownHidden }) => (
           <HostBlock key={host.id} {...props} host={host} rows={own} hiddenRows={ownHidden} onCards={(on) => setCardBlocks((s) => (!!s[host.id] === on ? s : { ...s, [host.id]: on }))} />
@@ -127,7 +129,7 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
       data-glow
       aria-labelledby={`hb-${host.id}`}
       style={{ "--host": host.color } as React.CSSProperties}
-      className="mb-4 min-w-0 break-inside-avoid overflow-clip rounded-2xl border border-(--host)/35 bg-card/60"
+      className="min-w-0 overflow-clip rounded-2xl border border-(--host)/35 bg-card/60"
     >
       <header className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-(--host)/30 bg-(--host)/10 px-3.5 py-2.5">
         <span className="size-2.5 shrink-0 rounded-[3px] bg-(--host)" aria-hidden />
@@ -173,4 +175,51 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
       {hiddenRows.length > 0 && p.renderHidden && <div className="pb-1.5">{p.renderHidden(host, hiddenRows)}</div>}
     </section>
   );
+}
+
+/**
+ * Masonry layout: every block gets the same column width, is measured and is
+ * placed absolutely by packBlocks. A block's height depends only on that
+ * width, never on its column, so placement cannot feed back into heights; no
+ * grid tracks are involved. Without a measurable width or height (first
+ * paint, tests) the blocks stay a plain vertical stack.
+ */
+function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: string, max: number | undefined, blockKey: string) {
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid) return;
+    const items = [...grid.children] as HTMLElement[];
+    const reset = () => {
+      grid.style.height = "";
+      for (const el of items) el.style.position = el.style.width = el.style.left = el.style.top = "";
+    };
+    const apply = () => {
+      const width = grid.clientWidth;
+      if (!width || !items.length) return reset();
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max);
+      const column = (width - (n - 1) * BLOCK_GAP) / n;
+      for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
+      const heights = items.map((el) => el.getBoundingClientRect().height);
+      if (heights.some((h) => h <= 0)) return reset();
+      const { places, height } = packBlocks(heights, n);
+      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + BLOCK_GAP)}px`, top: `${top}px` }));
+      grid.style.height = `${height}px`;
+    };
+    apply();
+    if (typeof ResizeObserver === "undefined") return reset;
+    // Applied in the next frame: resizing the grid inside the callback would be an undeliverable ResizeObserver loop.
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(apply);
+    });
+    ro.observe(grid);
+    for (const el of items) ro.observe(el, { box: "border-box" });
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      reset();
+    };
+  }, [ref, minWidth, max, blockKey]);
 }

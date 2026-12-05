@@ -8,7 +8,7 @@ import { preferencesStore } from "@/shared/preferences/preferences-store";
 import { catalogs } from "@/app/i18n/catalog";
 import { renderWithApp } from "@/test/render";
 
-import { blockColumns } from "@/shared/lib/host-block-grid";
+import { blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
 
 import StacksPage from "./StacksPage";
 
@@ -71,28 +71,49 @@ describe("stack host blocks", () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     const grid = () => document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
-    expect([grid().dataset.maxColumns, grid().style.columns, grid().style.maxWidth]).toEqual(["3", "var(--hb-min) 3", "calc(3 * 56rem + 2rem)"]);
+    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["3", "calc(3 * 56rem + 2rem)"]);
     await userEvent.click(screen.getByRole("radio", { name: /Advanced/ }));
-    expect([grid().dataset.maxColumns, grid().style.columns, grid().style.maxWidth]).toEqual(["2", "var(--hb-min) 2", "calc(2 * 84rem + 1rem)"]);
+    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["2", "calc(2 * 84rem + 1rem)"]);
     await userEvent.click(screen.getByRole("radio", { name: /Compact/ }));
     // A search leaves one host block: the grid is one bounded block wide, not the whole row.
     await userEvent.type(screen.getByRole("searchbox", { name: /Stacks/ }), "Media");
     expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0rem)"]);
   });
 
-  // Balanced CSS columns pack blocks without gaps below short ones and without grid tracks to run out of.
-  it("lay blocks out in balanced columns that never split a block", async () => {
+  // Measured blocks are placed absolutely, each below the currently shortest column, all with one column width.
+  it("place measured blocks below the shortest column", async () => {
+    const heights: Record<string, number> = { atlas: 600, boreal: 500, cedar: 400, delta: 400 };
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = heights[this.dataset.hostBlock ?? ""] ?? 40;
+      return { width: 592, height, top: 0, left: 0, right: 592, bottom: height, x: 0, y: 0, toJSON: () => ({}) };
+    });
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
-    const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
-    expect([grid.style.display, grid.style.columns, grid.style.columnGap, blocks.every((b) => b.classList.contains("break-inside-avoid"))]).toEqual(["", "var(--hb-min) 3", "1rem", true]);
+    const place = (id: string) => { const b = document.querySelector<HTMLElement>(`[data-host-block="${id}"]`)!.style; return [b.position, b.width, b.left, b.top].join(" "); };
+    expect([place("atlas"), place("boreal"), place("cedar"), place("delta"), grid.style.height]).toEqual(["absolute 592px 0px 0px", "absolute 592px 608px 0px", "absolute 592px 608px 516px", "absolute 592px 0px 616px", "1016px"]);
   });
 
-  it("cap the columns by the mode and the number of blocks", () => {
-    expect(blockColumns(5, 3, "56rem")).toEqual({ columns: "var(--hb-min) 3", columnGap: "1rem", maxWidth: "calc(3 * 56rem + 2rem)" });
-    expect(blockColumns(2, 3, "56rem")).toEqual({ columns: "var(--hb-min) 2", columnGap: "1rem", maxWidth: "calc(2 * 56rem + 1rem)" });
-    expect(blockColumns(4)).toEqual({ columns: "var(--hb-min) 4", columnGap: "1rem", maxWidth: undefined });
+  it("stay a plain stack while nothing can be measured", async () => {
+    renderWithApp(<StacksPage />);
+    await screen.findByRole("link", { name: "Stack Media öffnen" });
+    expect([...document.querySelectorAll<HTMLElement>("[data-host-block]")].every((b) => b.style.position === "" && b.style.top === "")).toBe(true);
+  });
+
+  it("pack each block below the shortest column in host order", () => {
+    // Report: Ionos (short) and Local Docker side by side; Unraid belongs below Ionos, not below the taller block.
+    expect(packBlocks([500, 1000, 1100], 2)).toEqual({ places: [{ column: 0, top: 0 }, { column: 1, top: 0 }, { column: 0, top: 516 }], height: 1616 });
+    // Review R3 probe: 600/500/400/400 px in two columns fit in 1,016 px (balanced CSS columns needed 1,114 px).
+    expect(packBlocks([600, 500, 400, 400], 2).height).toBe(1016);
+    // Row by row would put the last block below the tall one (1,116 px); the shortest column keeps 1,000 px.
+    expect(packBlocks([100, 1000, 100, 100], 2)).toEqual({ places: [{ column: 0, top: 0 }, { column: 1, top: 0 }, { column: 0, top: 116 }, { column: 0, top: 232 }], height: 1000 });
+    expect(packBlocks([], 3)).toEqual({ places: [], height: 0 });
+  });
+
+  it("fit columns to the width, the mode's cap and the number of blocks", () => {
+    expect([columnCount(1200, 576, 4, 3), columnCount(2400, 576, 4, 3), columnCount(2400, 576, 2, 3), columnCount(360, 576, 4, 3), columnCount(2400, 576, 9)]).toEqual([2, 3, 2, 1, 4]);
+    expect([blockMaxWidth(5, 3, "56rem"), blockMaxWidth(1, 3, "56rem"), blockMaxWidth(4)]).toEqual(["calc(3 * 56rem + 2rem)", "calc(1 * 56rem + 0rem)", undefined]);
   });
 });
 

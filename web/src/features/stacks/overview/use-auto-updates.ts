@@ -15,7 +15,7 @@ import { windowSchedule } from "@/domain/stack-updates";
 
 /**
  * Scheduled auto-update windows by stack id. The hub keeps stack policies apart
- * from the inventory, so each online host's policy list is read once; without
+ * from the inventory, so each online host has one policy list query; without
  * the grant a host contributes none. A failed read shows no badges rather than
  * retained ones, and a policy whose target is gone never counts. The demo keeps
  * the policy on the stack. Policy saves refresh it through the "stacks" topic.
