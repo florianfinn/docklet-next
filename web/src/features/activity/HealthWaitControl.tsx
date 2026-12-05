@@ -25,7 +25,8 @@ export function HealthWaitControl({ run, pending }: { run: ActionRun; pending: b
   const host = hosts.data?.find((row) => row.id === run.hostId);
   const version = host?.componentVersion?.agentContractVersion;
   const oldAgent = run.hostId !== "0" && version !== undefined && version < 30;
-  const waiting = deployServicesOf(run)?.services.rows.some((row) => row.health === "running");
+  // Only plain deploy/redeploy runs can skip; an update's health wait never offers the control.
+  const waiting = (run.kind === "deploy" || run.kind === "redeploy") && deployServicesOf(run)?.services.rows.some((row) => row.health === "running");
   const eligible = active && evidence?.canCancel && (evidence.healthWaitSkippable || oldAgent && waiting);
   const unavailable = oldAgent || !adapter.skipRuntimeHealthWait;
   const send = async () => {

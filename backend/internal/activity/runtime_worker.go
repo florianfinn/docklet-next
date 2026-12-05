@@ -118,7 +118,7 @@ func (s *RuntimeService) runLocalInternal(owner *runtimeOwnerInternal) {
 				execution, finishProgress = s.deployReporter(execution, command.ProposedRunID, true)
 				reporter := projects.DeployReporterFromContext(execution)
 				var handle *projects.HealthWaitSkip
-				handle = projects.NewHealthWaitSkip(owner.ctx, func() { reporter.HealthWaitState(handle.Eligible(), handle.Skipped()) })
+				handle = projects.NewHealthWaitSkip(owner.ctx, func() { reporter.HealthWaitState(handle.Eligible(), handle.Skipped(), handle.Pending()) })
 				s.activity.runningMu.Lock()
 				owner.healthWait = handle
 				s.activity.runningMu.Unlock()

@@ -142,10 +142,45 @@ Missing containers/probes leave the reason and link available.
 
 ## Continue without the final health wait (#765)
 
-Decided at kickoff: a running deploy or redeploy offers a control to continue
-without waiting for health (hub-local, Direct and Edge; agent-hub contract
-v30, older agents report the control as unavailable). The run then succeeds
-with a warning naming the observed unhealthy services; the previous recorded
-baseline and restore point stay and the new deployment gets no available
-baseline. Updates, restores, recovery and the observed-update window keep their
-health wait. The state machine gets its own design review before code.
+A running plain deploy or redeploy offers "Continue without waiting for health"
+(hub-local, Direct and Edge). Updates, restores, recovery, observed updates,
+service updates, the proxy resolver and self-update keep Compose's own wait:
+only the runtime worker's deploy and redeploy branches attach a skip handle,
+and `ComposeUp` without a handle is unchanged (`Up` with `Wait=true`).
+
+Mechanism. With a handle, `ComposeUp` runs `Create`, lists the project
+containers exactly as Compose's `start` does, runs `Start` with `Wait=false`
+and then a port of Compose v5.6.0's project-wide final wait
+(`compose_final_wait.go`): per-service goroutines, latched conditions, the same
+error texts and events, pinned by tests against the SDK's own wait. `Start`
+returning is the barrier: every `depends_on` wait has passed, so a skip can
+never cut the dependency traversal short. A container that turns `unhealthy`
+fails the wait at once, as in Compose, so a skip is possible while services are
+still `starting`, not yet running, or not yet verified.
+
+Decision. The wait has a small first-wins state machine. It opens only after
+the baseline invalidation committed and the final wait finished its setup. A
+skip request in that window, before the wait deadline and without a
+cancellation, resolves it as skipped; a probe result that resolved first wins.
+Acceptance is in memory: an executor that dies before settlement leaves an
+interrupted run, and the durable record is the successful settlement with its
+warning. At acceptance the handle freezes three service lists — observed
+`starting`, not running or not completed, not yet verified — and the deploy
+rows follow the same decision: services in those lists read `skipped`, the
+others `done`, and later final-wait events are ignored.
+
+Settlement. A skipped deploy settles `success` with the warning
+`deploy.health-wait-skipped` (lists capped at 32 names each), written only in
+the successful settlement; cancellation and later failures settle as before
+without it. No baseline is captured: stack updates refuse with
+`update.baseline-unavailable` until a verified configuration baseline is saved
+again, and the previous restore point stays. Eligibility is published as
+activity metadata `healthWait.skippable` and cleared on resolution and
+settlement.
+
+Remote. Contract 30 adds the agent route and the Edge command
+`runtime.skip_health_wait`. The hub sends the control only on a connection
+whose admitted session reported contract 30 or later; otherwise it refuses
+`unsupported-agent` without traffic. Typed refusals: `not-waiting`,
+`finished`, `cancelled`, `already-requested`, `unsupported-run`,
+`unsupported-agent`.

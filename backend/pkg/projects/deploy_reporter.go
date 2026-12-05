@@ -42,6 +42,7 @@ type DeployReporter struct {
 	activitySeen       bool
 	healthWaitSeen     bool
 	healthWaitEligible bool
+	healthFrozen       bool
 	builds             map[string]string
 	pullSent           bool
 	prepared           bool

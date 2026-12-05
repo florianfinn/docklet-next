@@ -132,11 +132,12 @@ func TestHealthWaitSkipMetadataAndRows(t *testing.T) {
 	reporter.Phase("deploy")
 	reporter.On(api.Resource{ID: "Container example-app-1", Status: api.Working, Text: api.StatusWaiting})
 	var h *HealthWaitSkip
-	h = NewHealthWaitSkip(t.Context(), func() { reporter.HealthWaitState(h.Eligible(), h.Skipped()) })
+	h = NewHealthWaitSkip(t.Context(), func() { reporter.HealthWaitState(h.Eligible(), h.Skipped(), h.Pending()) })
 	h.begin(t.Context())
 	defer h.cancel(nil)
 	h.ConfirmInvalidated()
 	require.Nil(t, patch["healthWait"])
+	h.expect("app-1", "app")
 	h.ready()
 	require.Equal(t, map[string]any{"skippable": true}, patch["healthWait"])
 	require.Equal(t, "accepted", h.Request())
@@ -145,4 +146,49 @@ func TestHealthWaitSkipMetadataAndRows(t *testing.T) {
 	reporter.On(api.Resource{ID: "Container example-app-1", Status: api.Error, Text: api.StatusError})
 	reporter.Flush(true)
 	require.Equal(t, "skipped", serviceRows(t, patch)["app"]["health"], "late cancellation events do not rewrite accepted rows")
+}
+
+// The decision freezes rows and warning together: a final-wait event that lands between the accepted
+// request and the reporter's freeze cannot turn a pending service into done or error.
+func TestHealthWaitSkipRowsFollowTheDecision(t *testing.T) {
+	for _, late := range []api.Resource{
+		{ID: "Container example-app-1", Status: api.Done, Text: api.StatusHealthy},
+		{ID: "Container example-app-1", Status: api.Error, Text: api.StatusError},
+	} {
+		t.Run(late.Text, func(t *testing.T) {
+			var patch map[string]any
+			reporter := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+			project := waitProject(finalWaitCase{replicas: []waitReplica{{service: "app"}, {service: "db"}}})
+			reporter.ConfigureProject(project)
+			reporter.Phase("deploy")
+			for _, id := range []string{"Container example-app-1", "Container example-db-1"} {
+				reporter.On(api.Resource{ID: id, Status: api.Working, Text: api.StatusWaiting})
+			}
+			var h *HealthWaitSkip
+			h = NewHealthWaitSkip(t.Context(), func() {
+				if h.Skipped() {
+					// The in-flight probe answers after the decision, before the freeze.
+					reporter.On(late)
+				}
+				reporter.HealthWaitState(h.Eligible(), h.Skipped(), h.Pending())
+			})
+			h.begin(t.Context())
+			defer h.cancel(nil)
+			h.ConfirmInvalidated()
+			h.ready()
+			h.expect("app-1", "app")
+			h.expect("db-1", "db")
+			h.observe("db-1", &container.State{Status: container.StateRunning}, false)
+			reporter.On(api.Resource{ID: "Container example-db-1", Status: api.Done, Text: api.StatusHealthy})
+			require.Equal(t, "accepted", h.Request())
+			require.Equal(t, []string{"app"}, h.Params()["awaitingVerification"])
+			rows := serviceRows(t, patch)
+			require.Equal(t, "skipped", rows["app"]["health"])
+			require.Equal(t, "done", rows["db"]["health"])
+			before := serviceRows(t, patch)
+			reporter.On(api.Resource{ID: "Container example-db-1", Status: api.Error, Text: api.StatusError}, api.Resource{ID: "Container example-app-1", Status: api.Working, Text: api.StatusWaiting})
+			reporter.Flush(true)
+			require.Equal(t, before, serviceRows(t, patch), "results after the decision no longer count")
+		})
+	}
 }

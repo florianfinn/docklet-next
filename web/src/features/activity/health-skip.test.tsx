@@ -17,24 +17,25 @@ import { envelope, response, RUN_ID, runtimeDetail, runtimeFixture, snapshot } f
 import { RuntimeControls } from "./RuntimeControls";
 import { ServiceProgress } from "./ServiceProgress";
 import { parseDeployServices } from "./deploy-services";
+import { queryKeys } from "@/data/query-keys";
 import { healthSkipLists } from "./health-skip-lists.fixture";
 import { healthSkipFixture as fixture } from "./health-skip.fixture";
 
 const clients: QueryClient[] = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()); vi.restoreAllMocks(); });
-function mount({ locale = "en-US", terminal = false, eligible = true, canCancel = true, version = 30, host = "0" } : { locale?: "en-US" | "de"; terminal?: boolean; eligible?: boolean; canCancel?: boolean; version?: number; host?: string } = {}) {
+function mount({ locale = "en-US", terminal = false, eligible = true, canCancel = true, version = 30, host = "0", type = "project_deploy" } : { locale?: "en-US" | "de"; terminal?: boolean; eligible?: boolean; canCancel?: boolean; version?: number; host?: string; type?: string } = {}) {
   const f = runtimeFixture();
   const metadata = structuredClone(terminal ? fixture.settled : fixture.waiting) as Record<string, unknown>;
   if (!eligible) delete metadata.healthWait;
   if (terminal) metadata.healthWait = { skippable: true };
-  const dto = snapshot(host, { type: "project_deploy", status: terminal ? "success" : "running", outcomeState: "known", metadata });
+  const dto = snapshot(host, { type, status: terminal ? "success" : "running", outcomeState: "known", metadata });
   const detail = runtimeDetail(dto, { messages: terminal ? [{ ...fixture.warning, payload: healthSkipLists, id: "example", activityId: RUN_ID, message: "Health wait skipped", timestamp: "2026-12-04T00:00:00Z" }] as never : [] });
   const run = renderRun(mapRuntime(dto, host, RUN_ID, detail, { canCancel }), locale);
   const skip = vi.fn(async () => ({ result: "accepted" as const }));
   const adapter = { ...f.adapter, skipRuntimeHealthWait: skip, listHosts: async () => [{ id: host, componentVersion: { agentContractVersion: version } }] as never };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
   const view = render(<AdapterContext.Provider value={adapter}><QueryClientProvider client={client}><IntlProvider locale={locale} messages={catalogs[locale]}><RuntimeControls run={run} /><ServiceProgress run={run} /></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
-  return { ...view, skip, run };
+  return { ...view, skip, run, client };
 }
 it.each(["en-US", "de"] as const)("%s producer waiting eligibility opens a confirmation with all K-2 consequences", async (locale) => {
   const f = mount({ locale });
@@ -65,6 +66,13 @@ it("an old agent with a running health row offers only a disabled explanation", 
   const text = catalogs["en-US"].activity.healthSkip;
   await screen.findByText(text.unsupportedAgent);
   expect(screen.getByRole("button", { name: text.continue }).hasAttribute("disabled")).toBe(true);
+});
+it("an old agent's update run with a running health row shows no skip control", async () => {
+  const f = mount({ eligible: false, host: "edge", version: 29, type: "project_update" });
+  // The host's agent version is the evidence the fallback reads; wait until it answered.
+  await waitFor(() => expect(f.client.getQueryState(queryKeys.hosts)?.status).toBe("success"));
+  await screen.findByText(catalogs["en-US"].activity.serviceStages.summary.waiting);
+  expect(screen.queryByRole("button", { name: catalogs["en-US"].activity.healthSkip.continue }) === null).toBe(true);
 });
 it.each(["en-US", "de"] as const)("%s renders every typed refusal inline", async (locale) => {
   const text = catalogs[locale].activity.healthSkip;

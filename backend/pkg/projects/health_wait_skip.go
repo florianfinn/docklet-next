@@ -32,6 +32,7 @@ type HealthWaitSkip struct {
 	state              string
 	observations       map[string]healthWaitObservation
 	frozen             map[string]any
+	pending            []string
 	changed            func()
 }
 type healthWaitObservation struct{ service, category string }
@@ -102,7 +103,7 @@ func (h *HealthWaitSkip) Request() string {
 		reason = "finished"
 	case h.state == "waiting":
 		h.state = "skipped"
-		h.frozen = h.lists()
+		h.frozen, h.pending = h.lists(), h.unverified()
 		reason = "accepted"
 	}
 	cancel := h.cancel
@@ -134,6 +135,24 @@ func (h *HealthWaitSkip) Skipped() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.state == "skipped"
+}
+
+// Pending names every service not verified at acceptance (uncapped, unlike the warning lists); the
+// reporter derives the frozen health rows from it, so rows and warning come from one decision.
+func (h *HealthWaitSkip) Pending() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.pending)
+}
+func (h *HealthWaitSkip) unverified() []string {
+	names := []string{}
+	for _, o := range h.observations {
+		if o.category != "" && !slices.Contains(names, o.service) {
+			names = append(names, o.service)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 func (h *HealthWaitSkip) Params() map[string]any {
 	h.mu.Lock()

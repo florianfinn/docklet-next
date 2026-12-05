@@ -110,6 +110,10 @@ func (r *DeployReporter) observeStage(event api.Resource) {
 	if stages.health == "skipped" {
 		return
 	}
+	// After an accepted skip the final wait's results no longer count.
+	if r.healthFrozen && (event.Status == api.Error || event.Text == api.StatusWaiting || event.Text == api.StatusHealthy || event.Text == api.StatusExited) {
+		return
+	}
 	switch {
 	case event.Status == api.Error:
 		switch {
@@ -259,18 +263,25 @@ func deployLayerSum(layers map[string]*deployLayer) (done int, current, total in
 	return done, current, total, known
 }
 
-// HealthWaitState publishes eligibility and freezes only still-waiting health rows.
-func (r *DeployReporter) HealthWaitState(skippable, skipped bool) {
+// HealthWaitState publishes eligibility. On an accepted skip it freezes the health rows from the
+// decision itself: services pending at acceptance read skipped, verified ones done, whatever final-wait
+// event arrived between the decision and this call; later final-wait events are ignored.
+func (r *DeployReporter) HealthWaitState(skippable, skipped bool, pending []string) {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.healthWaitSeen, r.healthWaitEligible = true, skippable
-	if skipped {
-		for _, stages := range r.containers {
-			if stages.health == deployStageRunning {
+	if skipped && !r.healthFrozen {
+		r.healthFrozen = true
+		for id, stages := range r.containers {
+			switch {
+			case stages.health == "":
+			case slices.Contains(pending, r.stageService(id)):
 				stages.health = "skipped"
+			case stages.health == deployStageRunning:
+				stages.health = deployStageDone
 			}
 		}
 	}
