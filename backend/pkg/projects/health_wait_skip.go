@@ -9,11 +9,11 @@ package projects
 import (
 	"context"
 	"errors"
-	"github.com/docker/compose/v5/pkg/api"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/api/types/container"
 )
 
@@ -35,6 +35,8 @@ type HealthWaitSkip struct {
 	frozen             map[string]any
 	pending            []string
 	exited             map[string]bool
+	probeFailed        bool
+	probeErr           error
 	changed            func()
 }
 type healthWaitObservation struct{ service, name, category string }
@@ -205,44 +207,68 @@ func (h *HealthWaitSkip) ConfirmedEvents(events ...api.Resource) {
 	}
 }
 
-// observe records one probe. A definitive failure (exited, unhealthy, non-zero completion) is the
-// wait's genuine result, so it resolves the decision before any later skip request.
+// observe records one probe's category for the skip lists. A successful exit Compose already
+// confirmed stays verified even while a sibling replica is still running.
 func (h *HealthWaitSkip) observe(id string, state *container.State, completed bool) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	o, ok := h.observations[id]
 	if h.state == "skipped" || !ok {
-		h.mu.Unlock()
 		return
 	}
-	failed := false
 	o.category = "notRunningOrCompleted"
 	switch {
+	case h.exited[o.name]:
+		o.category = ""
 	case state == nil:
 	case completed:
-		if state.Status == container.StateExited {
-			o.category, failed = "", state.ExitCode != 0
+		if state.Status == container.StateExited && state.ExitCode == 0 {
+			o.category = ""
 		}
-	case state.Status == container.StateExited:
-		failed = true
-	case state.Status == container.StateRunning && state.Health == nil:
+	case state.Status != container.StateRunning:
+	case state.Health == nil || state.Health.Status == container.Healthy:
 		o.category = ""
-	case state.Status == container.StateRunning && state.Health.Status == container.Healthy:
-		o.category = ""
-	case state.Status == container.StateRunning && state.Health.Status == container.Starting:
+	case state.Health.Status == container.Starting:
 		o.category = "starting"
-	case state.Status == container.StateRunning && state.Health.Status == container.Unhealthy:
-		failed = true
 	}
 	h.observations[id] = o
-	resolved := failed && h.state != "failed" && h.state != "healthy"
-	if resolved {
-		h.state = "failed"
+}
+
+// fail takes the final wait's own terminal probe result: it resolves the decision before any later
+// skip request. It publishes nothing, so metadata latency never delays the probe's return.
+func (h *HealthWaitSkip) fail() {
+	if h == nil {
+		return
 	}
-	h.mu.Unlock()
-	if resolved {
-		h.notify()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.state == "skipped" || h.state == "healthy" {
+		return
+	}
+	h.state, h.probeFailed = "failed", true
+}
+
+// terminal keeps the first service error of a wait the probe decided as failed, so the caller
+// returns it even when reporting it outlasted the deadline.
+func (h *HealthWaitSkip) terminal(err error) {
+	if h == nil || err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.probeFailed && h.probeErr == nil {
+		h.probeErr = err
 	}
 }
+func (h *HealthWaitSkip) terminalError() error {
+	if h == nil {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.probeErr
+}
+
 func (h *HealthWaitSkip) lists() map[string]any {
 	result := map[string]any{}
 	for _, key := range []string{"starting", "notRunningOrCompleted", "awaitingVerification"} {

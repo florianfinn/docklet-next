@@ -10,9 +10,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/api/types/container"
 	"github.com/stretchr/testify/require"
@@ -193,26 +196,64 @@ func TestHealthWaitSkipRowsFollowTheDecision(t *testing.T) {
 	}
 }
 
-// A definitive probe failure is the wait's genuine result: a skip requested afterwards is refused, so
-// the service keeps its failure instead of reading verified or skipped.
+// The final wait's own terminal probe result decides first: a skip requested while the failure is
+// being reported or before settlement is refused, and the wait returns that service error even when reporting it (events
+// or metadata) outlasts the deadline.
 func TestHealthWaitSkipFailedProbeWins(t *testing.T) {
-	for name, probe := range map[string]struct {
-		state     *container.State
-		completed bool
+	completes := func(p *types.Project) {
+		app := p.Services["app"]
+		app.DependsOn = types.DependsOnConfig{"job": {Condition: types.ServiceConditionCompletedSuccessfully, Required: true}}
+		p.Services["app"] = app
+	}
+	for _, tc := range []struct {
+		name      string
+		replicas  []waitReplica
+		configure func(*types.Project)
+		want      string
 	}{
-		"unhealthy":       {&container.State{Status: container.StateRunning, Health: &container.Health{Status: container.Unhealthy}}, false},
-		"exited":          {&container.State{Status: container.StateExited, ExitCode: 0}, false},
-		"oneshot-failure": {&container.State{Status: container.StateExited, ExitCode: 1}, true},
+		{"unhealthy", []waitReplica{{"app", fixedWaitState("running", "unhealthy", 0)}}, nil, "container example-app-1 is unhealthy"},
+		{"paused-unhealthy", []waitReplica{{"app", fixedWaitState("paused", "unhealthy", 0)}}, nil, "container example-app-1 is unhealthy"},
+		{"exited", []waitReplica{{"app", fixedWaitState("exited", "", 0)}}, nil, "container example-app-1 exited (0)"},
+		{"oneshot-failure", []waitReplica{{"app", fixedWaitState("running", "", 0)}, {"job", fixedWaitState("exited", "", 3)}}, completes, `service "job" didn't complete successfully: exit 3`},
 	} {
-		t.Run(name, func(t *testing.T) {
-			h, _ := readySkip(t)
-			h.expect("app-1", "app", "Container example-app-1")
-			h.observe("app-1", probe.state, probe.completed)
-			require.False(t, h.Eligible())
-			require.Equal(t, "finished", h.Request())
-			require.False(t, h.finish(errors.New("container example-app-1 is unhealthy")))
-			require.False(t, h.Skipped())
-		})
+		stalls := []string{"metadata"}
+		if tc.configure != nil {
+			stalls = append(stalls, "events") // only the completion condition reports an error event
+		}
+		for _, stall := range stalls {
+			t.Run(tc.name+"/"+stall, func(t *testing.T) {
+				c := finalWaitDaemon(t, finalWaitCase{replicas: tc.replicas})
+				p := waitProject(finalWaitCase{replicas: tc.replicas, configure: tc.configure})
+				snapshot, err := composeWaitSnapshot(t.Context(), c, "example")
+				require.NoError(t, err)
+				var armed atomic.Bool
+				var h *HealthWaitSkip
+				h = NewHealthWaitSkip(t.Context(), func() {
+					if stall == "metadata" && armed.Load() {
+						time.Sleep(1500 * time.Millisecond)
+					}
+				})
+				ctx := h.begin(t.Context())
+				defer h.cancel(nil)
+				h.ConfirmInvalidated()
+				answer := ""
+				events := &healthSkipProbeEvents{onError: func() {
+					answer = h.Request()
+					if stall == "events" {
+						time.Sleep(1500 * time.Millisecond)
+					}
+				}}
+				err = composeFinalWait(ctx, c, events, p, snapshot, time.Second, h.ready, func() { armed.Store(true) })
+				armed.Store(false)
+				if answer == "" {
+					answer = h.Request() // between the probe's return and settlement
+				}
+				require.ErrorContains(t, err, tc.want)
+				require.Equal(t, "finished", answer)
+				require.False(t, h.finish(err))
+				require.False(t, h.Skipped())
+			})
+		}
 	}
 	h, _ := readySkip(t)
 	h.expect("app-1", "app", "Container example-app-1")
@@ -221,8 +262,24 @@ func TestHealthWaitSkipFailedProbeWins(t *testing.T) {
 	require.Equal(t, []string{"app"}, h.Pending())
 }
 
+type healthSkipProbeEvents struct {
+	finalWaitEvents
+	onError func()
+	once    sync.Once
+}
+
+func (e *healthSkipProbeEvents) On(resources ...api.Resource) {
+	e.finalWaitEvents.On(resources...)
+	for _, r := range resources {
+		if r.Status == api.Error {
+			e.once.Do(e.onError)
+		}
+	}
+}
+
 // A one-shot dependency that Compose confirmed during Start never reaches the final wait's probe; its
-// confirmed exit still counts as verified, before or after the wait registers it.
+// confirmed exit still counts as verified, before or after the wait registers it, and a later probe
+// of a still-running sibling replica does not undo it.
 func TestHealthWaitSkipConfirmedOneShot(t *testing.T) {
 	for _, early := range []bool{true, false} {
 		t.Run(fmt.Sprint("early=", early), func(t *testing.T) {
@@ -234,20 +291,24 @@ func TestHealthWaitSkipConfirmedOneShot(t *testing.T) {
 			h = NewHealthWaitSkip(t.Context(), func() { reporter.HealthWaitState(h.Eligible(), h.Skipped(), h.Pending()) })
 			events := deployEventTee{plain: &discardWaitEvents{}, reporter: reporter, skip: h}
 			exit := api.Resource{ID: "Container example-migrate-1", Status: api.Done, Text: api.StatusExited}
+			sibling := api.Resource{ID: "Container example-migrate-2", Status: api.Done, Text: api.StatusExited}
 			events.On(api.Resource{ID: "Container example-migrate-1", Status: api.Working, Text: api.StatusWaiting})
 			if early {
-				events.On(exit)
+				events.On(exit, sibling)
 			}
 			h.begin(t.Context())
 			defer h.cancel(nil)
 			h.ConfirmInvalidated()
 			h.expect("app-1", "app", "Container example-app-1")
 			h.expect("migrate-1", "migrate", "Container example-migrate-1")
+			h.expect("migrate-2", "migrate", "Container example-migrate-2")
 			events.On(api.Resource{ID: "Container example-app-1", Status: api.Working, Text: api.StatusWaiting})
 			h.ready()
 			if !early {
-				events.On(exit)
+				events.On(exit, sibling)
 			}
+			// Compose confirmed the job when one replica exited; the final wait then probes the other.
+			h.observe("migrate-1", &container.State{Status: container.StateRunning}, true)
 			require.Equal(t, "accepted", h.Request())
 			require.Equal(t, []string{"app"}, h.Pending())
 			require.Equal(t, []string{"app"}, h.Params()["awaitingVerification"])

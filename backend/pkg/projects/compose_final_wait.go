@@ -2,7 +2,7 @@
 // Revision: 8bf24ebb1edd475dd336075458b079b9900313ead67c581586a477cc0bfa4528
 // Retrieved: 2026-12-03
 // License: Apache-2.0
-// Deviations: Standalone final-wait functions with explicit client/event parameters and caller context cancellation hook; required dependencies only; no dry-run branch.
+// Deviations: Standalone final-wait functions with explicit client/event parameters and caller context cancellation hook; health-wait-skip hooks (expected containers, probe observations, terminal probe result kept over the deadline conversion); required dependencies only; no dry-run branch.
 // Additional source hashes: start.go 706af6709fb290bc4d21b2b697c5857d9f7bd18c5f003c050554d542302fc00c;
 // containers.go 80011d29d313e7dcb0c012bc47a4371fb5f57dddd82114aa1c45cc94ea9a9ffb;
 // compose.go 5354bffefc5c10a194954686b0c1237fada721f73736dee0400e5f82933712a9;
@@ -76,6 +76,10 @@ func composeFinalWait(ctx context.Context, apiClient client.APIClient, events ap
 	}
 	ctx = context.WithValue(ctx, finalWaitSetupKey{}, setupFinished)
 	err := composeWaitDependencies(ctx, apiClient, events, project, snapshot)
+	// A terminal probe result keeps its own error even when reporting it outlasted the deadline.
+	if known := HealthWaitSkipFromContext(ctx).terminalError(); err != nil && known != nil {
+		return known
+	}
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("application not healthy after %s", waitTimeout)
 	}
@@ -130,7 +134,8 @@ func composeWaitDependencies(ctx context.Context, apiClient client.APIClient, ev
 	return err
 }
 
-func composeWaitDependency(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, dep, condition string, waitingFor []container.Summary) error {
+func composeWaitDependency(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, dep, condition string, waitingFor []container.Summary) (err error) {
+	defer func() { HealthWaitSkipFromContext(ctx).terminal(err) }()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -215,7 +220,12 @@ func composeShouldWait(serviceName string, dependencyConfig types.ServiceDepende
 	return true, nil
 }
 
-func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, containers []container.Summary, fallbackRunning bool) (bool, error) {
+func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, containers []container.Summary, fallbackRunning bool) (healthy bool, err error) {
+	defer func() {
+		if err != nil && ctx.Err() == nil {
+			HealthWaitSkipFromContext(ctx).fail()
+		}
+	}()
 	for _, ctr := range containers {
 		res, err := apiClient.ContainerInspect(ctx, ctr.ID, client.ContainerInspectOptions{})
 		if err != nil {
@@ -254,7 +264,12 @@ func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, cont
 	return true, nil
 }
 
-func composeServiceCompleted(ctx context.Context, apiClient client.APIClient, containers []container.Summary) (bool, int, error) {
+func composeServiceCompleted(ctx context.Context, apiClient client.APIClient, containers []container.Summary) (done bool, code int, err error) {
+	defer func() {
+		if (err != nil || done && code != 0) && ctx.Err() == nil {
+			HealthWaitSkipFromContext(ctx).fail()
+		}
+	}()
 	for _, ctr := range containers {
 		res, err := apiClient.ContainerInspect(ctx, ctr.ID, client.ContainerInspectOptions{})
 		if err != nil {

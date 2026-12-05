@@ -162,10 +162,13 @@ Decision. The wait has a small first-wins state machine. It opens only after
 the baseline invalidation committed and the final wait finished its setup. A
 skip request in that window, before the wait deadline and without a
 cancellation, resolves it as skipped; a probe result that resolved first wins.
-A definitive probe failure (exited, `unhealthy`, a one-shot with a non-zero
-exit) resolves the wait as failed when it is observed, so a later skip is
-refused. A one-shot dependency whose successful exit Compose confirmed during
-`Start` counts as verified from that event.
+The final wait's own terminal probe result (the service error Compose's wait
+returns, such as exited, `unhealthy` or a one-shot's non-zero exit) resolves
+the decision as failed when the probe returns it, so a later skip is refused,
+and the wait returns that error even when reporting it outlasted the deadline;
+the decision publishes no metadata on that path. A one-shot dependency whose
+successful exit Compose confirmed during `Start` counts as verified from that
+event, also while a sibling replica is still running.
 Acceptance is in memory: an executor that dies before settlement leaves an
 interrupted run, and the durable record is the successful settlement with its
 warning. At acceptance the handle freezes three service lists — observed
