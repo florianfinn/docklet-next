@@ -174,8 +174,9 @@ Acceptance is in memory: an executor that dies before settlement leaves an
 interrupted run, and the durable record is the successful settlement with its
 warning. At acceptance the handle freezes three service lists — observed
 `starting`, not running or not completed, not yet verified — and the deploy
-rows follow the same decision: services in those lists read `skipped`, the
-others `done`, and later final-wait events are ignored. The row decision covers
+rows follow the same decision: services in those lists read `skipped`, every
+other waited service `done` (also when a late error event arrived before the
+freeze), and later final-wait events are ignored. The row decision covers
 every service; only the warning's name lists are capped.
 
 Settlement. A skipped deploy settles `success` with the warning

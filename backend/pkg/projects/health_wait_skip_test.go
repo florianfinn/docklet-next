@@ -152,20 +152,23 @@ func TestHealthWaitSkipMetadataAndRows(t *testing.T) {
 }
 
 // The decision freezes rows and warning together: a final-wait event that lands between the accepted
-// request and the reporter's freeze cannot turn a pending service into done or error.
+// request and the reporter's freeze cannot turn a pending service into done or error, nor a verified
+// one (e.g. a confirmed job whose sibling replica fails late) into error.
 func TestHealthWaitSkipRowsFollowTheDecision(t *testing.T) {
-	for _, late := range []api.Resource{
-		{ID: "Container example-app-1", Status: api.Done, Text: api.StatusHealthy},
-		{ID: "Container example-app-1", Status: api.Error, Text: api.StatusError},
+	for name, late := range map[string]api.Resource{
+		"pending-healthy":  {ID: "Container example-app-1", Status: api.Done, Text: api.StatusHealthy},
+		"pending-error":    {ID: "Container example-app-1", Status: api.Error, Text: api.StatusError},
+		"verified-error":   {ID: "Container example-db-1", Status: api.Error, Text: api.StatusError, Details: `service "db" didn't complete successfully: exit 3`},
+		"verified-waiting": {ID: "Container example-db-1", Status: api.Working, Text: api.StatusWaiting},
 	} {
-		t.Run(late.Text, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			var patch map[string]any
 			reporter := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
 			project := waitProject(finalWaitCase{replicas: []waitReplica{{service: "app"}, {service: "db"}}})
 			reporter.ConfigureProject(project)
 			reporter.Phase("deploy")
 			for _, id := range []string{"Container example-app-1", "Container example-db-1"} {
-				reporter.On(api.Resource{ID: id, Status: api.Working, Text: api.StatusWaiting})
+				reporter.On(api.Resource{ID: id, Status: api.Done, Text: api.StatusStarted}, api.Resource{ID: id, Status: api.Working, Text: api.StatusWaiting})
 			}
 			var h *HealthWaitSkip
 			h = NewHealthWaitSkip(t.Context(), func() {

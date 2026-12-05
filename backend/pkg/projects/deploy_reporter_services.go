@@ -264,8 +264,8 @@ func deployLayerSum(layers map[string]*deployLayer) (done int, current, total in
 }
 
 // HealthWaitState publishes eligibility. On an accepted skip it freezes the health rows from the
-// decision itself: services pending at acceptance read skipped, verified ones done, whatever final-wait
-// event arrived between the decision and this call; later final-wait events are ignored.
+// decision itself: services pending at acceptance read skipped, every other waited service done,
+// whatever final-wait event arrived between the decision and this call; later ones are ignored.
 func (r *DeployReporter) HealthWaitState(skippable, skipped bool, pending []string) {
 	if r == nil {
 		return
@@ -280,7 +280,8 @@ func (r *DeployReporter) HealthWaitState(skippable, skipped bool, pending []stri
 			case stages.health == "":
 			case slices.Contains(pending, r.stageService(id)):
 				stages.health = "skipped"
-			case stages.health == deployStageRunning:
+			default:
+				// Verified by the decision; a failure would have decided it first, so a late error is moot.
 				stages.health = deployStageDone
 			}
 		}
