@@ -17,11 +17,12 @@ M54 (closing #770) covers #764, #765, #766 and #767. It moves the agent-hub cont
   - The runtime detail reports a service `not-created` only when the unscoped Compose container
     list succeeded and holds no container of that service under the loaded name, the stored
     observed name or the stack directory. A failed lookup never yields `not-created`.
-  - The stack page shows the grey "Stopped" badge with "Containers removed", without logs link,
-    restart or header "Shut down" (badge per maintainer decision K-8).
-- **Image outcome per service (#766).** Deploy rows carry `pulled`, `current`, `present`, `never`,
-  `sibling` or `build`, decided by the daemon's final pull status of the service's own primary
-  image. Update pin pulls are not credited yet (#784).
+  - Removed services show the grey "Stopped" badge and "Containers removed", omit the logs link
+    and disable Restart; the header omits "Shut down" when all containers are removed (badge per
+    maintainer decision K-8).
+- **Image outcome per service (#766).** Deploy rows carry `pulled` or `current` from the daemon's
+  final status after a successful pull of the service's own primary image; image preparation
+  supplies `present`, `never`, `sibling` or `build`. Update pin pulls are not credited yet (#784).
 - **Failed service and reason (#764).** A failed Compose wait names the service and reason
   (`unhealthy`, `exited (N)`, "Not healthy in time"). Admins also get a link to the stack's Health
   tab filtered to the service and the last probe line, read live, redacted and capped at 240
@@ -31,8 +32,8 @@ M54 (closing #770) covers #764, #765, #766 and #767. It moves the agent-hub cont
     Docklet runs `Create`, takes Compose's container snapshot, `Start` with `Wait=false` and then a
     port of Compose v5.6.0's final wait, pinned by parity tests against the SDK's own wait.
   - A first-wins state machine opens after the baseline invalidation committed and the wait
-    finished its setup. The final wait's own terminal probe result decides first and is the
-    error returned. Acceptance is in memory (decision K-6).
+    finished its setup. If a terminal probe failure resolves the decision first, the wait
+    returns that error and refuses a later skip. Acceptance is in memory (decision K-6).
   - A skipped deploy settles `success` with the warning `deploy.health-wait-skipped`; rows follow
     the decision. No baseline is captured; the previous restore point stays (decision K-2).
   - Agent route `POST /api/environments/0/runtime-runs/{runId}/skip-health-wait`, Edge command
@@ -63,8 +64,9 @@ Decisions:
   with success plus a warning, previous baseline and restore point stay, no new baseline; K-3
   failure named for all readers, Health link and probe line for admins; K-4 reason per row only,
   summary line as follow-up (#784).
-- Maintainer, mid-run: K-5 #765 stays in M54; K-6 skip acceptance in memory only; K-8 removed
-  containers keep the grey "Stopped" badge with "Containers removed" (red is for crashed or
+- Maintainer, mid-run: K-5 #765 stays in M54; K-6 skip acceptance in memory only; K-7 first
+  selected a "Removed" badge without the extra note and was superseded in the same turn by K-8:
+  removed containers keep the grey "Stopped" badge with "Containers removed" (red is for crashed or
   aborted), so the A1 criterion was corrected without a UI change.
 - Coordinator: M54 merged last after the small PRs of 2026-12-04 (READY/GO).
 
@@ -77,7 +79,7 @@ in Chromium.
 | --- | --- | --- | --- |
 | Candidate | `15e49397` | Not accepted: 12 of 14 PASS | A1 H/E failed only on the old "(not Stopped)" wording, corrected by K-8. |
 | Delta 1 | `fd1b8784` (main up to `16aa2ac9` merged) | Accepted, 14 of 14 | A1 H/E, A2 H, A5a D/E, REG H/D/E rerun. |
-| Delta 2–5 | `e18baf7d`, `40c9f57c`, `b362b42d`, `0da790b5` | Each accepted, 14 of 14 | A5a H and REG H/D/E each; A4 H from delta 3 on. |
+| Delta 2–5 | `e18baf7d`, `40c9f57c`, `b362b42d`, `0da790b5` | Each accepted, 14 of 14 | A5a H and REG H/D/E reran each time; deltas 3–5 also repeated the A4 H admin check, with full role coverage carried from the candidate. |
 | Exact main | `9901ac4f` (tree equal to `0da790b5`) | Accepted | A5a H/E, A4 H (admin), REG H/D/E rerun; other cells covered by the earlier runs. |
 
 Matrix cells:
