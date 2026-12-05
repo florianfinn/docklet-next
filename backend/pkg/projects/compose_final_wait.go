@@ -134,8 +134,10 @@ func composeWaitDependencies(ctx context.Context, apiClient client.APIClient, ev
 	return err
 }
 
-func composeWaitDependency(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, dep, condition string, waitingFor []container.Summary) (err error) {
-	defer func() { HealthWaitSkipFromContext(ctx).terminal(err) }()
+// composeWaitDependency hands a service's terminal result to the skip decision (fail) as soon as it is
+// formed, before any event is reported, so the decision and the returned error are the same result.
+func composeWaitDependency(ctx context.Context, apiClient client.APIClient, events api.EventProcessor, dep, condition string, waitingFor []container.Summary) error {
+	h := HealthWaitSkipFromContext(ctx)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -150,7 +152,7 @@ func composeWaitDependency(ctx context.Context, apiClient client.APIClient, even
 		if condition == types.ServiceConditionCompletedSuccessfully {
 			done, code, err := composeServiceCompleted(ctx, apiClient, waitingFor)
 			if err != nil {
-				return err
+				return h.fail(ctx, err)
 			}
 			if !done {
 				continue
@@ -160,16 +162,18 @@ func composeWaitDependency(ctx context.Context, apiClient client.APIClient, even
 				return nil
 			}
 			msg := fmt.Sprintf("service %q didn't complete successfully: exit %d", dep, code)
+			err = h.fail(ctx, errors.New(msg))
 			composeWaitEvents(events, waitingFor, api.Error, api.StatusError, msg)
-			return errors.New(msg)
+			return err
 		}
 		done, err := composeServiceHealthy(ctx, apiClient, waitingFor, condition == "running_or_healthy")
 		if err != nil {
 			if condition == types.ServiceConditionHealthy {
+				err = h.fail(ctx, fmt.Errorf("dependency failed to start: %w", err))
 				composeWaitEvents(events, waitingFor, api.Error, api.StatusError, fmt.Sprintf("dependency %s failed to start", dep))
-				return fmt.Errorf("dependency failed to start: %w", err)
+				return err
 			}
-			return err
+			return h.fail(ctx, err)
 		}
 		if done {
 			composeWaitEvents(events, waitingFor, api.Done, api.StatusHealthy, "")
@@ -220,12 +224,7 @@ func composeShouldWait(serviceName string, dependencyConfig types.ServiceDepende
 	return true, nil
 }
 
-func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, containers []container.Summary, fallbackRunning bool) (healthy bool, err error) {
-	defer func() {
-		if err != nil && ctx.Err() == nil {
-			HealthWaitSkipFromContext(ctx).fail()
-		}
-	}()
+func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, containers []container.Summary, fallbackRunning bool) (bool, error) {
 	for _, ctr := range containers {
 		res, err := apiClient.ContainerInspect(ctx, ctr.ID, client.ContainerInspectOptions{})
 		if err != nil {
@@ -264,12 +263,7 @@ func composeServiceHealthy(ctx context.Context, apiClient client.APIClient, cont
 	return true, nil
 }
 
-func composeServiceCompleted(ctx context.Context, apiClient client.APIClient, containers []container.Summary) (done bool, code int, err error) {
-	defer func() {
-		if (err != nil || done && code != 0) && ctx.Err() == nil {
-			HealthWaitSkipFromContext(ctx).fail()
-		}
-	}()
+func composeServiceCompleted(ctx context.Context, apiClient client.APIClient, containers []container.Summary) (bool, int, error) {
 	for _, ctr := range containers {
 		res, err := apiClient.ContainerInspect(ctx, ctr.ID, client.ContainerInspectOptions{})
 		if err != nil {

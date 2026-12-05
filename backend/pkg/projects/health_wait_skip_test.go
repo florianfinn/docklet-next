@@ -319,3 +319,27 @@ func TestHealthWaitSkipConfirmedOneShot(t *testing.T) {
 		})
 	}
 }
+
+// The service whose result decided the failure supplies the returned error, even when another service
+// fails later and returns first while the deciding service is still reporting.
+func TestHealthWaitSkipDecidingFailureIsReturned(t *testing.T) {
+	replicas := []waitReplica{{"app", timedWaitHealth(700*time.Millisecond, "unhealthy")}, {"job", fixedWaitState("exited", "", 3)}}
+	c := finalWaitDaemon(t, finalWaitCase{replicas: replicas})
+	p := waitProject(finalWaitCase{replicas: replicas, configure: func(p *types.Project) {
+		web := types.ServiceConfig{Name: "web", Image: "registry.example.com/app:1", Scale: new(0),
+			DependsOn: types.DependsOnConfig{"job": {Condition: types.ServiceConditionCompletedSuccessfully, Required: true}}}
+		p.Services["web"] = web
+	}})
+	snapshot, err := composeWaitSnapshot(t.Context(), c, "example")
+	require.NoError(t, err)
+	h := NewHealthWaitSkip(t.Context(), nil)
+	ctx := h.begin(t.Context())
+	defer h.cancel(nil)
+	h.ConfirmInvalidated()
+	// The job's error event is held until the app's later unhealthy probe has returned.
+	events := &healthSkipProbeEvents{onError: func() { time.Sleep(time.Second) }}
+	err = composeFinalWait(ctx, c, events, p, snapshot, 5*time.Second, h.ready)
+	require.EqualError(t, err, `service "job" didn't complete successfully: exit 3`)
+	require.Equal(t, "finished", h.Request())
+	require.False(t, h.finish(err))
+}

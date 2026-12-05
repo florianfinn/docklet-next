@@ -35,7 +35,6 @@ type HealthWaitSkip struct {
 	frozen             map[string]any
 	pending            []string
 	exited             map[string]bool
-	probeFailed        bool
 	probeErr           error
 	changed            func()
 }
@@ -234,31 +233,19 @@ func (h *HealthWaitSkip) observe(id string, state *container.State, completed bo
 	h.observations[id] = o
 }
 
-// fail takes the final wait's own terminal probe result: it resolves the decision before any later
-// skip request. It publishes nothing, so metadata latency never delays the probe's return.
-func (h *HealthWaitSkip) fail() {
-	if h == nil {
-		return
+// fail takes a service's terminal final-wait result: the first one resolves the decision before any
+// later skip request and is the error the wait returns, even when reporting it outlasted the deadline.
+// It publishes nothing, so metadata latency never delays the probe. Context errors never decide.
+func (h *HealthWaitSkip) fail(ctx context.Context, err error) error {
+	if h == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.state == "skipped" || h.state == "healthy" {
-		return
+	if h.state != "skipped" && h.state != "healthy" && h.state != "failed" {
+		h.state, h.probeErr = "failed", err
 	}
-	h.state, h.probeFailed = "failed", true
-}
-
-// terminal keeps the first service error of a wait the probe decided as failed, so the caller
-// returns it even when reporting it outlasted the deadline.
-func (h *HealthWaitSkip) terminal(err error) {
-	if h == nil || err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.probeFailed && h.probeErr == nil {
-		h.probeErr = err
-	}
+	return err
 }
 func (h *HealthWaitSkip) terminalError() error {
 	if h == nil {

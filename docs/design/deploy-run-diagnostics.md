@@ -164,8 +164,9 @@ skip request in that window, before the wait deadline and without a
 cancellation, resolves it as skipped; a probe result that resolved first wins.
 The final wait's own terminal probe result (the service error Compose's wait
 returns, such as exited, `unhealthy` or a one-shot's non-zero exit) resolves
-the decision as failed when the probe returns it, so a later skip is refused,
-and the wait returns that error even when reporting it outlasted the deadline;
+the decision as failed as soon as the error is formed, so a later skip is
+refused; that first result is the error the wait returns, also when another
+service fails later or reporting it outlasted the deadline;
 the decision publishes no metadata on that path. A one-shot dependency whose
 successful exit Compose confirmed during `Start` counts as verified from that
 event, also while a sibling replica is still running.
