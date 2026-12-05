@@ -15,7 +15,7 @@ import { DEPLOY_STAGES, deployServicesOf, serviceSegments, serviceSummary, type 
 import { stepTone } from "./run-phase";
 
 const SUMMARY_TONE: Record<ServiceSummary["kind"], string> = {
-  unhealthy: "err", exited: "err", timeout: "err", failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
+  unhealthy: "err", exited: "err", timeout: "err", notCompleted: "err", failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
   healthSkipped: "warn", healthy: "ok", ready: "ok", completed: "ok", running: "ok", interrupted: "gray", pending: "gray", notReached: "gray",
 };
 

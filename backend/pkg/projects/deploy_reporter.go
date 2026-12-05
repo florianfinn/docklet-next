@@ -61,6 +61,8 @@ type deployService struct {
 	name, prefix, custom, image string
 	check                       *bool
 	planBuild                   bool
+	// oneShot: another service waits for this one to complete successfully.
+	oneShot bool
 }
 
 type deployLayer struct {
@@ -104,7 +106,8 @@ func (r *DeployReporter) ConfigureProject(project *composetypes.Project) {
 			declared := !hc.Disable && (len(hc.Test) == 0 || hc.Test[0] != "NONE")
 			check = &declared
 		}
-		r.services = append(r.services, deployService{name: name, prefix: project.Name + "-" + name + "-", custom: service.ContainerName, image: service.Image, check: check, planBuild: service.Build != nil})
+		oneShot := composeWaitCondition(service, project) == composetypes.ServiceConditionCompletedSuccessfully
+		r.services = append(r.services, deployService{name: name, prefix: project.Name + "-" + name + "-", custom: service.ContainerName, image: service.Image, check: check, planBuild: service.Build != nil, oneShot: oneShot})
 	}
 	// Rows wait for the next observation or tick, so the first pull frame keeps its unthrottled patch.
 	r.dirty = true

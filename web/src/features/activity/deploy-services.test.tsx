@@ -242,6 +242,17 @@ it("validates wait failure values and exit codes without changing old rows", () 
   expect(parseDeployServices({ v: 1, services: [row] })).toBeUndefined();
  }
 });
+it("reads a one-shot timeout as not completed and validates the flag", () => {
+ expect(parseDeployServices({ v: 1, services: [{ name: "job", failure: "timeout", oneShot: true }] })?.rows).toEqual([{ name: "job", failure: "timeout", oneShot: true }]);
+ expect(parseDeployServices({ v: 1, services: [{ name: "job", oneShot: false }] })).toBeUndefined();
+ for (const locale of ["en-US", "de"] as const) {
+  const run = renderRun(mapActivitySummary(row("failed", "deploy", { v: 1, services: [{ name: "job", health: "running", failure: "timeout", oneShot: true }] })), locale);
+  const view = wrap(locale, <RunFocusBody run={run} now={Date.parse(run.startedAt)} />);
+  expect(view.container.querySelector('[data-service="job"]')?.getAttribute("data-summary")).toBe("notCompleted");
+  expect(view.container.querySelector('[data-service="job"]')?.textContent).toContain(locale === "de" ? "Nicht rechtzeitig abgeschlossen" : "Not completed in time");
+  view.unmount();
+ }
+});
 it.each(["unhealthy", "exited", "timeout"] as const)("renders %s with a failed health segment", (failure) => {
  const run = renderRun(mapActivitySummary(row("failed", "deploy", { v: 1, services: [{ name: "app", health: "running", failure, ...(failure === "exited" ? { exitCode: 7 } : {}) }] })), "en-US");
  const view = wrap("en-US", <RunFocusBody run={run} now={Date.parse(run.startedAt)} />);

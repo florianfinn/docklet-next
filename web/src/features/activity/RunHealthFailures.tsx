@@ -2,7 +2,7 @@
 // Revision: 99e6556a0396a3d3a1603304a609c2d3e82c6371
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Original named wait failures and admin-only live probe diagnostics.
+// Deviations: Original named wait failures and admin-only live probe diagnostics; #782 one-shot timeout wording.
 
 import { useContext } from "react";
 import { Link } from "react-router";
@@ -12,16 +12,8 @@ import { useAdapter } from "@/data/use-adapter";
 import { useIsUser } from "@/data/use-principal";
 import type { ActionRun } from "@/domain/model";
 import { deployServicesOf, type DeployServiceRow } from "./deploy-services";
+import { safeProbeOutput } from "./probe-output";
 import { RunLeaveContext } from "./run-leave";
-
-/** Redact before collapsing/truncating, so a cut never exposes part of a secret. */
-export function safeProbeOutput(output: string): string {
-  return output
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1•••@")
-    .replace(/(Authorization\s*:\s*)[^\r\n]*/gi, "$1•••")
-    .replace(/((?:token|password)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s&;]+)/gi, "$1•••")
-    .replace(/\s+/g, " ").trim();
-}
 
 function LiveProbe({ containerId }: { containerId?: string }) {
   const t = useTranslations("activity.healthFailure");
@@ -51,7 +43,7 @@ export function RunHealthFailures({ run }: { run: ActionRun }) {
   if (!rows?.length) return null;
   const admin = !user && (adapter.kind === "http" || adapter.kind === "demo");
   return <ul className="mt-2 grid gap-2">{rows.map((row) => <li key={row.name}>
-    <p>{row.name}: {row.failure === "exited" ? t(row.exitCode === undefined ? "exitedUnknown" : "exited", { code: row.exitCode ?? 0 }) : t(row.failure!)}</p>
+    <p>{row.name}: {row.failure === "exited" ? t(row.exitCode === undefined ? "exitedUnknown" : "exited", { code: row.exitCode ?? 0 }) : t(row.failure === "timeout" && row.oneShot ? "notCompleted" : row.failure!)}</p>
     {admin && run.stackId && <AdminHealthFailure stackId={run.stackId} row={row} />}
   </li>)}</ul>;
 }
