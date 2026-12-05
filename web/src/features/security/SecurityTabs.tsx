@@ -3,6 +3,7 @@ import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
 import { SCAN_STATUS_KEYS } from "@/data/wire-catalogue-states";
 import { scopedKey } from "@/data/wire-catalogue";
 import { useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useTranslations } from "use-intl";
@@ -16,10 +17,12 @@ import { StatStrip } from "@/shared/component-set/stat-strip";
 import { usePagedRows } from "@/shared/hooks/use-paged-rows";
 import { HostChip } from "@/shared/components/host-chip";
 import { ToneBadge } from "@/shared/components/tone";
+import { Button } from "@/shared/ui/button";
 import { activeFilters, applyColumnFilters, type ColumnFilter, type FilterValues } from "@/shared/lib/column-filter";
 import type { SortState } from "@/shared/lib/table-sort";
 
 import { occurrenceSelectionKey } from "./advisory-selection";
+import { HelpTap } from "./HelpTap";
 import { SecurityTable } from "./SecurityTable";
 import { imageCoverage } from "./platform-coverage";
 import { FINDING_GROUPS, IMAGE_GROUPS } from "./security-layout";
@@ -37,7 +40,11 @@ interface Data {
 
 const short = (ref: string) => ref.split("/").pop() ?? ref;
 
-export function OverviewTab({ images: allImages, findings: allFindings, history, stacks, hosts, animate, onFocus }: Data & { animate: boolean; onFocus: (id: string) => void }) {
+/** One scanned image on one host; findings match by host and scan image identity, never by display name alone. */
+export interface ImageScope { hostId: string; image: string; label: string }
+const imageIdentity = (f: Finding) => f.imageId ?? f.image;
+
+export function OverviewTab({ images: allImages, findings: allFindings, history, stacks, hosts, animate, onFocus, onImage }: Data & { animate: boolean; onFocus: (id: string) => void; onImage?: (scope: ImageScope) => void }) {
   const t = useTranslations("security");
   const adapter = useAdapter();
   const read = useCapability("getScanSettings");
@@ -58,6 +65,14 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
   const usage = (u: ScannedImage["usage"]) => images.filter((i) => i.usage === u && totalOf(i) > 0).length;
   const max = Math.max(1, ...images.map(totalOf));
   const stackName = (id?: string) => stacks.find((s) => s.id === id)?.name;
+  const multiHost = new Set(images.map((i) => i.hostId)).size > 1;
+  // The scan's image name can differ from the inventory reference; the label uses the scan name like the findings table.
+  const imageScope = (im: ScannedImage): ImageScope | undefined => {
+    let local: string | undefined;
+    try { local = im.id ? splitInventoryId(im.id)[1] : undefined; } catch { return undefined; }
+    const match = findings.find((f) => f.hostId === im.hostId && (local ? f.imageId === local : f.image === im.ref));
+    return match ? { hostId: im.hostId, image: imageIdentity(match), label: short(match.image) } : undefined;
+  };
   if (allImages.length && !images.length) return <p role="status">{t(allImages.some((i) => i.unavailable) ? "scanUnavailable" : "notScanned")}</p>;
   return (
     <div className="flex flex-col gap-6">
@@ -127,18 +142,28 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
         <section>
           <h3 className="mb-3 text-sm font-medium">{t("perImage")}</h3>
           <ul>
-            {images.map((im) => (
-              <li key={`${im.hostId}:${im.id ?? im.ref}`} className="border-t border-border/50 px-2 py-2.5 first:border-0">
-                <div className="flex items-center gap-2">
+            {images.map((im) => {
+              const scope = onImage && totalOf(im) > 0 ? imageScope(im) : undefined;
+              const hostName = hosts.get(im.hostId)?.name ?? im.hostId;
+              const body = <>
+                <span className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{im.ref}</span>
+                  {multiHost && <span className="shrink-0 text-xs text-muted-foreground">{hostName}</span>}
                   {stackName(im.stackId) && <ToneBadge tone="accent">{stackName(im.stackId)}</ToneBadge>}
                   <b className="text-sm tabular">{totalOf(im)}</b>
-                </div>
-                <div className="mt-1.5 flex h-1.5 gap-0.5" style={{ width: `${Math.max(6, (totalOf(im) / max) * 100)}%` }}>
+                </span>
+                <span className="mt-1.5 flex h-1.5 gap-0.5" style={{ width: `${Math.max(6, (totalOf(im) / max) * 100)}%` }}>
                   {SEVERITIES.map((s) => (im.counts[s.key] ? <span key={s.key} className="rounded-full" style={{ flexGrow: im.counts[s.key], background: s.color }} /> : null))}
-                </div>
-              </li>
-            ))}
+                </span>
+              </>;
+              return (
+                <li key={`${im.hostId}:${im.id ?? im.ref}`} className="border-t border-border/50 first:border-0">
+                  {scope
+                    ? <button type="button" onClick={() => onImage?.(scope)} aria-label={t("imageScope.open", { image: im.ref, host: hostName, count: totalOf(im) })} className="block w-full rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-muted">{body}</button>
+                    : <div className="px-2 py-2.5">{body}</div>}
+                </li>
+              );
+            })}
           </ul>
         </section>
       </div>
@@ -174,9 +199,10 @@ const findingOccurrence = (f: Finding) => JSON.stringify([f.hostId, f.imageId ??
 
 const worst = (i: ScannedImage) => SEVERITIES.find((s) => (i.counts[s.key] ?? 0) > 0)?.color ?? "var(--border)";
 
-export function FindingsTab({ findings, hosts, highlight, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
+export function FindingsTab({ findings: allFindings, hosts, highlight, scope, onClearScope, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; scope?: ImageScope; onClearScope?: () => void; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
   const t = useTranslations("security");
   const tf = useTranslations("common.columnFilters");
+  const findings = useMemo(() => scope ? allFindings.filter((f) => f.hostId === scope.hostId && imageIdentity(f) === scope.image) : allFindings, [allFindings, scope]);
   const [values, setValues] = useState<FilterValues>({});
   const [sort, onSort] = useTableSort<FindingKey>({ key: "risk", dir: "desc" }, ["cvss", "severity", "risk", "epss"]);
   const filters = useMemo<ColumnFilter<Finding>[]>(() => {
@@ -258,6 +284,11 @@ export function FindingsTab({ findings, hosts, highlight, onOpen }: Pick<Data, "
   });
   const findingsKey = JSON.stringify([FINDING_COLUMNS, rows.length, Math.max(0, ...visibleRows.map((row) => row.maxCellLength))]);
   return (
+    <div className="flex flex-col gap-2">
+    {scope && <div data-slot="image-scope" className="flex flex-wrap items-center gap-2 px-1 text-sm">
+      <span>{t("imageScope.label", { image: scope.label, host: hosts.get(scope.hostId)?.name ?? scope.hostId })}</span>
+      <Button type="button" variant="outline" size="sm" onClick={onClearScope}><X data-icon="inline-start" />{t("imageScope.clear")}</Button>
+    </div>}
     <SecurityTable
       label={t("tabs.findings")}
       fitKey={findingsKey}
@@ -274,6 +305,7 @@ export function FindingsTab({ findings, hosts, highlight, onOpen }: Pick<Data, "
       summary={{ shown: rows.length, total: findings.length, noun: t("filters.findings"), nounOf: t("filters.findingsOf") }}
       empty={activeFilters(values) ? tf("empty") : t("noFindings")}
     />
+    </div>
   );
 }
 
@@ -325,7 +357,7 @@ export function ImagesTab({ images, stacks, hosts, containers = NO_CONTAINERS }:
           id: `${im.hostId}:${im.id ?? im.ref}`,
           color: worst(im),
           cells: {
-            image: <><div className="font-mono">{im.ref}</div>{im.platform && <div className="text-muted-foreground" title={t("notCovered")}>{t("scannedPlatform", { platform: im.platform })}</div>}
+            image: <><div className="font-mono">{im.ref}</div>{im.platform && <div className="flex items-center gap-1 text-muted-foreground">{t("scannedPlatform", { platform: im.platform })}<HelpTap label={t("platformHelp")} help={t("notCovered")} /></div>}
               {coverage["not-covered"].length > 0 && <div className="text-warning">{t("coverage.notCovered", { names: coverage["not-covered"].join(", ") })}</div>}
               {coverage.unknown.length > 0 && <div className="text-muted-foreground">{t("coverage.unknown", { names: coverage.unknown.join(", ") })}</div>}</>,
             stack: stack ? <Link to={`/stacks/${stack.id}`} className="text-primary-text hover:underline">{stack.name}</Link> : "–",
