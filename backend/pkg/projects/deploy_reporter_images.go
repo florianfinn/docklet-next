@@ -51,6 +51,12 @@ func (r *DeployReporter) ObservePrimaryImagePull(ref string, pull func() error) 
 				r.imageOutcomeLocked(service.name, effective, DeployImageOutcome(r.pullOutcome))
 			}
 		}
+		// A pin pull can precede the Compose model; its bound service is credited directly.
+		for name, bound := range r.bindings {
+			if refs.NormalizeImageUpdateRef(bound) == refs.NormalizeImageUpdateRef(ref) {
+				r.imageOutcomeLocked(name, bound, DeployImageOutcome(r.pullOutcome))
+			}
+		}
 	}
 	r.pullIntent, r.pullOutcome = "", ""
 	return err
@@ -77,6 +83,11 @@ func (r *DeployReporter) ImageOutcome(service, ref string, outcome DeployImageOu
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// A pinned service's effective image is its binding; preparation of another reference (the file
+	// tag under a forced never policy) must not replace the pin pull's outcome.
+	if bound, ok := r.bindings[service]; ok && refs.NormalizeImageUpdateRef(bound) != refs.NormalizeImageUpdateRef(ref) {
+		return
+	}
 	r.imageOutcomeLocked(service, ref, outcome)
 }
 func (r *DeployReporter) imageOutcomeLocked(service, ref string, outcome DeployImageOutcome) {

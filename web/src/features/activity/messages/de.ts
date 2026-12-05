@@ -45,6 +45,7 @@ export const deActivity: typeof enActivity = {
   serviceStages: {
     image: { pulled: "Neues Image", current: "Image unverändert", present: "Image vorhanden", never: "Pull-Richtlinie never", sibling: "Image von anderem Dienst", build: "Lokal gebaut" },
     heading: "Dienste",
+    imageCount: "{label}: {count}",
     stage: { pull: "Download", build: "Build", create: "Erstellen", start: "Start", health: "Health" },
     summary: { healthSkipped: "Warten auf den Zustand \u00fcbersprungen", unhealthy: "Ungesund", exited: "Beendet (Code {code})", exitedUnknown: "Beendet", timeout: "Nicht rechtzeitig healthy", notCompleted: "Nicht rechtzeitig abgeschlossen", failed: "Fehlgeschlagen", pulling: "Download {percent} %", building: "Wird gebaut", creating: "Wird erstellt", starting: "Startet", waiting: "Wartet auf Health", healthy: "Healthy", ready: "Bereit", running: "Läuft", pending: "Wartet", notReached: "Nicht erreicht", interrupted: "Unterbrochen", completed: "Abgeschlossen" },
     layers: "{done}/{total} Layer", bytes: "{done} / {total}",

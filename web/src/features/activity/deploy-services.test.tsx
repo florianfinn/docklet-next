@@ -233,6 +233,18 @@ it.each(["en-US", "de"] as const)("%s shows the image reason on its service row"
  view.unmount();
 });
 
+it.each(["en-US", "de"] as const)("%s summarises image outcomes above the rows", (locale) => {
+ const services = [{ name: "a", image: "pulled" }, { name: "b", image: "current" }, { name: "c", image: "pulled" }, { name: "d", image: "build" }, { name: "e" }];
+ const run = renderRun(mapActivitySummary(row("success", "deploy", { v: 1, services })), locale);
+ const view = wrap(locale, <RunFocusBody run={run} now={Date.parse(run.startedAt)} />);
+ expect(view.container.querySelector('[data-slot="image-summary"]')?.textContent).toBe(locale === "de" ? "Neues Image: 2 · Image unverändert: 1 · Lokal gebaut: 1" : "New image: 2 · Image unchanged: 1 · Built locally: 1");
+ view.unmount();
+ const plain = renderRun(mapActivitySummary(row("success", "deploy", { v: 1, services: [{ name: "a" }] })), locale);
+ const without = wrap(locale, <RunFocusBody run={plain} now={Date.parse(plain.startedAt)} />);
+ expect(without.container.querySelector('[data-slot="image-summary"]') === null).toBe(true);
+ without.unmount();
+});
+
 it("validates wait failure values and exit codes without changing old rows", () => {
  for (const failure of ["unhealthy", "exited", "timeout"] as const) {
   const row = { name: "app", failure, ...(failure === "exited" ? { exitCode: 7 } : {}) };

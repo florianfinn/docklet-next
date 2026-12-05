@@ -2,7 +2,7 @@
 // Revision: 855c6a7f46fb9a7e2f4c3cc875b9f6e6d70e405d
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original per-service deploy stage projection and behavioural coverage; optional effective build plans.
+// Deviations: Original per-service deploy stage projection and behavioural coverage; optional effective build plans; #784 image outcome counts.
 
 import type { ActionRun, StepState } from "@/domain/model";
 
@@ -133,6 +133,11 @@ export function serviceSummary(row: DeployServiceRow, segments: ServiceSegment[]
   if (start.state === "done" && health.state !== "interrupted") return { kind: "running" };
   if (segments.some((s) => s.state === "interrupted")) return { kind: "interrupted" };
   return { kind: run.status === "running" || run.status === "queued" ? "pending" : "notReached" };
+}
+
+/** Image outcomes counted over the service rows, in the fixed outcome order; empty without outcomes. */
+export function imageOutcomeCounts(rows: DeployServiceRow[]): Array<[DeployImageOutcome, number]> {
+  return DEPLOY_IMAGE_OUTCOMES.map((outcome) => [outcome, rows.filter((row) => row.image === outcome).length] as [DeployImageOutcome, number]).filter(([, count]) => count > 0);
 }
 
 /** The mapper supplies rows for deploy and update runs; the producer marks the end of preparation. */

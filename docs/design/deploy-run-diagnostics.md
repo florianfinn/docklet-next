@@ -75,18 +75,22 @@ rebuild means both run the local build output, and a builder that reuses the
 pre-pulled image leaves both `pulled`.
 
 Update and restore runs prepare under a forced `never` policy. Updates pull the
-selected digests before that, outside the primary-image intent; restores skip
-the registry pull. Updated rows therefore show no reason, and the other rows of
-both kinds show `never` from the forced policy, not from the Compose file.
-Crediting update pin pulls is a follow-up. Unknown or absent trailers produce no
+selected digest of each updated service as that service's primary pull bound to
+the pinned reference (#784), so its row shows `pulled` or `current`; preparation
+of the file tag afterwards cannot replace an outcome bound to another reference.
+Restores skip the registry pull. The other rows of both kinds still show `never`
+from the forced policy, because the update writes `pull_policy: never` into the
+model itself; telling it apart from a file policy would need a lifecycle model
+change, which is kept out as a documented limit. Unknown or absent trailers produce no
 outcome.
 
 The browser validates all six values; unknown values hide the projection.
 A muted English/German reason appears on the row without changing the five
 logical stage positions. Missing keys retain the previous presentation. The
 optional nested key needs no OpenAPI change: the frozen v29 hub reads metadata
-as `map[string]any`, and old browsers ignore unknown row keys. There is no
-run-level summary; that remains a follow-up.
+as `map[string]any`, and old browsers ignore unknown row keys. A line above the
+rows counts the outcomes in the fixed order, reusing the row labels (#784);
+with a truncated list it counts the shown rows.
 
 | Case | Decision | Test / red mutation |
 |---|---|---|
@@ -116,16 +120,20 @@ keeps its existing reporter suppression. Run status and coded Activity.error
 remain unchanged. Direct and Edge relay the additive metadata unchanged.
 
 Every reader sees the service and reason in the row and error box. Timeout reads
-"Not healthy in time", never "Unhealthy". Unknown failure/exit-code values hide
+"Not healthy in time", never "Unhealthy"; a row with the optional `oneShot` key
+(another service waits for it to complete) reads "Not completed in time" (#782).
+A truncated row list keeps every failing service. Unknown failure/exit-code values hide
 the entire projection; missing keys preserve old-producer rendering. Health keeps
 its fifth logical segment, marked failed when a failure reason exists.
 
 HTTP/demo admins additionally get the encoded stack Health link and the current
 container's latest failing probe, read through useStack and useContainerHealth.
-Probe output is live evidence, not a historical snapshot; nothing is persisted
-in the run. URL userinfo, Authorization lines and token/password values are
-redacted before whitespace collapse and the complete line is capped at 240
-characters. Assigned users mount neither the stack read nor the probe read.
+Probe output is live evidence, not a historical snapshot, and the line says it
+is the current container's latest failed probe; nothing is persisted in the run.
+URL userinfo, Authorization lines, bare Bearer/Basic tokens and values of
+credential-named keys (token, password, secret, API/access key, auth; as
+`key=value`, `key: value`, JSON key or CLI flag) are redacted before whitespace
+collapse, best-effort, and the complete line is capped at 240 characters. Assigned users mount neither the stack read nor the probe read.
 Missing containers/probes leave the reason and link available.
 
 | Case | Decision | Test / red mutation |
@@ -186,7 +194,7 @@ without it. No baseline is captured: stack updates refuse with
 `update.baseline-unavailable` until a verified configuration baseline is saved
 again, and the previous restore point stays. Eligibility is published as
 activity metadata `healthWait.skippable` and cleared on resolution and
-settlement.
+settlement. Only state changes publish; refused requests write nothing.
 
 Remote. Contract 30 adds the agent route and the Edge command
 `runtime.skip_health_wait`. The hub sends the control only on a connection

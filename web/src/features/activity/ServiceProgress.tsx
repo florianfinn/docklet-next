@@ -2,7 +2,7 @@
 // Revision: 855c6a7f46fb9a7e2f4c3cc875b9f6e6d70e405d
 // Retrieved: 2026-11-26
 // License: Apache-2.0
-// Deviations: Original per-service deploy stage list and behavioural coverage; omit unneeded build columns for known plans.
+// Deviations: Original per-service deploy stage list and behavioural coverage; omit unneeded build columns for known plans; #784 image summary line.
 
 import { useTranslations } from "use-intl";
 
@@ -11,7 +11,7 @@ import type { ActionRun } from "@/domain/model";
 import { cn } from "@/shared/lib/utils";
 import { useUiStyle } from "@/shared/preferences/ui-style-store";
 
-import { DEPLOY_STAGES, deployServicesOf, serviceSegments, serviceSummary, type DeployServiceRow, type ServiceSummary } from "./deploy-services";
+import { DEPLOY_STAGES, deployServicesOf, imageOutcomeCounts, serviceSegments, serviceSummary, type DeployServiceRow, type ServiceSummary } from "./deploy-services";
 import { stepTone } from "./run-phase";
 
 const SUMMARY_TONE: Record<ServiceSummary["kind"], string> = {
@@ -74,8 +74,10 @@ export function ServiceProgress({ run, className }: { run: ActionRun; className?
   if (!data) return null;
   const showBuild = !data.services.plan || data.services.rows.some((row) => row.planBuild || row.build);
   const stages = DEPLOY_STAGES.filter((stage) => showBuild || stage !== "build");
+  const images = imageOutcomeCounts(data.services.rows);
   return (
     <section className={cn("flex shrink-0 flex-col gap-2 rounded-xl border bg-background/40 p-3", className)} data-slot="service-progress" aria-label={t("heading")}>
+      {images.length > 0 && <p className="text-xs text-muted-foreground" data-slot="image-summary">{images.map(([outcome, count]) => t("imageCount", { label: t(`image.${outcome}`), count })).join(" · ")}</p>}
       <div className={cn("grid gap-1 text-xs font-medium leading-tight text-foreground/80", showBuild ? "grid-cols-5" : "grid-cols-4")} aria-hidden>
         {stages.map((stage) => <span key={stage} className="truncate">{t(`stage.${stage}`)}</span>)}
       </div>

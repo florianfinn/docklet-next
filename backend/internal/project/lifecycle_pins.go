@@ -149,18 +149,26 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 			if err := s.checkLifecycleExternal(ctx, desired); err != nil {
 				return err
 			}
-			reader, err := c.ImagePull(ctx, immutable, opts)
+			// The pin pull is the updated service's own primary pull: its daemon trailer credits the row.
+			reporter := projects.DeployReporterFromContext(ctx)
+			reporter.BindImage(sel.Service, immutable)
+			err = reporter.ObservePrimaryImagePull(immutable, func() error {
+				reader, err := c.ImagePull(ctx, immutable, opts)
+				if err != nil {
+					return imageService.PullError(err, opts.RegistryAuth != "")
+				}
+				progressErr := imageService.WriteSafePullProgress(imageService.ObservePull(ctx, immutable, reader), io.Discard, opts.RegistryAuth != "")
+				closeErr := reader.Close()
+				if progressErr != nil {
+					return progressErr
+				}
+				if closeErr != nil {
+					return imageService.PullError(closeErr, opts.RegistryAuth != "")
+				}
+				return nil
+			})
 			if err != nil {
-				return imageService.PullError(err, opts.RegistryAuth != "")
-			}
-			projects.DeployReporterFromContext(ctx).BindImage(sel.Service, immutable)
-			progressErr := imageService.WriteSafePullProgress(imageService.ObservePull(ctx, immutable, reader), io.Discard, opts.RegistryAuth != "")
-			closeErr := reader.Close()
-			if progressErr != nil {
-				return progressErr
-			}
-			if closeErr != nil {
-				return imageService.PullError(closeErr, opts.RegistryAuth != "")
+				return err
 			}
 
 			pulled, err := c.ImageInspect(ctx, immutable)

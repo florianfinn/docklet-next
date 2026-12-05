@@ -44,6 +44,7 @@ export const enActivity = {
   serviceStages: {
     image: { pulled: "New image", current: "Image unchanged", present: "Image present", never: "Pull policy never", sibling: "Image from another service", build: "Built locally" },
     heading: "Services",
+    imageCount: "{label}: {count}",
     stage: { pull: "Download", build: "Build", create: "Create", start: "Start", health: "Health" },
     summary: { healthSkipped: "Health wait skipped", unhealthy: "Unhealthy", exited: "Exited (code {code})", exitedUnknown: "Exited", timeout: "Not healthy in time", notCompleted: "Not completed in time", failed: "Failed", pulling: "Download {percent}%", building: "Building", creating: "Creating", starting: "Starting", waiting: "Waiting for health", healthy: "Healthy", ready: "Ready", running: "Running", pending: "Waiting", notReached: "Not reached", interrupted: "Interrupted", completed: "Completed" },
     layers: "{done}/{total} layers", bytes: "{done} / {total}",
