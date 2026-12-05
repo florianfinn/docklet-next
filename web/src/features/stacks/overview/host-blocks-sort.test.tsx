@@ -111,8 +111,8 @@ describe("stack host blocks", () => {
     }
   });
 
-  // Review R1-01: a gap change with an unchanged grid notifies only the blocks; resizing them inside that callback would be an undeliverable ResizeObserver loop.
-  it("resize blocks inside the observer callback only when the grid itself was delivered", async () => {
+  // Review R1-01: resizing blocks inside a block-only callback would be an undeliverable ResizeObserver loop; the probe one level up carries width and gap changes.
+  it("resize blocks inside the observer callback only when the layout probe was delivered", async () => {
     const observers: { notify: ResizeObserverCallback; targets: Element[] }[] = [];
     vi.stubGlobal("ResizeObserver", class {
       targets: Element[] = [];
@@ -133,19 +133,21 @@ describe("stack host blocks", () => {
       await screen.findByRole("link", { name: "Stack Media öffnen" });
       const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
       const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
-      const masonry = observers.findLast((o) => o.targets.includes(grid))!;
+      const probe = document.querySelector<HTMLElement>('[data-slot="host-block-probe"]')!;
+      const masonry = observers.findLast((o) => o.targets.includes(probe))!;
+      expect(masonry.targets.includes(grid)).toBe(false);
       const deliver = (targets: Element[]) => masonry.notify(targets.map((target) => ({ target }) as ResizeObserverEntry), {} as ResizeObserver);
       const widths = () => [...new Set(blocks.map((b) => b.style.width))];
       expect(widths()).toEqual(["592px"]);
-      // A larger root font widens the gap while the grid keeps its width: only the blocks are delivered.
+      // Should a gap change reach only the blocks, their widths wait for the next frame.
       document.documentElement.style.fontSize = "20px";
       deliver(blocks);
       expect(widths()).toEqual(["592px"]);
       frames.splice(0).forEach((f) => f(0));
       expect(widths()).toEqual(["1200px"]);
-      // With the grid among the delivered targets the blocks are deeper, so their widths follow at once.
+      // With the probe among the delivered targets the blocks are deeper, so their widths follow at once.
       document.documentElement.style.fontSize = "";
-      deliver([grid, ...blocks]);
+      deliver([probe, ...blocks]);
       expect(widths()).toEqual(["592px"]);
     } finally {
       document.documentElement.style.fontSize = "";
@@ -176,7 +178,7 @@ describe("stack host blocks", () => {
       await screen.findByRole("link", { name: "Stack Media öffnen" });
       const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
       const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
-      const masonry = observers.findLast((o) => o.targets.includes(grid))!;
+      const masonry = observers.findLast((o) => o.targets.includes(document.querySelector('[data-slot="host-block-probe"]')!))!;
       const place = () => blocks.map((b) => [b.dataset.hostBlock, b.style.width, b.style.left, b.style.top].join(" "));
       expect(place()).toEqual(["atlas 592px 0px 0px", "boreal 592px 608px 0px", "cedar 592px 0px 416px", "delta 592px 608px 416px"]);
       // Atlas expands its hidden rows while a larger root font widens the gap (20 px) and would need one 1,200 px column.
@@ -184,10 +186,45 @@ describe("stack host blocks", () => {
       document.documentElement.style.fontSize = "20px";
       masonry.notify(blocks.map((target) => ({ target }) as unknown as ResizeObserverEntry), {} as ResizeObserver);
       expect(place()).toEqual(["atlas 592px 0px 0px", "boreal 592px 608px 0px", "cedar 592px 608px 420px", "delta 592px 0px 620px"]);
+      // Review R3-01: the grid grows in the same callback, so content below it is never covered.
+      expect(grid.style.height).toBe("1020px");
       frames.splice(0).forEach((f) => f(0));
       expect(place()).toEqual(["atlas 1200px 0px 0px", "boreal 1200px 0px 620px", "cedar 1200px 0px 1040px", "delta 1200px 0px 1460px"]);
     } finally {
       document.documentElement.style.fontSize = "";
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Review R3-01: a growing block moves its neighbours and the grid height in the same callback, before paint.
+  it("move blocks and the grid height in the callback when a block grows", async () => {
+    const observers: { notify: ResizeObserverCallback; targets: Element[] }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      targets: Element[] = [];
+      constructor(notify: ResizeObserverCallback) { observers.push({ notify, targets: this.targets }); }
+      observe(el: Element) { this.targets.push(el); }
+      unobserve() {}
+      disconnect() {}
+    });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const heights: Record<string, number> = { atlas: 400, boreal: 400, cedar: 400, delta: 400 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.dataset.slot === "host-block-grid" ? 1200 : 592, height = heights[this.dataset.hostBlock ?? ""] ?? 40;
+      return { width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    try {
+      renderWithApp(<StacksPage />);
+      await screen.findByRole("link", { name: "Stack Media öffnen" });
+      const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
+      const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
+      const masonry = observers.findLast((o) => o.targets.includes(document.querySelector('[data-slot="host-block-probe"]')!))!;
+      expect(grid.style.height).toBe("816px");
+      heights.cedar = 700;
+      masonry.notify([{ target: blocks[2]! } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      expect([blocks[3]!.style.left, blocks[3]!.style.top, grid.style.height, frames.length]).toEqual(["608px", "416px", "1116px", 0]);
+    } finally {
       vi.unstubAllGlobals();
     }
   });
