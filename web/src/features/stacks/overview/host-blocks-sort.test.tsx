@@ -8,7 +8,7 @@ import { preferencesStore } from "@/shared/preferences/preferences-store";
 import { catalogs } from "@/app/i18n/catalog";
 import { renderWithApp } from "@/test/render";
 
-import { cappedGrid } from "@/shared/lib/host-block-grid";
+import { blockColumns } from "@/shared/lib/host-block-grid";
 
 import StacksPage from "./StacksPage";
 
@@ -71,38 +71,28 @@ describe("stack host blocks", () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     const grid = () => document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
-    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["3", "calc(3 * 56rem + 2rem)"]);
+    expect([grid().dataset.maxColumns, grid().style.columns, grid().style.maxWidth]).toEqual(["3", "var(--hb-min) 3", "calc(3 * 56rem + 2rem)"]);
     await userEvent.click(screen.getByRole("radio", { name: /Advanced/ }));
-    expect([grid().dataset.maxColumns, grid().style.maxWidth]).toEqual(["2", "calc(2 * 84rem + 1rem)"]);
+    expect([grid().dataset.maxColumns, grid().style.columns, grid().style.maxWidth]).toEqual(["2", "var(--hb-min) 2", "calc(2 * 84rem + 1rem)"]);
     await userEvent.click(screen.getByRole("radio", { name: /Compact/ }));
     // A search leaves one host block: the grid is one bounded block wide, not the whole row.
     await userEvent.type(screen.getByRole("searchbox", { name: /Stacks/ }), "Media");
     expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0rem)"]);
   });
 
-  const packed = async (height: number) => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 900, height, top: 0, left: 0, right: 900, bottom: height, x: 0, y: 0, toJSON: () => ({}) });
+  // Balanced CSS columns pack blocks without gaps below short ones and without grid tracks to run out of.
+  it("lay blocks out in balanced columns that never split a block", async () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
     const grid = document.querySelector<HTMLElement>('[data-slot="host-block-grid"]')!;
-    const spans = [...document.querySelectorAll<HTMLElement>("[data-host-block]")].map((b) => Number(b.style.gridRowEnd.replace("span ", "")));
-    return { unit: parseFloat(grid.style.gridAutoRows), rowGap: grid.style.rowGap, spans };
-  };
-
-  it("pack blocks like masonry: each spans its measured height plus the gap", async () => {
-    expect(await packed(240.4)).toEqual({ unit: 4, rowGap: "0px", spans: [65, 65, 65, 65] });
+    const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
+    expect([grid.style.display, grid.style.columns, grid.style.columnGap, blocks.every((b) => b.classList.contains("break-inside-avoid"))]).toEqual(["", "var(--hb-min) 3", "1rem", true]);
   });
 
-  // Browsers cap a grid's tracks (Firefox at 10,000); tall blocks must neither exceed it nor overlap.
-  it("keep even very tall blocks within a bounded number of grid tracks", async () => {
-    const { unit, spans } = await packed(20_000);
-    expect([spans.reduce((n, s) => n + s, 0) <= 5000 + spans.length, spans.every((s) => s * unit >= 20_016)]).toEqual([true, true]);
-  });
-
-  it("derive the column floor from the cap so no further column fits", () => {
-    const style = cappedGrid(3, 5, "56rem");
-    expect([style.gridTemplateColumns, style.maxWidth]).toEqual(["repeat(auto-fit, minmax(min(100%, max(var(--hb-min), calc((100% - 2rem) / 3))), 1fr))", "calc(3 * 56rem + 2rem)"]);
-    expect(cappedGrid(2, 1).maxWidth).toBe(undefined);
+  it("cap the columns by the mode and the number of blocks", () => {
+    expect(blockColumns(5, 3, "56rem")).toEqual({ columns: "var(--hb-min) 3", columnGap: "1rem", maxWidth: "calc(3 * 56rem + 2rem)" });
+    expect(blockColumns(2, 3, "56rem")).toEqual({ columns: "var(--hb-min) 2", columnGap: "1rem", maxWidth: "calc(2 * 56rem + 1rem)" });
+    expect(blockColumns(4)).toEqual({ columns: "var(--hb-min) 4", columnGap: "1rem", maxWidth: undefined });
   });
 });
 
