@@ -6,7 +6,7 @@ import type { Host } from "@/domain/model";
 import { useFitView } from "@/shared/hooks/use-fit-view";
 import type { FitView } from "@/shared/lib/fit-view";
 import type { SortDir, SortState } from "@/shared/lib/table-sort";
-import { BLOCK_GAP, blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
+import { blockMaxWidth, columnCount, packBlocks } from "@/shared/lib/host-block-grid";
 import { Button } from "@/shared/ui/button";
 
 import { CardSortBar, OverviewView, type OverviewColumn, type TableView } from "./overview/overview-table";
@@ -90,9 +90,12 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
     .filter((b) => !hideEmpty || b.rows.length || b.hidden.length);
   const anyCards = (props.sortBar ?? "top") === "top" && blocks.some((b) => cardBlocks[b.host.id]);
   const grid = useRef<HTMLDivElement>(null);
-  useMasonry(grid, minWidth, props.maxColumns, blocks.map((b) => b.host.id).join());
+  const probe = useRef<HTMLDivElement>(null);
+  useMasonry(grid, probe, minWidth, props.maxColumns, blocks.map((b) => b.host.id).join());
   return (
-    <div className="flex flex-col gap-2" data-slot="host-blocks" data-live-sort={props.liveSort || undefined}>
+    <div className="relative flex flex-col gap-2" data-slot="host-blocks" data-live-sort={props.liveSort || undefined}>
+      {/* Layout probe for useMasonry: as wide as the available row and one gap (gap-4) high, outside the flex flow. */}
+      <div ref={probe} aria-hidden data-slot="host-block-probe" className="pointer-events-none invisible absolute inset-x-0 top-0 h-4" />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {anyCards && <CardSortBar columns={props.columns("table")} sort={props.sort} onSort={props.onSort} extra={props.sortExtra} />}
         <span className="flex-1" />
@@ -183,43 +186,72 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
  * width, never on its column, so placement cannot feed back into heights; no
  * grid tracks are involved. Without a measurable width or height (first
  * paint, tests) the blocks stay a plain vertical stack.
+ *
+ * Everything is applied inside the ResizeObserver callback, before paint, so
+ * a growing block never overlaps a neighbour or the content below the grid.
+ * A callback may not resize an observed element at or above the delivered
+ * depth, so the grid itself is not observed. The probe, one level above the
+ * blocks, changes size with everything that sets the column width: the
+ * available width and the gap (density, root font size). Block widths change
+ * only when the probe was delivered; block-only notifications (content
+ * growth) leave the width unchanged and move blocks and the grid height.
  */
-function useMasonry(ref: React.RefObject<HTMLDivElement | null>, minWidth: string, max: number | undefined, blockKey: string) {
+function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: React.RefObject<HTMLDivElement | null>, minWidth: string, max: number | undefined, blockKey: string) {
   useLayoutEffect(() => {
-    const grid = ref.current;
+    const grid = gridRef.current, probe = probeRef.current;
     if (!grid) return;
     const items = [...grid.children] as HTMLElement[];
+    let frame = 0;
     const reset = () => {
       grid.style.height = "";
       for (const el of items) el.style.position = el.style.width = el.style.left = el.style.top = "";
     };
-    const apply = () => {
-      const width = grid.clientWidth;
-      if (!width || !items.length) return reset();
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max);
-      const column = (width - (n - 1) * BLOCK_GAP) / n;
-      for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
-      const heights = items.map((el) => el.getBoundingClientRect().height);
-      if (heights.some((h) => h <= 0)) return reset();
-      const { places, height } = packBlocks(heights, n);
-      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + BLOCK_GAP)}px`, top: `${top}px` }));
+    // Repacks at the blocks' current widths and column offsets, resizing no block. The plain stack is in flow and cannot overlap.
+    const repack = (gap: number) => {
+      if (items.some((el) => el.style.position !== "absolute")) return;
+      const lefts = [...new Set(items.map((el) => el.style.left))].sort((x, y) => parseFloat(x) - parseFloat(y));
+      const { places, height } = packBlocks(items.map((el) => el.getBoundingClientRect().height), lefts.length, gap);
+      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: lefts[c], top: `${top}px` }));
       grid.style.height = `${height}px`;
     };
-    apply();
-    if (typeof ResizeObserver === "undefined") return reset;
-    // Applied in the next frame: resizing the grid inside the callback would be an undeliverable ResizeObserver loop.
-    let frame = 0;
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(apply);
-    });
-    ro.observe(grid);
+    /**
+     * Lays the blocks out. With `resizeBlocks` false no block changes size; a
+     * layout that would need it (only possible if the probe missed a change)
+     * repacks at the current widths now and follows in the next frame.
+     */
+    const place = (resizeBlocks: boolean) => {
+      // Fractional width: clientWidth rounds, which could widen a capped column by a fraction of a pixel.
+      const width = grid.getBoundingClientRect().width;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      // The computed gap-4 follows density and root font size like the width cap (blockMaxWidth).
+      const gap = parseFloat(getComputedStyle(grid).rowGap) || rem;
+      const defer = () => {
+        repack(gap);
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => place(true));
+      };
+      if (!width || !items.length) return resizeBlocks ? reset() : defer();
+      const n = columnCount(width, parseFloat(minWidth) * (minWidth.endsWith("rem") ? rem : 1), items.length, max, gap);
+      const column = (width - (n - 1) * gap) / n;
+      // Style serialisation rounds px values, so the current width counts as unchanged within 0.01 px and is not rewritten.
+      const kept = items.every((el) => el.style.position === "absolute" && Math.abs(parseFloat(el.style.width) - column) < 0.01);
+      if (!resizeBlocks && !kept) return defer();
+      if (!kept) for (const el of items) Object.assign(el.style, { position: "absolute", width: `${column}px` });
+      const heights = items.map((el) => el.getBoundingClientRect().height);
+      if (heights.some((h) => h <= 0)) return resizeBlocks ? reset() : defer();
+      const { places, height } = packBlocks(heights, n, gap);
+      places.forEach(({ column: c, top }, i) => Object.assign(items[i]!.style, { left: `${c * (column + gap)}px`, top: `${top}px` }));
+      grid.style.height = `${height}px`;
+    };
+    place(true);
+    if (typeof ResizeObserver === "undefined" || !probe) return reset;
+    const ro = new ResizeObserver((entries) => place(entries.some((e) => e.target === probe)));
+    ro.observe(probe);
     for (const el of items) ro.observe(el, { box: "border-box" });
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();
       reset();
     };
-  }, [ref, minWidth, max, blockKey]);
+  }, [gridRef, probeRef, minWidth, max, blockKey]);
 }

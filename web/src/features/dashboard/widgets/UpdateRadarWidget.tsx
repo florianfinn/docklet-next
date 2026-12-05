@@ -9,6 +9,7 @@ import { UpdateIndicator } from "@/shared/components/updates/update-indicator";
 import { cn } from "@/shared/lib/utils";
 import { ScrollArea } from "@/shared/ui/scroll-area";
 
+import { useAutoUpdateSchedules } from "@/shared/hooks/use-auto-update-schedules";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 
 const LANES: Exclude<UpdateVisual, "current" | "error" | "local" | "unchecked" | "unknown">[] = ["major", "minor", "patch", "rebuild"];
@@ -19,11 +20,16 @@ export function UpdateRadarWidget({ stacks, hosts }: { stacks: Stack[]; hosts: M
   const t = useTranslations("dashboard.radar");
   const scheduleText = useScheduleText();
   const cmd = useStackCommands();
+  // Live policies live apart from the inventory; the hook reads them per host.
+  const autoUpdates = useAutoUpdateSchedules(stacks, [...hosts.values()]);
   const items = stacks.flatMap((s) =>
     s.services.map((svc) => ({ stack: s, svc, visual: updateVisual(svc.update) })).filter((x) => LANES.includes(x.visual as (typeof LANES)[number])),
   );
   const total = items.length;
-  const scheduled = stacks.filter((s) => s.autoUpdate.mode === "scheduled" && s.services.some((x) => x.update.state === "version" || x.update.state === "rebuild"));
+  const scheduled = stacks.flatMap((s) => {
+    const schedule = autoUpdates.get(s.id);
+    return schedule && s.services.some((x) => x.update.state === "version" || x.update.state === "rebuild") ? [{ stack: s, schedule }] : [];
+  });
 
   if (!total) return <p className="text-sm text-muted-foreground">{t(stacks.some((s) => s.services.some((svc) => ["unchecked", "unknown", "error"].includes(svc.update.state))) ? "unchecked" : "none")}</p>;
   return (
@@ -64,7 +70,7 @@ export function UpdateRadarWidget({ stacks, hosts }: { stacks: Stack[]; hosts: M
         </ul>
       </ScrollArea>
       <p className="text-[11px] text-muted-foreground">
-        {scheduled.map((s) => t("auto", { stack: s.name, window: s.autoUpdate.mode === "scheduled" ? scheduleText.summary(s.autoUpdate.schedule) : "" })).join(" · ")}
+        {scheduled.map(({ stack, schedule }) => t("auto", { stack: stack.name, window: scheduleText.summary(schedule) })).join(" · ")}
         {scheduled.length > 0 && " · "}
         {t("manual")}
       </p>

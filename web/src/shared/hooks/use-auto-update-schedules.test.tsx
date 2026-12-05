@@ -15,7 +15,7 @@ import { STACKS } from "@/data/demo/fixtures/stacks";
 import type { StackUpdatePolicy } from "@/domain/stack-updates";
 import { renderWithApp } from "@/test/render";
 
-import { useAutoUpdateSchedules } from "./use-auto-updates";
+import { useAutoUpdateSchedules } from "./use-auto-update-schedules";
 
 const policy = (targetId: string, over: Partial<StackUpdatePolicy>): StackUpdatePolicy => ({ mode: "check", revision: 1, environmentId: "atlas", registrationId: "r", targetKind: "stack", targetName: targetId, targetMissing: false, targetId, targetIdentity: "", jobId: "", stale: false, candidates: [], ...over });
 
