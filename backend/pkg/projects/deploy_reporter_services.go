@@ -107,6 +107,13 @@ func (r *DeployReporter) observeStage(event api.Resource) {
 		stages = &deployStages{}
 		r.containers[event.ID] = stages
 	}
+	if stages.health == "skipped" {
+		return
+	}
+	// After an accepted skip the final wait's results no longer count.
+	if r.healthFrozen && (event.Status == api.Error || event.Text == api.StatusWaiting || event.Text == api.StatusHealthy || event.Text == api.StatusExited) {
+		return
+	}
 	switch {
 	case event.Status == api.Error:
 		switch {
@@ -148,6 +155,8 @@ func mergeStage(current, next string) string {
 		return deployStageError
 	case current == deployStageRunning || next == deployStageRunning:
 		return deployStageRunning
+	case current == "skipped" || next == "skipped":
+		return "skipped"
 	case current == deployStageDone || next == deployStageDone:
 		return deployStageDone
 	}
@@ -184,6 +193,12 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 	rows := make([]map[string]any, 0, min(len(services), deployServiceRowLimit))
 	for _, service := range services[:min(len(services), deployServiceRowLimit)] {
 		row := map[string]any{"name": service.name}
+		if failure, ok := r.failures[service.name]; ok {
+			row["failure"] = failure.kind
+			if failure.kind == "exited" {
+				row["exitCode"] = failure.exitCode
+			}
+		}
 		if service.planBuild {
 			row["planBuild"] = true
 		}
@@ -193,6 +208,9 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		image := service.image
 		if bound, ok := r.bindings[service.name]; ok {
 			image = bound
+		}
+		if outcome := r.imageOutcomes[service.name]; outcome.ref == image && outcome.value != "" {
+			row["image"] = string(outcome.value)
 		}
 		if layers, ok := r.images[image]; ok && image != "" && len(layers) > 0 {
 			done, current, total, known := deployLayerSum(layers)
@@ -243,4 +261,31 @@ func deployLayerSum(layers map[string]*deployLayer) (done int, current, total in
 		total = saturatingDeployAdd(total, layer.total)
 	}
 	return done, current, total, known
+}
+
+// HealthWaitState publishes eligibility. On an accepted skip it freezes the health rows from the
+// decision itself: services pending at acceptance read skipped, every other waited service done,
+// whatever final-wait event arrived between the decision and this call; later ones are ignored.
+func (r *DeployReporter) HealthWaitState(skippable, skipped bool, pending []string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.healthWaitSeen, r.healthWaitEligible = true, skippable
+	if skipped && !r.healthFrozen {
+		r.healthFrozen = true
+		for id, stages := range r.containers {
+			switch {
+			case stages.health == "":
+			case slices.Contains(pending, r.stageService(id)):
+				stages.health = "skipped"
+			default:
+				// Verified by the decision; a failure would have decided it first, so a late error is moot.
+				stages.health = deployStageDone
+			}
+		}
+	}
+	r.dirty = true
+	r.flushLocked(true)
 }

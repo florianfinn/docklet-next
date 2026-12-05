@@ -28,7 +28,6 @@ import { createRegistryCommands } from "./registry-commands";
 import { hasReadConsumer } from "../read-consumers";
 import { CancelledError, isCancelledError, QueryClient } from "@tanstack/react-query";
 import type { components, operations, paths } from "@/api/generated/schema";
-
 import type { ActionReadHealth, DockletAdapter, Topic } from "../adapter";
 import { AdapterOutcomeError, GENERIC_REASON, HUB_REF, unavailable, type CapabilityDescriptor, type ResourceRef } from "../capability";
 import { createDisconnectedAdapter } from "../disconnected-adapter";
@@ -829,6 +828,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
     restartService: runtime.restartService,
     getRuntimeRun: runtime.getRuntimeRun, confirmRun: runtime.confirmRun,
     cancelRuntimeRun: runtime.cancelRuntimeRun,
+    skipRuntimeHealthWait: runtime.skipRuntimeHealthWait,
     releaseRuntimeRun: runtime.releaseRuntimeRun,
     ...authoring,
     ...createContainerOrigin({ baseUrl, client, capability: getCapability, generation: () => identityGeneration, changed: () => { sharedReads.clear(); invalidateCapabilities(); changeListeners.forEach((listener) => listener(["containers", "stacks"])); } }),

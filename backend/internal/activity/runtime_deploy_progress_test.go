@@ -93,6 +93,7 @@ func TestRuntimeDeployProgressDirectEdge(t *testing.T) {
 						return true
 					}
 					_, _ = io.WriteString(w, "{\"id\":\"abcdef012345\",\"status\":\"Pull complete\"}\n")
+					_, _ = io.WriteString(w, "{\"status\":\"Status: Downloaded newer image for registry.example.com/app:1\"}\n")
 					return true
 				}
 				f.agent.http.mu.Unlock()
@@ -195,6 +196,7 @@ func TestRuntimeDeployProgressDirectEdge(t *testing.T) {
 					output = append(output, line.Text)
 				}
 				require.Contains(t, strings.Join(output, "\n"), "Pull complete", "raw output stays available")
+				require.Equal(t, "pulled", deployServiceRow(t, detail.Activity.Metadata, "app")["image"])
 				require.Equal(t, "done", deployServiceRow(t, detail.Activity.Metadata, "app")["start"], "settled service rows reach the hub")
 			})
 		}
@@ -527,4 +529,47 @@ func TestRuntimeDeployProgressDrainBarrier(t *testing.T) {
 	final, err := f.waitLocal(admitted.ActivityID)
 	require.NoError(t, err)
 	require.Equal(t, activityDTO.StatusSuccess, final.Status)
+}
+
+func TestRuntimeDeployHealthFailureDirectEdge(t *testing.T) {
+	for _, edge := range []bool{false, true} {
+		t.Run(map[bool]string{false: "direct", true: "edge"}[edge], func(t *testing.T) {
+			f := newRemoteIntegration(t, edge)
+			f.agent.project("example-project", "example-project", deployProgressCompose)
+			f.agent.http.setLabels(deployProgressLabels())
+			f.agent.http.mu.Lock()
+			f.agent.http.onCall = func(w http.ResponseWriter, r *http.Request) bool {
+				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containers/"+runtimeContainerID+"/json") {
+					f.agent.http.mu.Lock()
+					running := f.agent.http.running
+					labels := f.agent.http.labels
+					f.agent.http.mu.Unlock()
+					state := "exited"
+					if running {
+						state = "running"
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"Id": runtimeContainerID, "Name": "/example_stack-app-1", "Config": map[string]any{"Labels": labels, "Healthcheck": map[string]any{"Test": []string{"CMD", "true"}}}, "State": map[string]any{"Status": state, "Running": running, "Health": map[string]any{"Status": "unhealthy"}}, "NetworkSettings": map[string]any{"Networks": map[string]any{}}})
+					return true
+				}
+				return false
+			}
+			f.agent.http.mu.Unlock()
+			command := f.command(activity.RuntimeDeployProject, activity.RuntimeTarget{Kind: "stack", ID: "example-project"})
+			command.Options.Deploy = &projectDTO.DeployOptions{PullPolicy: "never"}
+			admitted, err := f.hub.Admit(t.Context(), command)
+			require.NoError(t, err)
+			ref := activity.RuntimeRunReference{Store: f.store, RunID: admitted.ActivityID}
+			_, err = f.control.Start(t.Context(), ref, command.Options)
+			require.NoError(t, err)
+			require.NoError(t, f.control.WaitDispatch(t.Context(), ref.RunID))
+			_, err = f.agent.waitLocal(ref.RunID)
+			require.NoError(t, err)
+			result, err := f.control.Wait(t.Context(), ref, nil)
+			require.NoError(t, err)
+			require.Equal(t, activityDTO.StatusFailed, result.Status)
+			detail, err := f.hubActivity.GetActivityDetail(t.Context(), f.store.EnvironmentID, ref.RunID, 100)
+			require.NoError(t, err)
+			require.Equal(t, "unhealthy", deployServiceRow(t, detail.Activity.Metadata, "app")["failure"])
+		})
+	}
 }

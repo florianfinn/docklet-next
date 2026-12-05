@@ -42,7 +42,7 @@ const AgentHubV27Fingerprint = "11cd114b5d8d0a051899b146b6bdf0df85aee3e7653e4253
 // AgentHubV28Fingerprint preserves the released surface before the additive rebuild advice (#736).
 const AgentHubV28Fingerprint = "390ba313cbc107813a4e3da66f4c156586d2104514d2ddf20798de1c39159112"
 
-// AgentHubV29Fingerprint preserves the released surface before the compact vulnerability list option.
+// AgentHubV29Fingerprint preserves the surface before health-wait control.
 const AgentHubV29Fingerprint = "f692f04c2145211b520f46237539b8b6216de6c7cf2eae715be676924d5b3bcf"
 
 // AgentCompatible rejects older contracts and a changed schema at the same version.

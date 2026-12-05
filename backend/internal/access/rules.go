@@ -94,6 +94,7 @@ var Rules = map[string]Rule{
 	"bulk-ignore-vulnerabilities":                  Rule{Kind: Admin},
 	"bulk-unignore-vulnerabilities":                Rule{Kind: Admin},
 	"cancel-activity":                              Rule{Kind: Admin},
+	"skip-hub-runtime-health-wait":                 Rule{Kind: OwnRun},
 	"cancel-hub-runtime-run":                       Rule{Kind: OwnRun},
 	"cancel-job-run":                               Rule{Kind: Admin},
 	"change-password":                              Rule{Kind: Self},

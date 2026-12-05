@@ -5,18 +5,18 @@ import { loadValue, type LoadMetric } from "@/shared/lib/load-sort";
 import { sortRows, type SortDir, type SortState } from "@/shared/lib/table-sort";
 
 export type StatusFilter = "all" | "running" | "problem" | "updates" | "stopped";
-export type StackSortKey = "name" | "status" | "host" | "services" | "updates" | "load" | "auto" | "deploy";
+export type StackSortKey = "name" | "status" | "host" | "services" | "updates" | "load" | "deploy";
 export type StackSort = SortState<StackSortKey>;
 
-/** Default order: host A–Z, names A–Z within each host. */
-export const DEFAULT_STACK_SORT: StackSort = { key: "host", dir: "asc" };
+/** Default order: state (problems, running, stopped), then host and name A–Z. */
+export const DEFAULT_STACK_SORT: StackSort = { key: "status", dir: "asc" };
 
 /** Counts and dates start with the largest or newest first. */
 export const stackSortDefaultDir = (key: StackSortKey): SortDir => (key === "updates" || key === "deploy" || key === "services" || key === "load" ? "desc" : "asc");
 
-/** Container ids of a stack's services in the metrics snapshot. */
+/** Container ids of a stack's services, the keys of the metrics snapshot; services without a container have none. */
 export function stackContainerIds(stack: Stack): string[] {
-  return stack.services.map((s) => `c-${stack.id}-${s.name}`);
+  return stack.services.flatMap((s) => (s.containerId ? [s.containerId] : []));
 }
 
 /** Live values for the load sort; without a snapshot every stack counts as unmeasured. */
@@ -80,8 +80,6 @@ export function sortStacks(stacks: Stack[], hosts: Map<string, Host>, sort: Stac
           return withProjectPending(summarizeUpdates(s.services), s.projectPending).pending;
         case "load":
           return hosts.get(s.hostId)?.status === "online" ? loadValue(load?.snapshot, stackContainerIds(s), load?.metric ?? "cpu") : null;
-        case "auto":
-          return s.autoUpdate.mode === "scheduled" ? 1 : 0;
         case "deploy":
           return s.lastDeployAt ? new Date(s.lastDeployAt).getTime() : 0;
       }

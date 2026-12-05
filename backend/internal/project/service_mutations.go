@@ -367,7 +367,20 @@ func (s *ProjectService) PullProjectImages(ctx context.Context, projectID string
 	projects.DeployReporterFromContext(ctx).ConfigureProject(compProj)
 	for _, imageRef := range projects.PullableImageRefs(compProj) {
 		projects.DeployReporterFromContext(ctx).Phase("pull")
-		if pullErr := s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials); pullErr != nil {
+		pull := func() error { return s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials) }
+		primary := false
+		for _, service := range compProj.Services {
+			if service.Build == nil && service.Image == imageRef {
+				primary = true
+			}
+		}
+		var pullErr error
+		if primary {
+			pullErr = projects.DeployReporterFromContext(ctx).ObservePrimaryImagePull(imageRef, pull)
+		} else {
+			pullErr = pull()
+		}
+		if pullErr != nil {
 			return pullErr
 		}
 	}
@@ -586,6 +599,14 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 	definitionRows := []projecttypes.Details{resp}
 	s.fillDefinitionServices(ctx, []Project{*proj}, definitionRows, s.newProjectMetadataEnv(ctx, []Project{*proj}))
 	resp = definitionRows[0]
+	if serr != nil {
+		// Without a runtime lookup, definition services prove no removal.
+		for i := range resp.RuntimeServices {
+			if resp.RuntimeServices[i].Status == projecttypes.ServiceNotCreated {
+				resp.RuntimeServices[i].Status = "stopped"
+			}
+		}
+	}
 	if opts.IncludeUpdateInfo {
 		s.enrichProjectUpdateInfo(ctx, &resp, composeName)
 	}

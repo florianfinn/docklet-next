@@ -752,7 +752,9 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 	}
 	var deployedEvidence *lifecycle.Snapshot
 	if s.db.Migrator().HasTable(&lifecycle.Baseline{}) {
-		_ = s.lifecycleStore().Invalidate(ctx, projectID)
+		if err := s.lifecycleStore().Invalidate(ctx, projectID); err == nil {
+			projects.HealthWaitSkipFromContext(ctx).ConfirmInvalidated()
+		}
 	}
 	projectFromDb, err := s.getMutableProject(ctx, projectID)
 	switch {
@@ -833,7 +835,11 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 		return err
 	}
 
-	s.captureDeployedBaseline(ctx, projectID, deployedEvidence)
+	if projects.HealthWaitSkipFromContext(ctx).Skipped() {
+		s.recordSkippedDeployBaseline(ctx)
+	} else {
+		s.captureDeployedBaseline(ctx, projectID, deployedEvidence)
+	}
 	metadata := database.JSON{"action": "deploy", "projectID": projectID, "projectName": projectModel.Name}
 	s.logProjectEvent(ctx, event.EventTypeProjectDeploy, projectID, projectModel.Name, user, metadata, "could not log project deployment action")
 

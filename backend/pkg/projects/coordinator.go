@@ -21,6 +21,7 @@ import (
 	composetypes "github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
+	buildtypes "go.getarcane.app/builds/types"
 	kit "go.getarcane.app/kit/pkg"
 	"go.getarcane.app/updater/refs"
 )
@@ -89,6 +90,10 @@ func (c *composeCoordinatorInternal) Deploy(ctx context.Context, request project
 	removeOrphans := ResolveRemoveOrphans(request.Options)
 	slog.InfoContext(ctx, "starting compose up with health check support", "projectId", request.ProjectID, "projectName", model.Name, "services", len(model.Services), "removeOrphans", removeOrphans)
 	if upErr := c.commands.Up(ctx, model, nil, removeOrphans, forceRecreate, recreateVolumes, request.AuthConfigs, request.WaitTimeout); upErr != nil {
+		// Compose also uses its wait-timeout text when the parent run deadline expires.
+		if ctx.Err() == nil {
+			DeployReporterFromContext(ctx).ObserveUpFailure(upErr)
+		}
 		slog.ErrorContext(ctx, "compose up failed", "projectName", model.Name, "projectId", request.ProjectID, "error", upErr)
 		if strings.Contains(upErr.Error(), "timeout") || strings.Contains(upErr.Error(), "context deadline exceeded") {
 			return nil,
@@ -141,6 +146,10 @@ func (c *composeCoordinatorInternal) UpdateServices(ctx context.Context, request
 		slog.WarnContext(ctx, "compose stop failed, continuing", "error", stopErr)
 	}
 	if upErr := c.commands.Up(ctx, selected, scope, false, true, false, request.AuthConfigs, request.WaitTimeout); upErr != nil {
+		// Compose also uses its wait-timeout text when the parent run deadline expires.
+		if ctx.Err() == nil {
+			DeployReporterFromContext(ctx).ObserveUpFailure(upErr)
+		}
 		if request.Recover != nil {
 			request.Recover(ctx)
 		}
@@ -299,6 +308,7 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 
 	// Index build outputs before preparation so sibling images never depend on map order.
 	built := map[string]bool{}
+	buildTags := map[string][]string{}
 	names := slices.Sorted(maps.Keys(project.Services))
 	for _, name := range names {
 		svc := project.Services[name]
@@ -306,7 +316,22 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			image, _, _ := EnsureServiceImage(projectID, project.Name, name, svc)
 			for _, tag := range append([]string{image}, svc.Build.Tags...) {
 				built[refs.NormalizeImageUpdateRef(tag)] = true
+				buildTags[name] = append(buildTags[name], refs.NormalizeImageUpdateRef(tag))
 			}
+		}
+	}
+	// The sibling outcome needs a build that ran in this preparation; a builder that
+	// reused an existing (for example pre-pulled) image leaves consumers' outcomes as they are.
+	rebuilt := map[string]bool{}
+	if build := operations.Build; build != nil {
+		operations.Build = func(ctx context.Context, req buildtypes.BuildRequest, w io.Writer, service string) error {
+			err := build(ctx, req, w, service)
+			if err == nil {
+				for _, tag := range buildTags[service] {
+					rebuilt[tag] = true
+				}
+			}
+			return err
 		}
 	}
 	slices.SortStableFunc(names, func(a, b string) int {
@@ -338,8 +363,12 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			localSvc.PullPolicy = composetypes.PullPolicyNever
 			project.Services[name] = localSvc
 		}
-		if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, imageName, decision, progressWriter, operations); err != nil {
+		if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, imageName, true, decision, progressWriter, operations); err != nil {
 			return err
+		}
+
+		if localSvc.Build == nil && rebuilt[refs.NormalizeImageUpdateRef(imageName)] {
+			DeployReporterFromContext(ctx).ImageOutcome(name, imageName, DeployImageSibling)
 		}
 
 		// pre_start hook images and type:image volume sources cannot be built:
@@ -363,7 +392,7 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 			if built[refs.NormalizeImageUpdateRef(img)] {
 				continue
 			}
-			if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, img, dependentDecision, progressWriter, operations); err != nil {
+			if err := c.ensureDeployServiceImageReadyInternal(ctx, projectID, project, name, localSvc, img, false, dependentDecision, progressWriter, operations); err != nil {
 				return err
 			}
 		}
@@ -379,6 +408,7 @@ func (c *composeCoordinatorInternal) ensureDeployServiceImageReadyInternal(
 	serviceName string,
 	svc composetypes.ServiceConfig,
 	imageName string,
+	primary bool,
 	decision DeployImageDecision,
 	progressWriter io.Writer,
 	operations projecttypes.ComposeImageOperations,
@@ -396,6 +426,9 @@ func (c *composeCoordinatorInternal) ensureDeployServiceImageReadyInternal(
 		if !exists {
 			return fmt.Errorf("image %s is not available locally and pull_policy is set to never", imageName)
 		}
+		if primary {
+			DeployReporterFromContext(ctx).ImageOutcome(serviceName, imageName, DeployImageNever)
+		}
 		return nil
 	}
 
@@ -410,11 +443,18 @@ func (c *composeCoordinatorInternal) ensureDeployServiceImageReadyInternal(
 		}
 	}
 	if !ShouldPullDeployImage(decision, exists, lastTagged) {
+		if primary {
+			DeployReporterFromContext(ctx).ImageOutcome(serviceName, imageName, DeployImagePresent)
+		}
 		return nil
 	}
 
 	DeployReporterFromContext(ctx).Phase("pull")
-	err = operations.Pull(ctx, imageName, progressWriter)
+	if primary {
+		err = DeployReporterFromContext(ctx).ObservePrimaryImagePull(imageName, func() error { return operations.Pull(ctx, imageName, progressWriter) })
+	} else {
+		err = operations.Pull(ctx, imageName, progressWriter)
+	}
 	if err == nil {
 		return nil
 	}
@@ -453,6 +493,8 @@ func (c *composeCoordinatorInternal) buildServiceImageForDeployInternal(
 		return buildErr
 	}
 	reporter.Build(serviceName, deployStageDone)
+	image, _, _ := EnsureServiceImage(projectID, project.Name, serviceName, project.Services[serviceName])
+	reporter.ImageOutcome(serviceName, image, DeployImageBuilt)
 	return nil
 }
 

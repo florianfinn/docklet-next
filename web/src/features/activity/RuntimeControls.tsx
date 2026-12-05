@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original guarded command and notification consumer for issues #126 and #110.
 
+import { HealthWaitControl, HealthWaitWarning } from "./HealthWaitControl";
 import { DialogError } from "@/shared/components/dialog-command";
 import type { DialogCommand } from "@/shared/components/use-dialog-command";
 import { captureCommandFailure } from "@/shared/components/command-failure";
@@ -59,9 +60,11 @@ export function RuntimeControls({ run, feedback }: { run: ActionRun; feedback?: 
     {run.peerAudit && <p className="break-words">{run.peerAudit}</p>}
     {evidence?.releaseReason && <p className="break-words">{t("releaseReason", { reason: evidence.releaseReason })}</p>}
     {evidence?.lateResult && <p>{t("lateEvidence")}</p>}
+    <HealthWaitWarning run={run} />
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="outline" disabled={pending} onClick={() => void execute(() => adapter.getRuntimeRun?.(host, id))}>{t("refresh")}</Button>
       {active && evidence?.canCancel && <Button size="sm" variant="outline" disabled={pending || run.cancelRequested} onClick={() => void execute(() => adapter.cancelRuntimeRun?.(host, id))}>{t("cancel")}</Button>}
+      <HealthWaitControl key={`${host}:${id}`} run={run} pending={pending} />
     </div>
     {state === "unknown" && active && evidence?.canRelease && <div className="flex flex-col gap-2">
       <Label htmlFor={`release-reason-${id}`}>{t("reason")}</Label>

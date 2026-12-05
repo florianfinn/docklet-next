@@ -139,6 +139,21 @@ func runtimeReceiverHTTPInternal(receiver *RuntimeReceiver, ctx huma.Context) {
 				runtimeHTTPErrorInternal(ctx, 400, "Invalid runtime request")
 				return
 			}
+			if ctx.Operation().OperationID == "skip-runtime-health-wait" {
+				answer, skipErr := receiver.SkipHealthWait(ctx.Context(), request.Identity)
+				if skipErr != nil {
+					runtimeHTTPErrorInternal(ctx, 409, "Runtime identity conflict")
+					return
+				}
+				ctx.SetHeader("Content-Type", "application/json")
+				if answer.Result == "accepted" {
+					ctx.SetStatus(200)
+				} else {
+					ctx.SetStatus(409)
+				}
+				_ = json.MarshalWrite(ctx.BodyWriter(), answer)
+				return
+			}
 			result, err = receiver.Cancel(ctx.Context(), request.Identity, request.Attribution)
 		}
 	}
@@ -195,6 +210,7 @@ func RegisterRuntimeReceiverRoutes(api huma.API, receiver *RuntimeReceiver, pref
 		{http.MethodPost, "/environments/0/runtime-runs", "execute-runtime-run", reflect.TypeFor[activitytypes.RuntimeExecutionEnvelope](), reflect.TypeFor[activitytypes.RuntimeExecutionOutcome]()},
 		{http.MethodGet, "/environments/0/runtime-runs/{runId}", "get-runtime-run-outcome", nil, reflect.TypeFor[activitytypes.RuntimeExecutionOutcome]()},
 		{http.MethodPost, "/environments/0/runtime-runs/{runId}/cancel", "cancel-runtime-run", reflect.TypeFor[activitytypes.RuntimeCancellation](), reflect.TypeFor[activitytypes.RuntimeExecutionOutcome]()},
+		{http.MethodPost, "/environments/0/runtime-runs/{runId}/skip-health-wait", "skip-runtime-health-wait", reflect.TypeFor[activitytypes.RuntimeCancellation](), reflect.TypeFor[activitytypes.RuntimeHealthSkip]()},
 		{http.MethodPost, "/environments/0/runtime-registration", "register-runtime-executor", reflect.TypeFor[activitytypes.RuntimeRegistration](), reflect.TypeFor[activitytypes.RuntimeExecutorIdentity]()},
 		{http.MethodPost, "/environments/0/runtime-target", "resolve-runtime-target", reflect.TypeFor[activitytypes.RuntimeTargetRequest](), reflect.TypeFor[activitytypes.RuntimeTargetMetadata]()},
 	} {
@@ -209,6 +225,9 @@ func RegisterRuntimeReceiverRoutes(api huma.API, receiver *RuntimeReceiver, pref
 		}
 		op.Responses["409"].Content = map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{OneOf: []*huma.Schema{api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[activitytypes.RuntimeExecutionRefusal](), true, ""), errorSchema}}}}
 
+		if route.operation == "skip-runtime-health-wait" {
+			op.Responses["409"].Content = map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{OneOf: []*huma.Schema{api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[activitytypes.RuntimeHealthSkip](), true, ""), errorSchema}}}}
+		}
 		if route.operation == "resolve-runtime-target" {
 			for _, status := range []string{"400", "404", "409", "500", "502", "503"} {
 				op.Responses[status] = &huma.Response{Description: "Neutral frozen image preflight refusal or runtime metadata failure", Content: map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{OneOf: []*huma.Schema{errorSchema, api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[imageDTO.OperationError](), true, "")}}}}}

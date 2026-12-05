@@ -122,6 +122,7 @@ POST /container-registries/sync
 POST /environments/0/runtime-registration
 POST /environments/0/runtime-runs
 POST /environments/0/runtime-runs/{runId}/cancel
+POST /environments/0/runtime-runs/{runId}/skip-health-wait
 POST /environments/0/runtime-target
 POST /environments/{id}/activities/{activityId}/cancel
 POST /environments/{id}/containers

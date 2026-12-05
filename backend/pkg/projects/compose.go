@@ -113,7 +113,7 @@ func NewClient(ctx context.Context, dockerHost string, authConfigs map[string]re
 	}
 	if logWriter != nil {
 		serviceOptions = append(serviceOptions,
-			compose.WithEventProcessor(deployEventTee{plain: display.Plain(logWriter), reporter: DeployReporterFromContext(ctx)}),
+			compose.WithEventProcessor(deployEventTee{plain: display.Plain(logWriter), reporter: DeployReporterFromContext(ctx), skip: HealthWaitSkipFromContext(ctx)}),
 			compose.WithOutputStream(logWriter),
 			compose.WithErrorStream(logWriter),
 		)

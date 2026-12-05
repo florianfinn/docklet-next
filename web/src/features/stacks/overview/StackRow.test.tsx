@@ -71,7 +71,7 @@ describe("stack card", () => {
   it("shows every column as a labelled field, keeps selection and navigates from the card", async () => {
     if (!stack) throw new Error("fixture missing");
     const onSelect = vi.fn();
-    const advanced = [...columns, { id: "ports", label: "Ports" }, { id: "auto", label: "Auto-Update" }, { id: "deploy", label: "Letzter Deploy" }];
+    const advanced = [...columns, { id: "ports", label: "Ports" }, { id: "deploy", label: "Letzter Deploy" }];
     const { router } = renderWithApp(
       <ul>
         <StackRow stack={stack} host={host} mode="advanced" view="cards" columns={advanced} selecting selected={false} onSelect={onSelect} memLimitMb={2048} />
@@ -79,11 +79,33 @@ describe("stack card", () => {
     );
     const card = screen.getByRole("listitem");
     // Every non-name column becomes a term; nothing of Advanced is dropped.
-    expect(within(card).getAllByRole("term").map((el) => el.textContent)).toEqual(["status", "host", "services", "updates", "load", "Ports", "Auto-Update", "Letzter Deploy"]);
+    expect(within(card).getAllByRole("term").map((el) => el.textContent)).toEqual(["status", "host", "services", "updates", "load", "Ports", "Letzter Deploy"]);
     await userEvent.click(within(card).getByRole("checkbox", { name: "Media auswählen" }));
     expect(onSelect).toHaveBeenCalledWith("media", true);
     expect(router.state.location.pathname).toBe("/");
     await userEvent.click(within(card).getByText("Ports"));
     expect(router.state.location.pathname).toBe("/stacks/media");
+  });
+});
+
+describe("stack auto-update badge", () => {
+  const render = (autoUpdate?: Parameters<typeof StackRow>[0]["autoUpdate"]) =>
+    renderWithApp(
+      <Table>
+        <TableBody>
+          <StackRow stack={stack!} host={host} mode="advanced" view="table" columns={columns} selecting={false} selected={false} onSelect={vi.fn()} memLimitMb={0} autoUpdate={autoUpdate} />
+        </TableBody>
+      </Table>,
+    );
+
+  it("shows a scheduled auto-update as a compact badge with its window", () => {
+    render({ mode: "weekly", day: "sun", time: "04:00" });
+    const badge = screen.getByLabelText(/^Automatisch · /);
+    expect([badge.textContent, badge.getAttribute("title") === badge.getAttribute("aria-label")]).toEqual(["Auto", true]);
+  });
+
+  it("shows nothing for a stack that only checks", () => {
+    render();
+    expect(screen.queryByLabelText(/^Automatisch · /) === null).toBe(true);
   });
 });

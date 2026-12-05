@@ -17,6 +17,18 @@ export function agentFixture(spec, fixture) {
   const path = "/environments/{id}/activities";
   const operation = document.paths[path].get;
   const schemas = document.components.schemas;
+  const controlPath = "/environments/0/runtime-runs/{runId}/skip-health-wait";
+  const hubControlPath = "/environments/{id}/runtime-runs/{runId}/skip-health-wait";
+  manifest.runtimeRoutes = Object.entries(document.paths).filter(([path]) => path.startsWith("/environments/0/runtime-")).flatMap(([path, item]) => Object.entries(item).filter(([, op]) => op?.operationId).map(([method]) => `${method.toUpperCase()} /api${path}`));
+  manifest.hubRuntimeRoutes = Object.entries(document.paths).filter(([path]) => path.startsWith("/environments/{id}/runtime-runs/")).flatMap(([path, item]) => Object.entries(item).filter(([, op]) => op?.operationId).map(([method]) => `${method.toUpperCase()} /api${path}`));
+  manifest.healthWaitControl = {
+    minimumContract: 30,
+    agentRoute: createHash("sha256").update(JSON.stringify(document.paths[controlPath].post)).digest("hex"),
+    hubRoute: createHash("sha256").update(JSON.stringify(document.paths[hubControlPath].post)).digest("hex"),
+    requestGraph: createHash("sha256").update(JSON.stringify(schemaGraph(schemas, "ActivityRuntimeCancellation"))).digest("hex"),
+    responseGraph: createHash("sha256").update(JSON.stringify(schemaGraph(schemas, "ActivityRuntimeHealthSkip"))).digest("hex"),
+    edgeCommand: [...readFileSync(new URL("../backend/pkg/libarcane/edge/commands.go", import.meta.url), "utf8").matchAll(/Method:\s*http.MethodPost,\s*PathPattern:\s*"([^"]+)",\s*CommandName:\s*"([^"]+)"/g)].find(([,path]) => path === `/api${controlPath}`)?.[2],
+  };
   const responseSchema = operation.responses["200"].content["application/json"].schema;
   const page = schemas[responseSchema.$ref.split("/").at(-1)];
   const summary = schemas[page.properties.data.items.$ref.split("/").at(-1)];

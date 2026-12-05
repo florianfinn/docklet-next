@@ -3,7 +3,7 @@ Source: docklet-next/issues/363
 Revision: b11b3e70e671dd3c862b966b1d279251842c7319
 Retrieved: 2026-11-09
 License: Apache-2.0
-Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (compact vulnerability list).
+Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (health-wait skip control, compact vulnerability list).
 -->
 
 # Compatibility
@@ -150,7 +150,15 @@ update, pull or patch action. Agents up to contract 28 do not send it, so their
 hosts show such images as plain "Local" until the agent is upgraded. The minimum
 agent contract remains 18.
 
-Contract 30 adds a `compact` option to the full vulnerability list: rows omit
+Contract 30 adds the final health-wait skip control for plain deploy/redeploy.
+Only agents with a contract 30 verdict for the admitted connection receive it;
+older agents return the typed `unsupported-agent` control refusal without traffic.
+The global minimum remains 18 and ordinary reads stay compatible with v29.
+Successful skips carry a warning and skipped health rows through Direct and Edge.
+Acceptance is in memory until settlement; a crash before settlement interrupts
+the run and the hub never replays a skip.
+
+Contract 30 also adds a `compact` option to the full vulnerability list: rows omit
 the advisory description and references, which the advisory detail still
 returns. The security page requests it so that large finding lists stay below
 the hub's response limit for agent replies. Agents up to contract 29 ignore the

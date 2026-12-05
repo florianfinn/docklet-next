@@ -27,6 +27,11 @@ export interface StackUpdatePolicy {
     notificationState: "pending" | "sending" | "sent" | "unconfigured" | "failed" | "not-requested" }[];
 }
 export interface UpdateWindow { kind: "daily" | "weekly"; day?: number; time: string }
+const WINDOW_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+/** An update window as the shared schedule controls and summaries show it. */
+export function windowSchedule(window: UpdateWindow): import("./schedule").Schedule {
+  return window.kind === "daily" ? { mode: "daily", time: window.time } : { mode: "weekly", time: window.time, day: WINDOW_DAYS[window.day ?? 0]! };
+}
 export type UpdateRunStatus = "queued" | "waiting" | "running" | "retrying" | "succeeded" | "partial" | "skipped" | "failed" | "needs_attention" | "canceled";
 export interface UpdateJob {
   id: string; kind: string; enabled: boolean; schedule: string; timeZone?: string; nextRun?: string; code?: string;

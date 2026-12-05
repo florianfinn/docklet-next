@@ -10,6 +10,7 @@ import (
 	"context"
 	"github.com/florianfinn/docklet-next/backend/internal/access"
 	"net/http"
+	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
@@ -57,6 +58,11 @@ func runtimeHubReference(ctx context.Context, service *RuntimeService, environme
 	return ref, nil
 }
 
+type runtimeHealthSkipOutput struct {
+	Status int
+	Body   base.ApiResponse[activitytypes.RuntimeHealthSkip]
+}
+
 func RegisterRuntimeHubRoutes(api huma.API, service *RuntimeService) {
 	middleware.RegisterWithPermission(api, huma.Operation{OperationID: "get-hub-runtime-run", Method: http.MethodGet, Path: "/environments/{id}/runtime-runs/{runId}", Tags: []string{"Runtime"}, Summary: "Read a durable runtime run"}, authz.PermActivitiesRead,
 		func(ctx context.Context, input *runtimeHubInput) (*handlerutil.Out[activitytypes.RuntimeHubDetail], error) {
@@ -95,6 +101,26 @@ func RegisterRuntimeHubRoutes(api huma.API, service *RuntimeService) {
 				return nil, huma.Error503ServiceUnavailable("Runtime cancellation unavailable")
 			}
 			return &handlerutil.Out[activitytypes.RuntimeSnapshot]{Body: base.ApiResponse[activitytypes.RuntimeSnapshot]{Success: true, Data: snapshot}}, nil
+		})
+	middleware.RegisterWithPermission(api, huma.Operation{OperationID: "skip-hub-runtime-health-wait", Method: http.MethodPost, Path: "/environments/{id}/runtime-runs/{runId}/skip-health-wait", Tags: []string{"Runtime"}, Summary: "Continue a deployment without its final health wait", Responses: map[string]*huma.Response{"409": {Description: "Health wait control refused", Content: map[string]*huma.MediaType{"application/json": {Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[base.ApiResponse[activitytypes.RuntimeHealthSkip]](), true, "")}}}}}, authz.PermActivitiesCancel,
+		func(ctx context.Context, input *runtimeHubInput) (*runtimeHealthSkipOutput, error) {
+			ref, err := runtimeHubReference(ctx, service, input.EnvironmentID, input.RunID, true)
+			if err != nil {
+				return nil, err
+			}
+			actor, ok := userctx.CurrentUserFromContext(ctx)
+			if !ok || actor == nil {
+				return nil, huma.Error403Forbidden("Authenticated actor required")
+			}
+			answer, err := service.SkipHealthWait(ctx, ref)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Runtime health wait control unavailable")
+			}
+			status := http.StatusOK
+			if answer.Result == "refused" {
+				status = http.StatusConflict
+			}
+			return &runtimeHealthSkipOutput{Status: status, Body: base.ApiResponse[activitytypes.RuntimeHealthSkip]{Success: answer.Result == "accepted", Data: answer}}, nil
 		})
 	middleware.RegisterWithPermission(api, huma.Operation{OperationID: "release-runtime-run", Method: http.MethodPost, Path: "/environments/{id}/runtime-runs/{runId}/release", Tags: []string{"Runtime"}, Summary: "Acknowledge administrator runtime recovery"}, authz.PermActivitiesCancel,
 		func(ctx context.Context, input *runtimeReleaseInput) (*handlerutil.Out[activitytypes.RuntimeSnapshot], error) {

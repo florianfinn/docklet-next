@@ -63,3 +63,13 @@ func (s *ProjectService) ImageBaselineStatus(ctx context.Context, id, registrati
 	}
 	return status, nil
 }
+
+func (s *ProjectService) recordSkippedDeployBaseline(ctx context.Context) {
+	execution := dto.ExecutionIdentityFromContext(ctx)
+	if execution.RunID == "" || execution.RegistrationID == "" {
+		return
+	}
+	result := s.deployPointResult(ctx, execution.RunID)
+	result.BaselineCode = "update.baseline-unavailable"
+	s.recordLifecycleResult(ctx, execution.RunID, &result)
+}

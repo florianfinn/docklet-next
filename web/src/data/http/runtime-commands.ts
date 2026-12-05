@@ -77,7 +77,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     schedule();
     return run;
   }
-  async function request(url: string, init: RequestInit = {}): Promise<unknown> {
+  async function request(url: string, init: RequestInit = {}, healthSkip = false): Promise<unknown> {
     const version = generation;
     const controller = new AbortController(); controllers.add(controller);
     const abort = () => controller.abort();
@@ -90,6 +90,13 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
       let body: unknown;
       try { body = await response.json(); } catch { throw runtimeError("runtime.invalid-response", response.status); }
       check(version);
+      if (healthSkip && (response.status === 200 || response.status === 409)) {
+        const value = object(object(body).data);
+        const reasons = ["not-waiting", "finished", "cancelled", "already-requested", "unsupported-run", "unsupported-agent"];
+        if (response.status === 200 && value.result === "accepted" && value.reason === undefined) return value;
+        if (response.status === 409 && value.result === "refused" && reasons.includes(value.reason as string)) return value;
+        throw runtimeResponseError(body, response.status);
+      }
       if (!response.ok) throw runtimeResponseError(body, response.status);
       if (response.status !== 200 || object(body).success !== true || !object(body).data) throw runtimeError("runtime.invalid-response", response.status);
       return object(body).data;
@@ -348,6 +355,15 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     runContainerCommand: (id: string, action: ContainerCommand) => command("container", id, action),
     getRuntimeRun: (host: string, id: string) => { explicitFollows.add(id); attempts.delete(id); return detail(host, id, true); },
     confirmRun: (host: string, id: string) => detail(host, id, false),
+    skipRuntimeHealthWait: async (host: string, id: string): Promise<components["schemas"]["ActivityRuntimeHealthSkip"]> => {
+      const version = generation;
+      const grants = await access(host); check(version);
+      if (!grants.canCancel) throw runtimeError("http.error", 403);
+      const result = await request(`${route(host, id)}/skip-health-wait`, { method: "POST" }, true) as components["schemas"]["ActivityRuntimeHealthSkip"];
+      check(version);
+      if (result.result === "accepted") void detail(host, id).catch(() => undefined);
+      return result;
+    },
     cancelRuntimeRun: (host: string, id: string) => mutate(host, id, "cancel"),
     releaseRuntimeRun: (host: string, id: string, input: RuntimeReleaseInput) => mutate(host, id, "release", input),
     detail, project, mergeSummary,

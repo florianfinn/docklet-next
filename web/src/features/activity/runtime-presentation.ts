@@ -4,10 +4,13 @@
 // License: Apache-2.0
 // Deviations: Original guarded command and notification consumer for issues #126 and #110.
 
+import type { components } from "@/api/generated/schema";
 import type { ActionRun } from "@/domain/model";
 
 /** Consumer-only detail evidence; no additional activity or wire field is required. */
 export interface RuntimePresentation {
+  healthWaitSkippable?: boolean;
+  healthWaitSkipped?: { starting: string[]; notRunningOrCompleted: string[]; awaitingVerification: string[] };
   unknownReason?: string;
   resultCode?: string;
   released?: boolean;
@@ -36,3 +39,11 @@ export function runtimeState(run: ActionRun): "unconfirmed" | "unverified" | "un
   if (run.cancelRequested && (run.status === "queued" || run.status === "running")) return "cancelling";
   return undefined;
 }
+
+
+type Reason = NonNullable<components["schemas"]["ActivityRuntimeHealthSkip"]["reason"]>;
+/** One exhaustive mapping for the control's typed refusal contract. */
+export const HEALTH_SKIP_REFUSALS = {
+  "not-waiting": "notWaiting", finished: "finished", cancelled: "cancelled",
+  "already-requested": "alreadyRequested", "unsupported-run": "unsupportedRun", "unsupported-agent": "unsupportedAgent",
+} as const satisfies Record<Reason, string>;

@@ -482,7 +482,28 @@ The agent endpoint uses environment `0` and Edge command
 `image_update.check_local`. The hub gates remote dispatch at contract 29.
 The operation skips policy bookkeeping and performs no registry reads.
 
-## Compact finding list (v30)
+## Final deployment health-wait control (v30)
+
+Contract v30 adds `POST /api/environments/0/runtime-runs/{runId}/skip-health-wait`
+and Edge command `runtime.skip_health_wait`. The hub route uses the existing
+activity cancellation grants. The receiver checks the full receipt identity;
+absent and pending runs refuse without fencing or dispatch effects. Both HTTP
+200 and 409 carry `RuntimeHealthSkip`. Send admission requires contract 30 on
+the credential session and exact Direct endpoint or Edge tunnel carrying the call.
+An absent verdict or older agent returns `unsupported-agent` without skip traffic.
+The global minimum stays 18 and v29 manifest bytes and fingerprints stay frozen.
+
+Only plain deploy/redeploy final waits can be released. Acceptance lives in
+memory; an executor crash before settlement interrupts the run. The hub stores
+no skip intent and never replays it after restart. Successful settlement alone
+stores `deploy.health-wait-skipped` at warning level with three bounded service
+lists; `runtime.health-wait-skip-accepted` is a best-effort informational audit.
+Cancelled or failed runs have no outcome warning. Previously recorded baseline
+payloads and restore points remain; the new deployment has no available baseline.
+An external actor replacing a replica between the snapshot and Compose Start's
+own container list is outside the supported wait parity boundary.
+
+## Compact finding list (v30, additive)
 
 `GET /api/environments/{id}/vulnerabilities/all?compact=true` returns the same
 rows, order and pagination without `description` and `references`. Those two
@@ -492,3 +513,5 @@ always requests the compact form for its full per-host list, which keeps the
 relayed response below `vulnerability.ResponseLimit` (32 MiB). Agents up to
 contract 29 ignore the parameter and send full rows. The minimum agent contract
 remains 18; historical v29 manifest bytes remain frozen.
+The option belongs to the same unreleased v30 surface as the health-wait
+control; agents need no separate negotiation for it.

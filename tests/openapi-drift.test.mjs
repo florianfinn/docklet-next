@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
@@ -247,4 +248,15 @@ test("#736 nested rebuild advice schemas participate in the v29 fingerprint", ()
   changed.components.schemas[name].properties[field]={type:"string"};
   assert.notDeepEqual(agentFixture(Buffer.from(JSON.stringify(changed)),fixture),original,`${name}.${field}`);
  }
+});
+
+test("v30 control graph changes the manifest and v29 bytes stay frozen", () => {
+ const spec = readFileSync(new URL("../api/openapi.json", import.meta.url));
+ const fixture = readFileSync(new URL("../types/contract/testdata/agent-hub-v30.json", import.meta.url));
+ const old = readFileSync(new URL("../types/contract/testdata/agent-hub-v29.json", import.meta.url));
+ assert.equal(createHash("sha256").update(old).digest("hex"), "f692f04c2145211b520f46237539b8b6216de6c7cf2eae715be676924d5b3bcf");
+ const changed = JSON.parse(spec);
+ changed.components.schemas.ActivityRuntimeHealthSkip.properties.reason.enum.pop();
+ assert.notDeepEqual(agentFixture(Buffer.from(JSON.stringify(changed)), fixture), fixture);
+ assert.equal(JSON.parse(fixture).healthWaitControl.minimumContract, 30);
 });
