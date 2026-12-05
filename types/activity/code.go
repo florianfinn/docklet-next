@@ -10,6 +10,8 @@ package activity
 type Code string
 
 const (
+	CodeDeployHealthWaitSkipped       Code = "deploy.health-wait-skipped"
+	CodeRuntimeHealthWaitSkipAccepted Code = "runtime.health-wait-skip-accepted"
 	CodeRuntimePeerAcknowledged       Code = "runtime.peer-acknowledged"
 	CodeRuntimeInvalidAcknowledgement Code = "runtime.invalid-acknowledgement"
 	CodeProxyReleased                 Code = "proxy.operation.released"
@@ -157,6 +159,8 @@ func Values() []Code {
 		CodeActivityCancelled,
 		CodeActivityMessage,
 		CodeDeployPull,
+		CodeDeployHealthWaitSkipped,
+		CodeRuntimeHealthWaitSkipAccepted,
 		CodeJobQueued,
 		CodeJobWaiting,
 		CodeJobRunning,

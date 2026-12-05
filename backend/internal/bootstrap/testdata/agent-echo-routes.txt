@@ -130,6 +130,7 @@ POST /api/container-registries/sync
 POST /api/environments/0/runtime-registration
 POST /api/environments/0/runtime-runs
 POST /api/environments/0/runtime-runs/:runId/cancel
+POST /api/environments/0/runtime-runs/:runId/skip-health-wait
 POST /api/environments/0/runtime-target
 POST /api/environments/:id/activities/:activityId/cancel
 POST /api/environments/:id/containers

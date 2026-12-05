@@ -41,6 +41,7 @@ var commandRoutes = withVulnerabilityRoutes([]commandRoute{
 	{Method: http.MethodPost, PathPattern: "/api/environments/0/runtime-runs", CommandName: "runtime.execute"},
 	{Method: http.MethodGet, PathPattern: "/api/environments/0/runtime-runs/{runId}", CommandName: "runtime.query"},
 	{Method: http.MethodPost, PathPattern: "/api/environments/0/runtime-runs/{runId}/cancel", CommandName: "runtime.cancel"},
+	{Method: http.MethodPost, PathPattern: "/api/environments/0/runtime-runs/{runId}/skip-health-wait", CommandName: "runtime.skip_health_wait"},
 	{Method: http.MethodPost, PathPattern: "/api/system/agent/restart", CommandName: "system.agent.restart"},
 	{Method: http.MethodGet, PathPattern: "/api/health", CommandName: "system.health"},
 	{Method: http.MethodHead, PathPattern: "/api/health", CommandName: "system.health"},

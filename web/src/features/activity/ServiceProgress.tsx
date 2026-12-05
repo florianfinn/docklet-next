@@ -15,8 +15,8 @@ import { DEPLOY_STAGES, deployServicesOf, serviceSegments, serviceSummary, type 
 import { stepTone } from "./run-phase";
 
 const SUMMARY_TONE: Record<ServiceSummary["kind"], string> = {
-  failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
-  healthy: "ok", ready: "ok", completed: "ok", running: "ok", interrupted: "gray", pending: "gray", notReached: "gray",
+  unhealthy: "err", exited: "err", timeout: "err", failed: "err", pulling: "run", building: "run", creating: "run", starting: "run", waiting: "run",
+  healthSkipped: "warn", healthy: "ok", ready: "ok", completed: "ok", running: "ok", interrupted: "gray", pending: "gray", notReached: "gray",
 };
 
 function ServiceLine({ row, run, prepared, plan, showBuild }: { row: DeployServiceRow; run: ActionRun; prepared: boolean; plan: boolean; showBuild: boolean }) {
@@ -28,13 +28,14 @@ function ServiceLine({ row, run, prepared, plan, showBuild }: { row: DeployServi
   const pull = row.pull;
   const text = summary.kind === "pulling"
     ? [t("summary.pulling", { percent: Math.floor(summary.fraction * 100) }), pull?.bytesTotal ? t("bytes", { done: formatBytes(pull.bytesDone!), total: formatBytes(pull.bytesTotal) }) : t("layers", { done: pull!.layersDone, total: pull!.layersTotal })].join(" · ")
-    : t(`summary.${summary.kind}`);
+    : summary.kind === "exited" ? t(summary.code === undefined ? "summary.exitedUnknown" : "summary.exited", { code: summary.code ?? 0 }) : t(`summary.${summary.kind}`);
   return (
     <li className="flex min-w-0 flex-col gap-1" data-service={row.name} data-summary={summary.kind}>
       <div className="flex min-w-0 items-baseline gap-2 text-xs">
         <span className="min-w-0 flex-1 truncate font-medium" title={row.name}>{row.name}</span>
         <span data-tone={SUMMARY_TONE[summary.kind]} className="shrink-0 text-(--tone) tabular-nums">{text}</span>
       </div>
+      {row.image && <span className="text-[11px] text-muted-foreground" data-slot="service-image-reason">{t(`image.${row.image}`)}</span>}
       {/* The track is visual only; this names every stage and its state for assistive technology. */}
       <span className="sr-only" data-slot="service-stages-text">{shown.map((s) => t("stageState", { stage: t(`stage.${s.stage}`), state: t(`state.${s.state}`) })).join(", ")}</span>
       <ol className={cn("grid gap-1", showBuild ? "grid-cols-5" : "grid-cols-4")} aria-hidden>

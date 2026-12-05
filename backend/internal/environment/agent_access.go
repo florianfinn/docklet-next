@@ -99,6 +99,9 @@ func (s *EnvironmentService) AgentAccess(ctx context.Context, id string, token *
 				return nil, nil, ErrAgentUpdateRequired
 			}
 		}
+		if info != nil {
+			requestCtx = remenv.WithAgentAdmission(requestCtx, session.endpoint, info.AgentContractVersion)
+		}
 		if tunnel != nil {
 			requestCtx = edge.WithSessionTunnel(requestCtx, tunnel)
 		}

@@ -90,13 +90,16 @@ func normalizeRuntimeImages(ctx context.Context, dockerClient client.APIClient, 
 }
 
 // ComposeServices reports every Compose service with its container state,
-// including services that have no container yet.
+// including services that have no container yet. storedName is the stack's
+// last observed Compose name; it differs from the loaded model's name while a
+// name change has not been refreshed yet.
 func (s *Service) ComposeServices(
 	ctx context.Context,
 	composeProject *types.Project,
 	composeFileFullPath, projectsDirectory string,
 	autoInjectEnv bool,
 	catalog string,
+	storedName string,
 ) ([]project.RuntimeService, error) {
 	meta, metaErr := projects.ParseArcaneComposeMetadata(ctx, composeFileFullPath, projectsDirectory, autoInjectEnv)
 	if metaErr != nil {
@@ -108,21 +111,21 @@ func (s *Service) ComposeServices(
 		slog.ErrorContext(ctx, "compose ps error", "projectName", composeProject.Name, "error", err)
 		return nil, fmt.Errorf("failed to get compose services status: %w", err)
 	}
-	// Compose ps omits image IDs, so one container list supplies them; a listing
-	// failure only leaves image-level checks unmatched.
+	// Compose ps omits image IDs, so one container list supplies them. The same
+	// list proves that a service without a ps container has none at all; when it
+	// fails, image-level checks stay unmatched and such services stay unresolved.
 	imageIDs := make(map[string]string)
 	imageRefs := make(map[string]string)
 	descriptors := make(map[string]*ocispec.Descriptor)
-	if s.dockerService != nil {
-		if summaries, listErr := s.ComposeContainers(ctx); listErr != nil {
-			slog.WarnContext(ctx, "failed to list containers for project image identity", "projectName", composeProject.Name, "error", listErr)
-		} else {
-			for _, c := range summaries {
-				if docker.ComposeProjectLabel(c.Labels) == composeProject.Name && c.ImageID != "" {
-					imageIDs[c.ID] = c.ImageID
-					imageRefs[c.ID] = c.Image
-					descriptors[c.ID] = c.ImageManifestDescriptor
-				}
+	summaries, listErr := s.ComposeContainers(ctx)
+	if listErr != nil {
+		slog.WarnContext(ctx, "failed to list compose containers for project image identity and absence", "projectName", composeProject.Name, "error", listErr)
+	} else if s.dockerService != nil {
+		for _, c := range summaries {
+			if docker.ComposeProjectLabel(c.Labels) == composeProject.Name && c.ImageID != "" {
+				imageIDs[c.ID] = c.ImageID
+				imageRefs[c.ID] = c.Image
+				descriptors[c.ID] = c.ImageManifestDescriptor
 			}
 		}
 	}
@@ -186,10 +189,17 @@ func (s *Service) ComposeServices(
 				meta.ServiceIconSets[svc.Name],
 				meta.ProjectIcon,
 			))
+			// Removal is reported only when the container list succeeded and holds no
+			// container of this service under any name the stack may still run as;
+			// otherwise the service stays unresolved ("stopped").
+			status := "stopped"
+			if listErr == nil && !serviceContainerRetained(summaries, svc.Name, composeProject, storedName) {
+				status = project.ServiceNotCreated
+			}
 			services = append(services, project.RuntimeService{
 				Name:          svc.Name,
 				Image:         svc.Image,
-				Status:        "stopped",
+				Status:        status,
 				Ports:         []string{},
 				IconLightURL:  resolvedIcon.IconLightURL,
 				IconDarkURL:   resolvedIcon.IconDarkURL,
@@ -200,6 +210,32 @@ func (s *Service) ComposeServices(
 
 	return services, nil
 }
+
+// serviceContainerRetained reports a container of the service under the loaded
+// or stored Compose name, or under the stack's working directory (a name the
+// project list still attributes to the stack).
+func serviceContainerRetained(summaries []container.Summary, service string, composeProject *types.Project, storedName string) bool {
+	workingDir := ""
+	if composeProject.WorkingDir != "" {
+		workingDir = filepath.Clean(composeProject.WorkingDir)
+	}
+	for _, c := range summaries {
+		if docker.ComposeServiceLabel(c.Labels) != service {
+			continue
+		}
+		name := docker.ComposeProjectLabel(c.Labels)
+		if name == composeProject.Name || (storedName != "" && name == storedName) {
+			return true
+		}
+		if dir := c.Labels[composeWorkingDirLabel]; workingDir != "" && dir != "" && filepath.Clean(dir) == workingDir {
+			return true
+		}
+	}
+	return false
+}
+
+// composeWorkingDirLabel is the label Compose sets to the project directory.
+const composeWorkingDirLabel = "com.docker.compose.project.working_dir"
 
 // IncludeFiles lists the files a compose file includes, expanding ${VAR}
 // references from the project environment.

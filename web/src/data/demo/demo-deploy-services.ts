@@ -19,6 +19,7 @@ export function demoDeployServices(names: string[], step: DeployStepKey, fractio
     const share = reached > 0 ? 1 : reached === 0 ? clamp(fraction * 1.6 - i * 0.18) : 0;
     const row: DeployServiceRow = { name, ...(i === 0 ? { check: true } : i === names.length - 1 && i > 0 ? { check: false } : {}) };
     if (reached >= 0) row.pull = { layersDone: Math.floor(share * layersTotal), layersTotal, bytesDone: Math.floor(share * bytesTotal), bytesTotal };
+    if (share === 1) row.image = (["pulled", "current", "present", "never", "sibling", "build"] as const)[i % 6];
     // Services move through the stage one after another.
     const stage = (order: number): DeployStageState | undefined => {
       if (reached > order) return "done";
@@ -32,6 +33,7 @@ export function demoDeployServices(names: string[], step: DeployStepKey, fractio
       const state = stage(order);
       if (state) row[key] = state;
     }
+    if (failed && row.health === "error") row.failure = "unhealthy";
     return row;
   });
   return { rows, truncated: names.length > 64, prepared: reached > 0 };

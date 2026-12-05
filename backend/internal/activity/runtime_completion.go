@@ -24,6 +24,7 @@ import (
 type runtimeLocalResultInternal struct {
 	// held records unknown executor evidence and keeps the run excluded for
 	// startup recovery; it is retried like a terminal result until committed.
+	healthWaitSkipped  map[string]any
 	held               bool
 	recovered          bool
 	recreate           *containerDTO.RecreateResult
@@ -143,6 +144,9 @@ func runtimeCompleteTxInternal(tx *gorm.DB, now time.Time, id runtimeIdentityInt
 	}
 	status := runtimeStatusInternal(row)
 	updates := completeActivityUpdatesInternal(model.StartedAt, status, result.message, result.errorText, nil, result.settledAt)
+	metadata := model.Metadata
+	delete(metadata, "healthWait")
+	updates["metadata"] = metadata
 	updates["message_code"] = string(result.code)
 	updates["updated_at"] = now
 	updates["error"] = result.errorText
@@ -165,6 +169,12 @@ func runtimeCompleteTxInternal(tx *gorm.DB, now time.Time, id runtimeIdentityInt
 	final := &ActivityMessage{BaseModel: database.BaseModel{ID: uuid.NewString(), CreatedAt: now, UpdatedAt: new(now)},
 		ActivityID: id.RunID, Level: level, Code: string(result.code), Message: result.message,
 		Payload: database.JSON{"actorId": *row.CallerID, "operation": *row.OperationID, "effectVerified": false}}
+	if result.state == "success" && result.healthWaitSkipped != nil {
+		warning := &ActivityMessage{BaseModel: database.BaseModel{ID: uuid.NewString(), CreatedAt: now, UpdatedAt: new(now)}, ActivityID: id.RunID, Level: activitytypes.MessageLevelWarning, Code: healthWaitSkippedCode, Message: "Deployment health wait skipped", Payload: database.JSON(result.healthWaitSkipped)}
+		if err := tx.Create(warning).Error; err != nil {
+			return empty, nil, err
+		}
+	}
 	if err := tx.Create(final).Error; err != nil {
 		return empty, nil, err
 	}

@@ -42,8 +42,20 @@ export function mapRuntime(snapshot: unknown, hostId: string, id?: string, detai
     const result = object(value.result);
     if (value.result !== undefined && !["oldId", "newId", "oldName", "newName"].every((key) => typeof result[key] === "string" && result[key])) throw runtimeError("runtime.invalid-response");
     return { ...run, ...(value.result ? { recreateResult: value.result as NonNullable<RuntimeRun["recreateResult"]> } : {}), outcomeState: value.outcomeState as "known" | "unknown", cancelRequested: value.cancelRequested,
-      runtime: { ...rights, sourceObserved: false, resultCode: typeof value.messageCode === "string" ? value.messageCode : undefined,
+      runtime: { ...rights,
+        healthWaitSkippable: object(object(value.metadata).healthWait).skippable === true,
+        healthWaitSkipped: healthSkipWarning(detail), sourceObserved: false, resultCode: typeof value.messageCode === "string" ? value.messageCode : undefined,
         unknownReason: recovery?.unknownReason, released: recovery?.disposition === "released", releaseReason: recovery?.dispositionReason,
         lateResult: recovery?.disposition && recovery.disposition !== "refused" ? recovery.executorResultCode : undefined } };
   } catch { throw runtimeError("runtime.invalid-response"); }
+}
+
+/** Only bounded, typed producer warning lists become display data. */
+function healthSkipWarning(detail?: RuntimeDetail): RuntimePresentation["healthWaitSkipped"] {
+  const warning = detail?.messages?.find((row) => row.code === "deploy.health-wait-skipped" && row.level === "warning");
+  if (!warning) return undefined;
+  const payload = object(warning.payload);
+  const list = (key: string) => Array.isArray(payload[key]) && payload[key].length <= 32 && payload[key].every((item: unknown) => typeof item === "string") ? payload[key] as string[] : undefined;
+  const starting = list("starting"), notRunningOrCompleted = list("notRunningOrCompleted"), awaitingVerification = list("awaitingVerification");
+  return starting && notRunningOrCompleted && awaitingVerification ? { starting, notRunningOrCompleted, awaitingVerification } : undefined;
 }

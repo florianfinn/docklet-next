@@ -27,26 +27,33 @@ type deployReporterKey struct{}
 // DeployReporter observes one executor-owned run. Callbacks are serialized and
 // synchronous; the owner joins its periodic flush before the final Flush.
 type DeployReporter struct {
-	mu           sync.Mutex
-	phase        string
-	images       map[string]map[string]*deployLayer
-	layers       int
-	incomplete   bool
-	resources    map[string]deployResource
-	services     []deployService
-	activity     map[string]any
-	activitySeen bool
-	builds       map[string]string
-	pullSent     bool
-	prepared     bool
-	plan         bool
-	bindings     map[string]string
-	containers   map[string]*deployStages
-	dirty        bool
-	lastPatch    time.Time
-	now          func() time.Time
-	appendPhase  func(string, bool)
-	patch        func(map[string]any)
+	mu                 sync.Mutex
+	failures           map[string]deployFailure
+	pullIntent         string
+	pullOutcome        string
+	imageOutcomes      map[string]deployImageOutcome
+	phase              string
+	images             map[string]map[string]*deployLayer
+	layers             int
+	incomplete         bool
+	resources          map[string]deployResource
+	services           []deployService
+	activity           map[string]any
+	activitySeen       bool
+	healthWaitSeen     bool
+	healthWaitEligible bool
+	healthFrozen       bool
+	builds             map[string]string
+	pullSent           bool
+	prepared           bool
+	plan               bool
+	bindings           map[string]string
+	containers         map[string]*deployStages
+	dirty              bool
+	lastPatch          time.Time
+	now                func() time.Time
+	appendPhase        func(string, bool)
+	patch              func(map[string]any)
 }
 
 type deployResource struct{ label, service string }
@@ -108,17 +115,29 @@ func (r *DeployReporter) resourceService(id string) string {
 	if len(r.services) == 0 {
 		return name
 	}
-	for _, service := range r.services {
-		if service.custom != "" && name == service.custom {
-			return service.name
-		}
-		if suffix, ok := strings.CutPrefix(name, service.prefix); ok {
-			replica, err := strconv.Atoi(suffix)
-			if err == nil && replica > 0 {
-				return service.name
+	// Exact custom names take precedence over generated replica names.
+	for _, custom := range []bool{true, false} {
+		match := ""
+		for _, service := range r.services {
+			matches := custom && service.custom != "" && name == service.custom
+			if !custom {
+				if suffix, ok := strings.CutPrefix(name, service.prefix); ok {
+					replica, err := strconv.Atoi(suffix)
+					matches = err == nil && replica > 0
+				}
+			}
+			if matches {
+				if match != "" {
+					return ""
+				}
+				match = service.name
 			}
 		}
+		if match != "" {
+			return match
+		}
 	}
+
 	return ""
 }
 
@@ -177,7 +196,11 @@ func (r *DeployReporter) ObservePull(image string, frame []byte) {
 		Status string          `json:"status"`
 		Detail json.RawMessage `json:"progressDetail"`
 	}
-	if json.Unmarshal(frame, &message) != nil || !deployLayerID.MatchString(message.ID) {
+	if json.Unmarshal(frame, &message) != nil {
+		return
+	}
+	r.observeImageTrailer(image, message.Status)
+	if !deployLayerID.MatchString(message.ID) {
 		return
 	}
 	switch message.Status {
@@ -353,6 +376,12 @@ func (r *DeployReporter) flushLocked(final bool) {
 		patch["deployPull"] = r.pullLocked()
 		r.pullSent = true
 	}
+	if r.healthWaitSeen {
+		patch["healthWait"] = nil
+		if r.healthWaitEligible {
+			patch["healthWait"] = map[string]any{"skippable": true}
+		}
+	}
 	if r.activitySeen {
 		patch["deployActivity"] = r.activity
 	}
@@ -367,8 +396,13 @@ func (r *DeployReporter) flushLocked(final bool) {
 type deployEventTee struct {
 	plain    api.EventProcessor
 	reporter *DeployReporter
+	skip     *HealthWaitSkip
 }
 
 func (t deployEventTee) Start(ctx context.Context, operation string) { t.plain.Start(ctx, operation) }
-func (t deployEventTee) On(events ...api.Resource)                   { t.reporter.On(events...); t.plain.On(events...) }
-func (t deployEventTee) Done(operation string, success bool)         { t.plain.Done(operation, success) }
+func (t deployEventTee) On(events ...api.Resource) {
+	t.skip.ConfirmedEvents(events...)
+	t.reporter.On(events...)
+	t.plain.On(events...)
+}
+func (t deployEventTee) Done(operation string, success bool) { t.plain.Done(operation, success) }
