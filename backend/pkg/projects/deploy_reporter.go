@@ -396,8 +396,13 @@ func (r *DeployReporter) flushLocked(final bool) {
 type deployEventTee struct {
 	plain    api.EventProcessor
 	reporter *DeployReporter
+	skip     *HealthWaitSkip
 }
 
 func (t deployEventTee) Start(ctx context.Context, operation string) { t.plain.Start(ctx, operation) }
-func (t deployEventTee) On(events ...api.Resource)                   { t.reporter.On(events...); t.plain.On(events...) }
-func (t deployEventTee) Done(operation string, success bool)         { t.plain.Done(operation, success) }
+func (t deployEventTee) On(events ...api.Resource) {
+	t.skip.ConfirmedEvents(events...)
+	t.reporter.On(events...)
+	t.plain.On(events...)
+}
+func (t deployEventTee) Done(operation string, success bool) { t.plain.Done(operation, success) }

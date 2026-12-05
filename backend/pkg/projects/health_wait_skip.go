@@ -9,6 +9,7 @@ package projects
 import (
 	"context"
 	"errors"
+	"github.com/docker/compose/v5/pkg/api"
 	"slices"
 	"sync"
 	"time"
@@ -33,9 +34,10 @@ type HealthWaitSkip struct {
 	observations       map[string]healthWaitObservation
 	frozen             map[string]any
 	pending            []string
+	exited             map[string]bool
 	changed            func()
 }
-type healthWaitObservation struct{ service, category string }
+type healthWaitObservation struct{ service, name, category string }
 
 func NewHealthWaitSkip(owner context.Context, changed func()) *HealthWaitSkip {
 	return &HealthWaitSkip{owner: owner, state: "pending", observations: map[string]healthWaitObservation{}, changed: changed}
@@ -163,35 +165,83 @@ func (h *HealthWaitSkip) Params() map[string]any {
 	}
 	return result
 }
-func (h *HealthWaitSkip) expect(id, service string) {
+
+// expect registers a waited container under its Compose event ID ("Container <name>"); a successful
+// exit Compose already confirmed (a one-shot dependency during Start) counts as verified.
+func (h *HealthWaitSkip) expect(id, service, name string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.observations[id] = healthWaitObservation{service, "awaitingVerification"}
+	category := "awaitingVerification"
+	if h.exited[name] {
+		category = ""
+	}
+	h.observations[id] = healthWaitObservation{service, name, category}
 }
-func (h *HealthWaitSkip) observe(id string, state *container.State, completed bool) {
+
+// ConfirmedEvents receives the run's Compose events: a successful exit verifies that container.
+func (h *HealthWaitSkip) ConfirmedEvents(events ...api.Resource) {
+	if h == nil {
+		return
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.state == "skipped" {
 		return
 	}
-	o, ok := h.observations[id]
-	if !ok {
-		return
-	}
-	o.category = "notRunningOrCompleted"
-	if state != nil {
-		if completed {
-			if state.Status == container.StateExited && state.ExitCode == 0 {
+	for _, event := range events {
+		if event.Status != api.Done || event.Text != api.StatusExited {
+			continue
+		}
+		if h.exited == nil {
+			h.exited = map[string]bool{}
+		}
+		h.exited[event.ID] = true
+		for id, o := range h.observations {
+			if o.name == event.ID {
 				o.category = ""
-			}
-		} else if state.Status == container.StateRunning {
-			o.category = ""
-			if state.Health != nil && state.Health.Status == container.Starting {
-				o.category = "starting"
+				h.observations[id] = o
 			}
 		}
 	}
+}
+
+// observe records one probe. A definitive failure (exited, unhealthy, non-zero completion) is the
+// wait's genuine result, so it resolves the decision before any later skip request.
+func (h *HealthWaitSkip) observe(id string, state *container.State, completed bool) {
+	h.mu.Lock()
+	o, ok := h.observations[id]
+	if h.state == "skipped" || !ok {
+		h.mu.Unlock()
+		return
+	}
+	failed := false
+	o.category = "notRunningOrCompleted"
+	switch {
+	case state == nil:
+	case completed:
+		if state.Status == container.StateExited {
+			o.category, failed = "", state.ExitCode != 0
+		}
+	case state.Status == container.StateExited:
+		failed = true
+	case state.Status == container.StateRunning && state.Health == nil:
+		o.category = ""
+	case state.Status == container.StateRunning && state.Health.Status == container.Healthy:
+		o.category = ""
+	case state.Status == container.StateRunning && state.Health.Status == container.Starting:
+		o.category = "starting"
+	case state.Status == container.StateRunning && state.Health.Status == container.Unhealthy:
+		failed = true
+	}
 	h.observations[id] = o
+	resolved := failed && h.state != "failed" && h.state != "healthy"
+	if resolved {
+		h.state = "failed"
+	}
+	h.mu.Unlock()
+	if resolved {
+		h.notify()
+	}
 }
 func (h *HealthWaitSkip) lists() map[string]any {
 	result := map[string]any{}

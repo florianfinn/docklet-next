@@ -17,11 +17,11 @@ import (
 
 func TestHealthWaitSkipWebLists(t *testing.T) {
 	h, _ := readySkip(t)
-	h.expect("starting", "warming")
+	h.expect("starting", "warming", "Container starting")
 	h.observe("starting", &container.State{Status: container.StateRunning, Health: &container.Health{Status: container.Starting}}, false)
-	h.expect("oneshot", "migration")
+	h.expect("oneshot", "migration", "Container oneshot")
 	h.observe("oneshot", &container.State{Status: container.StateRunning}, true)
-	h.expect("pending", "app")
+	h.expect("pending", "app", "Container pending")
 	require.Equal(t, "accepted", h.Request())
 	body, err := json.MarshalIndent(h.Params(), "", "  ")
 	require.NoError(t, err)

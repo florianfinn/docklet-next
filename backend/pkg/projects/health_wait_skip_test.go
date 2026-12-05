@@ -81,13 +81,13 @@ func TestHealthWaitSkipOwnerCancellation(t *testing.T) {
 func TestHealthWaitSkipFrozenLists(t *testing.T) {
 	h, _ := readySkip(t)
 	for i := 0; i < 40; i++ {
-		h.expect(fmt.Sprint(i), fmt.Sprintf("service-%02d", i))
+		h.expect(fmt.Sprint(i), fmt.Sprintf("service-%02d", i), "Container "+fmt.Sprint(i))
 	}
-	h.expect("starting", "warming")
+	h.expect("starting", "warming", "Container starting")
 	h.observe("starting", &container.State{Status: container.StateRunning, Health: &container.Health{Status: container.Starting}}, false)
-	h.expect("oneshot", "migration")
+	h.expect("oneshot", "migration", "Container oneshot")
 	h.observe("oneshot", &container.State{Status: container.StateRunning}, true)
-	h.expect("healthy", "ready")
+	h.expect("healthy", "ready", "Container healthy")
 	h.observe("healthy", &container.State{Status: container.StateRunning}, false)
 	require.Equal(t, "accepted", h.Request())
 	p := h.Params()
@@ -137,7 +137,7 @@ func TestHealthWaitSkipMetadataAndRows(t *testing.T) {
 	defer h.cancel(nil)
 	h.ConfirmInvalidated()
 	require.Nil(t, patch["healthWait"])
-	h.expect("app-1", "app")
+	h.expect("app-1", "app", "Container example-app-1")
 	h.ready()
 	require.Equal(t, map[string]any{"skippable": true}, patch["healthWait"])
 	require.Equal(t, "accepted", h.Request())
@@ -176,8 +176,8 @@ func TestHealthWaitSkipRowsFollowTheDecision(t *testing.T) {
 			defer h.cancel(nil)
 			h.ConfirmInvalidated()
 			h.ready()
-			h.expect("app-1", "app")
-			h.expect("db-1", "db")
+			h.expect("app-1", "app", "Container example-app-1")
+			h.expect("db-1", "db", "Container example-db-1")
 			h.observe("db-1", &container.State{Status: container.StateRunning}, false)
 			reporter.On(api.Resource{ID: "Container example-db-1", Status: api.Done, Text: api.StatusHealthy})
 			require.Equal(t, "accepted", h.Request())
@@ -189,6 +189,72 @@ func TestHealthWaitSkipRowsFollowTheDecision(t *testing.T) {
 			reporter.On(api.Resource{ID: "Container example-db-1", Status: api.Error, Text: api.StatusError}, api.Resource{ID: "Container example-app-1", Status: api.Working, Text: api.StatusWaiting})
 			reporter.Flush(true)
 			require.Equal(t, before, serviceRows(t, patch), "results after the decision no longer count")
+		})
+	}
+}
+
+// A definitive probe failure is the wait's genuine result: a skip requested afterwards is refused, so
+// the service keeps its failure instead of reading verified or skipped.
+func TestHealthWaitSkipFailedProbeWins(t *testing.T) {
+	for name, probe := range map[string]struct {
+		state     *container.State
+		completed bool
+	}{
+		"unhealthy":       {&container.State{Status: container.StateRunning, Health: &container.Health{Status: container.Unhealthy}}, false},
+		"exited":          {&container.State{Status: container.StateExited, ExitCode: 0}, false},
+		"oneshot-failure": {&container.State{Status: container.StateExited, ExitCode: 1}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := readySkip(t)
+			h.expect("app-1", "app", "Container example-app-1")
+			h.observe("app-1", probe.state, probe.completed)
+			require.False(t, h.Eligible())
+			require.Equal(t, "finished", h.Request())
+			require.False(t, h.finish(errors.New("container example-app-1 is unhealthy")))
+			require.False(t, h.Skipped())
+		})
+	}
+	h, _ := readySkip(t)
+	h.expect("app-1", "app", "Container example-app-1")
+	h.observe("app-1", &container.State{Status: container.StateRunning, Health: &container.Health{Status: container.Starting}}, false)
+	require.Equal(t, "accepted", h.Request(), "a starting probe keeps the wait skippable")
+	require.Equal(t, []string{"app"}, h.Pending())
+}
+
+// A one-shot dependency that Compose confirmed during Start never reaches the final wait's probe; its
+// confirmed exit still counts as verified, before or after the wait registers it.
+func TestHealthWaitSkipConfirmedOneShot(t *testing.T) {
+	for _, early := range []bool{true, false} {
+		t.Run(fmt.Sprint("early=", early), func(t *testing.T) {
+			var patch map[string]any
+			reporter := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+			reporter.ConfigureProject(waitProject(finalWaitCase{replicas: []waitReplica{{service: "app"}, {service: "migrate"}}}))
+			reporter.Phase("deploy")
+			var h *HealthWaitSkip
+			h = NewHealthWaitSkip(t.Context(), func() { reporter.HealthWaitState(h.Eligible(), h.Skipped(), h.Pending()) })
+			events := deployEventTee{plain: &discardWaitEvents{}, reporter: reporter, skip: h}
+			exit := api.Resource{ID: "Container example-migrate-1", Status: api.Done, Text: api.StatusExited}
+			events.On(api.Resource{ID: "Container example-migrate-1", Status: api.Working, Text: api.StatusWaiting})
+			if early {
+				events.On(exit)
+			}
+			h.begin(t.Context())
+			defer h.cancel(nil)
+			h.ConfirmInvalidated()
+			h.expect("app-1", "app", "Container example-app-1")
+			h.expect("migrate-1", "migrate", "Container example-migrate-1")
+			events.On(api.Resource{ID: "Container example-app-1", Status: api.Working, Text: api.StatusWaiting})
+			h.ready()
+			if !early {
+				events.On(exit)
+			}
+			require.Equal(t, "accepted", h.Request())
+			require.Equal(t, []string{"app"}, h.Pending())
+			require.Equal(t, []string{"app"}, h.Params()["awaitingVerification"])
+			require.Empty(t, h.Params()["notRunningOrCompleted"])
+			rows := serviceRows(t, patch)
+			require.Equal(t, "skipped", rows["app"]["health"])
+			require.Equal(t, "done", rows["migrate"]["health"])
 		})
 	}
 }

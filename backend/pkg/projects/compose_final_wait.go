@@ -108,7 +108,7 @@ func composeWaitDependencies(ctx context.Context, apiClient client.APIClient, ev
 		}
 		if h := HealthWaitSkipFromContext(ctx); h != nil {
 			for _, ctr := range waitingFor {
-				h.expect(ctr.ID, service.Name)
+				h.expect(ctr.ID, service.Name, "Container "+composeWaitName(ctr))
 			}
 		}
 		tasks = append(tasks, func() error {

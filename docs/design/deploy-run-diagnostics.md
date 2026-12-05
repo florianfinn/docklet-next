@@ -162,12 +162,17 @@ Decision. The wait has a small first-wins state machine. It opens only after
 the baseline invalidation committed and the final wait finished its setup. A
 skip request in that window, before the wait deadline and without a
 cancellation, resolves it as skipped; a probe result that resolved first wins.
+A definitive probe failure (exited, `unhealthy`, a one-shot with a non-zero
+exit) resolves the wait as failed when it is observed, so a later skip is
+refused. A one-shot dependency whose successful exit Compose confirmed during
+`Start` counts as verified from that event.
 Acceptance is in memory: an executor that dies before settlement leaves an
 interrupted run, and the durable record is the successful settlement with its
 warning. At acceptance the handle freezes three service lists — observed
 `starting`, not running or not completed, not yet verified — and the deploy
 rows follow the same decision: services in those lists read `skipped`, the
-others `done`, and later final-wait events are ignored.
+others `done`, and later final-wait events are ignored. The row decision covers
+every service; only the warning's name lists are capped.
 
 Settlement. A skipped deploy settles `success` with the warning
 `deploy.health-wait-skipped` (lists capped at 32 names each), written only in

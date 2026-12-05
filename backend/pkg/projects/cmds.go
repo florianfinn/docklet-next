@@ -164,7 +164,7 @@ func ComposeUp(ctx context.Context,
 	if c.logWriter != nil {
 		plain = display.Plain(c.logWriter)
 	}
-	events := deployEventTee{plain: plain, reporter: DeployReporterFromContext(composeCtx)}
+	events := deployEventTee{plain: plain, reporter: DeployReporterFromContext(composeCtx), skip: h}
 	err = composeFinalWait(waitCtx, c.dockerCli.Client(), events, proj, snapshot, waitTimeout, h.ready)
 	if h.finish(err) {
 		return nil
