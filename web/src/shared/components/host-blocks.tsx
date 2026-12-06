@@ -193,8 +193,10 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
  * Layout changes are applied before paint: in the ResizeObserver callback,
  * or in a MutationObserver microtask for root style changes, so a growing
  * block never overlaps a neighbour or the content below the grid. Only a
- * width change that reaches the blocks without a probe falls back to the next
- * frame, after an immediate repack at the current widths.
+ * block-only notification that would need a block resize (a new column width,
+ * or the plain-stack fallback for a zero-width grid or a block without height)
+ * falls back to the next frame, after an immediate repack at the current
+ * widths.
  * A ResizeObserver callback may not resize an observed element at or above the delivered
  * depth, so the grid itself is not observed. Two probes one level above the
  * blocks carry the inputs of the column width: one has the grid's width
@@ -227,8 +229,9 @@ function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: R
     };
     /**
      * Lays the blocks out. With `resizeBlocks` false no block changes size; a
-     * layout that would need it (only possible if the probes missed a change)
-     * repacks at the current widths now and follows in the next frame.
+     * layout that would need it (a column width change the probes missed, or
+     * the plain-stack fallback) repacks at the current widths now and follows
+     * in the next frame.
      */
     const place = (resizeBlocks: boolean) => {
       // Fractional width: clientWidth rounds, which could widen a capped column by a fraction of a pixel.
