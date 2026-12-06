@@ -835,11 +835,11 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 		return err
 	}
 
+	// A skipped health wait verified nothing, so no baseline is captured.
 	if projects.HealthWaitSkipFromContext(ctx).Skipped() {
-		s.recordSkippedDeployBaseline(ctx)
-	} else {
-		s.captureDeployedBaseline(ctx, projectID, deployedEvidence)
+		deployedEvidence = nil
 	}
+	s.captureDeployedBaseline(ctx, projectID, deployedEvidence)
 	metadata := database.JSON{"action": "deploy", "projectID": projectID, "projectName": projectModel.Name}
 	s.logProjectEvent(ctx, event.EventTypeProjectDeploy, projectID, projectModel.Name, user, metadata, "could not log project deployment action")
 

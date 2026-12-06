@@ -172,3 +172,18 @@ func TestHealthSkipFactoryOldContractRefusal(t *testing.T) {
 	require.Zero(t, f.probe.cancels.Load())
 	require.Zero(t, f.probe.queries.Load())
 }
+
+// A receipt whose executor has not started is not waiting: the receiver refuses before asking the
+// service, which answers finished for a run without a live executor.
+func TestHealthSkipReceiverPendingReceipt(t *testing.T) {
+	f, _ := receiverProbeFixture(t)
+	c := f.command()
+	c.Operation = RuntimeDeployProject
+	e := receiverEnvelope(t, c)
+	stamp := time.Now().UTC()
+	row := RuntimeReceipt{RunID: e.Identity.RunID, Kind: "receipt", StoreGeneration: c.Store.StoreGeneration, ManagerID: c.Store.ManagerID, RegistrationID: c.Store.RegistrationID, EnvironmentID: "0", ExecutorGeneration: c.Store.ExecutorGeneration, RequestDigest: e.Identity.RequestDigest, CallerID: new("operator"), CallerName: new("Operator"), OperationID: new("deploy-project"), TargetKind: new("stack"), TargetID: new("example-project"), TargetName: new("example"), GateScope: new("stack:example-project"), GateKey: new("deploy"), AdmittedAt: &stamp, DispatchState: new("pending"), ExecutorState: new("pending"), FinalWriteAt: stamp, OutputNextSeq: 1}
+	require.NoError(t, f.store.svc.db.Create(&row).Error)
+	answer, err := f.receiver.SkipHealthWait(t.Context(), e.Identity)
+	require.NoError(t, err)
+	require.Equal(t, "not-waiting", answer.Reason)
+}

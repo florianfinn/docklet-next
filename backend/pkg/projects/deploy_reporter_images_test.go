@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	compose "github.com/compose-spec/compose-go/v2/types"
 	project "github.com/florianfinn/docklet-next/types/project"
 	"github.com/stretchr/testify/require"
@@ -214,4 +215,58 @@ func TestImageOutcomeSuccessfulTerminationRequired(t *testing.T) {
 		r.Flush(true)
 		require.NotContains(t, serviceRows(t, patch)["app"], "image")
 	}
+}
+
+// An update's pin pull (before or after the Compose model is configured) credits the updated row; the
+// forced never preparation of the file tag afterwards neither replaces it nor credits the row.
+func TestImageOutcomeUpdatePinPull(t *testing.T) {
+	const pin = "example/app@sha256:" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	for _, configuredFirst := range []bool{true, false} {
+		for trailer, want := range map[string]string{"Downloaded newer image for ": "pulled", "Image is up to date for ": "current"} {
+			t.Run(fmt.Sprint(want, "/configuredFirst=", configuredFirst), func(t *testing.T) {
+				var patch map[string]any
+				r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+				model := stageProject()
+				svc := model.Services["app"]
+				svc.Image = "example/app:1"
+				model.Services["app"] = svc
+				if configuredFirst {
+					r.ConfigureProject(model)
+				}
+				r.BindImage("app", pin)
+				require.NoError(t, r.ObservePrimaryImagePull(pin, func() error {
+					r.ObservePull(pin, []byte(`{"status":"Status: `+trailer+pin+`"}`))
+					return nil
+				}))
+				if !configuredFirst {
+					r.ConfigureProject(model)
+				}
+				r.ImageOutcome("app", "example/app:1", DeployImageNever)
+				r.Flush(true)
+				require.Equal(t, want, serviceRows(t, patch)["app"]["image"])
+			})
+		}
+	}
+}
+
+// Two different pins never share an outcome: each pull's trailer credits only its own service.
+func TestImageOutcomeDistinctPins(t *testing.T) {
+	pinA := "example/app@sha256:" + strings.Repeat("a", 64)
+	pinB := "example/app@sha256:" + strings.Repeat("b", 64)
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	r.ConfigureProject(stageProject())
+	r.BindImage("app", pinA)
+	r.BindImage("worker", pinB)
+	for pin, trailer := range map[string]string{pinA: "Image is up to date for ", pinB: "Downloaded newer image for "} {
+		require.NoError(t, r.ObservePrimaryImagePull(pin, func() error {
+			r.ObservePull(pin, []byte(`{"status":"Status: `+trailer+pin+`"}`))
+			return nil
+		}))
+	}
+	r.ImageOutcome("worker", pinA, DeployImagePresent)
+	r.Flush(true)
+	rows := serviceRows(t, patch)
+	require.Equal(t, "current", rows["app"]["image"])
+	require.Equal(t, "pulled", rows["worker"]["image"])
 }

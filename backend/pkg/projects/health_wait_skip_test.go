@@ -18,6 +18,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
 )
 
@@ -324,14 +325,23 @@ func TestHealthWaitSkipConfirmedOneShot(t *testing.T) {
 }
 
 // The service whose result decided the failure supplies the returned error, even when another service
-// fails later and returns first while the deciding service is still reporting.
+// fails later and reaches the errgroup first. Ordering is explicit, not timed: late fails only after
+// job decided, and job's report is held until the errgroup recorded late's error and cancelled.
 func TestHealthWaitSkipDecidingFailureIsReturned(t *testing.T) {
-	replicas := []waitReplica{{"app", timedWaitHealth(700*time.Millisecond, "unhealthy")}, {"job", fixedWaitState("exited", "", 3)}}
-	c := finalWaitDaemon(t, finalWaitCase{replicas: replicas})
+	var jobDecided atomic.Bool
+	lateExit := func(time.Duration) waitState {
+		if !jobDecided.Load() {
+			return waitState{status: "running"}
+		}
+		return waitState{status: "exited", code: 4}
+	}
+	replicas := []waitReplica{{"job", fixedWaitState("exited", "", 3)}, {"late", lateExit}}
+	c := &healthSkipGroupClient{APIClient: finalWaitDaemon(t, finalWaitCase{replicas: replicas})}
 	p := waitProject(finalWaitCase{replicas: replicas, configure: func(p *types.Project) {
-		web := types.ServiceConfig{Name: "web", Image: "registry.example.com/app:1", Scale: new(0),
-			DependsOn: types.DependsOnConfig{"job": {Condition: types.ServiceConditionCompletedSuccessfully, Required: true}}}
-		p.Services["web"] = web
+		p.Services["web"] = types.ServiceConfig{Name: "web", Image: "registry.example.com/app:1", Scale: new(0), DependsOn: types.DependsOnConfig{
+			"job":  {Condition: types.ServiceConditionCompletedSuccessfully, Required: true},
+			"late": {Condition: types.ServiceConditionCompletedSuccessfully, Required: true},
+		}}
 	}})
 	snapshot, err := composeWaitSnapshot(t.Context(), c, "example")
 	require.NoError(t, err)
@@ -339,10 +349,88 @@ func TestHealthWaitSkipDecidingFailureIsReturned(t *testing.T) {
 	ctx := h.begin(t.Context())
 	defer h.cancel(nil)
 	h.ConfirmInvalidated()
-	// The job's error event is held until the app's later unhealthy probe has returned.
-	events := &healthSkipProbeEvents{onError: func() { time.Sleep(time.Second) }}
+	var held atomic.Bool
+	events := &healthSkipJobEvents{hold: func() {
+		// Runs on job's goroutine after job's decision; late may fail from now on.
+		jobDecided.Store(true)
+		// The timer only guards against a hang; the errgroup's cancellation orders the two returns.
+		select {
+		case <-c.group().Done():
+			// The group cancels with the error it recorded; the parent deadline would carry another cause.
+			cause := context.Cause(c.group())
+			held.Store(cause != nil && cause.Error() == `service "late" didn't complete successfully: exit 4`)
+		case <-time.After(5 * time.Second):
+		}
+	}}
 	err = composeFinalWait(ctx, c, events, p, snapshot, 5*time.Second, h.ready)
+	require.True(t, held.Load(), "the errgroup recorded late's failure while job was still reporting")
 	require.EqualError(t, err, `service "job" didn't complete successfully: exit 3`)
 	require.Equal(t, "finished", h.Request())
 	require.False(t, h.finish(err))
+}
+
+// healthSkipJobEvents holds only job's error report; other services report freely.
+type healthSkipJobEvents struct {
+	finalWaitEvents
+	hold func()
+}
+
+func (e *healthSkipJobEvents) On(resources ...api.Resource) {
+	e.finalWaitEvents.On(resources...)
+	for _, r := range resources {
+		if r.Status == api.Error && r.ID == "Container example-job-1" {
+			e.hold()
+		}
+	}
+}
+
+// healthSkipGroupClient exposes the errgroup context the final wait's probes run under.
+type healthSkipGroupClient struct {
+	client.APIClient
+	mu  sync.Mutex
+	ctx context.Context
+}
+
+func (c *healthSkipGroupClient) ContainerInspect(ctx context.Context, id string, options client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
+	c.mu.Lock()
+	if c.ctx == nil {
+		c.ctx = ctx
+	}
+	c.mu.Unlock()
+	return c.APIClient.ContainerInspect(ctx, id, options)
+}
+
+func (c *healthSkipGroupClient) group() context.Context {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ctx
+}
+
+// Only state changes publish eligibility: refusals and a repeated invalidation write nothing.
+func TestHealthWaitSkipNotifiesOnlyOnChange(t *testing.T) {
+	var calls atomic.Int32
+	h := NewHealthWaitSkip(t.Context(), func() { calls.Add(1) })
+	require.Equal(t, "not-waiting", h.Request())
+	h.ConfirmInvalidated()
+	require.Zero(t, calls.Load(), "refusal and invalidation before setup change nothing")
+	h.begin(t.Context())
+	defer h.cancel(nil)
+	h.ready()
+	require.EqualValues(t, 1, calls.Load(), "setup publishes")
+	h.ConfirmInvalidated()
+	require.EqualValues(t, 1, calls.Load(), "a repeated invalidation changes nothing")
+	require.Equal(t, "accepted", h.Request())
+	require.EqualValues(t, 2, calls.Load())
+	require.Equal(t, "already-requested", h.Request())
+	require.EqualValues(t, 2, calls.Load(), "a refused request writes nothing")
+	failed := NewHealthWaitSkip(t.Context(), func() { calls.Add(1) })
+	failedCtx := failed.begin(t.Context())
+	defer failed.cancel(nil)
+	failed.ConfirmInvalidated()
+	failed.ready()
+	before := calls.Load()
+	failed.fail(failedCtx, errors.New("container example-app-1 is unhealthy"))
+	require.Equal(t, before, calls.Load(), "the probe decision publishes nothing")
+	require.Equal(t, "finished", failed.Request())
+	require.Equal(t, before+1, calls.Load(), "a finished answer clears the still published control")
 }

@@ -7,7 +7,9 @@
 package projects
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,6 +106,31 @@ func TestDeployServiceRowsBoundsAndRebinding(t *testing.T) {
 	require.Equal(t, true, result["truncated"])
 	require.Equal(t, "svc-00", rows[0]["name"], "rows are ordered by name")
 	require.Len(t, r.services, 70, "rebinding replaces instead of appending")
+	r.ObserveUpFailure(errors.New("container example-svc-68-1 is unhealthy"))
+	r.Flush(true)
+	result = patch["deployServices"].(map[string]any)
+	rows = result["services"].([]map[string]any)
+	require.Len(t, rows, deployServiceRowLimit)
+	require.Equal(t, true, result["truncated"])
+	names := []string{}
+	for _, row := range rows {
+		names = append(names, row["name"].(string))
+	}
+	require.Contains(t, names, "svc-68", "a failing service beyond the cap stays visible")
+	require.True(t, slices.IsSorted(names), "rows stay ordered by name")
+	require.Equal(t, "unhealthy", serviceRows(t, patch)["svc-68"]["failure"])
+	for i := range 70 {
+		r.ObserveUpFailure(fmt.Errorf("container example-svc-%02d-1 is unhealthy", i))
+	}
+	r.Flush(true)
+	result = patch["deployServices"].(map[string]any)
+	rows = result["services"].([]map[string]any)
+	require.Len(t, rows, deployServiceRowLimit, "failures alone fill the cap; the error box notes more may be hidden")
+	require.Equal(t, true, result["truncated"])
+	for _, row := range rows {
+		require.Equal(t, "unhealthy", row["failure"])
+	}
+	r.failures = nil
 
 	project := stageProject()
 	r.ConfigureProject(project)
@@ -293,4 +320,22 @@ func TestDeployServiceBuildPlansRecomputed(t *testing.T) {
 	r.ConfigureProject(nil)
 	r.Flush(true)
 	require.Equal(t, true, patch["deployServices"].(map[string]any)["plan"])
+}
+
+// A service another one waits for to complete is marked oneShot, so a timeout reads as not completed.
+func TestDeployServiceRowsMarkOneShot(t *testing.T) {
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	r.ConfigureProject(&composetypes.Project{Name: "example", Services: composetypes.Services{
+		"app": {Name: "app", DependsOn: composetypes.DependsOnConfig{"job": {Condition: composetypes.ServiceConditionCompletedSuccessfully, Required: true}}},
+		"job": {Name: "job"},
+	}})
+	r.Phase("deploy")
+	r.On(api.Resource{ID: "Container example-job-1", Status: api.Working, Text: api.StatusWaiting})
+	r.ObserveUpFailure(errors.New("application not healthy after 1s"))
+	r.Flush(true)
+	rows := serviceRows(t, patch)
+	require.Equal(t, true, rows["job"]["oneShot"])
+	require.Equal(t, "timeout", rows["job"]["failure"])
+	require.NotContains(t, rows["app"], "oneShot")
 }

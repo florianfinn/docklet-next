@@ -190,8 +190,24 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		}
 		return 0
 	})
-	rows := make([]map[string]any, 0, min(len(services), deployServiceRowLimit))
-	for _, service := range services[:min(len(services), deployServiceRowLimit)] {
+	if len(services) > deployServiceRowLimit {
+		// A truncated list keeps every failing service: failures first, then name order.
+		slices.SortStableFunc(services, func(a, b deployService) int {
+			_, af := r.failures[a.name]
+			_, bf := r.failures[b.name]
+			switch {
+			case af && !bf:
+				return -1
+			case bf && !af:
+				return 1
+			}
+			return 0
+		})
+		services = services[:deployServiceRowLimit]
+		slices.SortFunc(services, func(a, b deployService) int { return strings.Compare(a.name, b.name) })
+	}
+	rows := make([]map[string]any, 0, len(services))
+	for _, service := range services {
 		row := map[string]any{"name": service.name}
 		if failure, ok := r.failures[service.name]; ok {
 			row["failure"] = failure.kind
@@ -201,6 +217,9 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		}
 		if service.planBuild {
 			row["planBuild"] = true
+		}
+		if service.oneShot {
+			row["oneShot"] = true
 		}
 		if check := healthcheckDeclared(service.check); check != nil {
 			row["check"] = check
@@ -243,7 +262,7 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 	if r.prepared {
 		result["prepared"] = true
 	}
-	if len(services) > deployServiceRowLimit {
+	if len(all) > deployServiceRowLimit {
 		result["truncated"] = true
 	}
 	return result

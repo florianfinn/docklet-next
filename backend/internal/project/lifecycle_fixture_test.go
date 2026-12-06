@@ -59,6 +59,8 @@ type lifecycleWorkload struct {
 	Running, OneOff                                      bool
 }
 type lifecycleFixture struct {
+	// pullTrailer, when set, is the daemon's final pull status ("Downloaded newer image", "Image is up to date").
+	pullTrailer               string
 	t                         *testing.T
 	stopSignals               []string
 	service                   *ProjectService
@@ -300,6 +302,9 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 			f.mu.Lock()
 		}
 		_, _ = fmt.Fprint(w, `{"status":"downloaded"}`)
+		if f.pullTrailer != "" {
+			_, _ = fmt.Fprintf(w, "\n{\"status\":%q}", "Status: "+f.pullTrailer+" for "+ref)
+		}
 	case r.Method == http.MethodDelete && strings.HasPrefix(path, "/images/"):
 		ref, _ := url.PathUnescape(strings.TrimPrefix(path, "/images/"))
 		delete(f.tags, ref)

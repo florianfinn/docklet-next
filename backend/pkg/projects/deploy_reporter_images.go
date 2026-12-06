@@ -47,8 +47,14 @@ func (r *DeployReporter) ObservePrimaryImagePull(ref string, pull func() error) 
 			if bound, ok := r.bindings[service.name]; ok {
 				effective = bound
 			}
-			if refs.NormalizeImageUpdateRef(effective) == refs.NormalizeImageUpdateRef(ref) {
+			if sameImageRef(effective, ref) {
 				r.imageOutcomeLocked(service.name, effective, DeployImageOutcome(r.pullOutcome))
+			}
+		}
+		// A pin pull can precede the Compose model; its bound service is credited directly.
+		for name, bound := range r.bindings {
+			if sameImageRef(bound, ref) {
+				r.imageOutcomeLocked(name, bound, DeployImageOutcome(r.pullOutcome))
 			}
 		}
 	}
@@ -77,6 +83,11 @@ func (r *DeployReporter) ImageOutcome(service, ref string, outcome DeployImageOu
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// A pinned service's effective image is its binding; preparation of another reference (the file
+	// tag under a forced never policy) must not replace the pin pull's outcome.
+	if bound, ok := r.bindings[service]; ok && !sameImageRef(bound, ref) {
+		return
+	}
 	r.imageOutcomeLocked(service, ref, outcome)
 }
 func (r *DeployReporter) imageOutcomeLocked(service, ref string, outcome DeployImageOutcome) {
@@ -89,4 +100,14 @@ func (r *DeployReporter) imageOutcomeLocked(service, ref string, outcome DeployI
 	}
 	r.imageOutcomes[service] = deployImageOutcome{ref, outcome}
 	r.dirty = true
+}
+
+// sameImageRef compares references by update identity. That key is empty for digest references (and
+// unparsable ones), so those compare exactly: two different pins never share an outcome.
+func sameImageRef(a, b string) bool {
+	ka, kb := refs.NormalizeImageUpdateRef(a), refs.NormalizeImageUpdateRef(b)
+	if ka == "" || kb == "" {
+		return a == b
+	}
+	return ka == kb
 }
