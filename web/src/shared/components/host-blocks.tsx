@@ -91,12 +91,14 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
   const anyCards = (props.sortBar ?? "top") === "top" && blocks.some((b) => cardBlocks[b.host.id]);
   const grid = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
+  const remProbe = useRef<HTMLDivElement>(null);
   const cap = blockMaxWidth(blocks.length, props.maxColumns, props.maxBlockWidth);
-  useMasonry(grid, probe, minWidth, props.maxColumns, blocks.map((b) => b.host.id).join());
+  useMasonry(grid, probe, remProbe, minWidth, props.maxColumns, blocks.map((b) => b.host.id).join());
   return (
     <div className="relative flex flex-col gap-2" data-slot="host-blocks" data-live-sort={props.liveSort || undefined}>
-      {/* Layout probe for useMasonry: as wide as the grid (same width cap) and one gap (gap-4) high, outside the flex flow. */}
+      {/* Layout probes for useMasonry, outside the flex flow: one as wide as the grid (same width cap) and one gap (gap-4) high, one 1rem high for rem-based minimum widths. */}
       <div ref={probe} aria-hidden data-slot="host-block-probe" className="pointer-events-none invisible absolute inset-x-0 top-0 h-4" style={{ maxWidth: cap }} />
+      <div ref={remProbe} aria-hidden data-slot="host-block-probe-rem" className="pointer-events-none invisible absolute top-0 left-0 h-[1rem] w-px" />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {anyCards && <CardSortBar columns={props.columns("table")} sort={props.sort} onSort={props.onSort} extra={props.sortExtra} />}
         <span className="flex-1" />
@@ -191,16 +193,17 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
  * Everything is applied inside the ResizeObserver callback, before paint, so
  * a growing block never overlaps a neighbour or the content below the grid.
  * A callback may not resize an observed element at or above the delivered
- * depth, so the grid itself is not observed. The probe, one level above the
- * blocks, has the grid's width (available width and width cap) and the gap
- * as its height (density, root font size), so it changes size with
- * everything that sets the column width. Block widths change
- * only when the probe was delivered; block-only notifications (content
+ * depth, so the grid itself is not observed. Two probes one level above the
+ * blocks carry every input of the column width: one has the grid's width
+ * (available width and width cap) and the gap as its height (density, root
+ * font size), the other is 1rem high for a rem-based minimum width. Block
+ * count, mode and the minimum width string re-run this effect. Block widths
+ * change only when a probe was delivered; block-only notifications (content
  * growth) leave the width unchanged and move blocks and the grid height.
  */
-function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: React.RefObject<HTMLDivElement | null>, minWidth: string, max: number | undefined, blockKey: string) {
+function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: React.RefObject<HTMLDivElement | null>, remProbeRef: React.RefObject<HTMLDivElement | null>, minWidth: string, max: number | undefined, blockKey: string) {
   useLayoutEffect(() => {
-    const grid = gridRef.current, probe = probeRef.current;
+    const grid = gridRef.current, probe = probeRef.current, remProbe = remProbeRef.current;
     if (!grid) return;
     const items = [...grid.children] as HTMLElement[];
     let frame = 0;
@@ -218,7 +221,7 @@ function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: R
     };
     /**
      * Lays the blocks out. With `resizeBlocks` false no block changes size; a
-     * layout that would need it (only possible if the probe missed a change)
+     * layout that would need it (only possible if the probes missed a change)
      * repacks at the current widths now and follows in the next frame.
      */
     const place = (resizeBlocks: boolean) => {
@@ -246,14 +249,15 @@ function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: R
       grid.style.height = `${height}px`;
     };
     place(true);
-    if (typeof ResizeObserver === "undefined" || !probe) return reset;
-    const ro = new ResizeObserver((entries) => place(entries.some((e) => e.target === probe)));
+    if (typeof ResizeObserver === "undefined" || !probe || !remProbe) return reset;
+    const ro = new ResizeObserver((entries) => place(entries.some((e) => e.target === probe || e.target === remProbe)));
     ro.observe(probe);
+    ro.observe(remProbe);
     for (const el of items) ro.observe(el, { box: "border-box" });
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();
       reset();
     };
-  }, [gridRef, probeRef, minWidth, max, blockKey]);
+  }, [gridRef, probeRef, remProbeRef, minWidth, max, blockKey]);
 }

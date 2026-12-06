@@ -152,6 +152,12 @@ describe("stack host blocks", () => {
       document.documentElement.style.fontSize = "";
       deliver([probe, ...blocks]);
       expect(widths()).toEqual(["592px"]);
+      // Issue #790: a root font change alone moves the rem-based minimum width; the 1rem probe reports it, so the widths follow at once.
+      const remProbe = document.querySelector<HTMLElement>('[data-slot="host-block-probe-rem"]');
+      expect(remProbe !== null && masonry.targets.includes(remProbe)).toBe(true);
+      document.documentElement.style.fontSize = "20px";
+      deliver([remProbe!, ...blocks]);
+      expect([widths(), frames.length]).toEqual([["1200px"], 0]);
     } finally {
       document.documentElement.style.fontSize = "";
       vi.unstubAllGlobals();
