@@ -118,14 +118,27 @@ for (const locale of ["en-US", "de"] as const) {
       renderRoutes([{ path: "/settings/updates", element: <ConnectedUpdatesSection /> }], [jobHref({ kind: "auto-update" })], f.adapter);
       await screen.findAllByText(catalogs[locale].common.query.errorTitle);
       await waitFor(() => expect(document.activeElement?.id).toBe("update-policies"));
-      // A host change notification re-reads the failed hosts; the recovered read leaves the user's focus alone.
-      f.fetcher.mockImplementation(original);
+      // Hold the host response until the policy section commits the pending state.
+      let finishHosts!: () => void;
+      const heldHosts = new Promise<void>((resolve) => { finishHosts = resolve; });
+      f.fetcher.mockImplementation(async (input, init = {}) => {
+        if (/\/environments\?/.test(String(input))) await heldHosts;
+        return original(input, init);
+      });
       const minimumAge = screen.getByRole("spinbutton", { name: catalogs[locale].settings.updates.minimumAge });
       minimumAge.focus();
-      act(() => { f.source.open(); f.source.environments(); });
-      await screen.findByRole("button", { name: /^other/ });
-      await act(async () => {});
       expect(document.activeElement === minimumAge).toBe(true);
+      const policies = within(document.getElementById("update-policies")!);
+      const errorTitle = catalogs[locale].common.query.errorTitle;
+      expect(policies.getByText(errorTitle) !== null).toBe(true);
+      try {
+        act(() => { f.source.open(); f.source.environments(); });
+        await waitFor(() => expect(policies.queryByText(errorTitle) === null).toBe(true));
+      } finally {
+        finishHosts();
+      }
+      await policies.findByRole("button", { name: /^other/ });
+      expect(document.activeElement?.id).toBe(minimumAge.id);
     } finally { HTMLElement.prototype.scrollIntoView = before; }
   });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {
