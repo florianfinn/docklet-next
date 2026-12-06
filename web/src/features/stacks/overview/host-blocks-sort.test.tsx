@@ -152,6 +152,12 @@ describe("stack host blocks", () => {
       document.documentElement.style.fontSize = "";
       deliver([probe, ...blocks]);
       expect(widths()).toEqual(["592px"]);
+      // Issue #790: a root font change alone moves the rem-based minimum width; the 1rem probe reports it, so the widths follow at once.
+      const remProbe = document.querySelector<HTMLElement>('[data-slot="host-block-probe-rem"]');
+      expect(remProbe !== null && masonry.targets.includes(remProbe)).toBe(true);
+      document.documentElement.style.fontSize = "20px";
+      deliver([remProbe!, ...blocks]);
+      expect([widths(), frames.length]).toEqual([["1200px"], 0]);
     } finally {
       document.documentElement.style.fontSize = "";
       vi.unstubAllGlobals();
@@ -228,6 +234,31 @@ describe("stack host blocks", () => {
       masonry.notify([{ target: blocks[2]! } as unknown as ResizeObserverEntry], {} as ResizeObserver);
       expect([blocks[3]!.style.left, blocks[3]!.style.top, grid.style.height, frames.length]).toEqual(["608px", "416px", "1116px", 0]);
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Issue #790 review R1-01: a sub-pixel root font change can move the column count without resizing any observed element.
+  it("re-run the layout when the root font size changes without a ResizeObserver notification", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.dataset.slot === "host-block-grid" ? 1200 : 592;
+      return { width, height: 400, top: 0, left: 0, right: width, bottom: 400, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    try {
+      renderWithApp(<StacksPage />);
+      await screen.findByRole("link", { name: "Stack Media öffnen" });
+      const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
+      const widths = () => [...new Set(blocks.map((b) => b.style.width))];
+      expect(widths()).toEqual(["592px"]);
+      document.documentElement.style.fontSize = "20px";
+      await Promise.resolve();
+      expect([widths(), frames.length]).toEqual([["1200px"], 0]);
+    } finally {
+      document.documentElement.style.fontSize = "";
       vi.unstubAllGlobals();
     }
   });
