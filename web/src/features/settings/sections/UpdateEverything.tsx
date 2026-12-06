@@ -44,9 +44,9 @@ export function UpdateEverything() {
   // An open confirmation previews exactly the version it submits.
   const previewed = confirmation?.version ?? planned;
   const rows = previewed ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: tooOld(host, previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, previewed)) })) : [];
-  // A current hub offers the action only when an agent would actually update; a run of skips only would change nothing.
-  // This stays narrower than the hub's admission, which also counts compatible agents that then skip.
-  const target = state === "available" || rows.some(row => row.status === "update") ? planned : undefined;
+  // A current hub offers the action only for an agent whose own check reports an available update and that is not known to be too old.
+  // This stays narrower than the hub's admission and than the preview, which also shows busy or behind agents the run will try.
+  const target = state === "available" || agents.some((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available") ? planned : undefined;
   // A changed hub target or phase needs a fresh confirmation.
   if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
   const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";

@@ -84,13 +84,14 @@ it("hub update: every agent below the target is listed with colour and version c
     ["DownVersion unbekannt", "unknown", "rgb(6, 6, 6)"],
   ]);
 });
-it("current hub: an agent reported current against an older release still updates to the hub version; one at the hub stays", async () => {
-  const f = mount("current", true, undefined, true, 0, undefined, { hosts: fleetHosts.slice(0, 3), checks: {
+it("current hub: with an available agent, a busy or older agent reported current is previewed as updating; one at the hub stays", async () => {
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts: fleetHosts.slice(0, 4), checks: {
     waiting: { version: "1.0.0", eligibility: { state: "current", manual: [] } },
     behind: { version: "0.9.0", eligibility: { state: "current", manual: [] } },
+    busy: { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } },
   } });
   await confirmDialog();
-  expect(rowsOf().map(summary)).toEqual([["Behind0.9.0→1.0.0", "update", "rgb(3, 3, 3)"], ["Waiting1.0.0aktuell", "current", "rgb(2, 2, 2)"]]);
+  expect(rowsOf().map(summary)).toEqual([["Behind0.9.0→1.0.0", "update", "rgb(3, 3, 3)"], ["Busy0.9.0→1.0.0", "update", "rgb(4, 4, 4)"], ["Waiting1.0.0aktuell", "current", "rgb(2, 2, 2)"]]);
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.0"));
 });
@@ -99,6 +100,14 @@ it("bounds the whole dialog to the viewport so the footer stays reachable", asyn
   await confirmDialog();
   const classes = screen.getByRole("alertdialog").className.split(" ");
   expect([classes.includes("max-h-[calc(100dvh-2rem)]"), classes.includes("overflow-y-auto")]).toEqual([true, true]);
+});
+it.each<[string, SelfUpdateCheck["eligibility"]]>([["busy", { state: "not-eligible", code: "host.busy", candidate: { version: "1.0.0" }, manual: [] }], ["reported current", { state: "current", manual: [] }]])("current hub: a behind agent whose own check is %s does not offer the action alone, like before", async (_, eligibility) => {
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts: [fleetHosts[0]!, fleetHosts[2]!], checks: {
+    behind: { version: "0.9.0", eligibility, ...(eligibility.state === "not-eligible" ? { operation: { opId: "busy-op", phase: "helper-started" as const, targetVersion: "1.0.0", helperRunning: true } } : {}) },
+  } });
+  await waitFor(() => expect(f.adapter.getSelfUpdate).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false);
 });
 it.each([["compatible", undefined], ["below the minimum contract", "update-required"]] as const)("current hub: a behind agent that would only be skipped (%s) does not offer the action", async (_, status) => {
   const f = mount("current", true, undefined, true, 0, undefined, { hosts: [fleetHosts[0]!, { ...fleetHosts[4]!, ...(status ? { status } : {}) }], checks: {
