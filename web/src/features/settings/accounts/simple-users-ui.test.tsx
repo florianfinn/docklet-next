@@ -117,3 +117,13 @@ it("describes a user's profile without administrator wording", async () => {
   expect(screen.queryByText("Local admin") === null).toBe(true);
   expect(document.body.textContent?.includes("administrator account")).toBe(false);
 });
+it("offers the app installation on the profile of a user without settings access, not of an administrator", async () => {
+  const demo = createDemoAdapter();
+  for (const isAdmin of [false, true]) {
+    const adapter = { ...demo, kind: "http" as const, getAuthMode: async () => "local" as const, getCurrentUser: vi.fn(async () => ({ id: "member", username: "member", isAdmin, assignments: [], requiresPasswordChange: false })) };
+    const view = renderWithApp(<ConnectedProfilePage />, adapter);
+    await screen.findByText("member");
+    expect(screen.queryByRole("heading", { name: "Install as app" }) !== null).toBe(!isAdmin);
+    view.unmount();
+  }
+});

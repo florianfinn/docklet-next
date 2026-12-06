@@ -19,45 +19,64 @@ import { FleetUpdateOverlay } from "./FleetUpdateOverlay";
 import { followFleet } from "./fleet-follow";
 
 const cleanups: (() => void)[] = [];
-afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); followFleet(undefined); });
-const hosts = [{ id: "0", name: "Hub", color: "rgb(1, 1, 1)", agentVersion: "1.1.0" }, { id: "unraid", name: "Unraid", color: "rgb(2, 2, 2)", agentVersion: "1.0.0" }, { id: "ionos", name: "Ionos", color: "rgb(3, 3, 3)", agentVersion: "1.0.0" }] as Host[];
+afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); followFleet(undefined); vi.useRealTimers(); });
+const hosts = [{ id: "0", name: "Hub", color: "rgb(1, 1, 1)", agentVersion: "1.1.0" }, { id: "alpha", name: "Alpha", color: "rgb(2, 2, 2)", agentVersion: "1.0.0" }, { id: "beta", name: "Beta", color: "rgb(3, 3, 3)", agentVersion: "1.0.0" }, { id: "gamma", name: "Gamma", color: "rgb(4, 4, 4)", agentVersion: "1.2.0" }] as Host[];
 const running: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", phase: "agents", targetVersion: "1.1.0",
   hub: { environmentId: "0", opId: "hub", state: "settled", outcome: "healthy" },
-  agents: [{ environmentId: "unraid", opId: "a", state: "reserved" }, { environmentId: "ionos", opId: "b", state: "skipped", outcome: "skipped", code: "agent.unavailable" }] };
-function mount(status: FleetStatus, locale: "de" | "en-US" = "de") {
+  agents: [{ environmentId: "alpha", opId: "a", state: "reserved" }, { environmentId: "beta", opId: "b", state: "skipped", outcome: "skipped", code: "agent.unavailable" }, { environmentId: "gamma", opId: "c", state: "pending" }] };
+const follow = (principalId = "operator") => followFleet({ fleetId: "fleet", principalId });
+function mount(status: FleetStatus | (() => Promise<FleetStatus>), locale: "de" | "en-US" = "de", before?: React.ReactNode) {
+  const listeners = new Set<() => void>(); let epoch = 0;
   const adapter = { ...createDisconnectedAdapter(), kind: "http" as const,
     getCurrentUser: vi.fn(async () => ({ id: "operator", isAdmin: true }) as never),
-    listHosts: vi.fn(async () => hosts), getFleetUpdate: vi.fn(async () => status) };
-  registerIdentityLifetime(adapter.subscribeChanges, { active: () => true, version: () => 0, listen: () => () => {} });
+    listHosts: vi.fn(async () => hosts), getFleetUpdate: vi.fn(typeof status === "function" ? status : async () => status) };
+  registerIdentityLifetime(adapter.subscribeChanges, { active: () => true, version: () => epoch, listen: f => { listeners.add(f); return () => listeners.delete(f); } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); cleanups.push(() => client.clear());
-  render(<QueryClientProvider client={client}><AdapterContext.Provider value={adapter}><IntlProvider locale={locale} messages={catalogs[locale]}><FleetUpdateOverlay /></IntlProvider></AdapterContext.Provider></QueryClientProvider>);
-  return adapter;
+  render(<QueryClientProvider client={client}><AdapterContext.Provider value={adapter}><IntlProvider locale={locale} messages={catalogs[locale]}>{before}<FleetUpdateOverlay /></IntlProvider></AdapterContext.Provider></QueryClientProvider>);
+  return { adapter, replaceIdentity: () => { epoch++; listeners.forEach(f => f()); } };
 }
-const rows = () => within(screen.getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem").map(row => [row.textContent, row.getAttribute("data-state"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""]);
+const t = catalogs.de.settings.updates.fleet, run = catalogs.de.runMessages;
+const rows = () => within(screen.getByRole("list", { name: t.targets })).getAllByRole("listitem").map(row => [row.textContent, row.getAttribute("data-state"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""]);
 
-it("shows the followed update full-screen with each host's colour, version change and state, and lets it run in the background", async () => {
-  followFleet("fleet"); mount(running);
-  const t = catalogs.de.settings.updates.fleet;
+it("shows the followed update full-screen with colour, truthful version evidence and state, and returns focus when it runs in the background", async () => {
+  follow(); mount(running, "de", <button type="button">Vorher</button>);
+  screen.getByRole("button", { name: "Vorher" }).focus();
   expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }) !== null).toBe(true);
   await waitFor(() => expect(rows()).toEqual([
-    [`HubHub${catalogs.de.runMessages.fleet.settled} · ${catalogs.de.runMessages.selfUpdate.healthy}`, "settled", "rgb(1, 1, 1)"],
-    [`Unraid1.0.0→1.1.0${catalogs.de.runMessages.fleet.reserved}`, "reserved", "rgb(2, 2, 2)"],
-    [`Ionos${catalogs.de.runMessages.fleet.skipped}${catalogs.de.images.errors["agent_unavailable" as keyof typeof catalogs.de.images.errors] ?? ""}`, "skipped", "rgb(3, 3, 3)"],
+    [`HubHub1.1.0${run.fleet.settled} · ${run.selfUpdate.healthy}`, "settled", "rgb(1, 1, 1)"],
+    [`Alpha1.0.0→1.1.0${run.fleet.reserved}`, "reserved", "rgb(2, 2, 2)"],
+    [`Beta1.0.0${run.fleet.skipped}${catalogs.de.images.errors["agent_unavailable" as keyof typeof catalogs.de.images.errors] ?? ""}`, "skipped", "rgb(3, 3, 3)"],
+    // Reported newer than the target: no update arrow, the worker skips it.
+    [`Gamma1.2.0${run.fleet.pending}`, "pending", "rgb(4, 4, 4)"],
   ]));
   await userEvent.click(screen.getByRole("button", { name: t.background }));
   expect(screen.queryByRole("dialog") !== null).toBe(false);
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Vorher"));
 });
-it("ends with the outcome and a Done button", async () => {
-  followFleet("fleet"); mount({ ...running, active: false, phase: "settled", outcome: "partial", agents: [{ environmentId: "unraid", opId: "a", state: "settled", outcome: "healthy" }] }, "en-US");
+it("ends with the outcome, keeps the version evidence and a Done button", async () => {
+  follow(); mount({ ...running, active: false, phase: "settled", outcome: "partial", agents: [{ environmentId: "alpha", opId: "a", state: "settled", outcome: "healthy" }] }, "en-US");
   expect(await screen.findByRole("heading", { name: catalogs["en-US"].runMessages.fleet.partial }) !== null).toBe(true);
+  expect(within(screen.getByRole("list")).getAllByRole("listitem")[1]!.textContent?.startsWith("Alpha1.1.0")).toBe(true);
   await userEvent.click(screen.getByRole("button", { name: catalogs["en-US"].settings.updates.fleet.finish }));
   expect(screen.queryByRole("dialog") !== null).toBe(false);
 });
-it("stays hidden for an update this tab did not start, and during the hub phase", async () => {
-  followFleet("other"); const a = mount(running);
-  await waitFor(() => expect(a.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
+it("keeps reading after a failed first status read until the followed plan arrives", async () => {
+  follow(); let reads = 0;
+  mount(async () => { if (++reads === 1) throw new Error("hub restarting"); return running; });
+  expect(await screen.findByRole("heading", { name: t.agentsLoading }) !== null).toBe(true);
+  expect(screen.getByRole("button", { name: t.background }) !== null).toBe(true);
+  expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 5000 }) !== null).toBe(true);
+});
+it("stays hidden for another administrator's plan and during the hub phase, and an identity change ends following", async () => {
+  follow("someone-else"); const a = mount(running);
+  await waitFor(() => expect(a.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("dialog") !== null).toBe(false);
-  cleanup(); followFleet("fleet"); const b = mount({ ...running, phase: "hub" });
-  await waitFor(() => expect(b.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
+  cleanup(); follow(); const b = mount({ ...running, phase: "hub" });
+  await waitFor(() => expect(b.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("dialog") !== null).toBe(false);
+  cleanup(); follow(); const c = mount(running);
+  await screen.findByRole("dialog");
+  act(() => c.replaceIdentity());
+  await waitFor(() => expect(screen.queryByRole("dialog") !== null).toBe(false));
+  expect(sessionStorage.getItem("docklet.fleet-follow")).toBe(null);
 });

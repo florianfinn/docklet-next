@@ -8,8 +8,7 @@ import { useSyncExternalStore } from "react";
 
 /** Chromium's install offer; not in the DOM typings. */
 interface InstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 /** available: the browser offered installation; installed: running as the app; manual: only the browser menu or share sheet can install. */
@@ -17,7 +16,7 @@ export type InstallState = "available" | "installed" | "manual";
 
 let offer: InstallPromptEvent | undefined;
 let installed = false;
-let captured: Window | undefined;
+let captured: { target: Window; off: () => void } | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
@@ -26,18 +25,13 @@ const emit = () => listeners.forEach((listener) => listener());
  * short-lived banner. Call once at startup; repeated calls for the same window are ignored.
  */
 export function captureInstallPrompt(target: Window): void {
-  if (captured === target) return;
-  captured = target;
-  target.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    offer = event as InstallPromptEvent;
-    emit();
-  });
-  target.addEventListener("appinstalled", () => {
-    installed = true;
-    offer = undefined;
-    emit();
-  });
+  if (captured?.target === target) return;
+  captured?.off();
+  const keep = (event: Event) => { event.preventDefault(); offer = event as InstallPromptEvent; emit(); };
+  const done = () => { installed = true; offer = undefined; emit(); };
+  target.addEventListener("beforeinstallprompt", keep);
+  target.addEventListener("appinstalled", done);
+  captured = { target, off: () => { target.removeEventListener("beforeinstallprompt", keep); target.removeEventListener("appinstalled", done); } };
 }
 
 function standalone(): boolean {
@@ -58,18 +52,18 @@ export function useInstallState(): InstallState {
   return useSyncExternalStore(subscribe, installState, () => "manual");
 }
 
-/** Shows the browser's install dialog once; a dismissed offer is gone until the browser offers again. */
+/** Shows the browser's install dialog once; a dismissed, failed or invalidated offer is gone until the browser offers again. */
 export async function promptInstall(): Promise<void> {
   const event = offer;
   if (!event) return;
   offer = undefined;
   emit();
-  await event.prompt();
-  await event.userChoice;
+  try { await event.prompt(); } catch { /* The browser withdrew the offer; the manual hint remains. */ }
 }
 
-/** Test seam: forget the captured offer and window. */
+/** Test seam: forget the captured offer and remove the listeners. */
 export function resetInstallPrompt(): void {
+  captured?.off();
   offer = undefined;
   installed = false;
   captured = undefined;

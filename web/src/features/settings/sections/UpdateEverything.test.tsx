@@ -61,7 +61,7 @@ it("confirms the shown target once with no-rollback and backup link", async () =
   fireEvent.click(within(dialog).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
   // This tab follows the started update full-screen, across the reload after the hub update.
-  await waitFor(() => expect(sessionStorage.getItem("docklet.fleet-follow")).toBe("fleet"));
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}")).toMatchObject({ fleetId: "fleet", principalId: "operator" }));
 });
 const rowsOf = () => within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
 const summary = (row: HTMLElement) => [row.textContent, row.getAttribute("data-status"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""];

@@ -14,8 +14,8 @@ import { InstallAppCard } from "./InstallAppCard";
 
 afterEach(() => { cleanup(); resetInstallPrompt(); });
 const mount = (locale: "en-US" | "de") => render(<IntlProvider locale={locale} messages={catalogs[locale]}><InstallAppCard /></IntlProvider>);
-function offer(outcome: "accepted" | "dismissed" = "accepted") {
-  const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: vi.fn(async () => {}), userChoice: Promise.resolve({ outcome }) });
+function offer(outcome: "accepted" | "dismissed" | "fails" = "accepted") {
+  const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: vi.fn(async () => { if (outcome === "fails") throw new DOMException("invalid", "InvalidStateError"); return { outcome }; }) });
   act(() => { window.dispatchEvent(event); });
   return event;
 }
@@ -34,9 +34,9 @@ for (const locale of ["en-US", "de"] as const) {
     await waitFor(() => expect(screen.getByText(t.installed) !== null).toBe(true));
     expect(screen.queryByRole("button", { name: t.action }) !== null).toBe(false);
   });
-  it(`${locale} a dismissed offer falls back to the manual hint until the browser offers again`, async () => {
+  it.each(["dismissed", "fails"] as const)(`${locale} a %s offer falls back to the manual hint until the browser offers again`, async (outcome) => {
     captureInstallPrompt(window); mount(locale);
-    offer("dismissed");
+    offer(outcome);
     await userEvent.click(await screen.findByRole("button", { name: t.action }));
     await waitFor(() => expect(screen.getByText(t.manual) !== null).toBe(true));
     offer();

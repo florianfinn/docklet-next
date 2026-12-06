@@ -10,7 +10,7 @@ import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
-import { useHosts } from "@/data/queries";
+import { useCurrentUser, useHosts } from "@/data/queries";
 import { identityLifetime } from "@/data/identity-lifetime";
 import { selfUpdateQueryKey, useSelfUpdateCheck } from "@/shared/components/updates/use-self-update-check";
 import { useFleetProgress } from "@/shared/components/updates/use-fleet-progress";
@@ -29,7 +29,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescripti
 const dismissedPlans = new WeakMap<object, { version: number; fleetId: string }>();
 
 export function UpdateEverything() {
-  const adapter = useAdapter(), hosts = useHosts(), cap = useCapability("selfUpdate", { kind: "hub", id: "0" });
+  const adapter = useAdapter(), user = useCurrentUser(), hosts = useHosts(), cap = useCapability("selfUpdate", { kind: "hub", id: "0" });
   const progress = useFleetProgress(), { query: hub } = useSelfUpdateCheck("0", { enabled: progress.allowed && cap.available });
   const agents = (hosts.data ?? []).filter(h => h.id !== "0");
   const checks = useQueries({ queries: agents.map(host => ({ queryKey: selfUpdateQueryKey(host.id, host), queryFn: () => adapter.getSelfUpdate(host.id), enabled: progress.allowed && cap.available })) });
@@ -55,7 +55,7 @@ export function UpdateEverything() {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
     submitting.current = true; setBusy(true); setError(undefined); setConfirmation(undefined);
-    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { followFleet(row.fleetId); await progress.refetch(); } }
+    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { if (user.data?.id) followFleet({ fleetId: row.fleetId, principalId: user.data.id }); await progress.refetch(); } }
     catch (e) { if (owner === identityLifetime(adapter).version()) setError(e); }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };
