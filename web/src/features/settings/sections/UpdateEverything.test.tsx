@@ -39,15 +39,15 @@ function mount(hubState: "available" | "current" = "available", agentAvailable =
 it.each([["available", false, true], ["current", true, true], ["current", false, false]] as const)("visibility: hub %s, agent available %s", async (hub, agent, visible) => {
   const f = mount(hub, agent); await waitFor(() => expect(f.adapter.getSelfUpdate).toHaveBeenCalledTimes(2));
   await act(async () => {});
-  expect(screen.queryByRole("button", { name: "Alles aktualisieren" }) !== null).toBe(visible);
+  expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(visible);
 });
 it("hides the control for non-administrators", async () => {
   const f = mount("available", true, undefined, false); await waitFor(() => expect(f.adapter.getCurrentUser).toHaveBeenCalled());
-  expect(screen.queryByRole("button", { name: "Alles aktualisieren" }) !== null).toBe(false);
+  expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false);
   expect(f.adapter.getSelfUpdate).not.toHaveBeenCalled(); expect(f.adapter.getFleetUpdate).not.toHaveBeenCalled();
 });
 it("confirms the shown target once with no-rollback and backup link", async () => {
-  const f = mount(); const button = await screen.findByRole("button", { name: "Alles aktualisieren" });
+  const f = mount(); const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
   const dialog = screen.getByRole("alertdialog");
   expect(dialog.textContent).toContain("1.0.1"); expect(dialog.textContent).toContain(catalogs.de.settings.updates.selfUpdate.noRollback);
@@ -81,7 +81,7 @@ it("polls active status at 3 seconds, stops at settlement and clears on logout",
 });
 it.each([["current", 1], ["available", 1]] as const)("counts only the agents that will follow (hub %s)", async (hub, count) => {
   mount(hub, true, undefined, true, 2);
-  const button = await screen.findByRole("button", { name: "Alles aktualisieren" });
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
   const text = screen.getByRole("alertdialog").textContent ?? "";
   expect(text.includes(`${count} Agenten`)).toBe(true);
@@ -91,7 +91,7 @@ it.each(["available", "current"] as const)("offers no count before every agent w
   let release!: (value: SelfUpdateCheck) => void;
   const held = new Promise<SelfUpdateCheck>(resolve => { release = resolve; });
   mount(hub, true, undefined, true, 1, held);
-  const button = await screen.findByRole("button", { name: "Alles aktualisieren" });
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
   await act(async () => {});
   expect((button as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(button);
