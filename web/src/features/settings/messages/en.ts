@@ -259,6 +259,9 @@ export const enSettings = {
     minimumAgeHelp: "Scheduled updates wait until Docklet has known a new image for this many days (0–90; 0 disables the delay). Manual updates are not delayed. Security fixes wait too.",
     fleet: {"heading": "Docklet version", "title": "Update hub and agents", "confirmHub": "Update the hub to {version}, then update {count, plural, one {# agent} other {# agents}} automatically.", "confirmCurrent": "The hub is current at {version}. Update {count, plural, one {# agent} other {# agents}} to this version.", "progress": "Update hub and agents · {version}", "dismiss": "Dismiss", "doneHelp": "The hub is updated. Agent updates follow automatically."},
     selfUpdate: {
+      atHub: "Matches the hub version",
+      waitsForHub: "Waiting for a hub update",
+      afterHub: "{version} becomes available after the hub update.",
       hub: "Update Docklet",
       agent: "Update agent",
       agentOn: "Update agent on {name}",

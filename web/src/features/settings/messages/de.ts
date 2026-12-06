@@ -260,6 +260,9 @@ export const deSettings: typeof enSettings = {
     minimumAgeHelp: "Geplante Updates warten, bis Docklet ein neues Image seit so vielen Tagen kennt (0–90; 0 deaktiviert die Wartezeit). Manuelle Updates werden nicht verzögert. Auch Sicherheitsupdates müssen warten.",
     fleet: {"heading": "Docklet-Version", "title": "Hub und Agenten aktualisieren", "confirmHub": "Hub auf {version} aktualisieren, danach {count, plural, one {# Agenten} other {# Agenten}} automatisch aktualisieren.", "confirmCurrent": "Der Hub ist mit {version} aktuell. {count, plural, one {# Agenten} other {# Agenten}} auf diese Version aktualisieren.", "progress": "Hub und Agenten aktualisieren · {version}", "dismiss": "Ausblenden", "doneHelp": "Der Hub ist aktualisiert. Die Agenten werden automatisch im Anschluss aktualisiert."},
     selfUpdate: {
+      atHub: "Auf dem Stand des Hubs",
+      waitsForHub: "Wartet auf Hub-Update",
+      afterHub: "{version} ist erst nach dem Hub-Update möglich.",
       hub: "Docklet aktualisieren",
       agent: "Agent aktualisieren",
       agentOn: "Agent auf {name} aktualisieren",
