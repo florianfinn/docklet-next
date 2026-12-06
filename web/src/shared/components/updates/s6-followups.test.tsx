@@ -109,6 +109,17 @@ for (const locale of ["en-US", "de"] as const) {
       expect(scroll.mock.contexts.some((el) => (el as HTMLElement).id === anchor)).toBe(true);
     } finally { HTMLElement.prototype.scrollIntoView = original; }
   });
+  it(`F5 ${locale} an auto-update job link focuses the policy section after a failed host read`, async () => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const original = f.fetcher.getMockImplementation()!;
+    f.fetcher.mockImplementation(async (input, init = {}) => /\/environments\?/.test(String(input)) ? response({ success: false, error: { code: "internal", message: "raw" } }, 500) : original(input, init));
+    const scroll = vi.fn(); const before = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      renderRoutes([{ path: "/settings/updates", element: <ConnectedUpdatesSection /> }], [jobHref({ kind: "auto-update" })], f.adapter);
+      await screen.findAllByText(catalogs[locale].common.query.errorTitle);
+      await waitFor(() => expect(document.activeElement?.id).toBe("update-policies"));
+    } finally { HTMLElement.prototype.scrollIntoView = before; }
+  });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {
     setAppLocale(locale); const f = updateFixture(); const original = f.fetcher.getMockImplementation()!;
     f.fetcher.mockImplementation(async (input, init = {}) => String(input).endsWith("/environments/0/settings") ? response(Object.entries({ effectiveTimeZone: "America/New_York", timeZone: "America/New_York", updateCheckInterval: "12h", updateNotify: "false" }).map(([key, value]) => ({ key, value }))) : original(input, init));
