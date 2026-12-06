@@ -190,9 +190,12 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
  * grid tracks are involved. Without a measurable width or height (first
  * paint, tests) the blocks stay a plain vertical stack.
  *
- * Everything is applied inside the ResizeObserver callback, before paint, so
- * a growing block never overlaps a neighbour or the content below the grid.
- * A callback may not resize an observed element at or above the delivered
+ * Layout changes are applied before paint: in the ResizeObserver callback,
+ * or in a MutationObserver microtask for root style changes, so a growing
+ * block never overlaps a neighbour or the content below the grid. Only a
+ * width change that reaches the blocks without a probe falls back to the next
+ * frame, after an immediate repack at the current widths.
+ * A ResizeObserver callback may not resize an observed element at or above the delivered
  * depth, so the grid itself is not observed. Two probes one level above the
  * blocks carry the inputs of the column width: one has the grid's width
  * (available width and width cap) and the gap as its height (density, root
