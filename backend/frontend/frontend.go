@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: ; functional cut: removed Svelte-specific metadata or asset paths.
+// Deviations: ; functional cut: removed Svelte-specific metadata or asset paths. #792: file system parameter for tests.
 
 //go:build !exclude_frontend
 
@@ -32,7 +32,11 @@ func RegisterFrontend(e *echo.Echo) error {
 	if err != nil {
 		return fmt.Errorf("failed to create sub FS: %w", err)
 	}
+	return registerFrontendFS(e, distFS)
+}
 
+// registerFrontendFS serves distFS without a session; the web app manifest and icons rely on that.
+func registerFrontendFS(e *echo.Echo, distFS fs.FS) error {
 	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
 		return fmt.Errorf("failed to register web manifest MIME type: %w", err)
 	}

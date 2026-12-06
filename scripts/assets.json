@@ -105,11 +105,39 @@
     "purpose": "Upstream embedded Arcane logo/icon or generic profile silhouette; no environment screenshot or endorsement."
   },
   {
+    "path": "web/public/apple-touch-icon.png",
+    "sha256": "bc5857d7912a73a42972144ef1d75564881e0f6ee0038fa0f341e8c8f3c33981",
+    "source": "docklet-next/web/src/shared/brand/vendor/logo-svg.js (Stack mark, rendered)",
+    "license": "Apache-2.0",
+    "purpose": "Own installable app icon derived from the Docklet Next Stack mark; no environment screenshot."
+  },
+  {
     "path": "web/public/favicon.svg",
     "sha256": "e1912def0732d28935281a6d389f779e13cd26424206e9a1f0587ecc9df1ba80",
     "source": "react-opus/public/favicon.svg",
     "license": "Apache-2.0",
     "purpose": "Own geometric favicon for the imported UI."
+  },
+  {
+    "path": "web/public/icon-192.png",
+    "sha256": "4a9e1a39678aef7830050fe97d2836927dab073034d3f8428c45f133e683f9bf",
+    "source": "docklet-next/web/src/shared/brand/vendor/logo-svg.js (Stack mark, rendered)",
+    "license": "Apache-2.0",
+    "purpose": "Own installable app icon derived from the Docklet Next Stack mark; no environment screenshot."
+  },
+  {
+    "path": "web/public/icon-512.png",
+    "sha256": "2b2f000d0b0d0edebb848dde3fcd5a3b7be9190c014e7e691c001fe22f1d69e0",
+    "source": "docklet-next/web/src/shared/brand/vendor/logo-svg.js (Stack mark, rendered)",
+    "license": "Apache-2.0",
+    "purpose": "Own installable app icon derived from the Docklet Next Stack mark; no environment screenshot."
+  },
+  {
+    "path": "web/public/icon-maskable-512.png",
+    "sha256": "24012eafe64422b6e46c2bdce65ac0a8486b569d9ffa672d140eb974e40f3644",
+    "source": "docklet-next/web/src/shared/brand/vendor/logo-svg.js (Stack mark, rendered)",
+    "license": "Apache-2.0",
+    "purpose": "Own installable app icon derived from the Docklet Next Stack mark; no environment screenshot."
   },
   {
     "path": "web/src/shared/brand/vendor/candidates-first.js",
