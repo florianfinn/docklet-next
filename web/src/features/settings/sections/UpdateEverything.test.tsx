@@ -109,6 +109,21 @@ it("current hub: a behind agent that will be skipped still admits the action, li
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.0"));
 });
+it("current hub: an agent below the minimum contract neither admits the action nor shows as updating", async () => {
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts: [fleetHosts[0]!, { ...fleetHosts[4]!, status: "update-required" }], checks: {
+    custom: { version: "0.9.0", eligibility: { state: "not-eligible", code: "update.self-custom-image", manual: [] } },
+  } });
+  await waitFor(() => expect(f.adapter.getSelfUpdate).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false);
+});
+it("hub update: an agent below the minimum contract is listed as skipped", async () => {
+  mount("available", true, undefined, true, 0, undefined, { hosts: [fleetHosts[0]!, { ...fleetHosts[2]!, status: "update-required" }], checks: {
+    behind: { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } },
+  } });
+  await confirmDialog();
+  expect(rowsOf().map(summary)).toEqual([["HubHub1.0.0→1.0.1", "update", "rgb(1, 1, 1)"], ["Behind0.9.0wird übersprungen", "skip", "rgb(3, 3, 3)"]]);
+});
 it("closes an open confirmation when the hub target changes", async () => {
   const f = mount("available");
   await confirmDialog();

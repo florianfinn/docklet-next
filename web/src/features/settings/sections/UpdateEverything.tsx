@@ -43,9 +43,10 @@ export function UpdateEverything() {
   const planned = state === "available" ? hub.data?.eligibility.candidate?.version : state === "current" ? hub.data?.version : undefined;
   // An open confirmation previews exactly the version it submits.
   const previewed = confirmation?.version ?? planned;
-  const rows = previewed ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, previewed) })) : [];
-  // Like the hub's admission, a current hub needs one readable agent below its version, whether or not that agent can update itself.
-  const below = planned ? checks.some(q => q.isSuccess && (compareProductVersion(q.data.version, planned) ?? 0) < 0) : false;
+  const rows = previewed ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: tooOld(host, previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, previewed)) })) : [];
+  // Like the hub's admission, a current hub needs one compatible, readable agent below its version, whether or not that agent can update itself.
+  // An agent below the minimum contract answers only recovery routes; the hub neither counts nor updates it.
+  const below = planned ? agents.some((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && (compareProductVersion(checks[i]!.data!.version, planned) ?? 0) < 0) : false;
   const target = state === "available" || below ? planned : undefined;
   // A changed hub target or phase needs a fresh confirmation.
   if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
@@ -87,6 +88,9 @@ function previewStatus(check: SelfUpdateCheck | undefined, target: string): Prev
   if (state === "unavailable" || state === "not-eligible" && code !== "host.busy" && code !== "update.requires-hub-update") return "skip";
   return "update";
 }
+
+/** The fleet worker skips an agent below the minimum contract before reading its eligibility. */
+const tooOld = (host: Host, status: PreviewStatus): PreviewStatus => host.status === "update-required" && status === "update" ? "skip" : status;
 
 /** One host of the confirmation with its colour and expected version change. */
 function TargetRow({ host, name, from, to, status }: { host?: Host; name?: string; from?: string; to: string; status: PreviewStatus }) {
