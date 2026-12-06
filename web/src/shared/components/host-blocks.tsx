@@ -194,12 +194,15 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
  * a growing block never overlaps a neighbour or the content below the grid.
  * A callback may not resize an observed element at or above the delivered
  * depth, so the grid itself is not observed. Two probes one level above the
- * blocks carry every input of the column width: one has the grid's width
+ * blocks carry the inputs of the column width: one has the grid's width
  * (available width and width cap) and the gap as its height (density, root
- * font size), the other is 1rem high for a rem-based minimum width. Block
- * count, mode and the minimum width string re-run this effect. Block widths
- * change only when a probe was delivered; block-only notifications (content
- * growth) leave the width unchanged and move blocks and the grid height.
+ * font size), the other is 1rem high for a rem-based minimum width. Probes
+ * see changes at layout resolution; a root font or gap change below it is
+ * caught by a MutationObserver on the root's inline style. Block count, mode
+ * and the minimum width string re-run this effect. Block widths change only
+ * when a probe was delivered or the root metrics changed; block-only
+ * notifications (content growth) leave the width unchanged and move blocks
+ * and the grid height.
  */
 function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: React.RefObject<HTMLDivElement | null>, remProbeRef: React.RefObject<HTMLDivElement | null>, minWidth: string, max: number | undefined, blockKey: string) {
   useLayoutEffect(() => {
@@ -254,8 +257,21 @@ function useMasonry(gridRef: React.RefObject<HTMLDivElement | null>, probeRef: R
     ro.observe(probe);
     ro.observe(remProbe);
     for (const el of items) ro.observe(el, { box: "border-box" });
+    // Appearance settings write the root's inline style (font scale, spacing). A sub-pixel root font change can
+    // move the column count without resizing any observed element, so a changed root font size or gap re-runs
+    // the layout in this microtask, before paint and outside the ResizeObserver callback.
+    const metrics = () => `${getComputedStyle(document.documentElement).fontSize}|${getComputedStyle(grid).rowGap}`;
+    let seen = metrics();
+    const mo = new MutationObserver(() => {
+      const next = metrics();
+      if (next === seen) return;
+      seen = next;
+      place(true);
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
     return () => {
       cancelAnimationFrame(frame);
+      mo.disconnect();
       ro.disconnect();
       reset();
     };

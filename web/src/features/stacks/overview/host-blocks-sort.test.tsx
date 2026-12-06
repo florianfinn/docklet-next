@@ -238,6 +238,31 @@ describe("stack host blocks", () => {
     }
   });
 
+  // Issue #790 review R1-01: a sub-pixel root font change can move the column count without resizing any observed element.
+  it("re-run the layout when the root font size changes without a ResizeObserver notification", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.dataset.slot === "host-block-grid" ? 1200 : 592;
+      return { width, height: 400, top: 0, left: 0, right: width, bottom: 400, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    try {
+      renderWithApp(<StacksPage />);
+      await screen.findByRole("link", { name: "Stack Media öffnen" });
+      const blocks = [...document.querySelectorAll<HTMLElement>("[data-host-block]")];
+      const widths = () => [...new Set(blocks.map((b) => b.style.width))];
+      expect(widths()).toEqual(["592px"]);
+      document.documentElement.style.fontSize = "20px";
+      await Promise.resolve();
+      expect([widths(), frames.length]).toEqual([["1200px"], 0]);
+    } finally {
+      document.documentElement.style.fontSize = "";
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stay a plain stack while nothing can be measured", async () => {
     renderWithApp(<StacksPage />);
     await screen.findByRole("link", { name: "Stack Media öffnen" });
