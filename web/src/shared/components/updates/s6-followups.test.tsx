@@ -109,7 +109,7 @@ for (const locale of ["en-US", "de"] as const) {
       expect(scroll.mock.contexts.some((el) => (el as HTMLElement).id === anchor)).toBe(true);
     } finally { HTMLElement.prototype.scrollIntoView = original; }
   });
-  it(`F5 ${locale} an auto-update job link focuses the policy section after a failed host read`, async () => {
+  it(`F5 ${locale} an auto-update job link focuses the policy section after a failed host read, and not again after recovery`, async () => {
     setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
     const original = f.fetcher.getMockImplementation()!;
     f.fetcher.mockImplementation(async (input, init = {}) => /\/environments\?/.test(String(input)) ? response({ success: false, error: { code: "internal", message: "raw" } }, 500) : original(input, init));
@@ -118,6 +118,14 @@ for (const locale of ["en-US", "de"] as const) {
       renderRoutes([{ path: "/settings/updates", element: <ConnectedUpdatesSection /> }], [jobHref({ kind: "auto-update" })], f.adapter);
       await screen.findAllByText(catalogs[locale].common.query.errorTitle);
       await waitFor(() => expect(document.activeElement?.id).toBe("update-policies"));
+      // A host change notification re-reads the failed hosts; the recovered read leaves the user's focus alone.
+      f.fetcher.mockImplementation(original);
+      const minimumAge = screen.getByRole("spinbutton", { name: catalogs[locale].settings.updates.minimumAge });
+      minimumAge.focus();
+      act(() => { f.source.open(); f.source.environments(); });
+      await screen.findByRole("button", { name: /^other/ });
+      await act(async () => {});
+      expect(document.activeElement === minimumAge).toBe(true);
     } finally { HTMLElement.prototype.scrollIntoView = before; }
   });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {

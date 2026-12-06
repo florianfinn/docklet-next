@@ -86,11 +86,13 @@ function UpdateForm({ value, refresh }: { value: UpdateSettings & { timeZone: st
   const draft = useSectionDraft<UpdateSettings>({ interval: value.interval, notify: value.notify, minimumAgeDays: value.minimumAgeDays }), d = draft.draft!;
   // Interval and notify are settings writes; only "Check all now" needs the check job grant.
   const cap = useCapability("saveSettings"), check = useCapability("checkAllUpdates"), action = useUpdateAction(), hosts = useHosts();
-  // Scheduled-job links focus the check box or the policy groups once the settings and the first host read have settled;
-  // a failed host read still focuses the section with its retry, and later refreshes never refocus it.
+  // Scheduled-job links focus the check box or the policy groups once the settings and the first host read have settled.
+  // The latch keeps a failed first read focusing the section with its retry, and later reads or retries never refocus it.
   const checkRef = useRef<HTMLDivElement>(null), policiesRef = useRef<HTMLElement>(null);
+  const [hostsSettled, setHostsSettled] = useState(false);
+  if (!hostsSettled && !hosts.isPending) setHostsSettled(true);
   useHashFocus(UPDATE_CHECK_ANCHOR, checkRef);
-  useHashFocus(UPDATE_POLICIES_ANCHOR, policiesRef, !hosts.isPending);
+  useHashFocus(UPDATE_POLICIES_ANCHOR, policiesRef, hostsSettled);
   return <SettingsForm title={t("title")} dirty={draft.dirty} valid={cap.available && Number.isInteger(d.minimumAgeDays) && d.minimumAgeDays >= 0 && d.minimumAgeDays <= 90} onDiscard={draft.reset} onSave={async () => { await adapter.saveSettings("updates", d); draft.commit(d); await Promise.all([refresh(), ...["stack", "container", "schedule"].map((key) => client.invalidateQueries({ queryKey: [key] }))]); }}>
     <FieldGroup><div ref={checkRef} id={UPDATE_CHECK_ANCHOR} tabIndex={-1} className="scroll-mt-24 rounded-xl border bg-muted/20 p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <Field><FieldLabel htmlFor="update-interval">{t("interval")}</FieldLabel><Select value={d.interval} disabled={!cap.available} onValueChange={(interval) => draft.patch({ interval: interval as UpdateSettings["interval"] })}><SelectTrigger id="update-interval" className="w-auto"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{(["6h", "12h", "24h"] as const).map((v) => <SelectItem value={v} key={v}>{t(`intervals.${v}`)}</SelectItem>)}</SelectGroup></SelectContent></Select><FieldDescription>{t("defaultMode")}</FieldDescription></Field>
