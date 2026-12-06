@@ -354,10 +354,11 @@ working. Until they are updated:
   `update.target-changed`;
 - their stack updates and restores still refuse stacks whose Compose file
   reads an env file beside the stack directory, such as `env_file: ../.env`
-  from a subfolder. Compose can still deploy such a stack, but the old agent
-  cannot capture a lifecycle baseline for it, so its updates stay
-  unavailable (`update.baseline-unavailable`) until the agent is updated and
-  a verified deploy captures one.
+  from a subfolder (`update.image-binding-unsupported`, reason
+  `outside-project`). Compose can still deploy such a stack, but the old agent
+  cannot capture a lifecycle baseline for it, and the deploy result records
+  `update.baseline-unavailable`. Its updates stay unavailable until the agent
+  is updated and a verified deploy captures a baseline.
 
 Updated agents accept an env file beside the stack directory only while it
 resolves inside the projects directory and fits the existing 4 MiB capture
