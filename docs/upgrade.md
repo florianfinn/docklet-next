@@ -340,8 +340,8 @@ working. Until they are updated:
   list exceeds 32 MiB keeps showing "Scan data unavailable";
 - deploy and redeploy rows from their hosts carry no image outcome per
   service, no failing service and reason after a failed health wait, no
-  one-shot "Not completed in time" wording and no failing-first order in a
-  truncated service list. Without such a failure row the admin diagnostics
+  one-shot "Not completed in time" wording, and a truncated service list does
+  not keep failing services in preference to others. Without such a failure row the admin diagnostics
   (Health tab link and latest probe line) do not appear either;
 - after a successful update on their hosts, the updated service's row does
   not read "New image";
@@ -352,8 +352,9 @@ working. Until they are updated:
   bind mounts and `env_file` `required`, so stack updates and restores of
   stacks with a short bind mount such as `./data:/data` can still fail with
   `update.target-changed`;
-- they still refuse stacks whose Compose file reads an env file beside the
-  stack directory, such as `env_file: ../.env` from a subfolder.
+- their stack updates and restores still refuse stacks whose Compose file
+  reads an env file beside the stack directory, such as `env_file: ../.env`
+  from a subfolder; a plain deploy of such a stack is not affected.
 
 Updated agents accept an env file beside the stack directory only while it
 resolves inside the projects directory and fits the existing 4 MiB capture
@@ -362,9 +363,11 @@ this rule record such a file by path and SHA-256, never its content; Docklet
 never writes or restores it and refuses an update, restore or recovery after
 it changed. A restore point recorded before 1.14.0 can hold an in-stack file
 under a path that Compose now resolves beside the stack; restoring that point
-writes the in-stack file back with its recorded bytes. A stack whose update is
-refused for a missing or changed baseline needs one verified deploy before the
-update is offered again. `configs`, `secrets` and `label_file` must still stay
+writes the in-stack file back with its recorded bytes. When an update is
+refused because the baseline is missing, a verified deploy captures one. When
+it is refused because a recorded input such as a beside-stack env file
+changed, either restore the recorded bytes or run a verified deploy to adopt
+the change. `configs`, `secrets` and `label_file` must still stay
 inside the stack directory.
 
 Hub-side changes need no agent update: the runtime sender no longer cuts a slow
