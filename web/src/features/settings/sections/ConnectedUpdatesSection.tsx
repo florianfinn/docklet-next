@@ -12,7 +12,7 @@ import { startPresented } from "@/features/activity/run-presentation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { Info } from "lucide-react";
 import { Box, ChevronDown, Layers } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { StackUpdatePolicy } from "@/domain/stack-updates";
 import { cn } from "@/shared/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -49,7 +49,11 @@ function PoliciesTable({ hosts, timeZone }: { hosts: Host[]; timeZone: string })
     return adapter.listUpdatePolicies!(host.id);
   } })) });
   return <>
-    {queries.map((q, i) => q.isError ? <div key={hosts[i]!.id}><HostChip host={hosts[i]!} /><QueryError error={q.error} onRetry={q.error instanceof AdapterOutcomeError && q.error.outcome.kind === "not-available" ? undefined : () => void q.refetch()} /></div> : q.data?.length === 0 ? null : <HostPolicies key={hosts[i]!.id} host={hosts[i]!} policies={q.data} timeZone={timeZone} saved={() => { void q.refetch(); }} />)}
+    {queries.map((q, i) => <Fragment key={hosts[i]!.id}>
+      {q.isError && <div><HostChip host={hosts[i]!} /><QueryError error={q.error} onRetry={q.error instanceof AdapterOutcomeError && q.error.outcome.kind === "not-available" ? undefined : () => void q.refetch()} /></div>}
+      {/* A failed background read keeps the cached group mounted, with its open state and pending saves. */}
+      {!(q.isError && !q.data) && q.data?.length !== 0 && <HostPolicies host={hosts[i]!} policies={q.data} timeZone={timeZone} saved={() => { void q.refetch(); }} />}
+    </Fragment>)}
   </>;
 }
 /** One collapsible group per host, closed by default so long fleets stay scannable. */

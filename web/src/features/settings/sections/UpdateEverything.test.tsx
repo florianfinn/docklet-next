@@ -71,7 +71,7 @@ it("hub update: every agent below the target is listed with colour and version c
   mount("available", true, undefined, true, 0, undefined, { hosts: fleetHosts, checks: {
     waiting: { version: "1.0.0", eligibility: { state: "not-eligible", code: "update.requires-hub-update", candidate: { version: "1.0.1" }, manual: [] } },
     behind: { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } },
-    busy: { version: "0.9.0", eligibility: { state: "not-eligible", code: "host.busy", candidate: { version: "1.0.0" }, manual: [] } },
+    busy: { version: "0.9.0", eligibility: { state: "not-eligible", code: "host.busy", candidate: { version: "1.0.0" }, manual: [] }, operation: { opId: "busy-op", phase: "helper-started", targetVersion: "1.0.0", helperRunning: true } },
     custom: { version: "0.9.0", eligibility: { state: "not-eligible", code: "update.self-custom-image", manual: [] } },
   } });
   await confirmDialog();
@@ -94,10 +94,28 @@ it("current hub: an agent reported current against an older release still update
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.0"));
 });
-it("keeps a long host list scrollable inside the dialog", async () => {
+it("bounds the whole dialog to the viewport so the footer stays reachable", async () => {
   mount("available", true, undefined, true, 12);
   await confirmDialog();
-  expect(within(screen.getByRole("alertdialog")).getByRole("list").className.split(" ").includes("overflow-y-auto")).toBe(true);
+  const classes = screen.getByRole("alertdialog").className.split(" ");
+  expect([classes.includes("max-h-[calc(100dvh-2rem)]"), classes.includes("overflow-y-auto")]).toEqual([true, true]);
+});
+it("current hub: a behind agent that will be skipped still admits the action, like the hub", async () => {
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts: fleetHosts.slice(0, 1).concat(fleetHosts[4]!), checks: {
+    custom: { version: "0.9.0", eligibility: { state: "not-eligible", code: "update.self-custom-image", manual: [] } },
+  } });
+  await confirmDialog();
+  expect(rowsOf().map(summary)).toEqual([["Custom0.9.0wird übersprungen", "skip", "rgb(5, 5, 5)"]]);
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
+  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.0"));
+});
+it("closes an open confirmation when the hub target changes", async () => {
+  const f = mount("available");
+  await confirmDialog();
+  f.adapter.getSelfUpdate.mockImplementation(async (host: string) => host === "0" ? { version: "1.0.0", eligibility: { state: "available", candidate: { version: "1.0.2" }, manual: [] } } : agentCheck("available", true));
+  await act(async () => { await f.client.invalidateQueries(); });
+  await waitFor(() => expect(screen.queryByRole("alertdialog") !== null).toBe(false));
+  expect(f.adapter.updateEverything).not.toHaveBeenCalled();
 });
 it("renders names, German reason, child link and settled result; dismissal hides it", async () => {
   mount("current", true, { ...active, active: false, phase: "settled", outcome: "partial" });

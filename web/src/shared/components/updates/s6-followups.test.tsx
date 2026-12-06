@@ -74,6 +74,31 @@ for (const locale of ["en-US", "de"] as const) {
     await act(async () => { release(); });
     await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT")).toHaveLength(1));
   });
+  it(`F5 ${locale} a failed background policy read keeps the open group and its pending save`, async () => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const original = f.fetcher.getMockImplementation()!; let release!: () => void, failReads = false; const held = new Promise<void>((resolve) => { release = resolve; });
+    f.fetcher.mockImplementation(async (input, init = {}) => {
+      if (init.method === "PUT" && String(input).includes("/policies/")) await held;
+      if (failReads && String(input).endsWith("/environments/other/updater/policies")) return response({ success: false, error: { code: "internal", message: "raw" } }, 500);
+      return original(input, init);
+    });
+    renderWithApp(<ConnectedUpdatesSection />, f.adapter);
+    const t = catalogs[locale].settings.updates;
+    const other = await screen.findByRole("button", { name: /^other/ });
+    await userEvent.click(other);
+    const schedule = within(await screen.findByRole("table", { name: `${t.table}: other` })).getByRole("radio", { name: t.scheduled });
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(false));
+    await userEvent.click(schedule);
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(true));
+    // Saving the form re-reads every stack query; this read fails while the policy save is still held.
+    failReads = true;
+    await userEvent.click(screen.getByRole("switch", { name: t.notify }));
+    await userEvent.click(screen.getByRole("button", { name: locale === "de" ? "Speichern" : "Save" }));
+    await screen.findAllByText(catalogs[locale].common.query.errorTitle);
+    expect([other.isConnected, other.getAttribute("aria-expanded"), schedule.isConnected, schedule.hasAttribute("disabled")]).toEqual([true, "true", true, true]);
+    await act(async () => { release(); });
+    await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT" && c.path.includes("/policies/"))).toHaveLength(1));
+  });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {
     setAppLocale(locale); const f = updateFixture(); const original = f.fetcher.getMockImplementation()!;
     f.fetcher.mockImplementation(async (input, init = {}) => String(input).endsWith("/environments/0/settings") ? response(Object.entries({ effectiveTimeZone: "America/New_York", timeZone: "America/New_York", updateCheckInterval: "12h", updateNotify: "false" }).map(([key, value]) => ({ key, value }))) : original(input, init));

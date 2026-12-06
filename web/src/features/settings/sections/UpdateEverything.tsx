@@ -41,9 +41,14 @@ export function UpdateEverything() {
   const agentsRead = hosts.isSuccess && checks.every(q => q.isSuccess || q.isError);
   const state = hub.isSuccess ? hub.data?.eligibility.state : undefined;
   const planned = state === "available" ? hub.data?.eligibility.candidate?.version : state === "current" ? hub.data?.version : undefined;
-  const rows = planned ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, planned) })) : [];
-  // Like the hub's admission, a current hub needs at least one agent below its version.
-  const target = state === "available" || rows.some(row => row.status === "update") ? planned : undefined;
+  // An open confirmation previews exactly the version it submits.
+  const previewed = confirmation?.version ?? planned;
+  const rows = previewed ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, previewed) })) : [];
+  // Like the hub's admission, a current hub needs one readable agent below its version, whether or not that agent can update itself.
+  const below = planned ? checks.some(q => q.isSuccess && (compareProductVersion(q.data.version, planned) ?? 0) < 0) : false;
+  const target = state === "available" || below ? planned : undefined;
+  // A changed hub target or phase needs a fresh confirmation.
+  if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
   const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
   const submit = async () => {
     if (!confirmation || submitting.current || disabled) return;
@@ -59,8 +64,8 @@ export function UpdateEverything() {
     {progress.allowed && progress.isError && <QueryError error={progress.error} onRetry={() => void progress.refetch()} />}
     {progress.data?.fleetId && (progress.data.active || dismissed !== progress.data.fleetId) && <FleetProgressCard status={progress.data} hosts={hosts.data} dismiss={() => { const fleetId = progress.data!.fleetId!; dismissedPlans.set(adapter.subscribeChanges, { version: progress.version, fleetId }); setDismissed(fleetId); }} />}
     <AlertDialog open={!!confirmation} onOpenChange={open => { if (!open) setConfirmation(undefined); }}>
-      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription>{confirmation && t(confirmation.hub ? "confirmHub" : "confirmCurrent", { version: confirmation.version })}</AlertDialogDescription></AlertDialogHeader>
-        {confirmation && <ul aria-label={t("targets")} className="flex max-h-[40vh] flex-col divide-y overflow-y-auto rounded-lg border">
+      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription>{confirmation && t(confirmation.hub ? "confirmHub" : "confirmCurrent", { version: confirmation.version })}</AlertDialogDescription></AlertDialogHeader>
+        {confirmation && <ul aria-label={t("targets")} className="flex flex-col divide-y rounded-lg border">
           {confirmation.hub && <TargetRow host={hosts.data?.find(h => h.id === "0")} name={t("hub")} from={hub.data?.version} to={confirmation.version} status="update" />}
           {[...rows].sort((a, b) => Number(a.status !== "update") - Number(b.status !== "update")).map(row => <TargetRow key={row.host.id} host={row.host} from={row.version} to={confirmation.version} status={row.status} />)}
         </ul>}
