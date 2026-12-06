@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress; the confirmation lists each host with its colour and version jump.
+// Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump.
 
 import { useEffect, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { useHosts } from "@/data/queries";
 import { identityLifetime } from "@/data/identity-lifetime";
 import { selfUpdateQueryKey, useSelfUpdateCheck } from "@/shared/components/updates/use-self-update-check";
 import { useFleetProgress } from "@/shared/components/updates/use-fleet-progress";
+import { followFleet } from "@/shared/components/updates/fleet-follow";
 import { FleetProgressCard } from "@/shared/components/updates/fleet-progress";
 import { useImageError } from "@/features/images/use-image-error";
 import { QueryError } from "@/shared/components/page";
@@ -54,7 +55,7 @@ export function UpdateEverything() {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
     submitting.current = true; setBusy(true); setError(undefined); setConfirmation(undefined);
-    try { await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) await progress.refetch(); }
+    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { followFleet(row.fleetId); await progress.refetch(); } }
     catch (e) { if (owner === identityLifetime(adapter).version()) setError(e); }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };

@@ -3,6 +3,7 @@ import { RouterProvider } from "react-router";
 import { IntlProvider } from "use-intl";
 
 import { HubUpdateOverlay } from "@/shared/components/hub-update/HubUpdateOverlay";
+import { FleetUpdateOverlay } from "@/shared/components/updates/FleetUpdateOverlay";
 import { captureInstallPrompt } from "@/shared/lib/install-prompt";
 import { HubUpdateRecovery } from "@/shared/components/hub-update/session";
 import { AdapterProvider } from "@/data/AdapterProvider";
@@ -25,7 +26,7 @@ if (typeof window !== "undefined") captureInstallPrompt(window);
 function AppContent({ locale }: { locale: ReturnType<typeof useAppLocale> }) {
   const timeZone = useHubTimeZone();
   return <IntlProvider locale={locale} messages={catalogs[locale]} timeZone={timeZone}>
-    <TooltipProvider delayDuration={250}><HubUpdateRecovery /><RouterProvider router={router} /><HubUpdateOverlay /></TooltipProvider>
+    <TooltipProvider delayDuration={250}><HubUpdateRecovery /><RouterProvider router={router} /><HubUpdateOverlay /><FleetUpdateOverlay /></TooltipProvider>
   </IntlProvider>;
 }
 

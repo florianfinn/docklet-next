@@ -17,10 +17,11 @@ import type { SelfUpdateCheck } from "@/domain/self-update";
 import type { FleetStatus } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
 import { UpdateEverything } from "./UpdateEverything";
+import { followFleet } from "@/shared/components/updates/fleet-follow";
 
 const active: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", phase: "agents", targetVersion: "1.0.1", hub: { environmentId: "0", opId: "hub", state: "skipped", outcome: "current" }, agents: [{ environmentId: "example", opId: "agent", runId: "child", state: "skipped", outcome: "skipped", code: "update.hub-failed" }] };
 const cleanups: (() => void)[] = [];
-afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); vi.useRealTimers(); });
+afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); vi.useRealTimers(); followFleet(undefined); });
 const hubCheck = (state: "available" | "current"): SelfUpdateCheck => ({ version: "1.0.0", eligibility: state === "available" ? { state, candidate: { version: "1.0.1" }, manual: [] } : { state, manual: [] } });
 // Shaped like the hub's agent check: an agent behind the hub is offered the hub version; one at the hub level waits for a newer hub.
 const agentCheck = (hubState: "available" | "current", behind: boolean): SelfUpdateCheck => behind
@@ -59,6 +60,8 @@ it("confirms the shown target once with no-rollback and backup link", async () =
   expect(within(dialog).getByRole("link").getAttribute("href")).toBe("/hub-backups");
   fireEvent.click(within(dialog).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
+  // This tab follows the started update full-screen, across the reload after the hub update.
+  await waitFor(() => expect(sessionStorage.getItem("docklet.fleet-follow")).toBe("fleet"));
 });
 const rowsOf = () => within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
 const summary = (row: HTMLElement) => [row.textContent, row.getAttribute("data-status"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""];
