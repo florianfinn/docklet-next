@@ -11,7 +11,8 @@ import { catalogs } from "@/app/i18n/catalog";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { updateFixture, point } from "@/data/http/stack-updates.test-support";
 import { response } from "@/data/http/runtime-commands.test-support";
-import { renderWithApp } from "@/test/render";
+import { renderRoutes, renderWithApp } from "@/test/render";
+import { jobHref } from "@/domain/job-links";
 import { ConnectedUpdatesSection } from "@/features/settings/sections/ConnectedUpdatesSection";
 import { presentationStore } from "@/features/activity/run-presentation";
 import { ContainerUpdates } from "@/features/containers/ContainerUpdates";
@@ -98,6 +99,15 @@ for (const locale of ["en-US", "de"] as const) {
     expect([other.isConnected, other.getAttribute("aria-expanded"), schedule.isConnected, schedule.hasAttribute("disabled")]).toEqual([true, "true", true, true]);
     await act(async () => { release(); });
     await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT" && c.path.includes("/policies/"))).toHaveLength(1));
+  });
+  it.each([["update-check", "update-check"], ["auto-update", "update-policies"]] as const)(`F5 ${locale} a %s job link focuses its anchor once the connected settings load`, async (kind, anchor) => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const scroll = vi.fn(); const original = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      renderRoutes([{ path: "/settings/updates", element: <ConnectedUpdatesSection /> }], [jobHref({ kind })], f.adapter);
+      await waitFor(() => expect(document.activeElement?.id).toBe(anchor));
+      expect(scroll.mock.contexts.some((el) => (el as HTMLElement).id === anchor)).toBe(true);
+    } finally { HTMLElement.prototype.scrollIntoView = original; }
   });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {
     setAppLocale(locale); const f = updateFixture(); const original = f.fetcher.getMockImplementation()!;

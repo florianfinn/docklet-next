@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original approved connected update settings and policy table. M24 S6: observed recovery and update UI follow-ups. Policies grouped per host, collapsed by default; hub and agent release update beside the host version cards.
+// Deviations: Original approved connected update settings and policy table. M24 S6: observed recovery and update UI follow-ups. Policies grouped per host, collapsed by default; job links focus their anchors; hub and agent release update beside the host version cards.
 
 import { UpdateEverything } from "./UpdateEverything";
 import { AdapterOutcomeError, unavailable } from "@/data/capability";
@@ -12,7 +12,8 @@ import { startPresented } from "@/features/activity/run-presentation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { Info } from "lucide-react";
 import { Box, ChevronDown, Layers } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import { useHashFocus } from "@/shared/hooks/use-hash-focus";
 import type { StackUpdatePolicy } from "@/domain/stack-updates";
 import { cn } from "@/shared/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -85,8 +86,12 @@ function UpdateForm({ value, refresh }: { value: UpdateSettings & { timeZone: st
   const draft = useSectionDraft<UpdateSettings>({ interval: value.interval, notify: value.notify, minimumAgeDays: value.minimumAgeDays }), d = draft.draft!;
   // Interval and notify are settings writes; only "Check all now" needs the check job grant.
   const cap = useCapability("saveSettings"), check = useCapability("checkAllUpdates"), action = useUpdateAction(), hosts = useHosts();
+  // Scheduled-job links focus the check box or the policy groups once the settings and hosts have loaded.
+  const checkRef = useRef<HTMLDivElement>(null), policiesRef = useRef<HTMLElement>(null);
+  useHashFocus(UPDATE_CHECK_ANCHOR, checkRef);
+  useHashFocus(UPDATE_POLICIES_ANCHOR, policiesRef, hosts.isSuccess);
   return <SettingsForm title={t("title")} dirty={draft.dirty} valid={cap.available && Number.isInteger(d.minimumAgeDays) && d.minimumAgeDays >= 0 && d.minimumAgeDays <= 90} onDiscard={draft.reset} onSave={async () => { await adapter.saveSettings("updates", d); draft.commit(d); await Promise.all([refresh(), ...["stack", "container", "schedule"].map((key) => client.invalidateQueries({ queryKey: [key] }))]); }}>
-    <FieldGroup><div id={UPDATE_CHECK_ANCHOR} tabIndex={-1} className="scroll-mt-24 rounded-xl border bg-muted/20 p-4">
+    <FieldGroup><div ref={checkRef} id={UPDATE_CHECK_ANCHOR} tabIndex={-1} className="scroll-mt-24 rounded-xl border bg-muted/20 p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <Field><FieldLabel htmlFor="update-interval">{t("interval")}</FieldLabel><Select value={d.interval} disabled={!cap.available} onValueChange={(interval) => draft.patch({ interval: interval as UpdateSettings["interval"] })}><SelectTrigger id="update-interval" className="w-auto"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{(["6h", "12h", "24h"] as const).map((v) => <SelectItem value={v} key={v}>{t(`intervals.${v}`)}</SelectItem>)}</SelectGroup></SelectContent></Select><FieldDescription>{t("defaultMode")}</FieldDescription></Field>
       <p className="my-3 text-xs">{common("next")}: {value.projectionUnavailable ? common("unavailable") : value.nextRun ? new Intl.DateTimeFormat(locale, { timeZone: value.timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(value.nextRun)) : common("unknown")} · {value.timeZone}</p>
       <Button type="button" variant="outline" disabled={!check.available || action.busy} title={check.reason} onClick={() => void action.run(() => startPresented({ stackId: "", kinds: new Set(["check-updates"]) }, "toast", () => adapter.checkAllUpdates!()), () => { void refresh(); })}>{t("checkNow")}</Button>
@@ -95,7 +100,7 @@ function UpdateForm({ value, refresh }: { value: UpdateSettings & { timeZone: st
     <Field><FieldLabel htmlFor="update-minimum-age">{t("minimumAge")}</FieldLabel><Input id="update-minimum-age" type="number" min={0} max={90} step={1} value={Number.isNaN(d.minimumAgeDays) ? "" : d.minimumAgeDays} disabled={!cap.available} aria-describedby="update-minimum-age-help" aria-invalid={!Number.isInteger(d.minimumAgeDays) || d.minimumAgeDays < 0 || d.minimumAgeDays > 90} onChange={(event) => draft.patch({ minimumAgeDays: event.target.valueAsNumber })} /><FieldDescription id="update-minimum-age-help">{t("minimumAgeHelp")}</FieldDescription></Field>
     <Alert><AlertDescription>{t("noRollback")}</AlertDescription></Alert>
     <Field orientation="horizontal"><Switch id="update-notify" checked={d.notify} disabled={!cap.available} onCheckedChange={(notify) => draft.patch({ notify })} /><div><FieldLabel htmlFor="update-notify">{t("notify")}</FieldLabel><FieldDescription>{t("notifyHint")}</FieldDescription></div></Field>
-    <section id={UPDATE_POLICIES_ANCHOR} tabIndex={-1} className="flex min-w-0 scroll-mt-24 flex-col gap-4"><h3 className="text-sm font-semibold">{t("table")}</h3>{hosts.isError && <QueryError error={hosts.error} onRetry={() => void hosts.refetch()} />}{hosts.data && <PoliciesTable hosts={hosts.data} timeZone={value.timeZone} />}<p className="text-xs text-muted-foreground">{t("excluded")}</p></section>
+    <section ref={policiesRef} id={UPDATE_POLICIES_ANCHOR} tabIndex={-1} className="flex min-w-0 scroll-mt-24 flex-col gap-4 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><h3 className="text-sm font-semibold">{t("table")}</h3>{hosts.isError && <QueryError error={hosts.error} onRetry={() => void hosts.refetch()} />}{hosts.data && <PoliciesTable hosts={hosts.data} timeZone={value.timeZone} />}<p className="text-xs text-muted-foreground">{t("excluded")}</p></section>
     <NotificationsPointer />
     <section aria-labelledby="docklet-version" className="flex min-w-0 flex-col gap-3"><h3 id="docklet-version" className="text-sm font-semibold">{t("fleet.heading")}</h3><div><UpdateEverything /></div>
     {hosts.data?.map((h) => <HostUpdateSettings key={h.id} hostId={h.id} name={h.name} host={h} />)}</section>
