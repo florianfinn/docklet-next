@@ -91,11 +91,12 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
   const anyCards = (props.sortBar ?? "top") === "top" && blocks.some((b) => cardBlocks[b.host.id]);
   const grid = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
+  const cap = blockMaxWidth(blocks.length, props.maxColumns, props.maxBlockWidth);
   useMasonry(grid, probe, minWidth, props.maxColumns, blocks.map((b) => b.host.id).join());
   return (
     <div className="relative flex flex-col gap-2" data-slot="host-blocks" data-live-sort={props.liveSort || undefined}>
-      {/* Layout probe for useMasonry: as wide as the available row and one gap (gap-4) high, outside the flex flow. */}
-      <div ref={probe} aria-hidden data-slot="host-block-probe" className="pointer-events-none invisible absolute inset-x-0 top-0 h-4" />
+      {/* Layout probe for useMasonry: as wide as the grid (same width cap) and one gap (gap-4) high, outside the flex flow. */}
+      <div ref={probe} aria-hidden data-slot="host-block-probe" className="pointer-events-none invisible absolute inset-x-0 top-0 h-4" style={{ maxWidth: cap }} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {anyCards && <CardSortBar columns={props.columns("table")} sort={props.sort} onSort={props.onSort} extra={props.sortExtra} />}
         <span className="flex-1" />
@@ -111,7 +112,7 @@ export function HostBlocks<T, K extends string>(props: HostBlocksProps<T, K>) {
         data-slot="host-block-grid"
         data-max-columns={props.maxColumns}
         className="relative flex w-full flex-col gap-4"
-        style={{ maxWidth: blockMaxWidth(blocks.length, props.maxColumns, props.maxBlockWidth) }}
+        style={{ maxWidth: cap }}
       >
         {blocks.map(({ host, rows: own, hidden: ownHidden }) => (
           <HostBlock key={host.id} {...props} host={host} rows={own} hiddenRows={ownHidden} onCards={(on) => setCardBlocks((s) => (!!s[host.id] === on ? s : { ...s, [host.id]: on }))} />
@@ -191,8 +192,9 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
  * a growing block never overlaps a neighbour or the content below the grid.
  * A callback may not resize an observed element at or above the delivered
  * depth, so the grid itself is not observed. The probe, one level above the
- * blocks, changes size with everything that sets the column width: the
- * available width and the gap (density, root font size). Block widths change
+ * blocks, has the grid's width (available width and width cap) and the gap
+ * as its height (density, root font size), so it changes size with
+ * everything that sets the column width. Block widths change
  * only when the probe was delivered; block-only notifications (content
  * growth) leave the width unchanged and move blocks and the grid height.
  */

@@ -78,6 +78,9 @@ describe("stack host blocks", () => {
     // A search leaves one host block: the grid is one bounded block wide, not the whole row.
     await userEvent.type(screen.getByRole("searchbox", { name: /Stacks/ }), "Media");
     expect([document.querySelectorAll("[data-host-block]").length, grid().style.maxWidth]).toEqual([1, "calc(1 * 56rem + 0 * 4 * var(--spacing, 0.25rem))"]);
+    // Issue #788: the layout probe carries the same cap, so a cap-only change resizes it and reaches the observer.
+    const probe = document.querySelector<HTMLElement>('[data-slot="host-block-probe"]')!;
+    expect(probe.style.maxWidth).toBe(grid().style.maxWidth);
   });
 
   // Measured blocks are placed absolutely, each below the currently shortest column, all with one column width.
