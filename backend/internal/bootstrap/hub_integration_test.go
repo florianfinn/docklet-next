@@ -2,7 +2,7 @@
 // Revision: be847e36ab81fdf0cd6a7dad333046ddea990e71
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Original issue #8 empty-database hub readiness test.
+// Deviations: Original issue #8 empty-database hub readiness test. #792: unauthenticated install files.
 
 package bootstrap
 
@@ -55,4 +55,14 @@ func TestHubStartsAgainstEmptySQLite(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	// Browsers fetch the web app manifest and icons without credentials; the full
+	// middleware chain must admit them. The test bundle is a placeholder, so this
+	// checks admission; frontend_test.go checks content type and cache policy.
+	for _, path := range []string{"/", "/app.webmanifest", "/icon-192.png", "/apple-touch-icon.png"} {
+		page, err := client.Get("http://" + server.Addr + path)
+		require.NoError(t, err)
+		_ = page.Body.Close()
+		require.Equal(t, http.StatusOK, page.StatusCode, path)
+	}
 }
