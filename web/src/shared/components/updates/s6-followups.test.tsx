@@ -54,6 +54,26 @@ for (const locale of ["en-US", "de"] as const) {
     help.focus(); await userEvent.keyboard("{Tab}{Shift>}{Tab}{/Shift}");
     await waitFor(() => expect(document.body.textContent).toContain(t.windowHelp));
   });
+  it(`F5 ${locale} collapsing a host keeps a pending policy save locked until it settles`, async () => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const original = f.fetcher.getMockImplementation()!; let release!: () => void; const held = new Promise<void>((resolve) => { release = resolve; });
+    f.fetcher.mockImplementation(async (input, init = {}) => { if (init.method === "PUT") await held; return original(input, init); });
+    renderWithApp(<ConnectedUpdatesSection />, f.adapter);
+    const t = catalogs[locale].settings.updates;
+    const other = await screen.findByRole("button", { name: /^other/ });
+    await userEvent.click(other);
+    const schedule = within(await screen.findByRole("table", { name: `${t.table}: other` })).getByRole("radio", { name: t.scheduled });
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(false));
+    await userEvent.click(schedule);
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(true));
+    await userEvent.click(other); expect(other.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(other);
+    const reopened = within(await screen.findByRole("table", { name: `${t.table}: other` })).getByRole("radio", { name: t.scheduled });
+    expect(reopened.hasAttribute("disabled")).toBe(true);
+    await userEvent.click(reopened);
+    await act(async () => { release(); });
+    await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT")).toHaveLength(1));
+  });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {
     setAppLocale(locale); const f = updateFixture(); const original = f.fetcher.getMockImplementation()!;
     f.fetcher.mockImplementation(async (input, init = {}) => String(input).endsWith("/environments/0/settings") ? response(Object.entries({ effectiveTimeZone: "America/New_York", timeZone: "America/New_York", updateCheckInterval: "12h", updateNotify: "false" }).map(([key, value]) => ({ key, value }))) : original(input, init));

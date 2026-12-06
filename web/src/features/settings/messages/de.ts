@@ -258,8 +258,9 @@ export const deSettings: typeof enSettings = {
   updates: {
     minimumAge: "Mindestalter von Images (Tage)",
     minimumAgeHelp: "Geplante Updates warten, bis Docklet ein neues Image seit so vielen Tagen kennt (0–90; 0 deaktiviert die Wartezeit). Manuelle Updates werden nicht verzögert. Auch Sicherheitsupdates müssen warten.",
-    fleet: {"heading": "Docklet-Version", "title": "Hub und Agenten aktualisieren", "confirmHub": "Zuerst wird der Hub auf {version} aktualisiert, danach folgen {count, plural, one {# Agent} other {# Agenten}} automatisch.", "confirmCurrent": "Der Hub läuft bereits mit {version}. {count, plural, one {# Agent wird} other {# Agenten werden}} auf diese Version aktualisiert.", "targets": "Zu aktualisierende Hosts", "hub": "Hub", "progress": "Hub und Agenten aktualisieren · {version}", "dismiss": "Ausblenden", "doneHelp": "Der Hub ist aktualisiert. Die Agenten werden automatisch im Anschluss aktualisiert."},
+    fleet: {"heading": "Docklet-Version", "title": "Hub und Agenten aktualisieren", "confirmHub": "Zuerst wird der Hub auf {version} aktualisiert, danach folgen die Agenten automatisch.", "confirmCurrent": "Der Hub läuft bereits mit {version}. Die Agenten werden auf diese Version aktualisiert.", "targets": "Zu aktualisierende Hosts", "hub": "Hub", "rowCurrent": "aktuell", "rowSkip": "wird übersprungen", "rowUnknown": "Version unbekannt", "skipNote": "Jeder Agent wird beim Start erneut geprüft. Nicht erreichbare oder zu alte Agenten werden übersprungen und im Ergebnis genannt.", "progress": "Hub und Agenten aktualisieren · {version}", "dismiss": "Ausblenden", "doneHelp": "Der Hub ist aktualisiert. Die Agenten werden automatisch im Anschluss aktualisiert."},
     selfUpdate: {
+      noneUpToHub: "Kein neueres Release bis zur Hub-Version",
       atHub: "Auf dem Stand des Hubs",
       afterHub: "{version} ist erst nach dem Hub-Update möglich.",
       hub: "Docklet aktualisieren",

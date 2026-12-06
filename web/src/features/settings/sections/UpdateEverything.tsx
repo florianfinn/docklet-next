@@ -20,6 +20,8 @@ import { QueryError } from "@/shared/components/page";
 import { HostChip } from "@/shared/components/host-chip";
 import { ToneBadge } from "@/shared/components/tone";
 import type { Host } from "@/domain/model";
+import type { SelfUpdateCheck } from "@/domain/self-update";
+import { compareProductVersion } from "@/domain/product-version";
 import { Button } from "@/shared/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogHeader, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/shared/ui/alert-dialog";
 
@@ -35,14 +37,13 @@ export function UpdateEverything() {
   const [busy, setBusy] = useState(false), [error, setError] = useState<unknown>(), [dismissed, setDismissed] = useState<string | undefined>(() => { const saved = dismissedPlans.get(adapter.subscribeChanges); return saved?.version === progress.version ? saved.fleetId : undefined; });
   const submitting = useRef(false);
   useEffect(() => identityLifetime(adapter).listen(() => { setConfirmation(undefined); setError(undefined); setDismissed(undefined); dismissedPlans.delete(adapter.subscribeChanges); setBusy(false); submitting.current = false; }), [adapter]);
-  const available = agents.flatMap((host, i) => { const q = checks[i]; return q?.isSuccess && q.data?.eligibility.state === "available" ? [{ host, version: q.data.version }] : []; });
-  // With a hub update, agents waiting for the hub follow too.
-  const following = agents.flatMap((host, i) => { const q = checks[i]; return q?.isSuccess && (q.data?.eligibility.state === "available" || q.data?.eligibility.state === "not-eligible" && q.data.eligibility.code === "update.requires-hub-update") ? [{ host, version: q.data.version }] : []; });
-  const availableAgents = available.length, followingAgents = following.length;
-  // The count is exact only once every agent was read; an unreadable agent is skipped by the plan.
+  // The preview is read only once every agent answered; the plan itself re-reads each agent when it runs.
   const agentsRead = hosts.isSuccess && checks.every(q => q.isSuccess || q.isError);
   const state = hub.isSuccess ? hub.data?.eligibility.state : undefined;
-  const target = state === "available" ? hub.data?.eligibility.candidate?.version : state === "current" && availableAgents > 0 ? hub.data?.version : undefined;
+  const planned = state === "available" ? hub.data?.eligibility.candidate?.version : state === "current" ? hub.data?.version : undefined;
+  const rows = planned ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, planned) })) : [];
+  // Like the hub's admission, a current hub needs at least one agent below its version.
+  const target = state === "available" || rows.some(row => row.status === "update") ? planned : undefined;
   const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
   const submit = async () => {
     if (!confirmation || submitting.current || disabled) return;
@@ -58,11 +59,12 @@ export function UpdateEverything() {
     {progress.allowed && progress.isError && <QueryError error={progress.error} onRetry={() => void progress.refetch()} />}
     {progress.data?.fleetId && (progress.data.active || dismissed !== progress.data.fleetId) && <FleetProgressCard status={progress.data} hosts={hosts.data} dismiss={() => { const fleetId = progress.data!.fleetId!; dismissedPlans.set(adapter.subscribeChanges, { version: progress.version, fleetId }); setDismissed(fleetId); }} />}
     <AlertDialog open={!!confirmation} onOpenChange={open => { if (!open) setConfirmation(undefined); }}>
-      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription>{confirmation && t(confirmation.hub ? "confirmHub" : "confirmCurrent", { version: confirmation.version, count: confirmation.hub ? followingAgents : availableAgents })}</AlertDialogDescription></AlertDialogHeader>
-        {confirmation && <ul aria-label={t("targets")} className="flex flex-col divide-y rounded-lg border">
-          {confirmation.hub && <TargetRow host={hosts.data?.find(h => h.id === "0")} name={t("hub")} from={hub.data?.version} to={confirmation.version} />}
-          {(confirmation.hub ? following : available).map(({ host, version }) => <TargetRow key={host.id} host={host} from={version} to={confirmation.version} />)}
+      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription>{confirmation && t(confirmation.hub ? "confirmHub" : "confirmCurrent", { version: confirmation.version })}</AlertDialogDescription></AlertDialogHeader>
+        {confirmation && <ul aria-label={t("targets")} className="flex max-h-[40vh] flex-col divide-y overflow-y-auto rounded-lg border">
+          {confirmation.hub && <TargetRow host={hosts.data?.find(h => h.id === "0")} name={t("hub")} from={hub.data?.version} to={confirmation.version} status="update" />}
+          {[...rows].sort((a, b) => Number(a.status !== "update") - Number(b.status !== "update")).map(row => <TargetRow key={row.host.id} host={row.host} from={row.version} to={confirmation.version} status={row.status} />)}
         </ul>}
+        {confirmation && <p className="text-xs text-muted-foreground">{t("skipNote")}</p>}
         <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground"><p>{single("noRollback")}</p><p>{single("backupAdvice")} <Link className="font-medium text-foreground underline" to="/hub-backups">{single("backupLink")}</Link></p></div>
         <AlertDialogFooter><AlertDialogCancel>{single("cancel")}</AlertDialogCancel><AlertDialogAction disabled={disabled} onClick={() => void submit()}>{single("confirm")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
@@ -70,10 +72,23 @@ export function UpdateEverything() {
   </>;
 }
 
-/** One host of the confirmation with its colour and version jump. */
-function TargetRow({ host, name, from, to }: { host?: Host; name?: string; from?: string; to: string }) {
-  return <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+type PreviewStatus = "update" | "current" | "skip" | "unknown";
+/** Mirrors the fleet worker: below the target updates (a busy agent is retried), at or above it stays, a local refusal is skipped. */
+function previewStatus(check: SelfUpdateCheck | undefined, target: string): PreviewStatus {
+  const order = check ? compareProductVersion(check.version, target) : undefined;
+  if (order === undefined) return "unknown";
+  if (order >= 0) return "current";
+  const { state, code } = check!.eligibility;
+  if (state === "unavailable" || state === "not-eligible" && code !== "host.busy" && code !== "update.requires-hub-update") return "skip";
+  return "update";
+}
+
+/** One host of the confirmation with its colour and expected version change. */
+function TargetRow({ host, name, from, to, status }: { host?: Host; name?: string; from?: string; to: string; status: PreviewStatus }) {
+  const t = useTranslations("settings.updates.fleet");
+  return <li data-status={status} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">{host ? <HostChip host={host} className="text-sm text-foreground" /> : null}{name && <span className="text-xs font-normal text-muted-foreground">{name}</span>}</span>
-    <span className="flex items-center gap-1.5 font-mono text-xs"><ToneBadge tone="gray" className="h-5 px-2">{from ?? "?"}</ToneBadge><span>→</span><ToneBadge tone="orange" className="h-5 px-2 font-semibold">{to}</ToneBadge></span>
+    {status === "update" ? <span className="flex items-center gap-1.5 font-mono text-xs"><ToneBadge tone="gray" className="h-5 px-2">{from ?? "?"}</ToneBadge><span>→</span><ToneBadge tone="orange" className="h-5 px-2 font-semibold">{to}</ToneBadge></span>
+      : <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{from && status !== "unknown" && <ToneBadge tone="gray" className="h-5 px-2 font-mono">{from}</ToneBadge>}{t(status === "current" ? "rowCurrent" : status === "skip" ? "rowSkip" : "rowUnknown")}</span>}
   </li>;
 }

@@ -3,7 +3,7 @@ export const enRunMessages = {
   activityTitles: {
     "hubUpdate": "Hub update",
     "agentUpdate": "Agent update",
-    "updateAll": "Update everything",
+    "updateAll": "Update hub and agents",
     "job": "Scheduled job",
     "action": "Action",
     "imagePatch": "Patch image",

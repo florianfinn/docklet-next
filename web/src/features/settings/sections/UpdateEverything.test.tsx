@@ -21,13 +21,18 @@ import { UpdateEverything } from "./UpdateEverything";
 const active: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", phase: "agents", targetVersion: "1.0.1", hub: { environmentId: "0", opId: "hub", state: "skipped", outcome: "current" }, agents: [{ environmentId: "example", opId: "agent", runId: "child", state: "skipped", outcome: "skipped", code: "update.hub-failed" }] };
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); vi.useRealTimers(); });
-function mount(hubState: "available" | "current" = "available", agentAvailable = true, status: FleetStatus = { active: false, agents: [] }, admin = true, currentAgents = 0, held?: Promise<SelfUpdateCheck>) {
+const hubCheck = (state: "available" | "current"): SelfUpdateCheck => ({ version: "1.0.0", eligibility: state === "available" ? { state, candidate: { version: "1.0.1" }, manual: [] } : { state, manual: [] } });
+// Shaped like the hub's agent check: an agent behind the hub is offered the hub version; one at the hub level waits for a newer hub.
+const agentCheck = (hubState: "available" | "current", behind: boolean): SelfUpdateCheck => behind
+  ? { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } }
+  : hubState === "available" ? { version: "1.0.0", eligibility: { state: "not-eligible", code: "update.requires-hub-update", candidate: { version: "1.0.1" }, manual: [] } } : { version: "1.0.0", eligibility: { state: "current", manual: [] } };
+function mount(hubState: "available" | "current" = "available", agentAvailable = true, status: FleetStatus = { active: false, agents: [] }, admin = true, currentAgents = 0, held?: Promise<SelfUpdateCheck>, fleet?: { hosts: Host[]; checks: Record<string, SelfUpdateCheck> }) {
   let epoch = 0, enabled = true; const listeners = new Set<() => void>();
   const adapter = { ...createDisconnectedAdapter(), kind: "http" as const,
     getCurrentUser: vi.fn(async () => ({ id: "operator", isAdmin: admin }) as never),
-    listHosts: vi.fn(async () => [{ id: "0", name: "Hub" }, { id: "example", name: "Example agent" }, ...Array.from({ length: currentAgents }, (_, i) => ({ id: `current-${i}`, name: `Current ${i}` }))] as Host[]),
+    listHosts: vi.fn(async () => fleet?.hosts ?? [{ id: "0", name: "Hub" }, { id: "example", name: "Example agent" }, ...Array.from({ length: currentAgents }, (_, i) => ({ id: `current-${i}`, name: `Current ${i}` }))] as Host[]),
     getCapability: vi.fn(async (operationId: string, resourceRef = { kind: "hub" as const, id: "0" }) => ({ operationId, resourceRef, available: admin })),
-    getSelfUpdate: vi.fn(async (host: string): Promise<SelfUpdateCheck> => held && host === "current-0" ? held : ({ version: "1.0.0", eligibility: { state: host === "0" ? hubState : host.startsWith("current-") ? "current" : agentAvailable ? "available" : "current", candidate: { version: "1.0.1" }, manual: [] } })),
+    getSelfUpdate: vi.fn(async (host: string): Promise<SelfUpdateCheck> => held && host === "current-0" ? held : host === "0" ? hubCheck(hubState) : fleet ? fleet.checks[host] ?? Promise.reject(new Error("agent unreachable")) : agentCheck(hubState, host === "example" && agentAvailable)),
     getFleetUpdate: vi.fn(async () => status),
     updateEverything: vi.fn(async () => ({ fleetId: "fleet", runId: "parent", hubPhase: "current" as const })),
   };
@@ -55,15 +60,44 @@ it("confirms the shown target once with no-rollback and backup link", async () =
   fireEvent.click(within(dialog).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
 });
-// The fixture reports 1.0.0 everywhere; a current hub is the target, an available hub targets its candidate.
-it.each([["available", ["Hub", "Example agent"], "1.0.0→1.0.1"], ["current", ["Example agent"], "1.0.0→1.0.0"]] as const)("lists each host with its version jump (hub %s)", async (hub, names, jump) => {
-  mount(hub, true, undefined, true, 1);
+const rowsOf = () => within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
+const summary = (row: HTMLElement) => [row.textContent, row.getAttribute("data-status"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""];
+async function confirmDialog() {
   const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
-  const rows = within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
-  expect(rows.map(row => names.some(name => row.textContent?.startsWith(name)))).toEqual(names.map(() => true));
-  for (const row of rows) expect(row.textContent?.endsWith(jump)).toBe(true);
-  expect(rows.some(row => row.textContent?.includes("Current 0"))).toBe(false);
+}
+const fleetHosts = [{ id: "0", name: "Hub", color: "rgb(1, 1, 1)" }, { id: "waiting", name: "Waiting", color: "rgb(2, 2, 2)" }, { id: "behind", name: "Behind", color: "rgb(3, 3, 3)" }, { id: "busy", name: "Busy", color: "rgb(4, 4, 4)" }, { id: "custom", name: "Custom", color: "rgb(5, 5, 5)" }, { id: "down", name: "Down", color: "rgb(6, 6, 6)" }] as Host[];
+it("hub update: every agent below the target is listed with colour and version change, refusals and unknown ones are marked", async () => {
+  mount("available", true, undefined, true, 0, undefined, { hosts: fleetHosts, checks: {
+    waiting: { version: "1.0.0", eligibility: { state: "not-eligible", code: "update.requires-hub-update", candidate: { version: "1.0.1" }, manual: [] } },
+    behind: { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } },
+    busy: { version: "0.9.0", eligibility: { state: "not-eligible", code: "host.busy", candidate: { version: "1.0.0" }, manual: [] } },
+    custom: { version: "0.9.0", eligibility: { state: "not-eligible", code: "update.self-custom-image", manual: [] } },
+  } });
+  await confirmDialog();
+  expect(rowsOf().map(summary)).toEqual([
+    ["HubHub1.0.0→1.0.1", "update", "rgb(1, 1, 1)"],
+    ["Waiting1.0.0→1.0.1", "update", "rgb(2, 2, 2)"],
+    ["Behind0.9.0→1.0.1", "update", "rgb(3, 3, 3)"],
+    ["Busy0.9.0→1.0.1", "update", "rgb(4, 4, 4)"],
+    ["Custom0.9.0wird übersprungen", "skip", "rgb(5, 5, 5)"],
+    ["DownVersion unbekannt", "unknown", "rgb(6, 6, 6)"],
+  ]);
+});
+it("current hub: an agent reported current against an older release still updates to the hub version; one at the hub stays", async () => {
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts: fleetHosts.slice(0, 3), checks: {
+    waiting: { version: "1.0.0", eligibility: { state: "current", manual: [] } },
+    behind: { version: "0.9.0", eligibility: { state: "current", manual: [] } },
+  } });
+  await confirmDialog();
+  expect(rowsOf().map(summary)).toEqual([["Behind0.9.0→1.0.0", "update", "rgb(3, 3, 3)"], ["Waiting1.0.0aktuell", "current", "rgb(2, 2, 2)"]]);
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
+  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.0"));
+});
+it("keeps a long host list scrollable inside the dialog", async () => {
+  mount("available", true, undefined, true, 12);
+  await confirmDialog();
+  expect(within(screen.getByRole("alertdialog")).getByRole("list").className.split(" ").includes("overflow-y-auto")).toBe(true);
 });
 it("renders names, German reason, child link and settled result; dismissal hides it", async () => {
   mount("current", true, { ...active, active: false, phase: "settled", outcome: "partial" });
@@ -89,15 +123,7 @@ it("polls active status at 3 seconds, stops at settlement and clears on logout",
   act(() => f.logout()); expect(screen.queryByText(/Example agent/) !== null).toBe(false);
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); }); expect(f.adapter.getFleetUpdate).toHaveBeenCalledTimes(2);
 });
-it.each([["current", 1], ["available", 1]] as const)("counts only the agents that will follow (hub %s)", async (hub, count) => {
-  mount(hub, true, undefined, true, 2);
-  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
-  const text = screen.getByRole("alertdialog").textContent ?? "";
-  expect(text.includes(`${count} Agent `) || text.includes(`${count} Agent wird`)).toBe(true);
-  expect(text.includes("3 Agenten")).toBe(false);
-});
-it.each(["available", "current"] as const)("offers no count before every agent was read (hub %s)", async hub => {
+it.each(["available", "current"] as const)("offers no preview before every agent was read (hub %s)", async hub => {
   let release!: (value: SelfUpdateCheck) => void;
   const held = new Promise<SelfUpdateCheck>(resolve => { release = resolve; });
   mount(hub, true, undefined, true, 1, held);
@@ -107,8 +133,8 @@ it.each(["available", "current"] as const)("offers no count before every agent w
   fireEvent.click(button);
   expect(screen.queryByRole("alertdialog") !== null).toBe(false);
   // The delayed agent also follows; the confirmation counts it.
-  await act(async () => { release({ version: "1.0.0", eligibility: { state: "available", candidate: { version: "1.0.1" }, manual: [] } }); });
+  await act(async () => { release({ version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } }); });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(button);
-  expect((screen.getByRole("alertdialog").textContent ?? "").includes("2 Agenten")).toBe(true);
+  expect(rowsOf().filter(row => row.textContent?.startsWith("Current 0")).map(row => row.getAttribute("data-status"))).toEqual(["update"]);
 });

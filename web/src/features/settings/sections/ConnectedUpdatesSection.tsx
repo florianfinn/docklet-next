@@ -61,7 +61,8 @@ function HostPolicies({ host, policies, timeZone, saved }: { host: Host; policie
       <HostChip host={host} className="text-sm font-medium text-foreground" />
       {policies && <span className="text-xs font-normal text-muted-foreground">{t("hostTargets", { count: policies.length, scheduled: policies.filter((p) => p.mode === "scheduled").length })}</span>}
     </Button></CollapsibleTrigger>
-    <CollapsibleContent className="min-w-0 px-3 pb-3">
+    {/* Closed groups stay mounted (hidden) so a pending policy save keeps its state. */}
+    <CollapsibleContent forceMount hidden={!open} className="min-w-0 px-3 pb-3">
       <OverviewTable fitKey={`update-policies|${host.id}`} columns={() => [
         { id: "name", label: t("target"), className: "min-w-40" },
         { id: "mode", label: t("mode"), wide: true, head: <PolicyHelp label={t("mode")} text={t("modeHelp")} /> },
