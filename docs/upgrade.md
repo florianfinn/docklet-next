@@ -354,7 +354,10 @@ working. Until they are updated:
   `update.target-changed`;
 - their stack updates and restores still refuse stacks whose Compose file
   reads an env file beside the stack directory, such as `env_file: ../.env`
-  from a subfolder; a plain deploy of such a stack is not affected.
+  from a subfolder. Compose can still deploy such a stack, but the old agent
+  cannot capture a lifecycle baseline for it, so its updates stay
+  unavailable (`update.baseline-unavailable`) until the agent is updated and
+  a verified deploy captures one.
 
 Updated agents accept an env file beside the stack directory only while it
 resolves inside the projects directory and fits the existing 4 MiB capture
@@ -366,8 +369,9 @@ under a path that Compose now resolves beside the stack; restoring that point
 writes the in-stack file back with its recorded bytes. When an update is
 refused because the baseline is missing, a verified deploy captures one. When
 it is refused because a recorded input such as a beside-stack env file
-changed, either restore the recorded bytes or run a verified deploy to adopt
-the change. `configs`, `secrets` and `label_file` must still stay
+changed, either return the input to its recorded state (its recorded bytes,
+or removed again if it was absent at capture) or run a verified deploy to
+adopt the change. `configs`, `secrets` and `label_file` must still stay
 inside the stack directory.
 
 Hub-side changes need no agent update: the runtime sender no longer cuts a slow
