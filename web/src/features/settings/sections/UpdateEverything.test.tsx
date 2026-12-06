@@ -100,14 +100,13 @@ it("bounds the whole dialog to the viewport so the footer stays reachable", asyn
   const classes = screen.getByRole("alertdialog").className.split(" ");
   expect([classes.includes("max-h-[calc(100dvh-2rem)]"), classes.includes("overflow-y-auto")]).toEqual([true, true]);
 });
-it("current hub: a behind agent that will be skipped still admits the action, like the hub", async () => {
-  const f = mount("current", true, undefined, true, 0, undefined, { hosts: fleetHosts.slice(0, 1).concat(fleetHosts[4]!), checks: {
+it.each([["compatible", undefined], ["below the minimum contract", "update-required"]] as const)("current hub: a behind agent that would only be skipped (%s) does not offer the action", async (_, status) => {
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts: [fleetHosts[0]!, { ...fleetHosts[4]!, ...(status ? { status } : {}) }], checks: {
     custom: { version: "0.9.0", eligibility: { state: "not-eligible", code: "update.self-custom-image", manual: [] } },
   } });
-  await confirmDialog();
-  expect(rowsOf().map(summary)).toEqual([["Custom0.9.0wird übersprungen", "skip", "rgb(5, 5, 5)"]]);
-  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
-  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.0"));
+  await waitFor(() => expect(f.adapter.getSelfUpdate).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false);
 });
 it("current hub: an agent below the minimum contract neither admits the action nor shows as updating", async () => {
   const f = mount("current", true, undefined, true, 0, undefined, { hosts: [fleetHosts[0]!, { ...fleetHosts[4]!, status: "update-required" }], checks: {
