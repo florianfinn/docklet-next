@@ -141,6 +141,13 @@ export const enSettings = {
     language: "Language",
     languageValue: "German (more languages later)",
   },
+  installApp: {
+    title: "Install as app",
+    available: "Set up Docklet as its own app window on this device.",
+    action: "Install app",
+    installed: "Docklet already runs as an app on this device.",
+    manual: "This browser does not offer installation right now. On iPhone and iPad, choose Share → “Add to Home Screen”. In other browsers, use “Install app” or “Add to Home screen” in the browser menu.",
+  },
   appearance: {
     disruptions: "Show Disruptions in the navigation",
     theme: "Color scheme",

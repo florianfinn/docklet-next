@@ -142,6 +142,13 @@ export const deSettings: typeof enSettings = {
     language: "Sprache",
     languageValue: "Deutsch (weitere Sprachen später)",
   },
+  installApp: {
+    title: "Als App installieren",
+    available: "Docklet auf diesem Gerät als eigenes App-Fenster einrichten.",
+    action: "App installieren",
+    installed: "Docklet läuft auf diesem Gerät bereits als App.",
+    manual: "Dieser Browser bietet die Installation gerade nicht direkt an. Auf iPhone und iPad: Teilen → „Zum Home-Bildschirm“. In anderen Browsern im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.",
+  },
   appearance: {
     disruptions: "Störungen in der Navigation anzeigen",
     theme: "Farbschema",

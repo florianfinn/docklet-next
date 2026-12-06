@@ -1,6 +1,7 @@
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
 import { usePrincipal } from "@/data/use-principal";
 import { ModulesSection } from "./sections/ModulesSection";
+import { InstallAppCard } from "./sections/InstallAppCard";
 import { IDS } from "./settings-sections";
 import { Network, Archive, BellRing, HardDrive, HeartPulse, History, Info, KeyRound, LayoutGrid, Palette, RefreshCw, Settings2, ShieldAlert } from "lucide-react";
 import { NavLink, Navigate, useNavigate, useParams } from "react-router";
@@ -114,6 +115,7 @@ export default function SettingsPage() {
           {id === "connections" ? <ConnectionsSection /> : id === "modules" ? <ModulesSection /> : id === "appearance" ? (
             <div className="flex flex-col gap-5">
               <AppearanceSection />
+              <InstallAppCard />
               <div className="rounded-xl border bg-card p-6">
                 <FavoritesSection />
               </div>
