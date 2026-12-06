@@ -89,8 +89,8 @@ function previewStatus(check: SelfUpdateCheck | undefined, target: string): Prev
   return "update";
 }
 
-/** The fleet worker skips an agent below the minimum contract before reading its eligibility. */
-const tooOld = (host: Host, status: PreviewStatus): PreviewStatus => host.status === "update-required" && status === "update" ? "skip" : status;
+/** The fleet worker skips an agent below the minimum contract before comparing versions or reading its eligibility. */
+const tooOld = (host: Host, status: PreviewStatus): PreviewStatus => host.status === "update-required" && status !== "unknown" ? "skip" : status;
 
 /** One host of the confirmation with its colour and expected version change. */
 function TargetRow({ host, name, from, to, status }: { host?: Host; name?: string; from?: string; to: string; status: PreviewStatus }) {
