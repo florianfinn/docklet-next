@@ -305,52 +305,76 @@ path was not tested.
 
 The agent contract moves from 29 to 30 in one additive step and the minimum
 stays 18. Contract 30 adds two things:
-- "Continue without waiting for health" for a running plain deploy or
-  redeploy. The hub sends this control only over a connection whose agent
-  reported contract 30. A skipped run settles as a success with the warning
-  `deploy.health-wait-skipped` and saves no configuration baseline, so stack
-  updates of that stack stay unavailable (`update.baseline-unavailable`) until
-  a later verified deploy saves one again. Updates, restores and recovery keep
-  Compose's own health wait.
+- "Continue without waiting for health" for a plain deploy or redeploy. It is
+  offered only during the run's final health wait: after Compose's
+  `depends_on` waits have passed, the previous configuration baseline has been
+  invalidated and the wait has been set up. For a remote host the hub sends
+  the control only over the Direct or Edge connection whose admitted agent
+  session reported contract 30. A failure result that the wait reaches first
+  wins, and the skip is then refused. A run that settles successfully after a
+  skip carries the warning `deploy.health-wait-skipped` and saves no new
+  configuration baseline; the previous restore point stays. Stack updates of
+  that stack stay unavailable (`update.baseline-unavailable`) until a verified
+  deploy, restore or recovery saves a baseline again. Updates, restores and
+  recovery keep Compose's own health wait and never offer the control.
 - A `compact` option for the full vulnerability list
   (`vulnerabilities/all?compact=true`), which omits each row's description and
-  references. The security page always requests it; the advisory detail still
-  returns both fields. A host whose full list is larger than the hub's 32 MiB
-  limit for relayed agent replies loads only once its agent runs contract 30,
-  and a very large compact list can still exceed that limit.
+  references but keeps every row. The security page always requests it; the
+  advisory detail still returns both fields. The hub's 32 MiB limit for
+  relayed Direct and Edge agent replies still applies: a remote host whose
+  full list exceeded it becomes readable once its agent runs contract 30 and
+  the compact list fits within the limit.
 
 The release default tools helper stays `docklet-tools` 0.3.0.
 
 Update the hub first, then update every agent to 1.14.0 with "Update
 everything" or **Update agent**; a manual or custom installation follows
-[Upgrade manually](#upgrade-manually). Agents on 1.6.0 to 1.13.0 keep working;
-until they are updated:
-- "Continue without waiting for health" is shown disabled with its reason for
-  deploys on their hosts;
+[Upgrade manually](#upgrade-manually). Agents with contract 18 to 29 and their
+expected schema fingerprint (see [compatibility](compatibility.md)) keep
+working. Until they are updated:
+- "Continue without waiting for health" is never sent to them. When the hub
+  knows the agent's older contract and a cancellable deploy or redeploy shows
+  a service still waiting for health, the control is shown disabled with its
+  reason;
 - they ignore `compact` and send full vulnerability rows, so a host whose full
   list exceeds 32 MiB keeps showing "Scan data unavailable";
-- deploy and redeploy rows from their hosts carry no image outcome per service
-  and do not name the failing service and its reason after a failed health
-  wait;
-- their stack detail does not tell removed containers from stopped ones;
-- stack updates and restores on their hosts still fail with
-  `update.target-changed` for stacks with a short bind mount such as
-  `./data:/data`, and still refuse stacks whose Compose file reads an env file
-  beside the stack directory, such as `env_file: ../.env` from a subfolder.
+- deploy and redeploy rows from their hosts carry no image outcome per
+  service, no failing service and reason after a failed health wait, no
+  one-shot "Not completed in time" wording and no failing-first order in a
+  truncated service list. Without such a failure row the admin diagnostics
+  (Health tab link and latest probe line) do not appear either;
+- after a successful update on their hosts, the updated service's row does
+  not read "New image";
+- their runtime detail does not report a service as removed after a
+  confirmed container absence, so the stack page shows such services as
+  stopped;
+- their lifecycle snapshots still lose Compose's default `true` for short
+  bind mounts and `env_file` `required`, so stack updates and restores of
+  stacks with a short bind mount such as `./data:/data` can still fail with
+  `update.target-changed`;
+- they still refuse stacks whose Compose file reads an env file beside the
+  stack directory, such as `env_file: ../.env` from a subfolder.
 
 Updated agents accept an env file beside the stack directory only while it
-resolves inside the projects directory. They record its path and SHA-256, never
-its content, never write or restore it, and refuse an update, restore or
-recovery when it changed. `configs`, `secrets` and `label_file` must still stay
+resolves inside the projects directory and fits the existing 4 MiB capture
+budget together with the stack's other recorded files. Snapshots taken under
+this rule record such a file by path and SHA-256, never its content; Docklet
+never writes or restores it and refuses an update, restore or recovery after
+it changed. A restore point recorded before 1.14.0 can hold an in-stack file
+under a path that Compose now resolves beside the stack; restoring that point
+writes the in-stack file back with its recorded bytes. A stack whose update is
+refused for a missing or changed baseline needs one verified deploy before the
+update is offered again. `configs`, `secrets` and `label_file` must still stay
 inside the stack directory.
 
 Hub-side changes need no agent update: the runtime sender no longer cuts a slow
 Direct agent update preflight after the shared 10 second HTTP timeout, the
 security page and stack overview fixes, the network topology's hidden stopped
 containers, the Update radar's scheduled auto-updates, the hub-clock action
-timers, and the installable web app. The web app manifest and icons are static
-bundle files served without a session; installing needs a browser that offers
-it and, outside `localhost`, HTTPS.
+timers, the probe-line redaction in the browser, and the installable web app.
+The web app manifest and icons are static bundle files served without a
+session. Serve the hub over HTTPS to install it as an app; browsers may also
+offer installation on a local loopback address.
 
 ## Recover a failed in-app update
 
