@@ -293,6 +293,97 @@ actions stay locked until the stack read after a settled run, the vulnerability
 detail layout, runtime-only stacks under Stacks › Updates and the dashboard
 updates link.
 
+Upgrading to 1.14.0: 1.14.0 adds no migration and no environment variable
+since 1.13.0, so hub and agent databases already on 1.13.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.13.0, the conservative path is to restore those copies with the 1.13.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested.
+
+The agent contract moves from 29 to 30 in one additive step and the minimum
+stays 18. Contract 30 adds two things:
+- "Continue without waiting for health" for a plain deploy or redeploy. It is
+  offered only during the run's final health wait: after Compose's
+  `depends_on` waits have passed, the previous configuration baseline has been
+  invalidated and the wait has been set up. For a remote host the hub sends
+  the control only over the Direct or Edge connection whose admitted agent
+  session reported contract 30. A failure result that the wait reaches first
+  wins, and the skip is then refused. A run that settles successfully after a
+  skip carries the warning `deploy.health-wait-skipped` and saves no new
+  configuration baseline; the previous restore point stays. Stack updates of
+  that stack stay unavailable (`update.baseline-unavailable`) until a verified
+  deploy, restore or recovery saves a baseline again. Updates, restores and
+  recovery keep Compose's own health wait and never offer the control.
+- A `compact` option for the full vulnerability list
+  (`vulnerabilities/all?compact=true`), which omits each row's description and
+  references but keeps every row. The security page always requests it; the
+  advisory detail still returns both fields. The hub's 32 MiB limit for
+  relayed Direct and Edge agent replies still applies: a remote host whose
+  full list exceeded it becomes readable once its agent runs contract 30 and
+  the compact list fits within the limit.
+
+The release default tools helper stays `docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.14.0 with "Update
+everything" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). Agents with contract 18 to 29 and their
+expected schema fingerprint (see [compatibility](compatibility.md)) keep
+working. Until they are updated:
+- "Continue without waiting for health" is never sent to them. When the hub
+  knows the agent's older contract and a cancellable deploy or redeploy shows
+  a service still waiting for health, the control is shown disabled with its
+  reason;
+- they ignore `compact` and send full vulnerability rows, so a host whose full
+  list exceeds 32 MiB keeps showing "Scan data unavailable";
+- deploy and redeploy rows from their hosts carry no image outcome per
+  service, no failing service and reason after a failed health wait, no
+  one-shot "Not completed in time" wording, and a truncated service list does
+  not keep failing services in preference to others. Without such a failure row the admin diagnostics
+  (Health tab link and latest probe line) do not appear either;
+- after a successful update on their hosts, the updated service's row does
+  not read "New image";
+- their runtime detail does not report a service as removed after a
+  confirmed container absence, so the stack page shows such services as
+  stopped;
+- their lifecycle snapshots still lose Compose's default `true` for short
+  bind mounts and `env_file` `required`, so stack updates and restores of
+  stacks with a short bind mount such as `./data:/data` can still fail with
+  `update.target-changed`;
+- their stack updates and restores still refuse stacks whose Compose file
+  reads an env file beside the stack directory, such as `env_file: ../.env`
+  from a subfolder (`update.image-binding-unsupported`, reason
+  `outside-project`). Compose can still deploy such a stack, but the old agent
+  cannot capture a lifecycle baseline for it, and the deploy result records
+  `update.baseline-unavailable`. Its updates stay unavailable until the agent
+  is updated and a verified deploy captures a baseline.
+
+Updated agents accept an env file beside the stack directory only while it
+resolves inside the projects directory and fits the existing 4 MiB capture
+budget together with the stack's other recorded files. Snapshots taken under
+this rule record such a file by path and SHA-256, never its content; Docklet
+never writes or restores it and refuses an update, restore or recovery after
+it changed. A restore point recorded before 1.14.0 can hold an in-stack file
+under a path that Compose now resolves beside the stack; restoring that point
+writes the in-stack file back with its recorded bytes. When an update is
+refused because the baseline is missing, a verified deploy captures one. When
+it is refused because a recorded input such as a beside-stack env file
+changed, either return the input to its recorded state (its recorded bytes,
+or removed again if it was absent at capture) or run a verified deploy to
+adopt the change. `configs`, `secrets` and `label_file` must still stay
+inside the stack directory.
+
+Hub-side changes need no agent update: the runtime sender no longer cuts a slow
+Direct agent update preflight after the shared 10 second HTTP timeout, the
+security page and stack overview fixes, the network topology's hidden stopped
+containers, the Update radar's scheduled auto-updates, the hub-clock action
+timers, the probe-line redaction in the browser, and the installable web app.
+The web app manifest and icons are static bundle files served without a
+session. Serve the hub over HTTPS to install it as an app; browsers may also
+offer installation on a local loopback address.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
