@@ -55,6 +55,16 @@ it("confirms the shown target once with no-rollback and backup link", async () =
   fireEvent.click(within(dialog).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
 });
+// The fixture reports 1.0.0 everywhere; a current hub is the target, an available hub targets its candidate.
+it.each([["available", ["Hub", "Example agent"], "1.0.0→1.0.1"], ["current", ["Example agent"], "1.0.0→1.0.0"]] as const)("lists each host with its version jump (hub %s)", async (hub, names, jump) => {
+  mount(hub, true, undefined, true, 1);
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
+  const rows = within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
+  expect(rows.map(row => names.some(name => row.textContent?.startsWith(name)))).toEqual(names.map(() => true));
+  for (const row of rows) expect(row.textContent?.endsWith(jump)).toBe(true);
+  expect(rows.some(row => row.textContent?.includes("Current 0"))).toBe(false);
+});
 it("renders names, German reason, child link and settled result; dismissal hides it", async () => {
   mount("current", true, { ...active, active: false, phase: "settled", outcome: "partial" });
   await screen.findByText(catalogs.de.runMessages.fleet.partial);
@@ -84,7 +94,7 @@ it.each([["current", 1], ["available", 1]] as const)("counts only the agents tha
   const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
   const text = screen.getByRole("alertdialog").textContent ?? "";
-  expect(text.includes(`${count} Agenten`)).toBe(true);
+  expect(text.includes(`${count} Agent `) || text.includes(`${count} Agent wird`)).toBe(true);
   expect(text.includes("3 Agenten")).toBe(false);
 });
 it.each(["available", "current"] as const)("offers no count before every agent was read (hub %s)", async hub => {
