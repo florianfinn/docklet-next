@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original approved connected update settings and policy table. M24 S6: observed recovery and update UI follow-ups.
+// Deviations: Original approved connected update settings and policy table. M24 S6: observed recovery and update UI follow-ups. Policies grouped per host, collapsed by default.
 
 import { UpdateEverything } from "./UpdateEverything";
 import { AdapterOutcomeError, unavailable } from "@/data/capability";
@@ -11,7 +11,11 @@ import { useLocale, useTranslations } from "use-intl";
 import { startPresented } from "@/features/activity/run-presentation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { Info } from "lucide-react";
-import { Box, Layers } from "lucide-react";
+import { Box, ChevronDown, Layers } from "lucide-react";
+import { useState } from "react";
+import type { StackUpdatePolicy } from "@/domain/stack-updates";
+import { cn } from "@/shared/lib/utils";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
 import { useHosts } from "@/data/queries";
@@ -38,25 +42,37 @@ function PolicyHelp({ label, text }: { label: string; text: string }) {
   return <span className="inline-flex items-center gap-1">{label}<Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label={label}><Info aria-hidden className="size-3" /></Button></TooltipTrigger><TooltipContent className="max-w-80">{text}</TooltipContent></Tooltip></span>;
 }
 function PoliciesTable({ hosts, timeZone }: { hosts: Host[]; timeZone: string }) {
-  const adapter = useAdapter(), t = useTranslations("settings.updates");
+  const adapter = useAdapter();
   const queries = useQueries({ queries: hosts.map((host) => ({ queryKey: ["stack", "update-policies", host.id], queryFn: async () => {
     const cap = await adapter.getCapability("listUpdatePolicies", { kind: "host", id: host.id });
     if (!cap.available) throw unavailable("listUpdatePolicies", { kind: "host", id: host.id }, cap.disabledReasonCode);
     return adapter.listUpdatePolicies!(host.id);
   } })) });
   return <>
-    {queries.map((q, i) => q.isError ? <div key={hosts[i]!.id}><HostChip host={hosts[i]!} /><QueryError error={q.error} onRetry={q.error instanceof AdapterOutcomeError && q.error.outcome.kind === "not-available" ? undefined : () => void q.refetch()} /></div> : null)}
-    <OverviewTable fitKey="update-policies" columns={() => [
-      { id: "name", label: t("target"), className: "min-w-40" },
-      { id: "host", label: t("host") },
-      { id: "mode", label: t("mode"), wide: true, head: <PolicyHelp label={t("mode")} text={t("modeHelp")} /> },
-      { id: "window", label: t("window"), head: <PolicyHelp label={t("window")} text={t("windowHelp")} /> },
-    ]} selecting={false} actionsLabel="" listLabel={t("table")} dense>
-      {(view, columns) => queries.flatMap((q, i) => (q.data ?? []).map((p) => <PolicyControl key={`${hosts[i]!.id}:${p.targetKind}:${p.targetId}`} policy={p} timeZone={timeZone} saved={() => { void q.refetch(); }} render={(mode, window) => <OverviewRowView view={view} columns={columns} pad="py-3" hostColor={hosts[i]!.color} actions={null} cells={{
-        name: <span className="inline-flex min-w-0 items-center gap-2 break-all font-medium">{p.targetKind === "stack" ? <Layers className="size-4 shrink-0" /> : <Box className="size-4 shrink-0" />}{p.targetName}</span>, host: <HostChip host={hosts[i]!} />, mode, window,
-      }} />} />))}
-    </OverviewTable>
+    {queries.map((q, i) => q.isError ? <div key={hosts[i]!.id}><HostChip host={hosts[i]!} /><QueryError error={q.error} onRetry={q.error instanceof AdapterOutcomeError && q.error.outcome.kind === "not-available" ? undefined : () => void q.refetch()} /></div> : q.data?.length === 0 ? null : <HostPolicies key={hosts[i]!.id} host={hosts[i]!} policies={q.data} timeZone={timeZone} saved={() => { void q.refetch(); }} />)}
   </>;
+}
+/** One collapsible group per host, closed by default so long fleets stay scannable. */
+function HostPolicies({ host, policies, timeZone, saved }: { host: Host; policies?: StackUpdatePolicy[]; timeZone: string; saved: () => void }) {
+  const t = useTranslations("settings.updates"), [open, setOpen] = useState(false);
+  return <Collapsible open={open} onOpenChange={setOpen} className="rounded-xl border">
+    <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full justify-start gap-2 px-3 py-2">
+      <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
+      <HostChip host={host} className="text-sm font-medium text-foreground" />
+      {policies && <span className="text-xs font-normal text-muted-foreground">{t("hostTargets", { count: policies.length, scheduled: policies.filter((p) => p.mode === "scheduled").length })}</span>}
+    </Button></CollapsibleTrigger>
+    <CollapsibleContent className="min-w-0 px-3 pb-3">
+      <OverviewTable fitKey={`update-policies|${host.id}`} columns={() => [
+        { id: "name", label: t("target"), className: "min-w-40" },
+        { id: "mode", label: t("mode"), wide: true, head: <PolicyHelp label={t("mode")} text={t("modeHelp")} /> },
+        { id: "window", label: t("window"), head: <PolicyHelp label={t("window")} text={t("windowHelp")} /> },
+      ]} selecting={false} actionsLabel="" listLabel={`${t("table")}: ${host.name}`} dense>
+        {(view, columns) => (policies ?? []).map((p) => <PolicyControl key={`${host.id}:${p.targetKind}:${p.targetId}`} policy={p} timeZone={timeZone} saved={saved} render={(mode, window) => <OverviewRowView view={view} columns={columns} pad="py-3" hostColor={host.color} actions={null} cells={{
+          name: <span className="inline-flex min-w-0 items-center gap-2 break-all font-medium">{p.targetKind === "stack" ? <Layers className="size-4 shrink-0" /> : <Box className="size-4 shrink-0" />}{p.targetName}</span>, mode, window,
+        }} />} />)}
+      </OverviewTable>
+    </CollapsibleContent>
+  </Collapsible>;
 }
 function UpdateForm({ value, refresh }: { value: UpdateSettings & { timeZone: string; nextRun?: string; projectionUnavailable?: boolean }; refresh: () => Promise<unknown> }) {
   const adapter = useAdapter(), t = useTranslations("settings.updates"), common = useTranslations("common.stackUpdates"), locale = useLocale();

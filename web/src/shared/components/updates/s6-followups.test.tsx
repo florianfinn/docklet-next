@@ -27,19 +27,23 @@ import type { ContainerInfo } from "@/domain/model";
 vi.mock("@/shared/hooks/use-fit-view", () => ({ useFitView: () => ({ view: "table", ref: { current: null } }) }));
 afterEach(() => { setAppLocale("de"); presentationStore.reset(); });
 for (const locale of ["en-US", "de"] as const) {
-  it(`F5 ${locale} one policy table across hosts has separate columns, check-only dash and per-row segmented save`, async () => {
+  it(`F5 ${locale} policies are grouped per host, collapsed by default, with check-only dash and per-row segmented save`, async () => {
     setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
     renderWithApp(<ConnectedUpdatesSection />, f.adapter);
     const t = catalogs[locale].settings.updates;
-    const table = await screen.findByRole("table", { name: t.table });
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
-    expect(screen.getAllByRole("table", { name: t.table })).toHaveLength(1);
+    const direct = await screen.findByRole("button", { name: /^direct/ }), other = await screen.findByRole("button", { name: /^other/ });
+    await waitFor(() => expect(other.textContent?.includes(locale === "de" ? "1 Ziel" : "1 target")).toBe(true));
+    expect([direct.getAttribute("aria-expanded"), other.getAttribute("aria-expanded")]).toEqual(["false", "false"]);
+    expect(screen.queryAllByRole("table").length).toBe(0);
+    await userEvent.click(other);
+    const table = await screen.findByRole("table", { name: `${t.table}: other` });
+    expect(screen.getAllByRole("table").length).toBe(1);
     expect(within(table).getByRole("columnheader", { name: t.mode }) !== null).toBe(true);
     expect(within(table).getByRole("columnheader", { name: t.window }) !== null).toBe(true);
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows[0]!.textContent).toContain("direct"); expect(rows[1]!.textContent).toContain("other");
-    for (const row of rows) expect(within(row).getByText("–") !== null).toBe(true);
-    const schedule = within(rows[1]!).getByRole("radio", { name: t.scheduled });
+    expect(rows.length).toBe(1); expect(rows[0]!.textContent).toContain("project");
+    expect(within(rows[0]!).getByText("–") !== null).toBe(true);
+    const schedule = within(rows[0]!).getByRole("radio", { name: t.scheduled });
     await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(false));
     await userEvent.click(schedule);
     await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT")).toHaveLength(1));
