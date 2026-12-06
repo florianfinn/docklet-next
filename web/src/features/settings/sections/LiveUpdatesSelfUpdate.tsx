@@ -2,7 +2,7 @@
 // Revision: 48f47c93878ecf1c27491d0214db80d5b38b547d
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original capability-gated Compose self-update controls and confirmation; M21 R1 host-named controls and settled-state polling; recheck refreshes the release list and shows its time. M40 #615 #616: shared identity-owned check read, version badges, collapsed manual commands and agent anchors. An agent waiting for a newer hub states that instead of a manual update.
+// Deviations: Original capability-gated Compose self-update controls and confirmation; M21 R1 host-named controls and settled-state polling; recheck refreshes the release list and shows its time. M40 #615 #616: shared identity-owned check read, version badges, collapsed manual commands and agent anchors. An agent at the hub level states that a newer release follows the hub update.
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
@@ -11,13 +11,11 @@ import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
 import { identityLifetime } from "@/data/identity-lifetime";
 import { SELF_UPDATE_STATE_KEYS, SELF_UPDATE_PHASE_KEYS, SELF_UPDATE_OUTCOME_KEYS } from "@/data/wire-catalogue-self-update";
-import { canSelfUpdate, sameProductVersion, hostUpdateAnchor, isHostUpdateHash, selfUpdateCodeKey, selfUpdateRef, selfUpdateState, versionBadgeModel } from "@/domain/self-update";
+import { canSelfUpdate, hostUpdateAnchor, isHostUpdateHash, selfUpdateCodeKey, selfUpdateRef, selfUpdateState, versionBadgeModel } from "@/domain/self-update";
 import { openActivity } from "@/features/activity/activity-store";
 import { useImageError } from "@/features/images/use-image-error";
 import { useUpdateAction } from "@/shared/components/updates/use-update-action";
-import { selfUpdateQueryKey, useSelfUpdateCheck } from "@/shared/components/updates/use-self-update-check";
-import { useQuery } from "@tanstack/react-query";
-import type { SelfUpdateCheck } from "@/domain/self-update";
+import { useSelfUpdateCheck } from "@/shared/components/updates/use-self-update-check";
 import type { Host } from "@/domain/model";
 import { CodeBlock } from "@/shared/components/code-block";
 import { VersionBadges } from "@/shared/components/updates/version-badges";
@@ -46,10 +44,8 @@ export function LiveUpdatesSelfUpdate({ hostId, name, host }: { hostId: string; 
   const action = useUpdateAction(hostId);
   useEffect(() => identityLifetime(adapter).listen(() => { setConfirm(undefined); setStarted(undefined); setCheckedAt(undefined); }), [adapter]);
   const state = selfUpdateState(query.data), op = query.data?.operation;
-  // The hub card on the same page reads the hub check; an agent refused for a newer hub release shows whether it already matches the hub.
-  const hubCheck = useQuery<SelfUpdateCheck>({ queryKey: selfUpdateQueryKey("0"), enabled: false });
+  // The hub offers an agent behind it the newest release up to the hub version; this refusal means the agent is already at the hub's level.
   const waitsForHub = hostId !== "0" && !query.isError && state.state === "not-eligible" && state.code === "update.requires-hub-update";
-  const atHub = waitsForHub && sameProductVersion(query.data?.version, hubCheck.data?.version);
   const running = !!op && op.phase !== "settled";
   const enabled = cap.available && !query.isError && canSelfUpdate(state) && !action.busy && !running;
   useEffect(() => {
@@ -79,7 +75,7 @@ export function LiveUpdatesSelfUpdate({ hostId, name, host }: { hostId: string; 
       {cap.available && <VersionBadges model={badges} variant="panel" />}
     </div>
     {!cap.available ? <p role="status">{cap.reason}</p> : <>
-      <p role="status" className={stateLine ? undefined : "text-sm text-muted-foreground empty:hidden"}>{stateLine && (waitsForHub ? t(atHub ? "atHub" : "waitsForHub") : all(SELF_UPDATE_STATE_KEYS[shownState]))}{checkedAt && !rechecking && <span className="text-muted-foreground">{stateLine && " · "}{t("checkedAt", { time: format.dateTime(checkedAt, { timeStyle: "short" }) })}</span>}</p>
+      <p role="status" className={stateLine ? undefined : "text-sm text-muted-foreground empty:hidden"}>{stateLine && (waitsForHub ? t("atHub") : all(SELF_UPDATE_STATE_KEYS[shownState]))}{checkedAt && !rechecking && <span className="text-muted-foreground">{stateLine && " · "}{t("checkedAt", { time: format.dateTime(checkedAt, { timeStyle: "short" }) })}</span>}</p>
       {waitsForHub && state.candidate?.version ? <p>{t("afterHub", { version: state.candidate.version })}</p> : codeKey && <p>{all(codeKey)}</p>}
       {query.isError && <p role="alert">{errorText(query.error)}</p>}
       {op && <p>{all(SELF_UPDATE_PHASE_KEYS[op.phase])}{op.outcome && <> · {all(SELF_UPDATE_OUTCOME_KEYS[op.outcome])}</>}{opCodeKey && <> · {all(opCodeKey)}</>}</p>}
