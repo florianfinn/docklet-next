@@ -8,6 +8,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"github.com/florianfinn/docklet-next/backend/internal/di"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/sqlitestore"
@@ -16,9 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 
+	"github.com/florianfinn/docklet-next/backend/frontend"
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 )
 
@@ -57,10 +60,15 @@ func TestHubStartsAgainstEmptySQLite(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	// Browsers fetch the web app manifest and icons without credentials; the full
-	// middleware chain must admit them. The test bundle is a placeholder, so this
-	// checks admission; frontend_test.go checks content type and cache policy.
+	// middleware chain must admit them directly (no redirect to a sign-in page).
+	// The test bundle is a placeholder, so this checks admission; frontend_test.go
+	// checks content type and cache policy. Agent builds carry no frontend.
+	if errors.Is(frontend.RegisterFrontend(echo.New()), frontend.ErrFrontendNotIncluded) {
+		return
+	}
+	direct := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, path := range []string{"/", "/app.webmanifest", "/icon-192.png", "/apple-touch-icon.png"} {
-		page, err := client.Get("http://" + server.Addr + path)
+		page, err := direct.Get("http://" + server.Addr + path)
 		require.NoError(t, err)
 		_ = page.Body.Close()
 		require.Equal(t, http.StatusOK, page.StatusCode, path)

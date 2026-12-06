@@ -28,8 +28,9 @@ brand colours and hub addresses are local only.
   personal palette.
 - **Installable app.** `app.webmanifest` (`start_url` and `scope` `/`, standalone) and icons
   rendered from the violet Stack mark make the UI installable. Chromium dropped the service
-  worker requirement for installation (108 mobile, 112 desktop; current MDN and web.dev
-  criteria list manifest and HTTPS only), so the no-service-worker decision above stands.
+  worker requirement for installation from the browser menu (108 mobile, 112 desktop); current
+  MDN and web.dev criteria list manifest, HTTPS and, for the install promotion, engagement
+  heuristics, but no service worker. The no-service-worker decision above stands.
   Manifest and icons are static, public bundle files without instance data.
 - **Local addresses.** The IP address field holds the host's IP (agents connect there) and the
   domain field an optional local name. Docklet does not model public exposure through a proxy.
