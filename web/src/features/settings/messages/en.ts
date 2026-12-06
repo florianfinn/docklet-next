@@ -257,8 +257,11 @@ export const enSettings = {
   updates: {
     minimumAge: "Minimum image age (days)",
     minimumAgeHelp: "Scheduled updates wait until Docklet has known a new image for this many days (0–90; 0 disables the delay). Manual updates are not delayed. Security fixes wait too.",
-    fleet: {"title": "Update everything", "confirmHub": "Update the hub to {version}, then update {count, plural, one {# agent} other {# agents}} automatically.", "confirmCurrent": "The hub is current at {version}. Update {count, plural, one {# agent} other {# agents}} to this version.", "progress": "Update everything · {version}", "dismiss": "Dismiss", "doneHelp": "The hub is updated. Agent updates follow automatically."},
+    fleet: {"heading": "Docklet version", "title": "Update hub and agents", "confirmHub": "The hub updates to {version} first, then the agents follow automatically.", "confirmCurrent": "The hub already runs {version}. The agents update to this version.", "targets": "Hosts to update", "hub": "Hub", "rowCurrent": "current", "rowSkip": "will be skipped", "rowUnknown": "version unknown", "skipNote": "Each agent is checked again when it starts. Unreachable or too old agents are skipped and named in the result.", "progress": "Update hub and agents · {version}", "dismiss": "Dismiss", "doneHelp": "The hub is updated. Agent updates follow automatically."},
     selfUpdate: {
+      noneUpToHub: "No newer release up to the hub version",
+      atHub: "Matches the hub version",
+      afterHub: "{version} becomes available after the hub update.",
       hub: "Update Docklet",
       agent: "Update agent",
       agentOn: "Update agent on {name}",
@@ -288,7 +291,7 @@ export const enSettings = {
     checkNow: "Check all now",
     defaultMode: "The default is “Check only”. Automatic installation is turned on per stack or container.",
     noRollback: "Scheduled updates and “Update with check” watch the new version for 2 minutes and try to restore the previous version on failure. Plain manual updates require manual recovery. Volume data is never restored.",
-    host: "Host",
+    hostTargets: "{count, plural, one {# target} other {# targets}} · {scheduled} scheduled",
     modeHelp: "Check only looks for new versions and shows them; nothing is installed. Update with check installs a new version in the window, watches it for 2 minutes and restores the previous version if it fails. Volume data is not restored.",
     windowHelp: "Scheduled updates run in this window in the hub time zone. Check-only targets have no install window. Each change saves this row.",
     table: "Automatic installation",

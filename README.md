@@ -42,7 +42,7 @@ Nutzer. Die Oberfläche gibt es vollständig auf Deutsch und Englisch.
   Wartung direkt aus der Oberfläche.
 - 🔄 **Images und Updates:** Update-Prüfung, Richtlinien und Zeitpläne,
   Mindestalter für neue Images, Wiederherstellungspunkte und
-  Schwachstellenscans. „Alles aktualisieren“ aktualisiert in einem Schritt erst
+  Schwachstellenscans. „Hub und Agenten aktualisieren“ aktualisiert in einem Schritt erst
   den Hub und dann jeden geeigneten Agenten; übersprungene Hosts werden mit Grund
   genannt.
 - 🩺 **Health und Logs:** erklärt, warum ein Container gestoppt ist, liest
@@ -69,7 +69,7 @@ Installation und weitere Dokumentation folgen unten auf Englisch.
 | :---: | --- | --- |
 | 🧱 | **Stacks and containers** | Create, edit, import and deploy Compose stacks; start, stop and restart stacks and containers and redeploy stacks as durable action runs; edit and recreate standalone containers; live logs and an interactive container shell. |
 | 🖥️ | **Hosts** | The local hub host plus Direct agents (the hub connects) and Edge agents (the agent tunnels out), with onboarding packages and host maintenance (edit, check, reconnect, restart, remove). |
-| 🔄 | **Images and updates** | Image inventory, update checks, vulnerability scans through the pinned tools image, update policies and schedules, an optional minimum image age, restore points and recovery of interrupted runs. **Update everything** updates the hub first and then every eligible agent in one step. |
+| 🔄 | **Images and updates** | Image inventory, update checks, vulnerability scans through the pinned tools image, update policies and schedules, an optional minimum image age, restore points and recovery of interrupted runs. **Update hub and agents** updates the hub first and then every eligible agent in one step. |
 | 🩺 | **Health and logs** | A Health tab that explains why a container stopped, log levels read from the line, repeat collapse and an error-density strip, a Disruptions view of containers that failed together and a pattern mode for large logs. |
 | 💾 | **Storage and networks** | Volumes, bind mounts, networks, encrypted volume backups and restore, and coordinated hub database backups. |
 | 📊 | **Operations** | Dashboard with host history and service widgets, activity center, notifications with named targets, Auto Heal, global search (Ctrl/⌘+K) and bulk actions. |

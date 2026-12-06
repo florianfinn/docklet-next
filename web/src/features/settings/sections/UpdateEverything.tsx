@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress.
+// Deviations: Original combined update web control and progress; the confirmation lists each host with its colour and version jump.
 
 import { useEffect, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -17,6 +17,11 @@ import { useFleetProgress } from "@/shared/components/updates/use-fleet-progress
 import { FleetProgressCard } from "@/shared/components/updates/fleet-progress";
 import { useImageError } from "@/features/images/use-image-error";
 import { QueryError } from "@/shared/components/page";
+import { HostChip } from "@/shared/components/host-chip";
+import { ToneBadge } from "@/shared/components/tone";
+import type { Host } from "@/domain/model";
+import type { SelfUpdateCheck } from "@/domain/self-update";
+import { compareProductVersion } from "@/domain/product-version";
 import { Button } from "@/shared/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogHeader, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/shared/ui/alert-dialog";
 
@@ -32,13 +37,18 @@ export function UpdateEverything() {
   const [busy, setBusy] = useState(false), [error, setError] = useState<unknown>(), [dismissed, setDismissed] = useState<string | undefined>(() => { const saved = dismissedPlans.get(adapter.subscribeChanges); return saved?.version === progress.version ? saved.fleetId : undefined; });
   const submitting = useRef(false);
   useEffect(() => identityLifetime(adapter).listen(() => { setConfirmation(undefined); setError(undefined); setDismissed(undefined); dismissedPlans.delete(adapter.subscribeChanges); setBusy(false); submitting.current = false; }), [adapter]);
-  const availableAgents = checks.filter(q => q.isSuccess && q.data?.eligibility.state === "available").length;
-  // With a hub update, agents waiting for the hub follow too.
-  const followingAgents = checks.filter(q => q.isSuccess && (q.data?.eligibility.state === "available" || q.data?.eligibility.state === "not-eligible" && q.data.eligibility.code === "update.requires-hub-update")).length;
-  // The count is exact only once every agent was read; an unreadable agent is skipped by the plan.
+  // The preview is read only once every agent answered; the plan itself re-reads each agent when it runs.
   const agentsRead = hosts.isSuccess && checks.every(q => q.isSuccess || q.isError);
   const state = hub.isSuccess ? hub.data?.eligibility.state : undefined;
-  const target = state === "available" ? hub.data?.eligibility.candidate?.version : state === "current" && availableAgents > 0 ? hub.data?.version : undefined;
+  const planned = state === "available" ? hub.data?.eligibility.candidate?.version : state === "current" ? hub.data?.version : undefined;
+  // An open confirmation previews exactly the version it submits.
+  const previewed = confirmation?.version ?? planned;
+  const rows = previewed ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: tooOld(host, previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, previewed)) })) : [];
+  // A current hub offers the action only for an agent whose own check reports an available update and that is not known to be too old.
+  // This stays narrower than the hub's admission and than the preview, which also shows busy or behind agents the run will try.
+  const target = state === "available" || agents.some((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available") ? planned : undefined;
+  // A changed hub target or phase needs a fresh confirmation.
+  if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
   const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
   const submit = async () => {
     if (!confirmation || submitting.current || disabled) return;
@@ -54,10 +64,39 @@ export function UpdateEverything() {
     {progress.allowed && progress.isError && <QueryError error={progress.error} onRetry={() => void progress.refetch()} />}
     {progress.data?.fleetId && (progress.data.active || dismissed !== progress.data.fleetId) && <FleetProgressCard status={progress.data} hosts={hosts.data} dismiss={() => { const fleetId = progress.data!.fleetId!; dismissedPlans.set(adapter.subscribeChanges, { version: progress.version, fleetId }); setDismissed(fleetId); }} />}
     <AlertDialog open={!!confirmation} onOpenChange={open => { if (!open) setConfirmation(undefined); }}>
-      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription>{confirmation && t(confirmation.hub ? "confirmHub" : "confirmCurrent", { version: confirmation.version, count: confirmation.hub ? followingAgents : availableAgents })}</AlertDialogDescription></AlertDialogHeader>
-        <p className="text-sm">{single("noRollback")}</p><p className="text-sm">{single("backupAdvice")} <Link className="underline" to="/hub-backups">{single("backupLink")}</Link></p>
+      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription>{confirmation && t(confirmation.hub ? "confirmHub" : "confirmCurrent", { version: confirmation.version })}</AlertDialogDescription></AlertDialogHeader>
+        {confirmation && <ul aria-label={t("targets")} className="flex flex-col divide-y rounded-lg border">
+          {confirmation.hub && <TargetRow host={hosts.data?.find(h => h.id === "0")} name={t("hub")} from={hub.data?.version} to={confirmation.version} status="update" />}
+          {[...rows].sort((a, b) => Number(a.status !== "update") - Number(b.status !== "update")).map(row => <TargetRow key={row.host.id} host={row.host} from={row.version} to={confirmation.version} status={row.status} />)}
+        </ul>}
+        {confirmation && <p className="text-xs text-muted-foreground">{t("skipNote")}</p>}
+        <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground"><p>{single("noRollback")}</p><p>{single("backupAdvice")} <Link className="font-medium text-foreground underline" to="/hub-backups">{single("backupLink")}</Link></p></div>
         <AlertDialogFooter><AlertDialogCancel>{single("cancel")}</AlertDialogCancel><AlertDialogAction disabled={disabled} onClick={() => void submit()}>{single("confirm")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </>;
+}
+
+type PreviewStatus = "update" | "current" | "skip" | "unknown";
+/** Mirrors the fleet worker: below the target updates (a busy agent is retried), at or above it stays, a local refusal is skipped. */
+function previewStatus(check: SelfUpdateCheck | undefined, target: string): PreviewStatus {
+  const order = check ? compareProductVersion(check.version, target) : undefined;
+  if (order === undefined) return "unknown";
+  if (order >= 0) return "current";
+  const { state, code } = check!.eligibility;
+  if (state === "unavailable" || state === "not-eligible" && code !== "host.busy" && code !== "update.requires-hub-update") return "skip";
+  return "update";
+}
+
+/** The fleet worker skips an agent below the minimum contract before comparing versions or reading its eligibility. */
+const tooOld = (host: Host, status: PreviewStatus): PreviewStatus => host.status === "update-required" && status !== "unknown" ? "skip" : status;
+
+/** One host of the confirmation with its colour and expected version change. */
+function TargetRow({ host, name, from, to, status }: { host?: Host; name?: string; from?: string; to: string; status: PreviewStatus }) {
+  const t = useTranslations("settings.updates.fleet");
+  return <li data-status={status} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+    <span className="flex min-w-0 items-center gap-2 text-sm font-medium">{host ? <HostChip host={host} className="text-sm text-foreground" /> : null}{name && <span className="text-xs font-normal text-muted-foreground">{name}</span>}</span>
+    {status === "update" ? <span className="flex items-center gap-1.5 font-mono text-xs"><ToneBadge tone="gray" className="h-5 px-2">{from ?? "?"}</ToneBadge><span>→</span><ToneBadge tone="orange" className="h-5 px-2 font-semibold">{to}</ToneBadge></span>
+      : <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{from && status !== "unknown" && <ToneBadge tone="gray" className="h-5 px-2 font-mono">{from}</ToneBadge>}{t(status === "current" ? "rowCurrent" : status === "skip" ? "rowSkip" : "rowUnknown")}</span>}
+  </li>;
 }

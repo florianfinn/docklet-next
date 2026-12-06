@@ -258,8 +258,11 @@ export const deSettings: typeof enSettings = {
   updates: {
     minimumAge: "Mindestalter von Images (Tage)",
     minimumAgeHelp: "Geplante Updates warten, bis Docklet ein neues Image seit so vielen Tagen kennt (0–90; 0 deaktiviert die Wartezeit). Manuelle Updates werden nicht verzögert. Auch Sicherheitsupdates müssen warten.",
-    fleet: {"title": "Alles aktualisieren", "confirmHub": "Hub auf {version} aktualisieren, danach {count, plural, one {# Agenten} other {# Agenten}} automatisch aktualisieren.", "confirmCurrent": "Der Hub ist mit {version} aktuell. {count, plural, one {# Agenten} other {# Agenten}} auf diese Version aktualisieren.", "progress": "Alles aktualisieren · {version}", "dismiss": "Ausblenden", "doneHelp": "Der Hub ist aktualisiert. Die Agenten werden automatisch im Anschluss aktualisiert."},
+    fleet: {"heading": "Docklet-Version", "title": "Hub und Agenten aktualisieren", "confirmHub": "Zuerst wird der Hub auf {version} aktualisiert, danach folgen die Agenten automatisch.", "confirmCurrent": "Der Hub läuft bereits mit {version}. Die Agenten werden auf diese Version aktualisiert.", "targets": "Zu aktualisierende Hosts", "hub": "Hub", "rowCurrent": "aktuell", "rowSkip": "wird übersprungen", "rowUnknown": "Version unbekannt", "skipNote": "Jeder Agent wird beim Start erneut geprüft. Nicht erreichbare oder zu alte Agenten werden übersprungen und im Ergebnis genannt.", "progress": "Hub und Agenten aktualisieren · {version}", "dismiss": "Ausblenden", "doneHelp": "Der Hub ist aktualisiert. Die Agenten werden automatisch im Anschluss aktualisiert."},
     selfUpdate: {
+      noneUpToHub: "Kein neueres Release bis zur Hub-Version",
+      atHub: "Auf dem Stand des Hubs",
+      afterHub: "{version} ist erst nach dem Hub-Update möglich.",
       hub: "Docklet aktualisieren",
       agent: "Agent aktualisieren",
       agentOn: "Agent auf {name} aktualisieren",
@@ -289,7 +292,7 @@ export const deSettings: typeof enSettings = {
     checkNow: "Jetzt alle prüfen",
     defaultMode: "Standard ist „Nur prüfen“. Automatische Installation wird je Stack oder Container eingeschaltet.",
     noRollback: "Geplante Updates und „Update mit Prüfung“ beobachten die neue Version 2 Minuten lang und versuchen bei Fehlern, die vorherige Version wiederherzustellen. Einfache manuelle Updates erfordern eine manuelle Wiederherstellung. Volume-Daten werden nie wiederhergestellt.",
-    host: "Host",
+    hostTargets: "{count, plural, one {# Ziel} other {# Ziele}} · {scheduled} geplant",
     modeHelp: "Nur prüfen sucht nach neuen Versionen und zeigt sie an; installiert wird nichts. Update mit Prüfung installiert eine neue Version im Zeitfenster, beobachtet sie 2 Minuten und stellt bei einem Fehler die vorherige Version wieder her. Volume-Daten werden nicht wiederhergestellt.",
     windowHelp: "Geplante Updates laufen in diesem Zeitfenster in der Hub-Zeitzone. Reine Prüfungen haben kein Installationsfenster. Jede Änderung speichert diese Zeile.",
     table: "Automatische Installation",

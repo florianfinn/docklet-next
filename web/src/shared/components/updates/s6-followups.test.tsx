@@ -11,7 +11,8 @@ import { catalogs } from "@/app/i18n/catalog";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { updateFixture, point } from "@/data/http/stack-updates.test-support";
 import { response } from "@/data/http/runtime-commands.test-support";
-import { renderWithApp } from "@/test/render";
+import { renderRoutes, renderWithApp } from "@/test/render";
+import { jobHref } from "@/domain/job-links";
 import { ConnectedUpdatesSection } from "@/features/settings/sections/ConnectedUpdatesSection";
 import { presentationStore } from "@/features/activity/run-presentation";
 import { ContainerUpdates } from "@/features/containers/ContainerUpdates";
@@ -27,19 +28,23 @@ import type { ContainerInfo } from "@/domain/model";
 vi.mock("@/shared/hooks/use-fit-view", () => ({ useFitView: () => ({ view: "table", ref: { current: null } }) }));
 afterEach(() => { setAppLocale("de"); presentationStore.reset(); });
 for (const locale of ["en-US", "de"] as const) {
-  it(`F5 ${locale} one policy table across hosts has separate columns, check-only dash and per-row segmented save`, async () => {
+  it(`F5 ${locale} policies are grouped per host, collapsed by default, with check-only dash and per-row segmented save`, async () => {
     setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
     renderWithApp(<ConnectedUpdatesSection />, f.adapter);
     const t = catalogs[locale].settings.updates;
-    const table = await screen.findByRole("table", { name: t.table });
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
-    expect(screen.getAllByRole("table", { name: t.table })).toHaveLength(1);
+    const direct = await screen.findByRole("button", { name: /^direct/ }), other = await screen.findByRole("button", { name: /^other/ });
+    await waitFor(() => expect(other.textContent?.includes(locale === "de" ? "1 Ziel" : "1 target")).toBe(true));
+    expect([direct.getAttribute("aria-expanded"), other.getAttribute("aria-expanded")]).toEqual(["false", "false"]);
+    expect(screen.queryAllByRole("table").length).toBe(0);
+    await userEvent.click(other);
+    const table = await screen.findByRole("table", { name: `${t.table}: other` });
+    expect(screen.getAllByRole("table").length).toBe(1);
     expect(within(table).getByRole("columnheader", { name: t.mode }) !== null).toBe(true);
     expect(within(table).getByRole("columnheader", { name: t.window }) !== null).toBe(true);
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows[0]!.textContent).toContain("direct"); expect(rows[1]!.textContent).toContain("other");
-    for (const row of rows) expect(within(row).getByText("–") !== null).toBe(true);
-    const schedule = within(rows[1]!).getByRole("radio", { name: t.scheduled });
+    expect(rows.length).toBe(1); expect(rows[0]!.textContent).toContain("project");
+    expect(within(rows[0]!).getByText("–") !== null).toBe(true);
+    const schedule = within(rows[0]!).getByRole("radio", { name: t.scheduled });
     await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(false));
     await userEvent.click(schedule);
     await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT")).toHaveLength(1));
@@ -49,6 +54,92 @@ for (const locale of ["en-US", "de"] as const) {
     const help = within(table).getByRole("button", { name: t.window });
     help.focus(); await userEvent.keyboard("{Tab}{Shift>}{Tab}{/Shift}");
     await waitFor(() => expect(document.body.textContent).toContain(t.windowHelp));
+  });
+  it(`F5 ${locale} collapsing a host keeps a pending policy save locked until it settles`, async () => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const original = f.fetcher.getMockImplementation()!; let release!: () => void; const held = new Promise<void>((resolve) => { release = resolve; });
+    f.fetcher.mockImplementation(async (input, init = {}) => { if (init.method === "PUT") await held; return original(input, init); });
+    renderWithApp(<ConnectedUpdatesSection />, f.adapter);
+    const t = catalogs[locale].settings.updates;
+    const other = await screen.findByRole("button", { name: /^other/ });
+    await userEvent.click(other);
+    const schedule = within(await screen.findByRole("table", { name: `${t.table}: other` })).getByRole("radio", { name: t.scheduled });
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(false));
+    await userEvent.click(schedule);
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(true));
+    await userEvent.click(other); expect(other.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(other);
+    const reopened = within(await screen.findByRole("table", { name: `${t.table}: other` })).getByRole("radio", { name: t.scheduled });
+    expect(reopened.hasAttribute("disabled")).toBe(true);
+    await userEvent.click(reopened);
+    await act(async () => { release(); });
+    await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT")).toHaveLength(1));
+  });
+  it(`F5 ${locale} a failed background policy read keeps the open group and its pending save`, async () => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const original = f.fetcher.getMockImplementation()!; let release!: () => void, failReads = false; const held = new Promise<void>((resolve) => { release = resolve; });
+    f.fetcher.mockImplementation(async (input, init = {}) => {
+      if (init.method === "PUT" && String(input).includes("/policies/")) await held;
+      if (failReads && String(input).endsWith("/environments/other/updater/policies")) return response({ success: false, error: { code: "internal", message: "raw" } }, 500);
+      return original(input, init);
+    });
+    renderWithApp(<ConnectedUpdatesSection />, f.adapter);
+    const t = catalogs[locale].settings.updates;
+    const other = await screen.findByRole("button", { name: /^other/ });
+    await userEvent.click(other);
+    const schedule = within(await screen.findByRole("table", { name: `${t.table}: other` })).getByRole("radio", { name: t.scheduled });
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(false));
+    await userEvent.click(schedule);
+    await waitFor(() => expect(schedule.hasAttribute("disabled")).toBe(true));
+    // Saving the form re-reads every stack query; this read fails while the policy save is still held.
+    failReads = true;
+    await userEvent.click(screen.getByRole("switch", { name: t.notify }));
+    await userEvent.click(screen.getByRole("button", { name: locale === "de" ? "Speichern" : "Save" }));
+    await screen.findAllByText(catalogs[locale].common.query.errorTitle);
+    expect([other.isConnected, other.getAttribute("aria-expanded"), schedule.isConnected, schedule.hasAttribute("disabled")]).toEqual([true, "true", true, true]);
+    await act(async () => { release(); });
+    await waitFor(() => expect(f.writes().filter((c) => c.init.method === "PUT" && c.path.includes("/policies/"))).toHaveLength(1));
+  });
+  it.each([["update-check", "update-check"], ["auto-update", "update-policies"]] as const)(`F5 ${locale} a %s job link focuses its anchor once the connected settings load`, async (kind, anchor) => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const scroll = vi.fn(); const original = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      renderRoutes([{ path: "/settings/updates", element: <ConnectedUpdatesSection /> }], [jobHref({ kind })], f.adapter);
+      await waitFor(() => expect(document.activeElement?.id).toBe(anchor));
+      expect(scroll.mock.contexts.some((el) => (el as HTMLElement).id === anchor)).toBe(true);
+    } finally { HTMLElement.prototype.scrollIntoView = original; }
+  });
+  it(`F5 ${locale} an auto-update job link focuses the policy section after a failed host read, and not again after recovery`, async () => {
+    setAppLocale(locale); const f = updateFixture(); await f.adapter.getCurrentUser();
+    const original = f.fetcher.getMockImplementation()!;
+    f.fetcher.mockImplementation(async (input, init = {}) => /\/environments\?/.test(String(input)) ? response({ success: false, error: { code: "internal", message: "raw" } }, 500) : original(input, init));
+    const scroll = vi.fn(); const before = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      renderRoutes([{ path: "/settings/updates", element: <ConnectedUpdatesSection /> }], [jobHref({ kind: "auto-update" })], f.adapter);
+      await screen.findAllByText(catalogs[locale].common.query.errorTitle);
+      await waitFor(() => expect(document.activeElement?.id).toBe("update-policies"));
+      // Hold the host response until the policy section commits the pending state.
+      let finishHosts!: () => void;
+      const heldHosts = new Promise<void>((resolve) => { finishHosts = resolve; });
+      f.fetcher.mockImplementation(async (input, init = {}) => {
+        if (/\/environments\?/.test(String(input))) await heldHosts;
+        return original(input, init);
+      });
+      const minimumAge = screen.getByRole("spinbutton", { name: catalogs[locale].settings.updates.minimumAge });
+      minimumAge.focus();
+      expect(document.activeElement === minimumAge).toBe(true);
+      const policies = within(document.getElementById("update-policies")!);
+      const errorTitle = catalogs[locale].common.query.errorTitle;
+      expect(policies.getByText(errorTitle) !== null).toBe(true);
+      try {
+        act(() => { f.source.open(); f.source.environments(); });
+        await waitFor(() => expect(policies.queryByText(errorTitle) === null).toBe(true));
+      } finally {
+        finishHosts();
+      }
+      await policies.findByRole("button", { name: /^other/ });
+      expect(document.activeElement?.id).toBe(minimumAge.id);
+    } finally { HTMLElement.prototype.scrollIntoView = before; }
   });
   it(`F5 ${locale} renders the backend next check in the non-UTC hub zone and binds Check all now to the action toast`, async () => {
     setAppLocale(locale); const f = updateFixture(); const original = f.fetcher.getMockImplementation()!;

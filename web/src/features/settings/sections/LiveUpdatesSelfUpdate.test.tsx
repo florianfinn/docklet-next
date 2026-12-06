@@ -58,6 +58,18 @@ for (const locale of ["en-US", "de"] as const) {
     if (code === "host.busy") await userEvent.setup().click(screen.getByRole("button", { name: f.t("settings.updates.selfUpdate.manualCommands", { count: 2 }) }));
     expect(screen.getByText(check.eligibility.manual![1]!) !== null).toBe(true);
   });
+  it.each([["1.0.0", "atHub"], ["0.9.0", "noneUpToHub"]] as const)(`${locale} an agent on %s refused for a newer hub release states the hub update, not a manual update`, async (agent, key) => {
+    const f = mount(locale, { version: agent, eligibility: { state: "not-eligible", code: "update.requires-hub-update", candidate: { version: "1.0.1" }, manual: check.eligibility.manual } }, { hostId: "b", name: "Beta" });
+    // The hub card on the same page reads the hub check (hub 1.0.0).
+    f.client.setQueryData(["settings", "self-update", "0"], { version: "1.0.0", eligibility: { state: "available", candidate: { version: "1.0.1" }, manual: [] } });
+    await waitFor(() => expect(screen.queryByText(f.t(`settings.updates.selfUpdate.${key}`)) !== null).toBe(true));
+    expect(screen.queryByText(f.t(`settings.updates.selfUpdate.${key === "atHub" ? "noneUpToHub" : "atHub"}`)) !== null).toBe(false);
+    expect(screen.queryByText(f.t("settings.updates.selfUpdate.afterHub", { version: "1.0.1" })) !== null).toBe(true);
+    expect(screen.queryByText(f.t(SELF_UPDATE_STATE_KEYS["not-eligible"])) !== null).toBe(false);
+    expect(screen.queryByText(f.t(SELF_UPDATE_CODE_KEYS["update.requires-hub-update"])) !== null).toBe(false);
+    expect(screen.queryByText(check.eligibility.manual![0]!) !== null).toBe(false);
+    expect((screen.getByRole("button", { name: f.t("settings.updates.selfUpdate.agentOn", { name: "Beta" }) }) as HTMLButtonElement).disabled).toBe(true);
+  });
   it(`UI-c ${locale} hides the update and check actions for non-admins`, async () => {
     const f = mount(locale, check, { allowed: false });
     await waitFor(() => expect(f.adapter.getCapability).toHaveBeenCalledWith("selfUpdate", { kind: "hub", id: "0" }));
