@@ -2,7 +2,7 @@
 // Revision: 9f4a95fb1bd9eab7ebd7e751841530406f87ab70
 // Retrieved: 2026-12-04
 // License: Apache-2.0
-// Deviations: Original per-host read of scheduled stack auto-update policies for the overview badge.
+// Deviations: Original per-host read of scheduled stack auto-update policies for the stack overview badge and the dashboard Update radar.
 
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
