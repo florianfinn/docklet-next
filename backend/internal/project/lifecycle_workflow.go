@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files.
+// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files. Verified updates acknowledge the stored update checks they installed.
 
 package project
 
@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -333,6 +334,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		result.BaselineCode = "update.baseline-unavailable"
 		_ = store.Invalidate(context.WithoutCancel(ctx), id)
 	}
+	s.acknowledgeInstalledUpdates(ctx, intent.Selections)
 	result.Verified = true
 	return result, nil
 }
@@ -554,6 +556,20 @@ func (s *ProjectService) reconcileFailedRebuild(ctx context.Context, run string,
 		}
 	}
 	return nil
+}
+
+// acknowledgeInstalledUpdates clears stored update checks that the verified run
+// installed, so the settled run's refresh no longer offers them. Each selection's
+// reference now names its pulled image; a check for another candidate stays.
+func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, selections []dto.ImageSelection) {
+	for _, sel := range selections {
+		if sel.Kind == "restore" {
+			continue
+		}
+		if err := s.imageService.ReconcilePulledImageUpdate(ctx, sel.Reference); err != nil {
+			slog.WarnContext(ctx, "failed to reconcile installed image update state", "image", sel.Reference, "error", err)
+		}
+	}
 }
 
 func (s *ProjectService) recordLifecycleResult(ctx context.Context, run string, result *dto.LifecycleResult) {
