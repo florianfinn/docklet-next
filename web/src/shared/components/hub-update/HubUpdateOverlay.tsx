@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { HubUpdateSession } from "@/data/http/hub-update-session";
-import { useAuthMode } from "@/data/queries";
+import { useAuthMode, useCurrentUser } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
 import { selfUpdateCodeKey } from "@/domain/self-update";
 import { FLEET_CODE_KEYS } from "@/data/wire-catalogue-self-update";
@@ -43,7 +43,7 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
   const adapter = useAdapter(), session = adapter.hubUpdateSession;
   const { state, dismissed } = useHubUpdate();
   const t = useTranslations("common.hubUpdate"), all = useTranslations();
-  const mode = useAuthMode(), following = useFollowsFleet();
+  const mode = useAuthMode(), user = useCurrentUser(), following = useFollowsFleet(user.data?.id);
   const [now, setNow] = useState(Date.now);
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {

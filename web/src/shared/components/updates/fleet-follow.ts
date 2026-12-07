@@ -48,7 +48,7 @@ export function useFollowedFleet(principalId: string | undefined): FollowedFleet
   return row && principalId && row.principalId === principalId ? row : undefined;
 }
 
-/** Whether this tab follows a combined update at all; the hub update screen words its hand-off by it. */
-export function useFollowsFleet(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => null) !== null;
+/** Whether this tab follows a combined update for this principal; the hub update screen words its hand-off by it. */
+export function useFollowsFleet(principalId: string | undefined): boolean {
+  return useFollowedFleet(principalId) !== undefined;
 }

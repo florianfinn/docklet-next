@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original full-screen agent progress of the combined hub and agent update.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useCurrentUser, useHosts } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
@@ -62,7 +62,17 @@ export function FleetUpdateOverlay() {
   // The marker is bound to its administrator; identity events also fire for the same one after a reload, so they do not clear it.
   const status = progress.data, matching = !!followed && status?.fleetId === followed.fleetId;
   // The hub keeps one plan: a read of another plan, or of none, completed after following began means the followed one is gone.
-  const superseded = !!followed && progress.isSuccess && !progress.isFetching && progress.dataUpdatedAt > followed.at && !matching;
+  // Freshness follows request order, not the clock: only a read that completes after this view saw the marker counts;
+  // a read already in flight at that moment may predate the start and is skipped too.
+  // Each completed read changes dataUpdatedAt (whatever its value); counting changes orders reads without trusting the clock.
+  const [reads, setReads] = useState({ at: progress.dataUpdatedAt, count: 0 });
+  if (progress.dataUpdatedAt !== reads.at) setReads({ at: progress.dataUpdatedAt, count: reads.count + 1 });
+  // A marker present at mount (after the reload) predates every read of this view; one set later may race a read in flight.
+  const [initialFleet] = useState(followed?.fleetId);
+  const [baseline, setBaseline] = useState<{ fleetId: string; count: number }>();
+  if (followed && baseline?.fleetId !== followed.fleetId) setBaseline({ fleetId: followed.fleetId, count: reads.count + (progress.isFetching && followed.fleetId !== initialFleet ? 1 : 0) });
+  const fresh = !!baseline && baseline.fleetId === followed?.fleetId && reads.count > baseline.count;
+  const superseded = !!followed && fresh && progress.isSuccess && !progress.isFetching && !matching;
   useEffect(() => { if (superseded) followFleet(undefined); }, [superseded]);
   // The hub update screen owns the view until the hub is done and the page reloaded.
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;

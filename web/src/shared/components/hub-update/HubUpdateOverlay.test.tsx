@@ -27,7 +27,7 @@ function mount(state: HubUpdateState, locale: keyof typeof catalogs = "en-US") {
   const json = (body: unknown) => new Response(JSON.stringify(body));
   const session = createHubUpdateSession({ baseUrl: "/api", client: { fetch: async () => json({ version: "1.0.1", eligibility: { state: "checking", manual: null }, operation: { ...operation, phase: healthy ? "settled" : "helper-started", ...(healthy ? { outcome: "healthy" } : {}) } }), token: async () => "example" }, publicFetch: async () => json({ currentVersion: "v1.0.1" }), readRun: vi.fn() });
   session.set({ state, dismissed: false }); const reload = vi.fn(); cleanups.push(session.clear);
-  const adapter = { ...createDisconnectedAdapter(), hubUpdateSession: session, getAuthMode: async () => "local" as const };
+  const adapter = { ...createDisconnectedAdapter(), hubUpdateSession: session, getAuthMode: async () => "local" as const, getCurrentUser: async () => ({ id: "operator", isAdmin: true }) as never };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); cleanups.push(() => client.clear());
   const result = render(<AdapterContext.Provider value={adapter}><QueryClientProvider client={client}><IntlProvider locale={locale} messages={catalogs[locale]}><GateScreen message="Gate error" action={<button>Background retry</button>} /><div role="status" style={{ zIndex: 100 }}>Toast</div><HubUpdateOverlay reload={reload} /></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
   return { ...result, session, reload, healthy: () => { healthy = true; }, tick: async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } };
@@ -109,8 +109,8 @@ it.each(["en-US", "de"] as const)("combined update done copy in %s preserves the
   await f.tick(0);
   expect(screen.getByRole("dialog").textContent).toContain(catalogs[locale].common.hubUpdate.doneHelp);
 });
-it.each(["en-US", "de"] as const)("a combined update this tab does not follow (%s) points to the settings instead of a hand-off here", async locale => {
-  followFleet(undefined);
+it.each([["en-US", "none"], ["de", "none"], ["en-US", "previous administrator"], ["de", "previous administrator"]] as const)("a combined update this tab does not follow (%s, %s marker) points to the settings instead of a hand-off here", async (locale, marker) => {
+  followFleet(marker === "none" ? undefined : { fleetId: "old", principalId: "someone-else" }); cleanups.push(() => followFleet(undefined));
   const f = mount({ phase: "idle" }, locale);
   f.healthy();
   await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" }), { combined: true }); });

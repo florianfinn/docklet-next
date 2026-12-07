@@ -99,6 +99,26 @@ it("a cached status from before following, with its refresh paused, does not end
   expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}").fleetId).toBe("fleet");
   expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 5000 }) !== null).toBe(true);
 });
+it("orders reads without the clock: a clock set back before or after following neither drops nor keeps the marker wrongly", async () => {
+  const realNow = Date.now.bind(Date);
+  try {
+    // Before following: the cached empty read looks newer than the marker, yet it predates it.
+    let reads = 0;
+    const a = mount(async () => (++reads === 1 ? { active: false, agents: [] } : running));
+    await waitFor(() => expect(a.adapter.getFleetUpdate).toHaveBeenCalledTimes(1)); await act(async () => {});
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() - 60_000);
+    follow(); await act(async () => {});
+    expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}").fleetId).toBe("fleet");
+    vi.restoreAllMocks(); cleanup(); followFleet(undefined);
+    // After following: a fresh read of no plan after the reload ends following although its time is earlier.
+    follow();
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() - 60_000);
+    const b = mount({ active: false, agents: [] });
+    await waitFor(() => expect(b.adapter.getFleetUpdate).toHaveBeenCalled());
+    await waitFor(() => expect(sessionStorage.getItem("docklet.fleet-follow")).toBe(null));
+    expect(screen.queryByRole("dialog") !== null).toBe(false);
+  } finally { vi.restoreAllMocks(); }
+});
 it("returns focus to the main content when the previous element was disabled meanwhile", async () => {
   follow(); mount(running, "de", <><div id="main-content" tabIndex={-1}>Inhalt</div><button type="button">Vorher</button></>);
   const before = screen.getByRole("button", { name: "Vorher" }); before.focus();
