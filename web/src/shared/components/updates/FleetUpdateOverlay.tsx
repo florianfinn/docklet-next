@@ -61,8 +61,8 @@ export function FleetUpdateOverlay() {
   const previousFocus = useRef<HTMLElement | null>(null);
   // The marker is bound to its administrator; identity events also fire for the same one after a reload, so they do not clear it.
   const status = progress.data, matching = !!followed && status?.fleetId === followed.fleetId;
-  // The hub keeps one plan: a successful read of another plan, or of none, means the followed one is gone.
-  const superseded = !!followed && progress.isSuccess && !progress.isFetching && !matching;
+  // The hub keeps one plan: a read of another plan, or of none, completed after following began means the followed one is gone.
+  const superseded = !!followed && progress.isSuccess && !progress.isFetching && progress.dataUpdatedAt > followed.at && !matching;
   useEffect(() => { if (superseded) followFleet(undefined); }, [superseded]);
   // The hub update screen owns the view until the hub is done and the page reloaded.
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;

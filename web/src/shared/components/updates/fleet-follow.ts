@@ -40,8 +40,15 @@ function snapshot(): string | null {
   return row && Date.now() - row.at < FOLLOW_TTL ? value : null;
 }
 
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+
 /** The followed update for this principal, unless the marker belongs to someone else or has expired. */
 export function useFollowedFleet(principalId: string | undefined): FollowedFleet | undefined {
-  const row = parse(useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, snapshot, () => null));
+  const row = parse(useSyncExternalStore(subscribe, snapshot, () => null));
   return row && principalId && row.principalId === principalId ? row : undefined;
+}
+
+/** Whether this tab follows a combined update at all; the hub update screen words its hand-off by it. */
+export function useFollowsFleet(): boolean {
+  return useSyncExternalStore(subscribe, snapshot, () => null) !== null;
 }

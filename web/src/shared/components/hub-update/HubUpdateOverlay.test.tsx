@@ -15,6 +15,7 @@ import { createHubUpdateSession, type HubUpdateState } from "@/data/http/hub-upd
 import { activityStore } from "@/features/activity/activity-store";
 import { GateScreen } from "../gate-screen";
 import { HubUpdateOverlay } from "./HubUpdateOverlay";
+import { followFleet } from "@/shared/components/updates/fleet-follow";
 import { updateProgress } from "./progress";
 
 const cleanups: (() => void)[] = [];
@@ -96,6 +97,7 @@ it("B6 closing progress restores the connected previous focus target", async () 
 });
 
 it.each(["en-US", "de"] as const)("combined update done copy in %s preserves the single-update text", async locale => {
+  followFleet({ fleetId: "fleet", principalId: "operator" }); cleanups.push(() => followFleet(undefined));
   const f = mount({ phase: "idle" }, locale);
   f.healthy();
   await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" }), { combined: true }); });
@@ -106,4 +108,13 @@ it.each(["en-US", "de"] as const)("combined update done copy in %s preserves the
   await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" })); });
   await f.tick(0);
   expect(screen.getByRole("dialog").textContent).toContain(catalogs[locale].common.hubUpdate.doneHelp);
+});
+it.each(["en-US", "de"] as const)("a combined update this tab does not follow (%s) points to the settings instead of a hand-off here", async locale => {
+  followFleet(undefined);
+  const f = mount({ phase: "idle" }, locale);
+  f.healthy();
+  await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" }), { combined: true }); });
+  await f.tick(0);
+  const text = screen.getByRole("dialog").textContent ?? "";
+  expect([text.includes(catalogs[locale].settings.updates.fleet.doneHelpElsewhere), text.includes(catalogs[locale].settings.updates.fleet.doneHelp)]).toEqual([true, false]);
 });

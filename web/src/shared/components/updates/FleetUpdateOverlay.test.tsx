@@ -90,6 +90,15 @@ it("ends following when the hub reports another plan or none", async () => {
     cleanup();
   }
 });
+it("a cached status from before following, with its refresh paused, does not end following", async () => {
+  let reads = 0;
+  const view = mount(async () => (++reads === 1 ? { active: false, agents: [] } : running));
+  await waitFor(() => expect(view.adapter.getFleetUpdate).toHaveBeenCalledTimes(1)); await act(async () => {});
+  // The cached empty read predates the start; the next fresh read finds the plan.
+  follow(); await act(async () => {});
+  expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}").fleetId).toBe("fleet");
+  expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 5000 }) !== null).toBe(true);
+});
 it("returns focus to the main content when the previous element was disabled meanwhile", async () => {
   follow(); mount(running, "de", <><div id="main-content" tabIndex={-1}>Inhalt</div><button type="button">Vorher</button></>);
   const before = screen.getByRole("button", { name: "Vorher" }); before.focus();
