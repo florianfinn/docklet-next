@@ -3,6 +3,8 @@ import { RouterProvider } from "react-router";
 import { IntlProvider } from "use-intl";
 
 import { HubUpdateOverlay } from "@/shared/components/hub-update/HubUpdateOverlay";
+import { FleetUpdateOverlay } from "@/shared/components/updates/FleetUpdateOverlay";
+import { captureInstallPrompt } from "@/shared/lib/install-prompt";
 import { HubUpdateRecovery } from "@/shared/components/hub-update/session";
 import { AdapterProvider } from "@/data/AdapterProvider";
 import { useHubTimeZone } from "@/shared/hooks/use-hub-time-zone";
@@ -18,10 +20,13 @@ import { catalogs } from "./i18n/catalog";
 import { useAppLocale } from "./i18n/locale-store";
 import { router } from "./router";
 
+// The browser offers installation shortly after load; keep it for the install button in Settings → Appearance.
+if (typeof window !== "undefined") captureInstallPrompt(window);
+
 function AppContent({ locale }: { locale: ReturnType<typeof useAppLocale> }) {
   const timeZone = useHubTimeZone();
   return <IntlProvider locale={locale} messages={catalogs[locale]} timeZone={timeZone}>
-    <TooltipProvider delayDuration={250}><HubUpdateRecovery /><RouterProvider router={router} /><HubUpdateOverlay /></TooltipProvider>
+    <TooltipProvider delayDuration={250}><HubUpdateRecovery /><RouterProvider router={router} /><HubUpdateOverlay /><FleetUpdateOverlay /></TooltipProvider>
   </IntlProvider>;
 }
 

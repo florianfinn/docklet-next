@@ -2,12 +2,12 @@
 // Revision: 94ff3b632c90da82a96c28db8eefc0184a6adfd7
 // Retrieved: 2026-11-19
 // License: Apache-2.0
-// Deviations: Original statically loaded, modal hub update view and bounded visual estimate. M37 #580: wordmark loader while running.
+// Deviations: Original statically loaded, modal hub update view and bounded visual estimate. M37 #580: wordmark loader while running. Combined hand-off text follows whether this tab follows the agents.
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { HubUpdateSession } from "@/data/http/hub-update-session";
-import { useAuthMode } from "@/data/queries";
+import { useAuthMode, useCurrentUser } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
 import { selfUpdateCodeKey } from "@/domain/self-update";
 import { FLEET_CODE_KEYS } from "@/data/wire-catalogue-self-update";
@@ -18,6 +18,7 @@ import { BrandLogo } from "@/shared/brand/BrandLogo";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { useHubUpdate } from "./use-hub-update";
+import { useFollowsFleet } from "@/shared/components/updates/fleet-follow";
 
 import { UPDATE_ESTIMATE, UPDATE_CLOSE_AFTER, updateProgress } from "./progress";
 
@@ -42,7 +43,7 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
   const adapter = useAdapter(), session = adapter.hubUpdateSession;
   const { state, dismissed } = useHubUpdate();
   const t = useTranslations("common.hubUpdate"), all = useTranslations();
-  const mode = useAuthMode();
+  const mode = useAuthMode(), user = useCurrentUser(), following = useFollowsFleet(user.data?.id);
   const [now, setNow] = useState(Date.now);
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -66,7 +67,7 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
     }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       {progressing ? <BrandLoader size={48} /> : <BrandLogo size={48} motion={false} />}
       <DialogTitle className="max-w-xl text-2xl">{state.phase === "starting" ? t("preparing") : t(state.phase === "running" ? "running" : state.phase, { version: state.target })}</DialogTitle>
-      <DialogDescription className="max-w-xl">{state.phase === "signin" ? t(mode.data === "proxy" ? "signinProxy" : "signinHelp", { version: state.versionSeen ?? t("versionUnknown") }) : state.phase === "unknown" ? t("unknownHelp") : progressing ? t("estimate") : state.phase === "done" ? (session.isCombined() ? all("settings.updates.fleet.doneHelp") : t("doneHelp")) : t("failedHelp")}</DialogDescription>
+      <DialogDescription className="max-w-xl">{state.phase === "signin" ? t(mode.data === "proxy" ? "signinProxy" : "signinHelp", { version: state.versionSeen ?? t("versionUnknown") }) : state.phase === "unknown" ? t("unknownHelp") : progressing ? t("estimate") : state.phase === "done" ? (session.isCombined() ? all(following ? "settings.updates.fleet.doneHelp" : "settings.updates.fleet.doneHelpElsewhere") : t("doneHelp")) : t("failedHelp")}</DialogDescription>
       {progressing && <>
         <div role="progressbar" aria-label={t("progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={updateProgress(elapsed)} className="h-2 w-full max-w-md overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${updateProgress(elapsed)}%` }} /></div>
         <p role="status">{status && t(status)} · {t("elapsed", { time: `${Math.floor(elapsed / 60_000)}:${String(Math.floor(elapsed / 1000) % 60).padStart(2, "0")}` })}</p>

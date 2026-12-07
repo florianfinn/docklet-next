@@ -23,7 +23,7 @@ function fixture() {
   return { api, fetcher, start, identity: () => { ++generation; session.clear(); } };
 }
 it("starts the combined hub session with the admitted operation, no parent run as hub child", async () => {
-  const f = fixture(); await f.api.updateEverything("1.0.1");
+  const f = fixture(); expect((await f.api.updateEverything("1.0.1")).recovered).toBe(undefined);
   expect(f.start).toHaveBeenCalledWith("1.0.1", expect.any(Function), { combined: true });
   expect(await f.start.mock.calls[0]![1]()).toEqual({ accepted: true, opId: "hub-operation", phase: "reserved" });
   expect(JSON.parse(String(f.fetcher.mock.calls[0]![1]?.body))).toEqual({ targetVersion: "1.0.1" });
@@ -43,7 +43,8 @@ it.each([502, 503, 504, "network", "timeout"])("adopts after lost %s response wi
   const task = f.api.updateEverything("1.0.1");
   const duplicate = f.api.updateEverything("1.0.1"); expect(duplicate === task).toBe(true);
   if (failure === "timeout") await vi.advanceTimersByTimeAsync(15_000);
-  await expect(task).resolves.toMatchObject({ fleetId: "fleet", hubOpId: "hub-operation" });
+  // An adopted plan is marked recovered: it is not proven to be this request's own.
+  await expect(task).resolves.toMatchObject({ fleetId: "fleet", hubOpId: "hub-operation", recovered: true });
   expect(f.fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   expect(f.fetcher.mock.calls.filter(([, init]) => init?.method === "GET")).toHaveLength(1);
   expect(f.start).toHaveBeenCalledTimes(1);

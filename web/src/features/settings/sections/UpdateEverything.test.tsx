@@ -17,10 +17,11 @@ import type { SelfUpdateCheck } from "@/domain/self-update";
 import type { FleetStatus } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
 import { UpdateEverything } from "./UpdateEverything";
+import { followFleet } from "@/shared/components/updates/fleet-follow";
 
 const active: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", phase: "agents", targetVersion: "1.0.1", hub: { environmentId: "0", opId: "hub", state: "skipped", outcome: "current" }, agents: [{ environmentId: "example", opId: "agent", runId: "child", state: "skipped", outcome: "skipped", code: "update.hub-failed" }] };
 const cleanups: (() => void)[] = [];
-afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); vi.useRealTimers(); });
+afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); vi.useRealTimers(); followFleet(undefined); });
 const hubCheck = (state: "available" | "current"): SelfUpdateCheck => ({ version: "1.0.0", eligibility: state === "available" ? { state, candidate: { version: "1.0.1" }, manual: [] } : { state, manual: [] } });
 // Shaped like the hub's agent check: an agent behind the hub is offered the hub version; one at the hub level waits for a newer hub.
 const agentCheck = (hubState: "available" | "current", behind: boolean): SelfUpdateCheck => behind
@@ -59,6 +60,8 @@ it("confirms the shown target once with no-rollback and backup link", async () =
   expect(within(dialog).getByRole("link").getAttribute("href")).toBe("/hub-backups");
   fireEvent.click(within(dialog).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
+  // This tab follows the started update full-screen, across the reload after the hub update.
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}")).toMatchObject({ fleetId: "fleet", principalId: "operator" }));
 });
 const rowsOf = () => within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
 const summary = (row: HTMLElement) => [row.textContent, row.getAttribute("data-status"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""];
@@ -140,6 +143,15 @@ it("closes an open confirmation when the hub target changes", async () => {
   await act(async () => { await f.client.invalidateQueries(); });
   await waitFor(() => expect(screen.queryByRole("alertdialog") !== null).toBe(false));
   expect(f.adapter.updateEverything).not.toHaveBeenCalled();
+});
+it("does not follow a plan recovered after a lost start reply, which may belong to another tab", async () => {
+  const f = mount(); f.adapter.updateEverything.mockResolvedValue({ fleetId: "other", runId: "other-run", hubPhase: "current" as const, recovered: true } as never);
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
+  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(sessionStorage.getItem("docklet.fleet-follow")).toBe(null);
 });
 it("renders names, German reason, child link and settled result; dismissal hides it", async () => {
   mount("current", true, { ...active, active: false, phase: "settled", outcome: "partial" });

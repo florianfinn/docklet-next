@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress; the confirmation lists each host with its colour and version jump.
+// Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump.
 
 import { useEffect, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -10,10 +10,11 @@ import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
-import { useHosts } from "@/data/queries";
+import { useCurrentUser, useHosts } from "@/data/queries";
 import { identityLifetime } from "@/data/identity-lifetime";
 import { selfUpdateQueryKey, useSelfUpdateCheck } from "@/shared/components/updates/use-self-update-check";
 import { useFleetProgress } from "@/shared/components/updates/use-fleet-progress";
+import { followFleet } from "@/shared/components/updates/fleet-follow";
 import { FleetProgressCard } from "@/shared/components/updates/fleet-progress";
 import { useImageError } from "@/features/images/use-image-error";
 import { QueryError } from "@/shared/components/page";
@@ -28,7 +29,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescripti
 const dismissedPlans = new WeakMap<object, { version: number; fleetId: string }>();
 
 export function UpdateEverything() {
-  const adapter = useAdapter(), hosts = useHosts(), cap = useCapability("selfUpdate", { kind: "hub", id: "0" });
+  const adapter = useAdapter(), user = useCurrentUser(), hosts = useHosts(), cap = useCapability("selfUpdate", { kind: "hub", id: "0" });
   const progress = useFleetProgress(), { query: hub } = useSelfUpdateCheck("0", { enabled: progress.allowed && cap.available });
   const agents = (hosts.data ?? []).filter(h => h.id !== "0");
   const checks = useQueries({ queries: agents.map(host => ({ queryKey: selfUpdateQueryKey(host.id, host), queryFn: () => adapter.getSelfUpdate(host.id), enabled: progress.allowed && cap.available })) });
@@ -54,7 +55,7 @@ export function UpdateEverything() {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
     submitting.current = true; setBusy(true); setError(undefined); setConfirmation(undefined);
-    try { await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) await progress.refetch(); }
+    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { followFleet(user.data?.id && !row.recovered ? { fleetId: row.fleetId, principalId: user.data.id } : undefined); await progress.refetch(); } }
     catch (e) { if (owner === identityLifetime(adapter).version()) setError(e); }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };

@@ -2,9 +2,10 @@
 // Revision: 7f4c05631ea6c769bb1cfae85c081b9b8b83df17
 // Retrieved: 2026-10-17
 // License: Apache-2.0
-// Deviations: Original connected administrator language and password profile.
+// Deviations: Original connected administrator language and password profile. Install control for users without settings access.
 
 import { PersonalApiKeys } from "./PersonalApiKeys";
+import { InstallAppCard } from "./sections/InstallAppCard";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -110,6 +111,8 @@ export function ConnectedProfilePage() {
         </CardContent>
       </Card>}
       <PersonalApiKeys key={user.data.id} mode={mode.data} />
+      {/* Administrators find the install control in Settings → Appearance; users cannot open settings. */}
+      {user.data.isAdmin === false && <InstallAppCard />}
     </div>}
     <LogoutDialog open={logout} onOpenChange={setLogout} />
   </>;

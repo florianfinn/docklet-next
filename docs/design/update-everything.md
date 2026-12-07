@@ -49,6 +49,11 @@ stay removed.
   the agent contract is unchanged.
 - **Backup and scheduling.** The confirmation links to hub backups as the hub update does; no backup
   is required. The action is manual only. A retry is a new confirmed action.
+- **Web progress.** The confirmation previews each host with its colour and expected version change.
+  The browser tab that starts the action follows its plan: after the hub update screen and its
+  reload, a full-screen view lists the hub and every agent with state and reason until the plan
+  settles, then shows the outcome. It can keep running in the background; other tabs and later
+  visits show the progress card in Settings → Updates.
 
 Rejected alternatives: a scheduler job run as carrier (no atomic initial payload, scheduler reasons
 and target types do not cover hosts); browser-driven agent fan-out (the update view reloads the
