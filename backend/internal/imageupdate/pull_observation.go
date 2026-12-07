@@ -59,8 +59,7 @@ type InstalledImage struct{ ImageID, Digest string }
 
 // MarkProjectServicesInstalled acknowledges the named project's service checks
 // whose candidate is the image the service verifiably runs. It reads and writes
-// in one transaction, so a concurrent stack check is either acknowledged or, when
-// saved later with a newer check time, kept as the newer observation.
+// in one transaction, so a stack check saved before it is acknowledged too.
 func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, projectID string, installed map[string]InstalledImage) error {
 	if s.db == nil || len(installed) == 0 {
 		return nil

@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details. A stack check observing a replaced local image never overwrites the stored check.
+// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details.
 
 package updater
 
@@ -35,7 +35,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
-	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 
 	projectpkg "github.com/florianfinn/docklet-next/backend/internal/project"
 
@@ -133,86 +132,24 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 		return nil, errors.New("project has no resolved Compose services to check")
 	}
 	records := make([]imageupdate.ImageUpdateRecord, 0, len(services))
-	refs := make(map[string]string, len(services))
 	for _, service := range services {
 		if strings.TrimSpace(service.Image) == "" {
 			continue
 		}
-		refs[service.Name] = service.Image
 		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, projectName))
 	}
-	resolve := func(ref, platform string) (string, error) {
-		if s.deps.ImageUpdates == nil {
-			return "", errors.New("image update service unavailable")
+	if transactionErr := s.deps.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if deleteProjectUpdatesErr := tx.Where("project_id = ?", projectID).Delete(&imageupdate.ImageUpdateRecord{}).Error; deleteProjectUpdatesErr != nil {
+			return deleteProjectUpdatesErr
 		}
-		local, err := s.deps.ImageUpdates.ResolveLocal(ctx, ref, platform)
-		return local.Key.String(), err
-	}
-	records, err = saveProjectUpdateRecordsInternal(s.deps.DB.WithContext(ctx), projectID, records, refs, resolve)
-	if err != nil {
-		return nil, fmt.Errorf("save project update checks: %w", err)
-	}
-	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, records), nil
-}
-
-// saveProjectUpdateRecordsInternal replaces a project's service checks and
-// returns the rows that remain stored; rows of services no longer checked are
-// removed. A native check whose observed current image is no longer the local
-// image of its reference (resolved inside the write transaction, which the
-// installed-update acknowledgement shares) keeps the stored row instead; without
-// a stored row it is saved. A failed resolution also keeps the stored row.
-func saveProjectUpdateRecordsInternal(db *gorm.DB, projectID string, records []imageupdate.ImageUpdateRecord, refs map[string]string, resolve func(ref, platform string) (string, error)) ([]imageupdate.ImageUpdateRecord, error) {
-	effective := make([]imageupdate.ImageUpdateRecord, 0, len(records))
-	err := db.Transaction(func(tx *gorm.DB) error {
-		effective = effective[:0]
-		var stored []imageupdate.ImageUpdateRecord
-		if err := tx.Where("project_id = ?", projectID).Find(&stored).Error; err != nil {
-			return err
-		}
-		rows := make(map[string]imageupdate.ImageUpdateRecord, len(stored))
-		for _, row := range stored {
-			rows[row.ID] = row
-		}
-		type resolved struct {
-			key string
-			err error
-		}
-		local := map[[2]string]resolved{}
-		kept := []string{}
-		fresh := make([]imageupdate.ImageUpdateRecord, 0, len(records))
-		for _, record := range records {
-			row, hasRow := rows[record.ID]
-			if hasRow && record.Platform != nil && record.CurrentDigest != nil && record.LatestDigest != nil && record.LastError == nil {
-				if observed, err := identity.DecodeObservation(*record.Platform, *record.CurrentDigest, *record.LatestDigest); err == nil {
-					at := [2]string{refs[record.ServiceName], observed.Platform()}
-					current, done := local[at]
-					if !done {
-						current.key, current.err = resolve(at[0], at[1])
-						local[at] = current
-					}
-					if current.err != nil || current.key != *record.CurrentDigest {
-						kept = append(kept, row.ID)
-						effective = append(effective, row)
-						continue
-					}
-				}
-			}
-			fresh = append(fresh, record)
-			effective = append(effective, record)
-		}
-		remove := tx.Where("project_id = ?", projectID)
-		if len(kept) > 0 {
-			remove = remove.Where("id NOT IN ?", kept)
-		}
-		if err := remove.Delete(&imageupdate.ImageUpdateRecord{}).Error; err != nil {
-			return err
-		}
-		if len(fresh) == 0 {
+		if len(records) == 0 {
 			return nil
 		}
-		return tx.Create(&fresh).Error
-	})
-	return effective, err
+		return tx.Create(&records).Error
+	}); transactionErr != nil {
+		return nil, fmt.Errorf("save project update checks: %w", transactionErr)
+	}
+	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, records), nil
 }
 func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projectID string, service types.ServiceConfig, projectNames ...string) imageupdate.ImageUpdateRecord {
 	record := imageupdate.ImageUpdateRecord{
