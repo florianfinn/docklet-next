@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original full-screen agent progress of the combined hub and agent update.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
 import { useCurrentUser, useHosts } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
@@ -61,22 +61,12 @@ export function FleetUpdateOverlay() {
   const previousFocus = useRef<HTMLElement | null>(null);
   // The marker is bound to its administrator; identity events also fire for the same one after a reload, so they do not clear it.
   const status = progress.data, matching = !!followed && status?.fleetId === followed.fleetId;
-  // The hub keeps one plan: a read of another plan, or of none, completed after following began means the followed one is gone.
-  // Freshness follows request order, not the clock: only a read that completes after this view saw the marker counts;
-  // a read already in flight at that moment may predate the start and is skipped too.
-  // Each completed read changes dataUpdatedAt (whatever its value); counting changes orders reads without trusting the clock.
-  const [reads, setReads] = useState({ at: progress.dataUpdatedAt, count: 0 });
-  if (progress.dataUpdatedAt !== reads.at) setReads({ at: progress.dataUpdatedAt, count: reads.count + 1 });
-  // A marker present at mount (after the reload) predates every read of this view; one set later may race a read in flight.
-  const [initialFleet] = useState(followed?.fleetId);
-  const [baseline, setBaseline] = useState<{ fleetId: string; count: number }>();
-  if (followed && baseline?.fleetId !== followed.fleetId) setBaseline({ fleetId: followed.fleetId, count: reads.count + (progress.isFetching && followed.fleetId !== initialFleet ? 1 : 0) });
-  const fresh = !!baseline && baseline.fleetId === followed?.fleetId && reads.count > baseline.count;
-  const superseded = !!followed && fresh && progress.isSuccess && !progress.isFetching && !matching;
-  useEffect(() => { if (superseded) followFleet(undefined); }, [superseded]);
+  // The view never ends following on its own: whether a read predates the start cannot be told reliably.
+  // A read without the followed plan only says so; the administrator closes the view, or the marker expires.
+  const unreported = !!followed && !matching && progress.isSuccess;
   // The hub update screen owns the view until the hub is done and the page reloaded.
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;
-  const visible = !!followed && !superseded && !hubBusy && !(matching && status?.phase === "hub");
+  const visible = !!followed && !hubBusy && !(matching && status?.phase === "hub");
   // Until the followed plan is read (a failed read after the hub restart included), keep reading it.
   const waiting = visible && !matching, refetch = progress.refetch;
   useEffect(() => {
@@ -98,7 +88,7 @@ export function FleetUpdateOverlay() {
     <DialogContent aria-modal="true" showCloseButton={false} data-fleet-update-overlay="" className="inset-0 top-0 left-0 z-[110] h-svh w-screen max-w-none grid-cols-[minmax(0,1fr)] translate-x-0 translate-y-0 place-content-center justify-items-center overflow-y-auto rounded-none border-0 bg-background p-6 text-center sm:max-w-none" onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       {done ? <BrandLogo size={48} motion={false} /> : <BrandLoader size={48} />}
       <DialogTitle className="max-w-xl text-2xl">{!matching ? t("agentsLoading") : done ? all(FLEET_OUTCOME_KEYS[status!.outcome!]) : t("agentsRunning", { version })}</DialogTitle>
-      <DialogDescription className="max-w-xl">{!matching ? t("agentsLoadingHelp") : done ? t("agentsDoneHelp", { version }) : t("agentsRunningHelp")}</DialogDescription>
+      <DialogDescription className="max-w-xl">{!matching ? t(unreported ? "agentsUnreportedHelp" : "agentsLoadingHelp") : done ? t("agentsDoneHelp", { version }) : t("agentsRunningHelp")}</DialogDescription>
       {matching && <ul aria-label={t("targets")} className="flex w-full max-w-xl flex-col divide-y rounded-lg border">
         {status!.hub && <TargetRow target={status!.hub} host={byId.get("0")} name={t("hub")} version={version} />}
         {(status!.agents ?? []).map(target => <TargetRow key={target.environmentId} target={target} host={byId.get(target.environmentId)} version={version} />)}
