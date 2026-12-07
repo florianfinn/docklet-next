@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files.
+// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files. Verified updates acknowledge the stored update checks they installed.
 
 package project
 
@@ -10,10 +10,12 @@ import (
 	"context"
 	"errors"
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -333,6 +335,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		result.BaselineCode = "update.baseline-unavailable"
 		_ = store.Invalidate(context.WithoutCancel(ctx), id)
 	}
+	s.acknowledgeInstalledUpdates(ctx, id, intent.Selections, &observed)
 	result.Verified = true
 	return result, nil
 }
@@ -554,6 +557,21 @@ func (s *ProjectService) reconcileFailedRebuild(ctx context.Context, run string,
 		}
 	}
 	return nil
+}
+
+// acknowledgeInstalledUpdates clears this stack's stored checks for the updated
+// services whose candidate is the image the verified deploy observed running;
+// the mutable tag is never resolved again. Restores and other stacks stay untouched.
+func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projectID string, selections []dto.ImageSelection, observed *life.Snapshot) {
+	installed := map[string]imageupdate.InstalledImage{}
+	for _, sel := range selections {
+		if img := observed.Services[sel.Service]; sel.Kind != "restore" && img.Present {
+			installed[sel.Service] = imageupdate.InstalledImage{ImageID: img.ImageID, Digest: img.Digest}
+		}
+	}
+	if err := s.imageService.AcknowledgeInstalledProjectServices(ctx, projectID, installed); err != nil {
+		slog.WarnContext(ctx, "failed to acknowledge installed image updates", "project", projectID, "error", err)
+	}
 }
 
 func (s *ProjectService) recordLifecycleResult(ctx context.Context, run string, result *dto.LifecycleResult) {

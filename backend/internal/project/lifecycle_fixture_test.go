@@ -29,6 +29,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
 	"github.com/florianfinn/docklet-next/backend/internal/event"
 	"github.com/florianfinn/docklet-next/backend/internal/image"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	registryService "github.com/florianfinn/docklet-next/backend/internal/registry"
 	"github.com/florianfinn/docklet-next/backend/internal/stability/stabilitytest"
@@ -107,13 +108,14 @@ func newLifecycleFixture(t *testing.T) *lifecycleFixture {
 	f.registration = settingsService.GetSettingsConfig().InstanceID.Value
 	events := event.NewEventService(db, nil, nil)
 	f.activity = activity.NewActivityService(db, nil)
-	images := image.NewImageService(db, daemon, nil, nil, nil, events, settingsService, f.activity)
+	registries := registryService.NewContainerRegistryService(db, nil, nil, nil)
+	updates := imageupdate.NewImageUpdateService(db, settingsService, registries, daemon, events, nil, f.activity)
+	images := image.NewImageService(db, daemon, nil, updates, nil, events, settingsService, f.activity)
 	framework := francistest.New(t)
 	gate := runs.NewAdmission(framework.Service(), t.Name())
 	require.NoError(t, gate.Register(framework))
 	francistest.Start(t, framework)
 	images.SetImageAdmission(gate, nil)
-	registries := registryService.NewContainerRegistryService(db, nil, nil, nil)
 	cfg := config.Load()
 	f.service = NewProjectService(db, settingsService, events, images, daemon, nil, registries, cfg, nil, nil)
 	f.service.UseObservationClock(stabilitytest.NewClock())

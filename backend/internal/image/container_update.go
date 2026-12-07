@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original narrow bridge to existing fresh checks and native image identity; additive read-only manifest evidence for verified candidate updates. M21 #438: candidate scans and verified manifest binding.
+// Deviations: Original narrow bridge to existing fresh checks and native image identity; additive read-only manifest evidence for verified candidate updates; installed stack service acknowledgement. M21 #438: candidate scans and verified manifest binding.
 
 package image
 
@@ -13,6 +13,7 @@ import (
 	"go.getarcane.app/updater/pkg/utils/tagpolicy"
 	"strings"
 
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	dto "github.com/florianfinn/docklet-next/types/image"
 	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
@@ -140,4 +141,13 @@ func (s *ImageService) CandidateContainerImage(ctx context.Context, current cont
 	}
 	expected, err := local.Expected(candidate)
 	return expected.String(), local.Platform.String(), observed.Digest, err
+}
+
+// AcknowledgeInstalledProjectServices clears a project's service update checks
+// whose candidate is the verified image each service now runs.
+func (s *ImageService) AcknowledgeInstalledProjectServices(ctx context.Context, projectID string, services map[string]imageupdate.InstalledImage) error {
+	if s.imageUpdateService == nil {
+		return nil
+	}
+	return s.imageUpdateService.MarkProjectServicesInstalled(ctx, projectID, services)
 }
