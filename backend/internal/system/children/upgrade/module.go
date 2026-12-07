@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; remove fleet upgrade routes, retain authenticated recovery commands; hub-only release list refresh; hub-only combined update routes (#682).
+// Deviations: Local module namespace; remove fleet upgrade routes, retain authenticated recovery commands; hub-only release list refresh; hub-only combined update routes (#682) and its admission preview (#797).
 
 package upgrade
 
@@ -49,6 +49,15 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Tags:        []string{"System"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermSystemRead, h.FleetStatus)
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "preview-update-all",
+		Method:      http.MethodGet,
+		Path:        "/system/upgrade/all/preview",
+		Summary:     "Preview the combined update",
+		Description: "Return the agents a combined update for a current hub would count at admission",
+		Tags:        []string{"System"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermSystemRead, h.FleetPreview)
 }
 
 // RegisterAgentRoutes exposes only checks and self-upgrade for one agent.
