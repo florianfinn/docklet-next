@@ -95,6 +95,8 @@ export function TrendChart({ history, animate, hosts }: { history: ScanRun[]; an
   );
 }
 
+const PREVIEW_RUNS = 8;
+
 /** Scan days, newest first; hovering or tapping a day lists its runs with host, time and status. */
 export function ScanTimeline({ history, hosts }: { history: ScanRun[]; hosts: Map<string, Host> }) {
   const t = useTranslations("security");
@@ -120,16 +122,14 @@ function ScanDay({ runs: [latest, ...older], hosts }: { runs: [ScanRun, ...ScanR
   const [hover, setHover] = useState(false);
   const runs = [latest, ...older];
   const label = t("trend.day", { date: formatDate(latest.at), count: runs.length });
-  const detail = (
-    <ul className="flex flex-col gap-0.5 text-xs">
-      {runs.toReversed().map((r, index) => (
-        <li key={`${r.hostId}:${r.id ?? index}`} className="tabular">
-          {[formatTime(r.at), hosts.get(r.hostId ?? "")?.name ?? r.hostId, r.status && t(scopedKey(SCAN_STATUS_KEYS[r.status], "security."))].filter(Boolean).join(" · ")}
-          {r.trigger === "manual" ? " ▲" : ""}
-        </li>
-      ))}
-    </ul>
+  const row = (r: ScanRun, index: number) => (
+    <li key={`${r.hostId}:${r.id ?? index}`} className="tabular">
+      {[formatTime(r.at), hosts.get(r.hostId ?? "")?.name ?? r.hostId, r.status && t(scopedKey(SCAN_STATUS_KEYS[r.status], "security."))].filter(Boolean).join(" · ")}
+      {r.trigger === "manual" ? " ▲" : ""}
+    </li>
   );
+  const chronological = runs.toReversed();
+  const preview = chronological.slice(0, PREVIEW_RUNS);
   // Hover previews the runs; a tap (touch) or click pins them in a popover that an outside press closes.
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -142,10 +142,18 @@ function ScanDay({ runs: [latest, ...older], hosts }: { runs: [ScanRun, ...ScanR
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>{detail}</TooltipContent>
+        <TooltipContent>
+          <ul className="flex flex-col gap-0.5 text-xs">
+            {preview.map(row)}
+            {runs.length > preview.length && <li>{t("trend.moreRuns", { count: runs.length - preview.length })}</li>}
+          </ul>
+        </TooltipContent>
       </Tooltip>
-      <PopoverContent aria-label={label} className="w-auto max-w-xs p-3">
-        {detail}
+      <PopoverContent aria-label={label} className="flex max-h-(--radix-popover-content-available-height) w-auto max-w-xs flex-col p-3">
+        {/* Up to 30 runs per host fit a short phone screen only by scrolling; the list scrolls by touch and keyboard. */}
+        <ul tabIndex={0} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {chronological.map(row)}
+        </ul>
       </PopoverContent>
     </Popover>
   );

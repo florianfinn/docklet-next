@@ -48,3 +48,33 @@ it("lists scan days newest first and pins one day's runs with their hosts", asyn
   const rows = within(screen.getByRole("dialog", { name: "07.12.: 2 Scans" })).getAllByRole("listitem").map((li) => li.textContent);
   expect(rows).toEqual([expect.stringMatching(/^08:00 · Worker Alpha · .+ ▲$/), expect.stringMatching(/^09:00 · Worker Beta · .+ ▲$/)]);
 });
+
+it("groups runs by the browser's local day, not the UTC date", async () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Berlin";
+  try {
+    const f = securityFixture();
+    const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
+    // 23:30 UTC on 6 December is 00:30 on 7 December in Berlin.
+    const history = ["2026-12-06T23:30:00Z", "2026-12-07T08:00:00Z"].map((at) => ({ hostId: "first", at, trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));
+    renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
+    expect(dates(screen.getByRole("list", { name: "Scan-Verlauf" }))).toEqual(["07.12.: 2 Scans"]);
+  } finally {
+    process.env.TZ = zone;
+  }
+});
+
+it("bounds the hover preview and scrolls the pinned day list", async () => {
+  const f = securityFixture();
+  const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
+  const history = Array.from({ length: 12 }, (_, i) => ({ hostId: "first", at: new Date(2026, 11, 7, 8, i).toISOString(), trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));
+  renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
+  const day = screen.getByRole("button", { name: "07.12.: 12 Scans" });
+  fireEvent.focus(day);
+  const preview = await screen.findByRole("tooltip");
+  expect(preview.textContent).toContain("+4 weitere");
+  fireEvent.click(day);
+  const pinned = within(screen.getByRole("dialog", { name: "07.12.: 12 Scans" })).getByRole("list");
+  expect(within(pinned).getAllByRole("listitem")).toHaveLength(12);
+  expect(pinned.tabIndex === 0 && pinned.className.includes("overflow-y-auto")).toBe(true);
+});

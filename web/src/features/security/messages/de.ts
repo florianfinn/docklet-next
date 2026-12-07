@@ -118,7 +118,7 @@ export const deSecurity: typeof enSecurity = {
     bands: { critical: "Kritisch", high: "Hoch", medium: "Mittel", low: "Niedrig", none: "Keine" },
     driver: "Treiber: {id} in {image}",
   },
-  trend: { title: "Befunde je Scan", runs: "{count} Scans · ▲ manuell", label: "Befunde je Scan", history: "Scan-Verlauf", day: "{date}: {count, plural, one {# Scan} other {# Scans}}" },
+  trend: { title: "Befunde je Scan", runs: "{count} Scans · ▲ manuell", label: "Befunde je Scan", history: "Scan-Verlauf", day: "{date}: {count, plural, one {# Scan} other {# Scans}}", moreRuns: "+{count} weitere – klicken für alle" },
   share: { severity: "Befunde nach Schweregrad", exposure: "Nutzung der betroffenen Images", running: "Laufend", stopped: "Gestoppt", unused: "Ungenutzt" },
   strip: {
     critical: "Kritische Befunde", high: "Hohe Befunde", fixable: "Befunde mit Fix", fixableSub: "von {total} Befunden haben einen Fix",
