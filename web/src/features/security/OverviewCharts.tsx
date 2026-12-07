@@ -1,12 +1,17 @@
 import { SCAN_STATUS_KEYS } from "@/data/wire-catalogue-states";
 import { scopedKey } from "@/data/wire-catalogue";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { formatDate } from "@/domain/format";
+import { formatDate, formatTime } from "@/domain/format";
 import type { Finding, Host, ScannedImage, ScanRun } from "@/domain/model";
+import { useChartTooltipDismiss } from "@/shared/lib/chart-tooltip-dismiss";
 import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/shared/ui/chart";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 
 import { riskScore, SEVERITIES } from "./severity";
 
@@ -60,11 +65,12 @@ const trendConfig = Object.fromEntries(SEVERITIES.map((s) => [s.key, { label: s.
 
 export function TrendChart({ history, animate, hosts }: { history: ScanRun[]; animate: boolean; hosts?: Map<string, Host> }) {
   const t = useTranslations("security");
+  const { ref: tooltipRef, active: tooltipActive } = useChartTooltipDismiss();
   const data = history.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at)).filter((h) => h.sampled !== false).map((h) => ({ when: `${hosts?.get(h.hostId ?? "")?.name ?? h.hostId ?? ""} ${formatDate(h.at)} ${h.status ? t(scopedKey(SCAN_STATUS_KEYS[h.status], "security.")) : ""}`, manual: h.trigger === "manual", ...h.counts }));
   const config = Object.fromEntries(SEVERITIES.map((s) => [s.key, { label: t(`severities.${s.key}`), color: s.color }])) satisfies ChartConfig;
   if (!data.length) return <p className="text-sm text-muted-foreground">{t("historyEmpty")}</p>;
   return (
-    <ChartContainer config={{ ...trendConfig, ...config }} className="aspect-auto h-44 w-full" aria-label={t("trend.label")}>
+    <ChartContainer ref={tooltipRef} config={{ ...trendConfig, ...config }} className="aspect-auto h-44 w-full" aria-label={t("trend.label")}>
       <BarChart data={data} margin={{ left: -20, right: 0, top: 10 }}>
         <CartesianGrid vertical={false} strokeDasharray="3 3" />
         <XAxis
@@ -80,12 +86,68 @@ export function TrendChart({ history, animate, hosts }: { history: ScanRun[]; an
           )}
         />
         <YAxis tickLine={false} axisLine={false} fontSize={10} />
-        <ChartTooltip content={<ChartTooltipContent />} />
+        <ChartTooltip active={tooltipActive} content={<ChartTooltipContent />} />
         {[...SEVERITIES].reverse().map((s, i) => (
           <Bar key={s.key} dataKey={s.key} stackId="a" fill={`var(--color-${s.key})`} radius={i === SEVERITIES.length - 1 ? [3, 3, 0, 0] : 0} isAnimationActive={animate} animationDuration={600} />
         ))}
       </BarChart>
     </ChartContainer>
+  );
+}
+
+/** Scan days, newest first; hovering or tapping a day lists its runs with host, time and status. */
+export function ScanTimeline({ history, hosts }: { history: ScanRun[]; hosts: Map<string, Host> }) {
+  const t = useTranslations("security");
+  const days = new Map<string, [ScanRun, ...ScanRun[]]>();
+  for (const run of history.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+    const key = new Date(run.at).toDateString();
+    days.set(key, [...(days.get(key) ?? []), run] as [ScanRun, ...ScanRun[]]);
+  }
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label={t("trend.history")}>
+      {[...days].map(([day, runs]) => (
+        <li key={day}>
+          <ScanDay runs={runs} hosts={hosts} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ScanDay({ runs: [latest, ...older], hosts }: { runs: [ScanRun, ...ScanRun[]]; hosts: Map<string, Host> }) {
+  const t = useTranslations("security");
+  const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState(false);
+  const runs = [latest, ...older];
+  const label = t("trend.day", { date: formatDate(latest.at), count: runs.length });
+  const detail = (
+    <ul className="flex flex-col gap-0.5 text-xs">
+      {runs.toReversed().map((r, index) => (
+        <li key={`${r.hostId}:${r.id ?? index}`} className="tabular">
+          {[formatTime(r.at), hosts.get(r.hostId ?? "")?.name ?? r.hostId, r.status && t(scopedKey(SCAN_STATUS_KEYS[r.status], "security."))].filter(Boolean).join(" · ")}
+          {r.trigger === "manual" ? " ▲" : ""}
+        </li>
+      ))}
+    </ul>
+  );
+  // Hover previews the runs; a tap (touch) or click pins them in a popover that an outside press closes.
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip open={!open && hover} onOpenChange={setHover}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="xs" aria-label={label} className="tabular font-normal text-muted-foreground">
+              {formatDate(latest.at)}
+              {runs.length > 1 && <b className="font-medium text-foreground">{runs.length}</b>}
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{detail}</TooltipContent>
+      </Tooltip>
+      <PopoverContent aria-label={label} className="w-auto max-w-xs p-3">
+        {detail}
+      </PopoverContent>
+    </Popover>
   );
 }
 

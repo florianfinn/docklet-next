@@ -5,7 +5,7 @@
 // Deviations: Original history chart label regression for issue #262.
 
 import type { ReactNode } from "react";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { securityFixture } from "@/data/http/vulnerabilities.test-support";
@@ -15,6 +15,8 @@ import { OverviewTab } from "./SecurityTabs";
 vi.mock("@/shared/ui/chart", async (original) => ({ ...await original<typeof import("@/shared/ui/chart")>(), ChartContainer: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("recharts", async (original) => ({ ...await original<typeof import("recharts")>(), BarChart: ({ data }: { data: { when: string }[] }) => <div data-testid="chart-labels">{data.map((r) => r.when).join("; ")}</div> }));
 
+const dates = (list: HTMLElement) => within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label")!);
+
 it("resolves host names in both history chart labels and the history list", async () => {
   const f = securityFixture(); f.state.hostNames.first = "Worker Alpha"; f.state.hostNames.second = "Worker Beta";
   const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
@@ -22,5 +24,27 @@ it("resolves host names in both history chart labels and the history list", asyn
   const labels = screen.getByTestId("chart-labels").textContent!;
   expect(labels).toContain("Worker Alpha"); expect(labels).toContain("Worker Beta");
   expect(labels).not.toContain("first"); expect(labels).not.toContain("second");
-  expect(screen.getByRole("list", { name: "Befunde je Scan" }).textContent).toContain("Worker Alpha");
+  const days = screen.getByRole("list", { name: "Scan-Verlauf" });
+  for (const day of within(days).getAllByRole("button")) {
+    fireEvent.click(day);
+    const pinned = screen.getByRole("dialog", { name: day.getAttribute("aria-label")! }).textContent!;
+    expect(pinned).not.toMatch(/\b(first|second)\b/);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  }
+});
+
+it("lists scan days newest first and pins one day's runs with their hosts", async () => {
+  const f = securityFixture(); f.state.hostNames.first = "Worker Alpha"; f.state.hostNames.second = "Worker Beta";
+  const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  const history = [
+    { hostId: "first", at: at(5, 9), trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } },
+    { hostId: "second", at: at(7, 9), trigger: "manual" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } },
+    { hostId: "first", at: at(7, 8), trigger: "manual" as const, status: "partial" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } },
+  ];
+  renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
+  expect(dates(screen.getByRole("list", { name: "Scan-Verlauf" }))).toEqual(["07.12.: 2 Scans", "05.12.: 1 Scan"]);
+  fireEvent.click(screen.getByRole("button", { name: "07.12.: 2 Scans" }));
+  const rows = within(screen.getByRole("dialog", { name: "07.12.: 2 Scans" })).getAllByRole("listitem").map((li) => li.textContent);
+  expect(rows).toEqual([expect.stringMatching(/^08:00 · Worker Alpha · .+ ▲$/), expect.stringMatching(/^09:00 · Worker Beta · .+ ▲$/)]);
 });
