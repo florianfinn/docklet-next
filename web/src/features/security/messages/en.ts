@@ -117,7 +117,7 @@ export const enSecurity = {
     bands: { critical: "Critical", high: "High", medium: "Medium", low: "Low", none: "None" },
     driver: "Driver: {id} in {image}",
   },
-  trend: { title: "Findings per scan", runs: "{count} scans · ▲ manual", label: "Findings per scan" },
+  trend: { title: "Findings per scan", runs: "{count} scans · ▲ manual", label: "Findings per scan", history: "Scan history", day: "{date}: {count, plural, one {# scan} other {# scans}}", moreRuns: "+{count} more – click for all" },
   share: { severity: "Findings by severity", exposure: "Usage of the affected images", running: "Running", stopped: "Stopped", unused: "Unused" },
   strip: {
     critical: "Critical findings", high: "High findings", fixable: "Findings with a fix", fixableSub: "of {total} findings have a fix",

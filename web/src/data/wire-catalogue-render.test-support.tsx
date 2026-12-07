@@ -130,8 +130,11 @@ export async function prune(outcome: boolean) {
 }
 
 export function scanStatus() {
-  const view = renderWithApp(<OverviewTab images={[]} findings={[]} history={[{ id: "example-run", hostId: "example", at, trigger: "manual", status: "interrupted", counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }]} stacks={[]} hosts={new Map()} animate={false} onFocus={() => {}} />);
-  return view.container.textContent ?? "";
+  renderWithApp(<OverviewTab images={[]} findings={[]} history={[{ id: "example-run", hostId: "example", at, trigger: "manual", status: "interrupted", counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }]} stacks={[]} hosts={new Map()} animate={false} onFocus={() => {}} />);
+  // The run status shows in the pinned day details of the scan history.
+  const day = screen.getByRole("list", { name: catalogs.de.security.trend.history }).querySelector("button")!;
+  fireEvent.click(day);
+  return screen.getByRole("dialog", { name: day.getAttribute("aria-label")! }).textContent ?? "";
 }
 
 export async function systemHint() {

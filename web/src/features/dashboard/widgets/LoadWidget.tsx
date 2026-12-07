@@ -6,12 +6,14 @@ import { useTranslations } from "use-intl";
 import { useMetrics } from "@/data/live";
 import type { Host, MetricsSnapshot } from "@/domain/model";
 import { SimulationBadge } from "@/shared/components/simulation-badge";
+import { useChartTooltipDismiss } from "@/shared/lib/chart-tooltip-dismiss";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/shared/ui/chart";
 
 /** CPU and memory histories contain only observed host samples. */
 export function LoadWidget({ hosts }: { hosts: Host[] }) {
   const t = useTranslations("dashboard.load");
   const [metric, setMetric] = useState<"cpu" | "mem">("cpu");
+  const { ref: tooltipRef, active: tooltipActive } = useChartTooltipDismiss();
   const snapshot = useMetrics((s) => s) as MetricsSnapshot | undefined;
   const online = hosts.filter((h) => !!snapshot?.hosts[h.id]);
   const config = useMemo(() => Object.fromEntries(online.map((h) => [h.id, { label: h.name, color: h.color }])) satisfies ChartConfig, [online]);
@@ -43,7 +45,7 @@ export function LoadWidget({ hosts }: { hosts: Host[] }) {
         />
         <SimulationBadge />
       </div>
-      <ChartContainer config={config} className="aspect-auto min-h-28 w-full flex-1">
+      <ChartContainer ref={tooltipRef} config={config} className="aspect-auto min-h-28 w-full flex-1">
         <AreaChart data={data} margin={{ left: -18, right: 4, top: 8, bottom: 0 }}>
           <defs>
             {online.map((h) => (
@@ -56,7 +58,7 @@ export function LoadWidget({ hosts }: { hosts: Host[] }) {
           <CartesianGrid vertical={false} strokeDasharray="3 3" />
           <XAxis dataKey="i" hide />
           <YAxis domain={[0, 100]} tickCount={5} tickLine={false} axisLine={false} tickFormatter={(v: number) => t("axis", { value: v })} fontSize={10} />
-          <ChartTooltip content={<ChartTooltipContent indicator="line" labelFormatter={() => ""} />} />
+          <ChartTooltip active={tooltipActive} content={<ChartTooltipContent indicator="line" labelFormatter={() => ""} />} />
           {online.map((h) => (
             <Area key={h.id} dataKey={h.id} type="monotone" stroke={`var(--color-${h.id})`} strokeWidth={2} fill={`url(#load-${h.id})`} isAnimationActive={false} />
           ))}

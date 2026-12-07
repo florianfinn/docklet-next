@@ -1,7 +1,5 @@
 import { splitInventoryId } from "@/data/http/inventory-mapping";
 import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
-import { SCAN_STATUS_KEYS } from "@/data/wire-catalogue-states";
-import { scopedKey } from "@/data/wire-catalogue";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -27,7 +25,7 @@ import { SecurityTable } from "./SecurityTable";
 import { imageCoverage } from "./platform-coverage";
 import { FINDING_GROUPS, IMAGE_GROUPS } from "./security-layout";
 
-import { RiskGauge, SevDot, ShareBar, TrendChart } from "./OverviewCharts";
+import { RiskGauge, ScanTimeline, SevDot, ShareBar, TrendChart } from "./OverviewCharts";
 import { SEVERITIES, totalOf } from "./severity";
 
 interface Data {
@@ -84,9 +82,7 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
             <span className="text-xs text-muted-foreground">{t("trend.runs", { count: history.length })}</span>
           </div>
           <TrendChart history={history} hosts={hosts} animate={animate} />
-          <ul className="max-h-32 overflow-y-auto text-xs text-muted-foreground" aria-label={t("trend.label")}>
-            {history.map((r, index) => <li key={`${r.hostId}:${r.id ?? index}`}>{hosts.get(r.hostId ?? "")?.name ?? r.hostId} · {formatRelative(r.at)} · {r.status ? t(scopedKey(SCAN_STATUS_KEYS[r.status], "security.")) : r.trigger}</li>)}
-          </ul>
+          <ScanTimeline history={history} hosts={hosts} />
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <h4 className="mb-2 text-sm text-muted-foreground">{t("share.severity")}</h4>
