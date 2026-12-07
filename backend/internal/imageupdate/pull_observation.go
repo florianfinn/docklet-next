@@ -2,15 +2,15 @@
 // Revision: fcf8c8d3a079154c299912a7e22e0e903e5e4e38
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Acknowledge only native previews satisfied by a local pull; project-scoped acknowledgement of installed stack services.
+// Deviations: Acknowledge only native previews satisfied by a local pull; project-scoped acknowledgement of verified installed stack images.
 
 package imageupdate
 
 import (
 	"context"
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"gorm.io/gorm"
-	"slices"
 	"time"
 )
 
@@ -53,40 +53,50 @@ func (s *ImageUpdateService) MarkImageRefUpToDateAfterPull(ctx context.Context, 
 	return s.writePullAcknowledgementsInternal(ctx, ready, tag)
 }
 
-// MarkProjectServicesInstalled acknowledges only the named project's service
-// checks (service → installed reference) whose candidate the reference now
-// resolves to locally. Unresolvable rows are skipped; other rows stay untouched.
-func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, projectID string, services map[string]string) error {
-	if s.db == nil || len(services) == 0 {
+// InstalledImage is the verified image a stack service runs: its local image ID
+// and, on the containerd store, its platform manifest digest.
+type InstalledImage struct{ ImageID, Digest string }
+
+// MarkProjectServicesInstalled acknowledges the named project's service checks
+// whose candidate is the image the service verifiably runs. It reads and writes
+// in one transaction, so a concurrent stack check is either acknowledged or, when
+// saved later with a newer check time, kept as the newer observation.
+func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, projectID string, installed map[string]InstalledImage) error {
+	if s.db == nil || len(installed) == 0 {
 		return nil
 	}
-	ids := make([]string, 0, len(services))
-	for service := range services {
+	ids := make([]string, 0, len(installed))
+	for service := range installed {
 		ids = append(ids, "project::"+projectID+"::"+service)
 	}
-	var records []ImageUpdateRecord
-	if err := s.db.WithContext(ctx).Where("id IN ? AND project_id = ?", ids, projectID).Find(&records).Error; err != nil {
-		return err
-	}
-	ready := map[string][]pullAcknowledgement{}
-	for _, record := range records {
-		ref := services[record.ServiceName]
-		_, tag, repositories, ok := imageref.ParseUpdateLookup(ref)
-		if !ok || record.Tag != tag || !slices.Contains(repositoryCandidatesSliceInternal(repositories), record.Repository) || record.UpdateInfo().Platform == "" {
-			continue
-		}
-		ack, ok, err := s.pulledAcknowledgementInternal(ctx, record, ref)
-		if err != nil || !ok {
-			continue
-		}
-		ready[tag] = append(ready[tag], ack)
-	}
-	for tag, acks := range ready {
-		if err := s.writePullAcknowledgementsInternal(ctx, acks, tag); err != nil {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var records []ImageUpdateRecord
+		if err := tx.Where("id IN ? AND project_id = ?", ids, projectID).Find(&records).Error; err != nil {
 			return err
 		}
-	}
-	return nil
+		for _, record := range records {
+			if record.Platform == nil || record.CurrentDigest == nil || record.LatestDigest == nil || record.LastError != nil {
+				continue
+			}
+			observed, err := identity.DecodeObservation(*record.Platform, *record.CurrentDigest, *record.LatestDigest)
+			if err != nil {
+				continue
+			}
+			// The stored key is the image ID on the classic store and the platform manifest on containerd.
+			image := installed[record.ServiceName]
+			key := image.ImageID
+			if observed.SharedIndex() {
+				key = image.Digest
+			}
+			if key == "" || key != *record.LatestDigest {
+				continue
+			}
+			if err := tx.Model(&ImageUpdateRecord{}).Where("id = ? AND latest_digest = ?", record.ID, key).Updates(map[string]any{"has_update": false, "latest_manifest": nil, "current_digest": key, "current_version": gorm.Expr("COALESCE(latest_version, current_version)"), "current_created": record.LatestCreated, "check_time": time.Now().UTC()}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // pulledAcknowledgementInternal reports whether ref's local image is the row's

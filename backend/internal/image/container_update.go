@@ -13,6 +13,7 @@ import (
 	"go.getarcane.app/updater/pkg/utils/tagpolicy"
 	"strings"
 
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	dto "github.com/florianfinn/docklet-next/types/image"
 	checkDTO "github.com/florianfinn/docklet-next/types/imageupdate"
@@ -143,8 +144,8 @@ func (s *ImageService) CandidateContainerImage(ctx context.Context, current cont
 }
 
 // AcknowledgeInstalledProjectServices clears a project's service update checks
-// whose candidate the installed references (service → reference) now name.
-func (s *ImageService) AcknowledgeInstalledProjectServices(ctx context.Context, projectID string, services map[string]string) error {
+// whose candidate is the verified image each service now runs.
+func (s *ImageService) AcknowledgeInstalledProjectServices(ctx context.Context, projectID string, services map[string]imageupdate.InstalledImage) error {
 	if s.imageUpdateService == nil {
 		return nil
 	}

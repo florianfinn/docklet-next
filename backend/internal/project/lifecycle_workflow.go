@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -334,7 +335,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		result.BaselineCode = "update.baseline-unavailable"
 		_ = store.Invalidate(context.WithoutCancel(ctx), id)
 	}
-	s.acknowledgeInstalledUpdates(ctx, id, intent.Selections)
+	s.acknowledgeInstalledUpdates(ctx, id, intent.Selections, &observed)
 	result.Verified = true
 	return result, nil
 }
@@ -559,13 +560,13 @@ func (s *ProjectService) reconcileFailedRebuild(ctx context.Context, run string,
 }
 
 // acknowledgeInstalledUpdates clears this stack's stored checks for the updated
-// services whose candidate the verified run installed; a check for another
-// candidate, a restore and other stacks on the same tag stay untouched.
-func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projectID string, selections []dto.ImageSelection) {
-	installed := map[string]string{}
+// services whose candidate is the image the verified deploy observed running;
+// the mutable tag is never resolved again. Restores and other stacks stay untouched.
+func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projectID string, selections []dto.ImageSelection, observed *life.Snapshot) {
+	installed := map[string]imageupdate.InstalledImage{}
 	for _, sel := range selections {
-		if sel.Kind != "restore" {
-			installed[sel.Service] = sel.Reference
+		if img := observed.Services[sel.Service]; sel.Kind != "restore" && img.Present {
+			installed[sel.Service] = imageupdate.InstalledImage{ImageID: img.ImageID, Digest: img.Digest}
 		}
 	}
 	if err := s.imageService.AcknowledgeInstalledProjectServices(ctx, projectID, installed); err != nil {

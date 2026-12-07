@@ -7,6 +7,7 @@
 package project
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	activityDTO "github.com/florianfinn/docklet-next/types/activity"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 const lifecycleServiceImage = "registry.example.com/app:1.0.0"
@@ -100,4 +102,57 @@ func TestLifecycleVerifiedUpdateKeepsOtherStackCheck(t *testing.T) {
 	require.True(t, updated.ImageLifecycle.Verified)
 	require.False(t, lifecycleServiceUpdatePending(t, f, f.project.ID))
 	require.True(t, lifecycleServiceUpdatePending(t, f, "other-stack"))
+}
+
+// onAcknowledgementRead runs once right after the acknowledgement reads this
+// stack's service checks, on the reader's own connection or transaction.
+func onAcknowledgementRead(t *testing.T, f *lifecycleFixture, hook func(*gorm.DB)) *bool {
+	t.Helper()
+	fired := new(bool)
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register("test:acknowledgement-read", func(d *gorm.DB) {
+		sql := d.Statement.SQL.String()
+		if *fired || d.Statement.Table != "image_updates" || !strings.Contains(sql, "id IN") || !strings.Contains(sql, "project_id") {
+			return
+		}
+		*fired = true
+		hook(d.Session(&gorm.Session{NewDB: true}))
+	}))
+	return fired
+}
+
+// A stack check that observed the old container and saves its pending row while
+// the acknowledgement runs must not leave the installed update pending.
+func TestLifecycleAcknowledgementClearsCheckSavedMeanwhile(t *testing.T) {
+	f := newLifecycleFixture(t)
+	f.establishBaseline()
+	lifecycleServiceUpdateRow(t, f, f.project.ID, lifecycleNewID)
+	fired := onAcknowledgementRead(t, f, func(tx *gorm.DB) {
+		require.NoError(t, tx.Model(&imageupdate.ImageUpdateRecord{}).Where("id = ?", "project::"+f.project.ID+"::app").Update("check_time", time.Now().UTC()).Error)
+	})
+	updated := f.wait(f.admit(f.intent("rebuild")))
+	require.Equal(t, activityDTO.StatusSuccess, updated.Status)
+	require.True(t, updated.ImageLifecycle.Verified)
+	require.True(t, *fired)
+	require.False(t, lifecycleServiceUpdatePending(t, f, f.project.ID))
+	require.False(t, lifecycleStackSummary(t, f))
+}
+
+// Another pull may move the tag after verification; only the image the stack
+// runs acknowledges a check, never what the tag names now.
+func TestLifecycleAcknowledgementIgnoresMovedTag(t *testing.T) {
+	f := newLifecycleFixture(t)
+	f.establishBaseline()
+	moved := "sha256:" + strings.Repeat("f1", 32)
+	lifecycleServiceUpdateRow(t, f, f.project.ID, moved)
+	fired := onAcknowledgementRead(t, f, func(*gorm.DB) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.tags[moved] = moved
+		f.tags[lifecycleServiceImage] = moved
+	})
+	updated := f.wait(f.admit(f.intent("rebuild")))
+	require.Equal(t, activityDTO.StatusSuccess, updated.Status)
+	require.True(t, updated.ImageLifecycle.Verified)
+	require.True(t, *fired)
+	require.True(t, lifecycleServiceUpdatePending(t, f, f.project.ID))
 }
