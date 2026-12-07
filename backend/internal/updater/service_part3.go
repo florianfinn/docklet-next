@@ -138,18 +138,52 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 		}
 		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, projectName))
 	}
-	if transactionErr := s.deps.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if deleteProjectUpdatesErr := tx.Where("project_id = ?", projectID).Delete(&imageupdate.ImageUpdateRecord{}).Error; deleteProjectUpdatesErr != nil {
-			return deleteProjectUpdatesErr
-		}
-		if len(records) == 0 {
-			return nil
-		}
-		return tx.Create(&records).Error
-	}); transactionErr != nil {
-		return nil, fmt.Errorf("save project update checks: %w", transactionErr)
+	records, err = saveProjectUpdateRecordsInternal(s.deps.DB.WithContext(ctx), projectID, records)
+	if err != nil {
+		return nil, fmt.Errorf("save project update checks: %w", err)
 	}
 	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, records), nil
+}
+
+// saveProjectUpdateRecordsInternal replaces a project's service checks. A stored
+// row observed after a computed one (e.g. an installed update's acknowledgement)
+// is kept; rows of services no longer checked are removed. It returns the rows
+// that remain stored for the checked services.
+func saveProjectUpdateRecordsInternal(db *gorm.DB, projectID string, records []imageupdate.ImageUpdateRecord) ([]imageupdate.ImageUpdateRecord, error) {
+	effective := make([]imageupdate.ImageUpdateRecord, 0, len(records))
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var stored []imageupdate.ImageUpdateRecord
+		if err := tx.Where("project_id = ?", projectID).Find(&stored).Error; err != nil {
+			return err
+		}
+		newer := make(map[string]imageupdate.ImageUpdateRecord, len(stored))
+		for _, row := range stored {
+			newer[row.ID] = row
+		}
+		kept := []string{}
+		fresh := make([]imageupdate.ImageUpdateRecord, 0, len(records))
+		for _, record := range records {
+			if row, ok := newer[record.ID]; ok && row.CheckTime.After(record.CheckTime) {
+				kept = append(kept, row.ID)
+				effective = append(effective, row)
+				continue
+			}
+			fresh = append(fresh, record)
+			effective = append(effective, record)
+		}
+		remove := tx.Where("project_id = ?", projectID)
+		if len(kept) > 0 {
+			remove = remove.Where("id NOT IN ?", kept)
+		}
+		if err := remove.Delete(&imageupdate.ImageUpdateRecord{}).Error; err != nil {
+			return err
+		}
+		if len(fresh) == 0 {
+			return nil
+		}
+		return tx.Create(&fresh).Error
+	})
+	return effective, err
 }
 func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projectID string, service types.ServiceConfig, projectNames ...string) imageupdate.ImageUpdateRecord {
 	record := imageupdate.ImageUpdateRecord{

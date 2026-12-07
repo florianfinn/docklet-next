@@ -334,7 +334,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		result.BaselineCode = "update.baseline-unavailable"
 		_ = store.Invalidate(context.WithoutCancel(ctx), id)
 	}
-	s.acknowledgeInstalledUpdates(ctx, intent.Selections)
+	s.acknowledgeInstalledUpdates(ctx, id, intent.Selections)
 	result.Verified = true
 	return result, nil
 }
@@ -558,17 +558,18 @@ func (s *ProjectService) reconcileFailedRebuild(ctx context.Context, run string,
 	return nil
 }
 
-// acknowledgeInstalledUpdates clears stored update checks that the verified run
-// installed, so the settled run's refresh no longer offers them. Each selection's
-// reference now names its pulled image; a check for another candidate stays.
-func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, selections []dto.ImageSelection) {
+// acknowledgeInstalledUpdates clears this stack's stored checks for the updated
+// services whose candidate the verified run installed; a check for another
+// candidate, a restore and other stacks on the same tag stay untouched.
+func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projectID string, selections []dto.ImageSelection) {
+	installed := map[string]string{}
 	for _, sel := range selections {
-		if sel.Kind == "restore" {
-			continue
+		if sel.Kind != "restore" {
+			installed[sel.Service] = sel.Reference
 		}
-		if err := s.imageService.ReconcilePulledImageUpdate(ctx, sel.Reference); err != nil {
-			slog.WarnContext(ctx, "failed to reconcile installed image update state", "image", sel.Reference, "error", err)
-		}
+	}
+	if err := s.imageService.AcknowledgeInstalledProjectServices(ctx, projectID, installed); err != nil {
+		slog.WarnContext(ctx, "failed to acknowledge installed image updates", "project", projectID, "error", err)
 	}
 }
 
