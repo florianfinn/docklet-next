@@ -187,6 +187,16 @@ it("current hub: a preview paused offline after a replaced registration keeps th
   expect(f.adapter.getFleetPreview).toHaveBeenCalledTimes(1);
   await waitFor(() => { const now = screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) as HTMLButtonElement | null; expect(now === null || now.disabled).toBe(true); });
 });
+it("a hub that turns from current to available is offered its update, not held by the earlier agent preview", async () => {
+  const f = mount("current", true);
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  f.adapter.getSelfUpdate.mockImplementation(async (host: string) => host === "0" ? hubCheck("available") : agentCheck("available", true));
+  await act(async () => { await f.client.invalidateQueries(); });
+  await waitFor(() => { const now = screen.getByRole("button", { name: "Hub und Agenten aktualisieren" }) as HTMLButtonElement; expect(now.disabled).toBe(false); });
+  fireEvent.click(screen.getByRole("button", { name: "Hub und Agenten aktualisieren" }));
+  expect(screen.getByRole("alertdialog").textContent).toContain("1.0.1");
+});
 it("hub update: the offer does not wait for the admission preview, which only a current hub reads", async () => {
   const f = mount("available", true); await confirmDialog();
   expect(f.adapter.getFleetPreview).not.toHaveBeenCalled();

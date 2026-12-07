@@ -56,7 +56,7 @@ export function UpdateEverything() {
   const target = state === "available" || admitted ? planned : undefined;
   // A changed hub target or phase needs a fresh confirmation.
   if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
-  const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || admission.isPlaceholderData || admission.fetchStatus !== "idle" || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
+  const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || state === "current" && (admission.isPlaceholderData || admission.fetchStatus !== "idle") || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
   const submit = async () => {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
