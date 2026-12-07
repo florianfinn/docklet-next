@@ -50,18 +50,12 @@ it("lists scan days newest first and pins one day's runs with their hosts", asyn
 });
 
 it("groups runs by the browser's local day, not the UTC date", async () => {
-  const zone = process.env.TZ;
-  process.env.TZ = "Europe/Berlin";
-  try {
-    const f = securityFixture();
-    const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
-    // 23:30 UTC on 6 December is 00:30 on 7 December in Berlin.
-    const history = ["2026-12-06T23:30:00Z", "2026-12-07T08:00:00Z"].map((at) => ({ hostId: "first", at, trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));
-    renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
-    expect(dates(screen.getByRole("list", { name: "Scan-Verlauf" }))).toEqual(["07.12.: 2 Scans"]);
-  } finally {
-    process.env.TZ = zone;
-  }
+  const f = securityFixture();
+  const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
+  // 00:30 and 23:30 local time span two UTC dates in every zone with a nonzero offset (e.g. Berlin: 6 and 7 December).
+  const history = [new Date(2026, 11, 7, 0, 30), new Date(2026, 11, 7, 23, 30)].map((at) => ({ hostId: "first", at: at.toISOString(), trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));
+  renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
+  expect(dates(screen.getByRole("list", { name: "Scan-Verlauf" }))).toEqual(["07.12.: 2 Scans"]);
 });
 
 it("bounds the hover preview and scrolls the pinned day list", async () => {
@@ -77,4 +71,21 @@ it("bounds the hover preview and scrolls the pinned day list", async () => {
   const pinned = within(screen.getByRole("dialog", { name: "07.12.: 12 Scans" })).getByRole("list");
   expect(within(pinned).getAllByRole("listitem")).toHaveLength(12);
   expect(pinned.tabIndex === 0 && pinned.className.includes("overflow-y-auto")).toBe(true);
+});
+
+it("keeps long unbroken host names inside the phone width", async () => {
+  const f = securityFixture(); f.state.hostNames.first = "x".repeat(80);
+  const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
+  const history = [{ hostId: "first", at: new Date(2026, 11, 7, 8).toISOString(), trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }];
+  renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
+  const day = screen.getByRole("button", { name: "07.12.: 1 Scan" });
+  fireEvent.focus(day);
+  const preview = await screen.findByRole("tooltip");
+  fireEvent.click(day);
+  const pinned = screen.getByRole("dialog", { name: "07.12.: 1 Scan" });
+  // happy-dom has no layout: assert the width caps against Radix' available width and the break rule on rows.
+  const capped = (el: Element | null, side: string) => !!el?.className.includes(`var(--radix-${side}-content-available-width)`);
+  expect(capped(preview.closest("[data-slot=tooltip-content]") ?? preview.parentElement, "tooltip")).toBe(true);
+  expect(capped(pinned, "popover")).toBe(true);
+  expect(within(pinned).getAllByRole("listitem").every((li) => li.className.includes("[overflow-wrap:anywhere]"))).toBe(true);
 });

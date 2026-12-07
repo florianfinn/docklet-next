@@ -123,7 +123,7 @@ function ScanDay({ runs: [latest, ...older], hosts }: { runs: [ScanRun, ...ScanR
   const runs = [latest, ...older];
   const label = t("trend.day", { date: formatDate(latest.at), count: runs.length });
   const row = (r: ScanRun, index: number) => (
-    <li key={`${r.hostId}:${r.id ?? index}`} className="tabular">
+    <li key={`${r.hostId}:${r.id ?? index}`} className="tabular [overflow-wrap:anywhere]">
       {[formatTime(r.at), hosts.get(r.hostId ?? "")?.name ?? r.hostId, r.status && t(scopedKey(SCAN_STATUS_KEYS[r.status], "security."))].filter(Boolean).join(" · ")}
       {r.trigger === "manual" ? " ▲" : ""}
     </li>
@@ -142,14 +142,14 @@ function ScanDay({ runs: [latest, ...older], hosts }: { runs: [ScanRun, ...ScanR
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>
+        <TooltipContent className="max-w-[min(20rem,var(--radix-tooltip-content-available-width))]">
           <ul className="flex flex-col gap-0.5 text-xs">
             {preview.map(row)}
             {runs.length > preview.length && <li>{t("trend.moreRuns", { count: runs.length - preview.length })}</li>}
           </ul>
         </TooltipContent>
       </Tooltip>
-      <PopoverContent aria-label={label} className="flex max-h-(--radix-popover-content-available-height) w-auto max-w-xs flex-col p-3">
+      <PopoverContent aria-label={label} className="flex max-h-(--radix-popover-content-available-height) w-auto max-w-[min(20rem,var(--radix-popover-content-available-width))] flex-col p-3">
         {/* Up to 30 runs per host fit a short phone screen only by scrolling; the list scrolls by touch and keyboard. */}
         <ul tabIndex={0} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {chronological.map(row)}
