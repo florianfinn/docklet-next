@@ -108,6 +108,7 @@ func (h *Handler) StartFleet(ctx context.Context, input *StartFleetInput) (*Star
 	}
 	return &StartFleetOutput{Body: out}, nil
 }
+
 // FleetPreview reads, without starting anything, which agents a current hub's combined update would count.
 func (h *Handler) FleetPreview(ctx context.Context, _ *struct{}) (*FleetPreviewOutput, error) {
 	if h.service == nil {
