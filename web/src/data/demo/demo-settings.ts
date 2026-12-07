@@ -31,6 +31,7 @@ export function createSettingsApi({ db, runner }: DemoContext): SettingsApi {
     getSelfUpdate: async () => ({ version: "1.0.0", eligibility: { state: "not-eligible", code: "update.self-not-compose", manual: [] } }),
     getFleetUpdate: async () => ({ active: false, agents: [] }),
     updateEverything: async () => { throw unavailable("selfUpdate", { kind: "hub", id: "0" }); },
+    getFleetPreview: async () => ({ below: [] }),
     selfUpdate: async (hostId) => { throw unavailable("selfUpdate", selfUpdateRef(hostId)); },
     getSetupStatus: async () => db.settings.setupCompleted,
     getStackStopMode: async () => db.settings.general.stackStopMode ?? "down",

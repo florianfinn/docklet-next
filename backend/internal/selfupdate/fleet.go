@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original durable plan for the combined hub-then-agents update.
+// Deviations: Original durable plan for the combined hub-then-agents update. #799: starting request id.
 
 package selfupdate
 
@@ -56,6 +56,7 @@ type FleetPlan struct {
 	Phase         string        `json:"phase"`
 	Outcome       string        `json:"outcome,omitempty"`
 	TargetVersion string        `json:"targetVersion"`
+	RequestID     string        `json:"requestId,omitempty"`
 	StartedBy     string        `json:"startedBy"`
 	StartedByName string        `json:"startedByName"`
 	CreatedAt     time.Time     `json:"createdAt"`

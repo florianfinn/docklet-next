@@ -18,6 +18,8 @@ const laterOperations = new Map([
   // M46: hub-only combined update (#682).
   ["POST /system/upgrade/all", "start-update-all"],
   ["GET /system/upgrade/all", "get-update-all"],
+  // Hub-only admission preview of the combined update (#797).
+  ["GET /system/upgrade/all/preview", "preview-update-all"],
   // M47: hub-only host container lanes (#693).
   ["GET /environments/{id}/history/containers", "get-host-container-history"],
   // M29 first-run claim and stored sign-in policy (#518).

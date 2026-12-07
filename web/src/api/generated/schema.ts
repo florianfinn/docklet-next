@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: f9b5a6469b16d9c8b0704842d0eb0b276c41f1409e2a49bbef2a6b25c3789248
+// Revision: e8b783d407a38861474508a96140700131c51392d75eb6ea0fe5bc537a09d1ed
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -5514,6 +5514,26 @@ export interface paths {
          * @description Update the hub first, then every eligible agent to the hub's version
          */
         post: operations["start-update-all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/upgrade/all/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the combined update
+         * @description Return the agents a combined update for a current hub would count at admission
+         */
+        get: operations["preview-update-all"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13727,6 +13747,16 @@ export interface components {
             serviceName: string;
             success: boolean;
         };
+        SystemFleetUpdatePreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/SystemFleetUpdatePreview.json
+             */
+            readonly $schema?: string;
+            below: string[] | null;
+            targetVersion?: string;
+        };
         SystemFleetUpdateRequest: {
             /**
              * Format: uri
@@ -13734,6 +13764,7 @@ export interface components {
              * @example /api/schemas/SystemFleetUpdateRequest.json
              */
             readonly $schema?: string;
+            requestId?: string;
             targetVersion: string;
         };
         SystemFleetUpdateResponse: {
@@ -13764,6 +13795,7 @@ export interface components {
             outcome?: "success" | "partial" | "failed";
             /** @enum {string} */
             phase?: "hub" | "agents" | "settled";
+            requestId?: string;
             runId?: string;
             targetVersion?: string;
         };
@@ -41321,6 +41353,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemFleetUpdateResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preview-update-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemFleetUpdatePreview"];
                 };
             };
             /** @description Error */

@@ -2,10 +2,10 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump.
+// Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump; a current hub offers it only for agents its admission preview names (#797).
 
 import { useEffect, useRef, useState } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
@@ -21,7 +21,7 @@ import { QueryError } from "@/shared/components/page";
 import { HostChip } from "@/shared/components/host-chip";
 import { ToneBadge } from "@/shared/components/tone";
 import type { Host } from "@/domain/model";
-import type { SelfUpdateCheck } from "@/domain/self-update";
+import { sameProductVersion, type SelfUpdateCheck } from "@/domain/self-update";
 import { compareProductVersion } from "@/domain/product-version";
 import { Button } from "@/shared/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogHeader, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/shared/ui/alert-dialog";
@@ -45,17 +45,23 @@ export function UpdateEverything() {
   // An open confirmation previews exactly the version it submits.
   const previewed = confirmation?.version ?? planned;
   const rows = previewed ? agents.map((host, i) => ({ host, version: checks[i]?.data?.version, status: tooOld(host, previewStatus(checks[i]?.isSuccess ? checks[i]!.data : undefined, previewed)) })) : [];
-  // A current hub offers the action only for an agent whose own check reports an available update and that is not known to be too old.
-  // This stays narrower than the hub's admission and than the preview, which also shows busy or behind agents the run will try.
-  const target = state === "available" || agents.some((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available") ? planned : undefined;
+  // A current hub offers the action only for an agent whose own check reports an available update, that is not known to be too old,
+  // and that the hub's admission preview also names (it probes contract compatibility, which the agent check does not).
+  // This stays narrower than the hub's admission and than the confirmation, which also shows busy or behind agents the run will try.
+  const offered = state === "current" ? agents.flatMap((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available" ? [{ host, at: checks[i]!.dataUpdatedAt }] : []) : [];
+  const candidates = offered.map(c => c.host.id);
+  // Each candidate observation (registration and check read) gets its own preview read; until it answers (also while paused offline) the previous answer only keeps the button, disabled.
+  const admission = useQuery({ queryKey: ["fleet-preview", planned, offered.map(c => [selfUpdateQueryKey(c.host.id, c.host), c.at])], queryFn: () => adapter.getFleetPreview(), enabled: progress.allowed && cap.available && candidates.length > 0, staleTime: 0, placeholderData: keepPreviousData });
+  const admitted = admission.isSuccess && sameProductVersion(admission.data.targetVersion, planned) && candidates.some(id => (admission.data.below ?? []).includes(id));
+  const target = state === "available" || admitted ? planned : undefined;
   // A changed hub target or phase needs a fresh confirmation.
   if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
-  const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
+  const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || state === "current" && (admission.isPlaceholderData || admission.fetchStatus !== "idle") || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
   const submit = async () => {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
     submitting.current = true; setBusy(true); setError(undefined); setConfirmation(undefined);
-    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { followFleet(user.data?.id && !row.recovered ? { fleetId: row.fleetId, principalId: user.data.id } : undefined); await progress.refetch(); } }
+    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { followFleet(user.data?.id ? { fleetId: row.fleetId, principalId: user.data.id } : undefined); await progress.refetch(); } }
     catch (e) { if (owner === identityLifetime(adapter).version()) setError(e); }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };

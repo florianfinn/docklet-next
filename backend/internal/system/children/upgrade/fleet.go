@@ -2,13 +2,14 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update: hub first, then every eligible agent.
+// Deviations: Original combined update: hub first, then every eligible agent. #799: request id echo; #797: admission preview.
 
 package upgrade
 
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
@@ -59,7 +60,7 @@ func (s *Service) StartFleet(ctx context.Context, request dto.FleetUpdateRequest
 	if err != nil {
 		return dto.FleetUpdateResponse{}, err
 	}
-	plan := core.FleetPlan{SchemaVersion: core.FleetSchemaVersion, FleetID: uuid.NewString(), RunID: uuid.NewString(), Phase: "hub", StartedBy: userID, StartedByName: username, CreatedAt: time.Now().UTC()}
+	plan := core.FleetPlan{SchemaVersion: core.FleetSchemaVersion, FleetID: uuid.NewString(), RunID: uuid.NewString(), Phase: "hub", RequestID: request.RequestID, StartedBy: userID, StartedByName: username, CreatedAt: time.Now().UTC()}
 	plan.Hub = core.FleetTarget{EnvironmentID: "0", OpID: core.FleetOpID(plan.FleetID, "0"), State: core.TargetPending}
 	switch check.Eligibility.State {
 	case "available":
@@ -135,10 +136,30 @@ func (s *Service) FleetStatus(ctx context.Context) (dto.FleetUpdateStatus, error
 		return dto.FleetUpdateTarget{EnvironmentID: t.EnvironmentID, State: t.State, Outcome: t.Outcome, Code: t.Code, RunID: t.RunID, OpID: t.OpID}
 	}
 	hub := view(plan.Hub)
-	out = dto.FleetUpdateStatus{Active: plan.Phase != "settled", FleetID: plan.FleetID, RunID: plan.RunID, Phase: plan.Phase, Outcome: plan.Outcome, TargetVersion: plan.TargetVersion, Hub: &hub, Agents: []dto.FleetUpdateTarget{}}
+	out = dto.FleetUpdateStatus{Active: plan.Phase != "settled", FleetID: plan.FleetID, RunID: plan.RunID, Phase: plan.Phase, Outcome: plan.Outcome, TargetVersion: plan.TargetVersion, RequestID: plan.RequestID, Hub: &hub, Agents: []dto.FleetUpdateTarget{}}
 	for _, agent := range plan.Agents {
 		out.Agents = append(out.Agents, view(agent))
 	}
+	return out, nil
+}
+
+// FleetPreview names the agents that admission would count for a current hub, by
+// the same rule as StartFleet (agentsBelow). A hub with an update has no preview:
+// that admission does not depend on the agents.
+func (s *Service) FleetPreview(ctx context.Context) (dto.FleetUpdatePreview, error) {
+	out := dto.FleetUpdatePreview{Below: []string{}}
+	check, err := s.checkHub(ctx)
+	if err != nil {
+		return out, err
+	}
+	if check.Eligibility.State != "current" {
+		return out, nil
+	}
+	out.TargetVersion = s.runningVersion()
+	for _, host := range s.agentsBelow(ctx, out.TargetVersion) {
+		out.Below = append(out.Below, host.id)
+	}
+	sort.Strings(out.Below)
 	return out, nil
 }
 

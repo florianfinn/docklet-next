@@ -312,4 +312,6 @@ func TestFleetRoutesAreHubOnly(t *testing.T) {
 	require.NotNil(t, path)
 	require.NotNil(t, path.Post)
 	require.NotNil(t, path.Get)
+	require.Nil(t, agentAPI.OpenAPI().Paths["/system/upgrade/all/preview"])
+	require.NotNil(t, hubAPI.OpenAPI().Paths["/system/upgrade/all/preview"].Get)
 }

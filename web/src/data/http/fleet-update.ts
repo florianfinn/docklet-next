@@ -2,11 +2,11 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress. A start reply read back after a lost reply is marked recovered.
+// Deviations: Original combined update web control and progress. #799: a lost start reply is recovered only by its request id; #797: admission preview.
 
 import { CancelledError } from "@tanstack/react-query";
-import { validFleetResponse, validFleetStatus, type FleetResponse, type FleetStart, type FleetStatus } from "@/domain/fleet-update";
 import { sameProductVersion } from "@/domain/self-update";
+import { validFleetPreview, validFleetResponse, validFleetStatus, type FleetPreview, type FleetResponse, type FleetStatus } from "@/domain/fleet-update";
 import { FLEET_CODE_KEYS } from "../wire-catalogue-self-update";
 import { wireKey } from "../wire-catalogue";
 import { AdapterOutcomeError, unavailable } from "../capability";
@@ -19,18 +19,22 @@ interface Options {
   capability: (operation: string, ref: { kind: "hub"; id: string }) => Promise<{ available: boolean; disabledReasonCode?: string }>;
   hubSession: HubUpdateSession;
 }
+/** A lost start reply is matched by its request id: at most this many reads, none started after the window; the plan was stored before the reply. */
+export const RECOVERY_ATTEMPTS = 10, RECOVERY_DELAY = 3000, RECOVERY_WINDOW = 30_000;
+const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 export function createFleetUpdates({ baseUrl, client, generation, capability, hubSession }: Options) {
   let pending: Promise<FleetResponse> | undefined, pendingOwner: number | undefined;
   const fence = (owner: number) => { if (owner !== generation()) throw new CancelledError(); };
-  async function request(targetVersion?: string): Promise<unknown> {
+  async function request(path = "", payload?: { targetVersion: string; requestId: string }): Promise<unknown> {
     const owner = generation(), controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new TypeError("timeout")); }, 15_000); });
     try {
       return await Promise.race([(async () => {
-        const response = await client.fetch(`${baseUrl}/system/upgrade/all`, { method: targetVersion === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", signal: controller.signal,
-          headers: { Accept: "application/json", ...(targetVersion === undefined ? {} : { "Content-Type": "application/json" }) },
-          ...(targetVersion === undefined ? {} : { body: JSON.stringify({ targetVersion }) }) });
+        const response = await client.fetch(`${baseUrl}/system/upgrade/all${path}`, { method: payload === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", signal: controller.signal,
+          headers: { Accept: "application/json", ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
+          ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
         fence(owner);
         // A gateway reply is ambiguous; only a hub problem with a known code is a refusal.
         if ([502, 503, 504].includes(response.status)) {
@@ -51,24 +55,41 @@ export function createFleetUpdates({ baseUrl, client, generation, capability, hu
     return row;
   }
   hubSession.readFleetHub(async () => (await getFleetUpdate()).hub);
+  /** Reads the plan this request stored, retrying for a bounded time; another tab's plan is never adopted. */
+  async function recover(requestId: string, targetVersion: string, owner: number): Promise<FleetStatus | undefined> {
+    const deadline = Date.now() + RECOVERY_WINDOW;
+    for (let attempt = 0; attempt < RECOVERY_ATTEMPTS; attempt++) {
+      if (attempt) { await new Promise(resolve => setTimeout(resolve, RECOVERY_DELAY)); fence(owner); if (Date.now() >= deadline) break; }
+      const status = await getFleetUpdate().catch(error => { if (error instanceof CancelledError) throw error; return undefined; }); fence(owner);
+      // Only a complete plan for the confirmed target ends recovery; anything else is read again.
+      if (status?.requestId === requestId && status.fleetId && status.runId && status.phase && sameProductVersion(status.targetVersion, targetVersion)) return status;
+    }
+    return undefined;
+  }
   return {
     getFleetUpdate,
-    updateEverything(targetVersion: string): Promise<FleetStart> {
+    async getFleetPreview(): Promise<FleetPreview> {
+      const row = await request("/preview") as FleetPreview;
+      if (!validFleetPreview(row)) throw runtimeError("http.invalid-response");
+      return row;
+    },
+    updateEverything(targetVersion: string): Promise<FleetResponse> {
       if (pending && pendingOwner === generation()) return pending;
       const owner = generation();
       const task = (async () => {
         const cap = await capability("selfUpdate", { kind: "hub", id: "0" }); fence(owner);
         if (!cap.available) throw unavailable("selfUpdate", { kind: "hub", id: "0" }, cap.disabledReasonCode);
         if (!targetVersion.trim()) throw runtimeError("update.invalid-target");
-        let row: FleetStart;
-        try { row = await request(targetVersion) as FleetResponse; }
+        const requestId = newRequestId();
+        let row: FleetResponse;
+        try { row = await request("", { targetVersion, requestId }) as FleetResponse; }
         catch (error) {
           fence(owner);
           const ambiguous = error instanceof TypeError || error instanceof DOMException && error.name === "AbortError" || error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.code === "http.error" && [502, 503, 504].includes(error.outcome.status ?? 0);
           if (!ambiguous) throw error;
-          const status = await getFleetUpdate().catch(() => undefined); fence(owner);
-          if (!status?.active || !sameProductVersion(status.targetVersion, targetVersion)) throw error;
-          row = { fleetId: status.fleetId!, runId: status.runId!, hubPhase: status.phase === "hub" && status.hub?.state !== "skipped" ? "update" : "current", hubOpId: status.hub?.opId, recovered: true };
+          const status = await recover(requestId, targetVersion, owner);
+          if (!status) throw error;
+          row = { fleetId: status.fleetId!, runId: status.runId!, hubPhase: status.phase === "hub" && status.hub?.state !== "skipped" ? "update" : "current", hubOpId: status.hub?.opId };
         }
         fence(owner);
         if (!validFleetResponse(row)) throw runtimeError("http.invalid-response");

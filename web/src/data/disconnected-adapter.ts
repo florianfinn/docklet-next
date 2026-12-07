@@ -111,6 +111,7 @@ export function createDisconnectedAdapter(): DockletAdapter {
     getSelfUpdate: unavailable,
     getFleetUpdate: unavailable,
     updateEverything: unavailable,
+    getFleetPreview: unavailable,
     selfUpdate: unavailable,
     registerHost: unavailable,
     connectHost: unavailable,
