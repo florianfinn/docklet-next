@@ -5,7 +5,7 @@
 // Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump; a current hub offers it only for agents its admission preview names (#797).
 
 import { useEffect, useRef, useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
@@ -48,8 +48,10 @@ export function UpdateEverything() {
   // A current hub offers the action only for an agent whose own check reports an available update, that is not known to be too old,
   // and that the hub's admission preview also names (it probes contract compatibility, which the agent check does not).
   // This stays narrower than the hub's admission and than the confirmation, which also shows busy or behind agents the run will try.
-  const candidates = state === "current" ? agents.filter((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available").map(h => h.id) : [];
-  const admission = useQuery({ queryKey: ["fleet-preview", planned], queryFn: () => adapter.getFleetPreview(), enabled: progress.allowed && cap.available && candidates.length > 0, staleTime: 0 });
+  const offered = state === "current" ? agents.flatMap((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available" ? [{ host, at: checks[i]!.dataUpdatedAt }] : []) : [];
+  const candidates = offered.map(c => c.host.id);
+  // Each candidate observation (registration and check read) gets its own preview read; the previous answer only disables the button meanwhile.
+  const admission = useQuery({ queryKey: ["fleet-preview", planned, offered.map(c => [selfUpdateQueryKey(c.host.id, c.host), c.at])], queryFn: () => adapter.getFleetPreview(), enabled: progress.allowed && cap.available && candidates.length > 0, staleTime: 0, placeholderData: keepPreviousData });
   const admitted = admission.isSuccess && sameProductVersion(admission.data.targetVersion, planned) && candidates.some(id => (admission.data.below ?? []).includes(id));
   const target = state === "available" || admitted ? planned : undefined;
   // A changed hub target or phase needs a fresh confirmation.

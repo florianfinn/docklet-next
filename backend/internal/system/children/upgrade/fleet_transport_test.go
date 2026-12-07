@@ -238,7 +238,11 @@ func TestFleetPreviewNamesOnlyAgentsAdmissionCounts(t *testing.T) {
 			}
 			require.Equal(t, dto.FleetUpdatePreview{TargetVersion: "1.0.1", Below: want}, preview)
 			_, err = hub.StartFleet(t.Context(), dto.FleetUpdateRequest{TargetVersion: "1.0.1"}, "operator", "operator")
-			require.Equal(t, name != "below", core.HasCode(err, dto.FleetCurrent), err)
+			if name == "below" {
+				require.NoError(t, err)
+			} else {
+				require.True(t, core.HasCode(err, dto.FleetCurrent), err)
+			}
 		})
 	}
 }

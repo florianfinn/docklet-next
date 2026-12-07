@@ -57,8 +57,9 @@ stay removed.
   settles, then shows the outcome. It can keep running in the background; other tabs and later
   visits show the progress card in Settings → Updates.
 - **Lost start reply.** The plan stores the request ID before the reply. After an ambiguous reply
-  (network error, timeout, 502–504) the tab reads the plan for up to about 30 seconds and adopts it
-  only when it echoes its own request ID, also when it already settled. A plan another tab started
+  (network error, timeout, 502–504) the tab reads the plan every 3 seconds, at most ten times and
+  starting no read after 30 seconds, and adopts only a complete plan for the confirmed target that
+  echoes its own request ID, also when it already settled; otherwise the original error stays. A plan another tab started
   with the same target is never adopted; there is no second POST.
 - **Current-hub offer.** A current hub offers the action only for an agent whose own check reports an
   update, that is not below the minimum contract, and that the admission preview names. The agent

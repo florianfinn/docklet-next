@@ -5,6 +5,7 @@
 // Deviations: Original combined update web control and progress. #799: a lost start reply is recovered only by its request id; #797: admission preview.
 
 import { CancelledError } from "@tanstack/react-query";
+import { sameProductVersion } from "@/domain/self-update";
 import { validFleetPreview, validFleetResponse, validFleetStatus, type FleetPreview, type FleetResponse, type FleetStatus } from "@/domain/fleet-update";
 import { FLEET_CODE_KEYS } from "../wire-catalogue-self-update";
 import { wireKey } from "../wire-catalogue";
@@ -18,8 +19,8 @@ interface Options {
   capability: (operation: string, ref: { kind: "hub"; id: string }) => Promise<{ available: boolean; disabledReasonCode?: string }>;
   hubSession: HubUpdateSession;
 }
-/** A lost start reply is matched by its request id for this long (attempts × delay); the plan was stored before the reply. */
-export const RECOVERY_ATTEMPTS = 10, RECOVERY_DELAY = 3000;
+/** A lost start reply is matched by its request id: at most this many reads, none started after the window; the plan was stored before the reply. */
+export const RECOVERY_ATTEMPTS = 10, RECOVERY_DELAY = 3000, RECOVERY_WINDOW = 30_000;
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function createFleetUpdates({ baseUrl, client, generation, capability, hubSession }: Options) {
@@ -55,11 +56,13 @@ export function createFleetUpdates({ baseUrl, client, generation, capability, hu
   }
   hubSession.readFleetHub(async () => (await getFleetUpdate()).hub);
   /** Reads the plan this request stored, retrying for a bounded time; another tab's plan is never adopted. */
-  async function recover(requestId: string, owner: number): Promise<FleetStatus | undefined> {
+  async function recover(requestId: string, targetVersion: string, owner: number): Promise<FleetStatus | undefined> {
+    const deadline = Date.now() + RECOVERY_WINDOW;
     for (let attempt = 0; attempt < RECOVERY_ATTEMPTS; attempt++) {
-      if (attempt) { await new Promise(resolve => setTimeout(resolve, RECOVERY_DELAY)); fence(owner); }
+      if (attempt) { await new Promise(resolve => setTimeout(resolve, RECOVERY_DELAY)); fence(owner); if (Date.now() >= deadline) break; }
       const status = await getFleetUpdate().catch(error => { if (error instanceof CancelledError) throw error; return undefined; }); fence(owner);
-      if (status?.requestId === requestId) return status;
+      // Only a complete plan for the confirmed target ends recovery; anything else is read again.
+      if (status?.requestId === requestId && status.fleetId && status.runId && status.phase && sameProductVersion(status.targetVersion, targetVersion)) return status;
     }
     return undefined;
   }
@@ -84,7 +87,7 @@ export function createFleetUpdates({ baseUrl, client, generation, capability, hu
           fence(owner);
           const ambiguous = error instanceof TypeError || error instanceof DOMException && error.name === "AbortError" || error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.code === "http.error" && [502, 503, 504].includes(error.outcome.status ?? 0);
           if (!ambiguous) throw error;
-          const status = await recover(requestId, owner);
+          const status = await recover(requestId, targetVersion, owner);
           if (!status) throw error;
           row = { fleetId: status.fleetId!, runId: status.runId!, hubPhase: status.phase === "hub" && status.hub?.state !== "skipped" ? "update" : "current", hubOpId: status.hub?.opId };
         }

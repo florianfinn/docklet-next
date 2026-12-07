@@ -155,6 +155,19 @@ it.each<[string, FleetPreview | Error]>([
   await waitFor(() => expect(f.adapter.getFleetPreview).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false);
 });
+it("current hub: a replaced agent registration gets a fresh preview before the action is offered again", async () => {
+  const hosts = [{ id: "0", name: "Hub" }, { id: "alpha", name: "Alpha", identity: "alpha-1" }, { id: "beta", name: "Beta", identity: "beta-1" }] as Host[];
+  const behind: SelfUpdateCheck = { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } };
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts, checks: { alpha: behind, beta: behind } });
+  f.adapter.getFleetPreview.mockResolvedValueOnce({ targetVersion: "1.0.0", below: ["alpha"] });
+  expect(await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(true);
+  // Alpha is replaced by an incompatible agent under the same id; beta keeps the preview enabled.
+  f.adapter.getFleetPreview.mockResolvedValue({ targetVersion: "1.0.0", below: [] });
+  f.adapter.listHosts.mockResolvedValue([hosts[0]!, { ...hosts[1]!, identity: "alpha-2" }, hosts[2]!]);
+  await act(async () => { await f.client.invalidateQueries({ queryKey: ["hosts"] }); });
+  await waitFor(() => expect(f.adapter.getFleetPreview).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false));
+});
 it("hub update: the offer does not wait for the admission preview, which only a current hub reads", async () => {
   const f = mount("available", true); await confirmDialog();
   expect(f.adapter.getFleetPreview).not.toHaveBeenCalled();

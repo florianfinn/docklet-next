@@ -66,6 +66,25 @@ it.each([["another tab's plan with the same target", { ...active, requestId: "ot
   await vi.advanceTimersByTimeAsync(RECOVERY_ATTEMPTS * RECOVERY_DELAY); await settled;
   expect([posts(f), f.fetcher.mock.calls.length]).toEqual([1, 1 + RECOVERY_ATTEMPTS]); expect(f.start).not.toHaveBeenCalled();
 });
+it("an incomplete or other-target plan with its request id does not end recovery; the next complete read does", async () => {
+  vi.useFakeTimers(); const f = fixture(); let reads = 0;
+  lost(f, 503, 0, requestId => ++reads === 1 ? { active: false, agents: [], requestId } as FleetStatus : reads === 2 ? { ...active, requestId, targetVersion: "1.0.2" } : { ...active, requestId });
+  const task = f.api.updateEverything("1.0.1"); await vi.advanceTimersByTimeAsync(10_000);
+  await expect(task).resolves.toMatchObject({ fleetId: "fleet", hubPhase: "update" }); expect(reads).toBe(3);
+});
+it("keeps the original error when its request id only ever reports an incomplete plan", async () => {
+  vi.useFakeTimers(); const f = fixture(); lost(f, 503, 0, requestId => ({ active: false, agents: [], requestId }) as FleetStatus);
+  const task = f.api.updateEverything("1.0.1"); const settled = expect(task).rejects.toMatchObject({ outcome: { code: "http.error", status: 503 } });
+  await vi.advanceTimersByTimeAsync(RECOVERY_ATTEMPTS * RECOVERY_DELAY); await settled;
+});
+it("starts no recovery read after the 30 second window, also when each read runs into its timeout", async () => {
+  vi.useFakeTimers(); const f = fixture();
+  f.fetcher.mockImplementation((_url, init) => init?.method === "POST" ? Promise.resolve(new Response("", { status: 503 })) : new Promise<Response>(() => {}));
+  const task = f.api.updateEverything("1.0.1"); const settled = expect(task).rejects.toMatchObject({ outcome: { status: 503 } });
+  await vi.advanceTimersByTimeAsync(120_000); await settled;
+  // Reads at 0 s and 18 s each time out after 15 s; the next would start at 36 s.
+  expect(f.fetcher.mock.calls.length).toBe(3);
+});
 it("reads the admission preview and rejects a malformed one", async () => {
   const f = fixture(); f.fetcher.mockResolvedValueOnce(json({ targetVersion: "1.0.1", below: ["alpha"] }));
   expect(await f.api.getFleetPreview()).toEqual({ targetVersion: "1.0.1", below: ["alpha"] });
