@@ -55,7 +55,7 @@ export function UpdateEverything() {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
     submitting.current = true; setBusy(true); setError(undefined); setConfirmation(undefined);
-    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { if (user.data?.id) followFleet({ fleetId: row.fleetId, principalId: user.data.id }); await progress.refetch(); } }
+    try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { if (user.data?.id && !row.recovered) followFleet({ fleetId: row.fleetId, principalId: user.data.id }); await progress.refetch(); } }
     catch (e) { if (owner === identityLifetime(adapter).version()) setError(e); }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };

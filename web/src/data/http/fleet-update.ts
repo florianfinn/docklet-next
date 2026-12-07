@@ -2,10 +2,10 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress.
+// Deviations: Original combined update web control and progress. A start reply read back after a lost reply is marked recovered.
 
 import { CancelledError } from "@tanstack/react-query";
-import { validFleetResponse, validFleetStatus, type FleetResponse, type FleetStatus } from "@/domain/fleet-update";
+import { validFleetResponse, validFleetStatus, type FleetResponse, type FleetStart, type FleetStatus } from "@/domain/fleet-update";
 import { sameProductVersion } from "@/domain/self-update";
 import { FLEET_CODE_KEYS } from "../wire-catalogue-self-update";
 import { wireKey } from "../wire-catalogue";
@@ -53,14 +53,14 @@ export function createFleetUpdates({ baseUrl, client, generation, capability, hu
   hubSession.readFleetHub(async () => (await getFleetUpdate()).hub);
   return {
     getFleetUpdate,
-    updateEverything(targetVersion: string): Promise<FleetResponse> {
+    updateEverything(targetVersion: string): Promise<FleetStart> {
       if (pending && pendingOwner === generation()) return pending;
       const owner = generation();
       const task = (async () => {
         const cap = await capability("selfUpdate", { kind: "hub", id: "0" }); fence(owner);
         if (!cap.available) throw unavailable("selfUpdate", { kind: "hub", id: "0" }, cap.disabledReasonCode);
         if (!targetVersion.trim()) throw runtimeError("update.invalid-target");
-        let row: FleetResponse;
+        let row: FleetStart;
         try { row = await request(targetVersion) as FleetResponse; }
         catch (error) {
           fence(owner);
@@ -68,7 +68,7 @@ export function createFleetUpdates({ baseUrl, client, generation, capability, hu
           if (!ambiguous) throw error;
           const status = await getFleetUpdate().catch(() => undefined); fence(owner);
           if (!status?.active || !sameProductVersion(status.targetVersion, targetVersion)) throw error;
-          row = { fleetId: status.fleetId!, runId: status.runId!, hubPhase: status.phase === "hub" && status.hub?.state !== "skipped" ? "update" : "current", hubOpId: status.hub?.opId };
+          row = { fleetId: status.fleetId!, runId: status.runId!, hubPhase: status.phase === "hub" && status.hub?.state !== "skipped" ? "update" : "current", hubOpId: status.hub?.opId, recovered: true };
         }
         fence(owner);
         if (!validFleetResponse(row)) throw runtimeError("http.invalid-response");

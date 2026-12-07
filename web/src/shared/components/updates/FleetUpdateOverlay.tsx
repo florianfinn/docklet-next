@@ -8,7 +8,6 @@ import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
 import { useCurrentUser, useHosts } from "@/data/queries";
 import { useAdapter } from "@/data/use-adapter";
-import { identityLifetime } from "@/data/identity-lifetime";
 import { FLEET_CODE_KEYS, FLEET_OUTCOME_KEYS, FLEET_STATE_KEYS, FLEET_TARGET_OUTCOME_KEYS } from "@/data/wire-catalogue-self-update";
 import { wireKey } from "@/data/wire-catalogue";
 import type { FleetTarget } from "@/domain/fleet-update";
@@ -60,12 +59,14 @@ export function FleetUpdateOverlay() {
   const { state: hubState, dismissed: hubDismissed } = useHubUpdate();
   const t = useTranslations("settings.updates.fleet"), all = useTranslations();
   const previousFocus = useRef<HTMLElement | null>(null);
-  // A sign-out or another identity ends following; the next administrator starts their own.
-  useEffect(() => identityLifetime(adapter).listen(() => followFleet(undefined)), [adapter]);
+  // The marker is bound to its administrator; identity events also fire for the same one after a reload, so they do not clear it.
   const status = progress.data, matching = !!followed && status?.fleetId === followed.fleetId;
+  // The hub keeps one plan: a successful read of another plan, or of none, means the followed one is gone.
+  const superseded = !!followed && progress.isSuccess && !progress.isFetching && !matching;
+  useEffect(() => { if (superseded) followFleet(undefined); }, [superseded]);
   // The hub update screen owns the view until the hub is done and the page reloaded.
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;
-  const visible = !!followed && !hubBusy && !(matching && status?.phase === "hub");
+  const visible = !!followed && !superseded && !hubBusy && !(matching && status?.phase === "hub");
   // Until the followed plan is read (a failed read after the hub restart included), keep reading it.
   const waiting = visible && !matching, refetch = progress.refetch;
   useEffect(() => {
@@ -77,7 +78,8 @@ export function FleetUpdateOverlay() {
   const done = matching && !status!.active, version = matching ? status!.targetVersion ?? "" : "";
   const byId = new Map((hosts.data ?? []).map(h => [h.id, h]));
   const close = () => {
-    const back = previousFocus.current?.isConnected && previousFocus.current !== document.body ? previousFocus.current : document.getElementById("main-content");
+    const prior = previousFocus.current;
+    const back = prior?.isConnected && prior !== document.body && !prior.matches(":disabled") ? prior : document.getElementById("main-content");
     followFleet(undefined);
     // The dialog unmounts without a close transition; return focus once it is gone.
     setTimeout(() => back?.focus(), 0);

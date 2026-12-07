@@ -144,6 +144,15 @@ it("closes an open confirmation when the hub target changes", async () => {
   await waitFor(() => expect(screen.queryByRole("alertdialog") !== null).toBe(false));
   expect(f.adapter.updateEverything).not.toHaveBeenCalled();
 });
+it("does not follow a plan recovered after a lost start reply, which may belong to another tab", async () => {
+  const f = mount(); f.adapter.updateEverything.mockResolvedValue({ fleetId: "other", runId: "other-run", hubPhase: "current" as const, recovered: true } as never);
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(button);
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
+  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(sessionStorage.getItem("docklet.fleet-follow")).toBe(null);
+});
 it("renders names, German reason, child link and settled result; dismissal hides it", async () => {
   mount("current", true, { ...active, active: false, phase: "settled", outcome: "partial" });
   await screen.findByText(catalogs.de.runMessages.fleet.partial);

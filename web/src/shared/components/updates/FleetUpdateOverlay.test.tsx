@@ -67,16 +67,34 @@ it("keeps reading after a failed first status read until the followed plan arriv
   expect(screen.getByRole("button", { name: t.background }) !== null).toBe(true);
   expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 5000 }) !== null).toBe(true);
 });
-it("stays hidden for another administrator's plan and during the hub phase, and an identity change ends following", async () => {
+it("stays hidden for another administrator's plan and during the hub phase; the same administrator's identity events keep following", async () => {
   follow("someone-else"); const a = mount(running);
   await waitFor(() => expect(a.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("dialog") !== null).toBe(false);
   cleanup(); follow(); const b = mount({ ...running, phase: "hub" });
   await waitFor(() => expect(b.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("dialog") !== null).toBe(false);
+  // A reloaded adapter reports the same administrator as newly established; following must survive it.
   cleanup(); follow(); const c = mount(running);
   await screen.findByRole("dialog");
-  act(() => c.replaceIdentity());
-  await waitFor(() => expect(screen.queryByRole("dialog") !== null).toBe(false));
-  expect(sessionStorage.getItem("docklet.fleet-follow")).toBe(null);
+  act(() => c.replaceIdentity()); await act(async () => {});
+  expect(screen.queryByRole("dialog") !== null).toBe(true);
+  expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}").fleetId).toBe("fleet");
+});
+it("ends following when the hub reports another plan or none", async () => {
+  for (const status of [{ ...running, fleetId: "newer", runId: "newer-run" }, { active: false, agents: [] }] as FleetStatus[]) {
+    follow(); const view = mount(status);
+    await waitFor(() => expect(view.adapter.getFleetUpdate).toHaveBeenCalled());
+    await waitFor(() => expect(sessionStorage.getItem("docklet.fleet-follow")).toBe(null));
+    expect(screen.queryByRole("dialog") !== null).toBe(false);
+    cleanup();
+  }
+});
+it("returns focus to the main content when the previous element was disabled meanwhile", async () => {
+  follow(); mount(running, "de", <><div id="main-content" tabIndex={-1}>Inhalt</div><button type="button">Vorher</button></>);
+  const before = screen.getByRole("button", { name: "Vorher" }); before.focus();
+  await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" });
+  before.setAttribute("disabled", "");
+  await userEvent.click(screen.getByRole("button", { name: t.background }));
+  await waitFor(() => expect(document.activeElement?.id).toBe("main-content"));
 });

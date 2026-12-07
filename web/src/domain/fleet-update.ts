@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress.
+// Deviations: Original combined update web control and progress. Recovered start replies are marked.
 
 import type { components } from "@/api/generated/schema";
 import { FLEET_CODE_KEYS, FLEET_PHASE_KEYS, FLEET_OUTCOME_KEYS, FLEET_STATE_KEYS, FLEET_TARGET_OUTCOME_KEYS } from "@/data/wire-catalogue-self-update";
@@ -10,6 +10,8 @@ import { wireKey } from "@/data/wire-catalogue";
 
 export type FleetStatus = components["schemas"]["SystemFleetUpdateStatus"];
 export type FleetResponse = components["schemas"]["SystemFleetUpdateResponse"];
+/** A start reply; `recovered` marks a plan read back after a lost reply, which need not be this request's own. */
+export type FleetStart = FleetResponse & { recovered?: boolean };
 export type FleetTarget = components["schemas"]["SystemFleetUpdateTarget"];
 const text = (v: unknown): v is string => typeof v === "string" && !!v.trim();
 export function validFleetTarget(v: FleetTarget): boolean {
