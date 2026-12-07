@@ -50,13 +50,13 @@ export function UpdateEverything() {
   // This stays narrower than the hub's admission and than the confirmation, which also shows busy or behind agents the run will try.
   const offered = state === "current" ? agents.flatMap((host, i) => host.status !== "update-required" && checks[i]?.isSuccess && checks[i]!.data?.eligibility.state === "available" ? [{ host, at: checks[i]!.dataUpdatedAt }] : []) : [];
   const candidates = offered.map(c => c.host.id);
-  // Each candidate observation (registration and check read) gets its own preview read; the previous answer only disables the button meanwhile.
+  // Each candidate observation (registration and check read) gets its own preview read; until it answers (also while paused offline) the previous answer only keeps the button, disabled.
   const admission = useQuery({ queryKey: ["fleet-preview", planned, offered.map(c => [selfUpdateQueryKey(c.host.id, c.host), c.at])], queryFn: () => adapter.getFleetPreview(), enabled: progress.allowed && cap.available && candidates.length > 0, staleTime: 0, placeholderData: keepPreviousData });
   const admitted = admission.isSuccess && sameProductVersion(admission.data.targetVersion, planned) && candidates.some(id => (admission.data.below ?? []).includes(id));
   const target = state === "available" || admitted ? planned : undefined;
   // A changed hub target or phase needs a fresh confirmation.
   if (confirmation && (confirmation.version !== target || confirmation.hub !== (state === "available"))) setConfirmation(undefined);
-  const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || admission.isFetching || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
+  const disabled = busy || !agentsRead || !cap.available || !hub.isSuccess || hub.isFetching || admission.isPlaceholderData || admission.fetchStatus !== "idle" || !progress.isSuccess || progress.data?.active === true || !!hub.data?.operation && hub.data.operation.phase !== "settled";
   const submit = async () => {
     if (!confirmation || submitting.current || disabled) return;
     const owner = identityLifetime(adapter).version(), version = confirmation.version;

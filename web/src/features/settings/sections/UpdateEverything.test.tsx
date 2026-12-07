@@ -5,7 +5,7 @@
 // Deviations: Original combined update web control and progress; #797 admission preview gate.
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { IntlProvider } from "use-intl";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -18,6 +18,7 @@ import type { FleetPreview, FleetStatus } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
 import { UpdateEverything } from "./UpdateEverything";
 import { followFleet } from "@/shared/components/updates/fleet-follow";
+import { selfUpdateQueryKey } from "@/shared/components/updates/use-self-update-check";
 
 const active: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", phase: "agents", targetVersion: "1.0.1", hub: { environmentId: "0", opId: "hub", state: "skipped", outcome: "current" }, agents: [{ environmentId: "example", opId: "agent", runId: "child", state: "skipped", outcome: "skipped", code: "update.hub-failed" }] };
 const cleanups: (() => void)[] = [];
@@ -167,6 +168,24 @@ it("current hub: a replaced agent registration gets a fresh preview before the a
   await act(async () => { await f.client.invalidateQueries({ queryKey: ["hosts"] }); });
   await waitFor(() => expect(f.adapter.getFleetPreview).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) !== null).toBe(false));
+});
+it("current hub: a preview paused offline after a replaced registration keeps the action disabled", async () => {
+  const hosts = [{ id: "0", name: "Hub" }, { id: "alpha", name: "Alpha", identity: "alpha-1" }, { id: "beta", name: "Beta", identity: "beta-1" }] as Host[];
+  const behind: SelfUpdateCheck = { version: "0.9.0", eligibility: { state: "available", candidate: { version: "1.0.0" }, manual: [] } };
+  const f = mount("current", true, undefined, true, 0, undefined, { hosts, checks: { alpha: behind, beta: behind } });
+  f.adapter.getFleetPreview.mockResolvedValue({ targetVersion: "1.0.0", below: ["alpha"] });
+  const button = await screen.findByRole("button", { name: "Hub und Agenten aktualisieren" }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  cleanups.push(() => onlineManager.setOnline(true));
+  // The replacement's check has answered; the browser is offline when the new preview read would start.
+  const replaced = { ...hosts[1]!, identity: "alpha-2" };
+  f.client.setQueryData(selfUpdateQueryKey("alpha", replaced), behind);
+  // The host list read reports the replacement; the browser goes offline while it answers.
+  f.adapter.listHosts.mockImplementation(async () => { onlineManager.setOnline(false); return [hosts[0]!, replaced, hosts[2]!]; });
+  await act(async () => { await f.client.invalidateQueries({ queryKey: ["hosts"] }); });
+  await waitFor(() => expect(onlineManager.isOnline()).toBe(false)); await act(async () => {});
+  expect(f.adapter.getFleetPreview).toHaveBeenCalledTimes(1);
+  await waitFor(() => { const now = screen.queryByRole("button", { name: "Hub und Agenten aktualisieren" }) as HTMLButtonElement | null; expect(now === null || now.disabled).toBe(true); });
 });
 it("hub update: the offer does not wait for the admission preview, which only a current hub reads", async () => {
   const f = mount("available", true); await confirmDialog();
