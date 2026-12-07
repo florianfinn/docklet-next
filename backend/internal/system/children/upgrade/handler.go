@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; frozen Compose self-update recovery contract and hub-owned dispatch; hub-only release list refresh for explicit rechecks; combined hub-then-agents update (#682).
+// Deviations: Local module namespace; frozen Compose self-update recovery contract and hub-owned dispatch; hub-only release list refresh for explicit rechecks; combined hub-then-agents update (#682); admission preview (#797).
 
 package upgrade
 
@@ -91,6 +91,7 @@ type StartFleetInput struct {
 }
 type StartFleetOutput struct{ Body dto.FleetUpdateResponse }
 type FleetStatusOutput struct{ Body dto.FleetUpdateStatus }
+type FleetPreviewOutput struct{ Body dto.FleetUpdatePreview }
 
 // StartFleet admits the combined update; the hub and agents follow durably.
 func (h *Handler) StartFleet(ctx context.Context, input *StartFleetInput) (*StartFleetOutput, error) {
@@ -106,6 +107,17 @@ func (h *Handler) StartFleet(ctx context.Context, input *StartFleetInput) (*Star
 		return nil, wireError(err)
 	}
 	return &StartFleetOutput{Body: out}, nil
+}
+// FleetPreview reads, without starting anything, which agents a current hub's combined update would count.
+func (h *Handler) FleetPreview(ctx context.Context, _ *struct{}) (*FleetPreviewOutput, error) {
+	if h.service == nil {
+		return nil, huma.Error503ServiceUnavailable("update.check-unavailable")
+	}
+	out, err := h.service.FleetPreview(ctx)
+	if err != nil {
+		return nil, wireError(err)
+	}
+	return &FleetPreviewOutput{Body: out}, nil
 }
 func (h *Handler) FleetStatus(ctx context.Context, _ *struct{}) (*FleetStatusOutput, error) {
 	if h.service == nil {

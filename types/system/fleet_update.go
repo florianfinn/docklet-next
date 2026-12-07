@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original hub-only combined update contract.
+// Deviations: Original hub-only combined update contract. #799: browser request id; #797: admission preview.
 
 package system
 
@@ -21,6 +21,8 @@ const (
 // FleetUpdateRequest confirms the version shown to the administrator.
 type FleetUpdateRequest struct {
 	TargetVersion string `json:"targetVersion" minLength:"1" maxLength:"64"`
+	// RequestID lets the starting browser recognise its own plan after a lost reply.
+	RequestID string `json:"requestId,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9-]+$"`
 }
 
 type FleetUpdateResponse struct {
@@ -48,6 +50,14 @@ type FleetUpdateStatus struct {
 	Phase         string              `json:"phase,omitempty" enum:"hub,agents,settled"`
 	Outcome       string              `json:"outcome,omitempty" enum:"success,partial,failed"`
 	TargetVersion string              `json:"targetVersion,omitempty"`
+	RequestID     string              `json:"requestId,omitempty"`
 	Hub           *FleetUpdateTarget  `json:"hub,omitempty"`
 	Agents        []FleetUpdateTarget `json:"agents"`
+}
+
+// FleetUpdatePreview names the agents a combined update for a current hub would
+// count at admission: reachable, at or above the minimum contract and below the target.
+type FleetUpdatePreview struct {
+	TargetVersion string   `json:"targetVersion,omitempty"`
+	Below         []string `json:"below"`
 }

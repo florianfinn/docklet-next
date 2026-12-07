@@ -215,6 +215,53 @@ func TestFleetReservationFencesReplacedRegistration(t *testing.T) {
 	require.Nil(t, current, "a replaced registration was reserved")
 }
 
+// The preview applies admission's rule, so a current hub offers the action only for agents admission counts (#797).
+func TestFleetPreviewNamesOnlyAgentsAdmissionCounts(t *testing.T) {
+	updateStamp(t)
+	for name, version := range map[string]string{"below": "1.0.0", "current": "1.0.1", "newer": "1.0.2", "old-contract": "1.0.0", "none": ""} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpdateTransport(t, false)
+			configureUpdateFeed(t, f)
+			f.currentContract.Store(name != "old-contract")
+			f.hub.Stop()
+			if name == "none" {
+				require.NoError(t, f.db.Delete(&f.remote).Error)
+			} else {
+				f.version.Store(version)
+			}
+			hub := restartHub(t, f, false)
+			preview, err := hub.FleetPreview(t.Context())
+			require.NoError(t, err)
+			want := []string{}
+			if name == "below" {
+				want = []string{f.remote.ID}
+			}
+			require.Equal(t, dto.FleetUpdatePreview{TargetVersion: "1.0.1", Below: want}, preview)
+			_, err = hub.StartFleet(t.Context(), dto.FleetUpdateRequest{TargetVersion: "1.0.1"}, "operator", "operator")
+			require.Equal(t, name != "below", core.HasCode(err, dto.FleetCurrent), err)
+		})
+	}
+}
+
+// The starting browser's request id is stored with the plan and read back, so a lost reply can be matched (#799).
+func TestFleetStatusEchoesTheStartingRequest(t *testing.T) {
+	updateStamp(t)
+	f := newUpdateTransport(t, false)
+	configureUpdateFeed(t, f)
+	f.currentContract.Store(true)
+	f.hub.Stop()
+	f.version.Store("1.0.0")
+	hub := restartHub(t, f, false)
+	_, err := hub.StartFleet(t.Context(), dto.FleetUpdateRequest{TargetVersion: "1.0.1", RequestID: "browser-request-1"}, "operator", "operator")
+	require.NoError(t, err)
+	status, err := hub.FleetStatus(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "browser-request-1", status.RequestID)
+	plan, _, err := hub.fleet().Read(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "browser-request-1", plan.RequestID)
+}
+
 func TestFleetCurrentHubNeedsAnAgentBelowTarget(t *testing.T) {
 	updateStamp(t)
 	for name, version := range map[string]string{"current": "1.0.1", "newer": "1.0.2", "old-contract": "1.0.0", "none": ""} {

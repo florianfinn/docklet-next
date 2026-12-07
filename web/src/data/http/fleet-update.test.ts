@@ -2,11 +2,11 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress.
+// Deviations: Original combined update web control and progress; #799 correlated recovery and #797 preview.
 
 import { afterEach, expect, it, vi } from "vitest";
 import { CancelledError } from "@tanstack/react-query";
-import { createFleetUpdates } from "./fleet-update";
+import { createFleetUpdates, RECOVERY_ATTEMPTS, RECOVERY_DELAY } from "./fleet-update";
 import { createHubUpdateSession } from "./hub-update-session";
 import type { FleetStatus } from "@/domain/fleet-update";
 
@@ -23,35 +23,55 @@ function fixture() {
   return { api, fetcher, start, identity: () => { ++generation; session.clear(); } };
 }
 it("starts the combined hub session with the admitted operation, no parent run as hub child", async () => {
-  const f = fixture(); expect((await f.api.updateEverything("1.0.1")).recovered).toBe(undefined);
+  const f = fixture(); await f.api.updateEverything("1.0.1");
   expect(f.start).toHaveBeenCalledWith("1.0.1", expect.any(Function), { combined: true });
   expect(await f.start.mock.calls[0]![1]()).toEqual({ accepted: true, opId: "hub-operation", phase: "reserved" });
-  expect(JSON.parse(String(f.fetcher.mock.calls[0]![1]?.body))).toEqual({ targetVersion: "1.0.1" });
+  const body = JSON.parse(String(f.fetcher.mock.calls[0]![1]?.body));
+  expect([body.targetVersion, /^[A-Za-z0-9-]{1,64}$/.test(body.requestId)]).toEqual(["1.0.1", true]);
 });
 it("keeps a current hub out of the full-screen session", async () => {
   const f = fixture(); f.fetcher.mockResolvedValue(json({ ...response, hubPhase: "current", hubOpId: undefined }, 202));
   await f.api.updateEverything("1.0.1"); expect(f.start).not.toHaveBeenCalled();
 });
-it.each([502, 503, 504, "network", "timeout"])("adopts after lost %s response with exactly one POST", async failure => {
-  vi.useFakeTimers(); const f = fixture();
+/** The POST stores its request id before the reply is lost; reads fail `failedReads` times, then report `stored`. */
+function lost(f: ReturnType<typeof fixture>, failure: number | string, failedReads: number, stored: (requestId: string) => FleetStatus) {
+  let requestId = "", reads = 0;
   f.fetcher.mockImplementation(async (_url, init) => {
-    if (init?.method !== "POST") return json(active);
+    if (init?.method !== "POST") { if (++reads <= failedReads) throw new TypeError("hub restarting"); return json(stored(requestId)); }
+    requestId = JSON.parse(String(init.body)).requestId;
     if (failure === "network") throw new TypeError("offline");
     if (failure === "timeout") return new Promise(resolve => setTimeout(() => resolve(json(response, 202)), 30_000));
     return new Response("gateway", { status: failure as number });
   });
+}
+const posts = (f: ReturnType<typeof fixture>) => f.fetcher.mock.calls.filter(([, init]) => init?.method === "POST").length;
+it.each([502, 503, 504, "network", "timeout"])("follows its own plan after a lost %s reply and failing first reads, with exactly one POST", async failure => {
+  vi.useFakeTimers(); const f = fixture(); lost(f, failure, 3, requestId => ({ ...active, requestId }));
   const task = f.api.updateEverything("1.0.1");
   const duplicate = f.api.updateEverything("1.0.1"); expect(duplicate === task).toBe(true);
-  if (failure === "timeout") await vi.advanceTimersByTimeAsync(15_000);
-  // An adopted plan is marked recovered: it is not proven to be this request's own.
-  await expect(task).resolves.toMatchObject({ fleetId: "fleet", hubOpId: "hub-operation", recovered: true });
-  expect(f.fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
-  expect(f.fetcher.mock.calls.filter(([, init]) => init?.method === "GET")).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await expect(task).resolves.toEqual({ fleetId: "fleet", runId: "parent", hubPhase: "update", hubOpId: "hub-operation" });
+  expect([posts(f), f.fetcher.mock.calls.length]).toEqual([1, 5]);
   expect(f.start).toHaveBeenCalledTimes(1);
 });
-it("does not adopt another target after a lost response", async () => {
-  const f = fixture(); f.fetcher.mockImplementation(async (_url, init) => init?.method === "POST" ? new Response("", { status: 503 }) : json({ ...active, targetVersion: "1.0.2" }));
-  await expect(f.api.updateEverything("1.0.1")).rejects.toMatchObject({ outcome: { status: 503 } }); expect(f.start).not.toHaveBeenCalled();
+it("follows its own plan that already settled before the reply was read", async () => {
+  vi.useFakeTimers(); const f = fixture();
+  lost(f, 503, 1, requestId => ({ ...active, requestId, active: false, phase: "settled", outcome: "success", hub: { ...active.hub!, state: "settled", outcome: "healthy" } }));
+  const task = f.api.updateEverything("1.0.1"); await vi.advanceTimersByTimeAsync(10_000);
+  await expect(task).resolves.toMatchObject({ fleetId: "fleet", hubPhase: "current" }); expect(f.start).not.toHaveBeenCalled();
+});
+it.each([["another tab's plan with the same target", { ...active, requestId: "other-tab" }], ["a plan without a request id", active]] as const)("does not adopt %s after a lost reply", async (_, status) => {
+  vi.useFakeTimers(); const f = fixture(); lost(f, 503, 0, () => status);
+  const task = f.api.updateEverything("1.0.1"); const settled = expect(task).rejects.toMatchObject({ outcome: { status: 503 } });
+  await vi.advanceTimersByTimeAsync(RECOVERY_ATTEMPTS * RECOVERY_DELAY); await settled;
+  expect([posts(f), f.fetcher.mock.calls.length]).toEqual([1, 1 + RECOVERY_ATTEMPTS]); expect(f.start).not.toHaveBeenCalled();
+});
+it("reads the admission preview and rejects a malformed one", async () => {
+  const f = fixture(); f.fetcher.mockResolvedValueOnce(json({ targetVersion: "1.0.1", below: ["alpha"] }));
+  expect(await f.api.getFleetPreview()).toEqual({ targetVersion: "1.0.1", below: ["alpha"] });
+  expect(String(f.fetcher.mock.calls[0]![0])).toBe("/api/system/upgrade/all/preview");
+  f.fetcher.mockResolvedValueOnce(json({ below: [7] }));
+  await expect(f.api.getFleetPreview()).rejects.toMatchObject({ outcome: { code: "http.invalid-response" } });
 });
 it.each(["code", "detail"])("retains refusal %s and does not reconcile or repeat it", async field => {
   const f = fixture(); f.fetcher.mockResolvedValue(json({ [field]: "update.all-busy" }, 409));

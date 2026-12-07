@@ -45,8 +45,10 @@ stay removed.
   it fails when nothing updated and an update failed. Partial uses the job convention: status failed
   with `jobStatus: partial`, plus counts.
 - **Routes.** `POST /system/upgrade/all` (system upgrade permission, body: the confirmed target
-  version) and `GET /system/upgrade/all` (active or last plan, one row per host). Both are hub-only;
-  the agent contract is unchanged.
+  version and an optional client request ID), `GET /system/upgrade/all` (active or last plan, one
+  row per host, echoing the request ID that started it) and `GET /system/upgrade/all/preview` (the
+  agents a current hub's admission would plan, read with the same compatibility probe). All are
+  hub-only; the agent contract is unchanged.
 - **Backup and scheduling.** The confirmation links to hub backups as the hub update does; no backup
   is required. The action is manual only. A retry is a new confirmed action.
 - **Web progress.** The confirmation previews each host with its colour and expected version change.
@@ -54,6 +56,14 @@ stay removed.
   reload, a full-screen view lists the hub and every agent with state and reason until the plan
   settles, then shows the outcome. It can keep running in the background; other tabs and later
   visits show the progress card in Settings → Updates.
+- **Lost start reply.** The plan stores the request ID before the reply. After an ambiguous reply
+  (network error, timeout, 502–504) the tab reads the plan for up to about 30 seconds and adopts it
+  only when it echoes its own request ID, also when it already settled. A plan another tab started
+  with the same target is never adopted; there is no second POST.
+- **Current-hub offer.** A current hub offers the action only for an agent whose own check reports an
+  update, that is not below the minimum contract, and that the admission preview names. The agent
+  check does not probe the contract, so a stale online status alone never offers a run the hub
+  would refuse with `update.current`. A failed preview hides the action.
 
 Rejected alternatives: a scheduler job run as carrier (no atomic initial payload, scheduler reasons
 and target types do not cover hosts); browser-driven agent fan-out (the update view reloads the
