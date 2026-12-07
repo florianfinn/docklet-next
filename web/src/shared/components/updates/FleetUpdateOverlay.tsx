@@ -63,7 +63,8 @@ export function FleetUpdateOverlay() {
   const status = progress.data, matching = !!followed && status?.fleetId === followed.fleetId;
   // The view never ends following on its own: whether a read predates the start cannot be told reliably.
   // A read without the followed plan only says so; the administrator closes the view, or the marker expires.
-  const unreported = !!followed && !matching && progress.isSuccess;
+  // Any answer received so far counts, also when a later read failed and the last answer is still cached.
+  const unreported = !!followed && !matching && status !== undefined;
   // The hub update screen owns the view until the hub is done and the page reloaded.
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;
   const visible = !!followed && !hubBusy && !(matching && status?.phase === "hub");
@@ -71,7 +72,8 @@ export function FleetUpdateOverlay() {
   const waiting = visible && !matching, refetch = progress.refetch;
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => { void refetch(); }, 3000);
+    // A slow read is not cancelled by the next tick; its answer may be the one that reports the plan.
+    const timer = setInterval(() => { void refetch({ cancelRefetch: false }); }, 3000);
     return () => clearInterval(timer);
   }, [waiting, refetch]);
   if (!visible) return null;

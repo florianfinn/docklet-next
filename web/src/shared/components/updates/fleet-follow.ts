@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original marker for the combined update this browser tab started and follows.
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const KEY = "docklet.fleet-follow";
 /** An abandoned marker stops reopening the view; a combined update normally settles well within this. */
@@ -44,7 +44,13 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 
 /** The followed update for this principal, unless the marker belongs to someone else or has expired. */
 export function useFollowedFleet(principalId: string | undefined): FollowedFleet | undefined {
-  const row = parse(useSyncExternalStore(subscribe, snapshot, () => null));
+  const row = parse(useSyncExternalStore(subscribe, snapshot, () => null)), at = row?.at;
+  // Expiry is a change too: notify readers when the marker ages out, even if nothing else renders.
+  useEffect(() => {
+    if (at === undefined) return;
+    const timer = setTimeout(() => listeners.forEach((listener) => listener()), Math.max(0, at + FOLLOW_TTL - Date.now()) + 1);
+    return () => clearTimeout(timer);
+  }, [at]);
   return row && principalId && row.principalId === principalId ? row : undefined;
 }
 

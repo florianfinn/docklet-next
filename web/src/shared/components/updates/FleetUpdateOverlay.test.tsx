@@ -16,7 +16,7 @@ import { registerIdentityLifetime } from "@/data/identity-lifetime";
 import type { FleetStatus } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
 import { FleetUpdateOverlay } from "./FleetUpdateOverlay";
-import { followFleet } from "./fleet-follow";
+import { FOLLOW_TTL, followFleet } from "./fleet-follow";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); followFleet(undefined); vi.useRealTimers(); });
@@ -100,6 +100,25 @@ it("a cached status from before following, with its refresh paused, does not end
   follow(); await act(async () => {});
   expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}").fleetId).toBe("fleet");
   expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 5000 }) !== null).toBe(true);
+});
+it("a slow read is not cancelled by the next poll, so the plan it reports appears", async () => {
+  follow(); let reads = 0;
+  mount(() => ++reads === 1 ? Promise.resolve({ active: false, agents: [] } as FleetStatus) : new Promise<FleetStatus>((resolve) => setTimeout(() => resolve(running), 4000)));
+  expect(await screen.findByText(t.agentsUnreportedHelp) !== null).toBe(true);
+  expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 12_000 }) !== null).toBe(true);
+}, 20_000);
+it("a failed read after an answer keeps saying the hub does not report the run", async () => {
+  follow(); let reads = 0;
+  mount(async () => { if (++reads === 1) return { active: false, agents: [] } as FleetStatus; throw new Error("offline"); });
+  expect(await screen.findByText(t.agentsUnreportedHelp) !== null).toBe(true);
+  await waitFor(() => expect(reads).toBeGreaterThan(1), { timeout: 5000 }); await act(async () => {});
+  expect([screen.queryByText(t.agentsUnreportedHelp) !== null, screen.queryByText(t.agentsLoadingHelp) !== null]).toEqual([true, false]);
+}, 10_000);
+it("closes when the marker expires, even without another render", async () => {
+  sessionStorage.setItem("docklet.fleet-follow", JSON.stringify({ fleetId: "fleet", principalId: "operator", at: Date.now() - FOLLOW_TTL + 600 }));
+  mount(async () => ({ active: false, agents: [] }) as FleetStatus);
+  expect(await screen.findByRole("dialog") !== null).toBe(true);
+  await waitFor(() => expect(screen.queryByRole("dialog") !== null).toBe(false), { timeout: 2000 });
 });
 it("returns focus to the main content when the previous element was disabled meanwhile", async () => {
   follow(); mount(running, "de", <><div id="main-content" tabIndex={-1}>Inhalt</div><button type="button">Vorher</button></>);
