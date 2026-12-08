@@ -262,7 +262,7 @@ type ServiceUpdateInfo struct {
 	// drift from a variable-based definition Docklet cannot resolve (#816); sorted, at most 4.
 	RunningImageRefs []string `json:"runningImageRefs,omitempty" maxItems:"4"`
 	// RunningImageRefsTruncated reports more than 4 distinct running references.
-	RunningImageRefsTruncated bool `json:"runningImageRefsTruncated,omitempty"`
+	RunningImageRefsTruncated bool `json:"runningImageRefsTruncated,omitzero"`
 }
 
 // ImageDriftAcceptance confirms deploying the definition image over the running references
