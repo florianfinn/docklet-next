@@ -22,14 +22,17 @@ export function WorkloadStatusCard({ status }: { status: ReturnType<typeof workl
   const t = useTranslations("security.status");
   return <section className="min-w-0 rounded-xl border p-4">
     <h3 className="mb-3 text-sm font-medium">{t("title")}</h3>
-    <p className="text-lg font-semibold">{t("headline", { count: status.segments.urgent, total: status.total })}</p>
-    <div aria-hidden className="my-4 flex h-2.5 overflow-hidden rounded-full bg-muted">
-      {STATUS_TIERS.map((tier) => <span key={tier} style={{ background: COLORS[tier], width: `${status.total ? status.segments[tier] / status.total * 100 : 0}%` }} />)}
-    </div>
-    <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
-      {STATUS_TIERS.map((tier) => <li key={tier} className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full" style={{ background: COLORS[tier] }} />{t(`segments.${tier}`, { count: status.segments[tier] })}</li>)}
-    </ul>
+    {status.total ? <>
+      <p className="text-lg font-semibold">{t("headline", { count: status.segments.urgent, total: status.total })}</p>
+      <div aria-hidden className="my-4 flex h-2.5 overflow-hidden rounded-full bg-muted">
+        {STATUS_TIERS.map((tier) => <span key={tier} style={{ background: COLORS[tier], width: `${status.segments[tier] / status.total * 100}%` }} />)}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+        {STATUS_TIERS.map((tier) => <li key={tier} className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full" style={{ background: COLORS[tier] }} />{t(`segments.${tier}`, { count: status.segments[tier] })}</li>)}
+      </ul>
+    </> : <p data-slot="no-running-workloads" className="text-sm text-muted-foreground">{t("noRunning")}</p>}
     {status.partlyScanned > 0 && <p className="mt-3 text-xs text-muted-foreground">{t("partly", { count: status.partlyScanned })}</p>}
+    {status.unscanned > 0 && <p data-slot="unscanned-workloads" className="mt-3 text-xs text-muted-foreground">{t("unscanned", { count: status.unscanned })}</p>}
   </section>;
 }
 

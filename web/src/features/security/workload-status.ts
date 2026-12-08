@@ -70,5 +70,7 @@ export function workloadStatus(images: readonly ScannedImage[], findings: readon
       || (hosts.get(a.workload.hostId)?.name ?? a.workload.hostId).localeCompare(hosts.get(b.workload.hostId)?.name ?? b.workload.hostId)
       || a.workload.name.localeCompare(b.workload.name) || a.workload.id.localeCompare(b.workload.id);
   });
-  return { total: workloads.length, segments, partlyScanned: workloads.filter((r) => r.partlyScanned).length, ranked };
+  // Running workloads without any completed scan stay out of N but are named, never read as "no fix needed".
+  const unscanned = [...rows.values()].filter((r) => !r.scanned).length;
+  return { total: workloads.length, segments, partlyScanned: workloads.filter((r) => r.partlyScanned).length, unscanned, ranked };
 }

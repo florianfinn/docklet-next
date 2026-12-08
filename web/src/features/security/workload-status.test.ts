@@ -29,7 +29,7 @@ describe("running workload status", () => {
     expect(result.segments).toEqual({ urgent: 0, high: 0, medium: 0, none: 1 });
   });
   it.each(["pending", "scanning", "failed", "completed"] as const)("uses completed scan timestamp during %s and marks coverage gaps", (status) => {
-    expect(workloadStatus([image("image", [w()], { status, scannedAt: "" })], [finding()]).total).toBe(0);
+    expect(workloadStatus([image("image", [w()], { status, scannedAt: "" })], [finding()])).toMatchObject({ total: 0, unscanned: 1 });
     const result = workloadStatus([image("image", [w()], { status }), image("other", [w()], { status, scannedAt: "" })], [finding()]);
     expect(result).toMatchObject({ total: 1, partlyScanned: 1, segments: { urgent: 1 } });
     expect(result.ranked[0]?.partlyScanned).toBe(true);

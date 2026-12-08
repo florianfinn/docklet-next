@@ -125,6 +125,8 @@ export const deSecurity: typeof enSecurity = {
     headline: "{count} von {total, plural, one {# laufenden Workload} other {# laufenden Workloads}} {count, plural, one {braucht ein Update} other {brauchen ein Update}} mit Fix für kritische oder ausgenutzte Schwachstellen",
     segments: { urgent: "{count} dringend", high: "{count} hoch", medium: "{count} mittel", none: "{count} ohne Fix-Bedarf" },
     partly: "{count, plural, one {# Workload ist teilweise gescannt} other {# Workloads sind teilweise gescannt}}; nur abgeschlossene Scans zählen.",
+    unscanned: "{count, plural, one {# laufender Workload ist} other {# laufende Workloads sind}} noch nicht gescannt; nur abgeschlossene Scans zählen.",
+    noRunning: "Noch kein laufender Workload hat einen abgeschlossenen Scan.",
     partlyRow: "Teilweise gescannt", fixFirst: "Zuerst erledigen", empty: "Keine behebbaren kritischen, ausgenutzten, hohen oder mittleren Befunde in den gescannten laufenden Workloads.",
     badges: { exploited: "Bekannt ausgenutzt", critical: "Kritisch", high: "Hoch", medium: "Mittel", none: "Ohne Fix-Bedarf" },
     counts: "{urgent} dringend · {high} hoch · {medium} mittel mit Fix",

@@ -6,6 +6,7 @@
 
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { setAppLocale } from "@/app/i18n/locale-store";
@@ -114,7 +115,7 @@ it("keeps pending checks single, settles errors and suppresses late identity fee
 it("shows five ranked entries, expands inline and explains partial coverage", async () => {
   setAppLocale("en-US");
   const ranked: WorkloadStatus[] = Array.from({ length: 7 }, (_, i) => ({ workload: { ...workload("stack"), id: `direct~app${i}`, name: `App ${i}` }, tier: "urgent", counts: { urgent: 1, high: 0, medium: 0 }, exploited: i === 0, partlyScanned: i === 0 }));
-  renderWithApp(<><WorkloadStatusCard status={{ total: 8, segments: { urgent: 7, high: 0, medium: 0, none: 1 }, partlyScanned: 1, ranked }} /><FixFirst ranked={ranked} stacks={[]} hosts={new Map()} /></>);
+  renderWithApp(<><WorkloadStatusCard status={{ total: 8, segments: { urgent: 7, high: 0, medium: 0, none: 1 }, partlyScanned: 1, unscanned: 0, ranked }} /><FixFirst ranked={ranked} stacks={[]} hosts={new Map()} /></>);
   expect(screen.getAllByRole("link", { name: /Open stack/ })).toHaveLength(5);
   expect(screen.getByText(/1 workload is partly scanned/) !== null).toBe(true);
   expect(screen.getByText(/7 of 8 running workloads/) !== null).toBe(true);
@@ -122,4 +123,28 @@ it("shows five ranked entries, expands inline and explains partial coverage", as
   expect(screen.getAllByRole("link", { name: /Open stack/ })).toHaveLength(7);
   await userEvent.click(screen.getByRole("button", { name: "Show less" }));
   expect(screen.getAllByRole("link", { name: /Open stack/ })).toHaveLength(5);
+});
+
+it("disables a stack check while a stack action runs (AUTO-1)", async () => {
+  const f = updateFixture(), w = workload("stack"), data = await inventory(w);
+  setAppLocale("en-US");
+  let setBusy!: (busy: boolean) => void;
+  function Harness() {
+    const [busy, set] = useState(false);
+    setBusy = set;
+    return <FixFirstActions workload={w} stacks={[{ ...data.stacks[0]!, busyActionId: busy ? "action-1" : undefined }]} containers={data.containers} />;
+  }
+  renderWithApp(<Harness />, f.adapter);
+  const button = () => screen.getByRole("button", { name: "Check for updates" }) as HTMLButtonElement;
+  await waitFor(() => expect(button().disabled).toBe(false));
+  act(() => setBusy(true));
+  await waitFor(() => expect(button().disabled).toBe(true));
+});
+
+it("names running workloads without a completed scan and has a plain empty state (AUTO-1)", () => {
+  setAppLocale("en-US");
+  renderWithApp(<WorkloadStatusCard status={{ total: 0, segments: { urgent: 0, high: 0, medium: 0, none: 0 }, partlyScanned: 0, unscanned: 2, ranked: [] }} />);
+  expect(screen.getByText("No running workload has a completed scan yet.") !== null).toBe(true);
+  expect(screen.queryByText(/0 of 0/) === null).toBe(true);
+  expect(document.querySelector('[data-slot="unscanned-workloads"]')?.textContent).toBe("2 running workloads are not scanned yet; only completed scans are counted.");
 });

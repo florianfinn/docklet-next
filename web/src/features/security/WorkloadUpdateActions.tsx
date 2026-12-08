@@ -31,7 +31,7 @@ export function FixFirstActions({ workload: w, stacks, containers = NO_CONTAINER
     <div className="flex flex-wrap gap-2">
       {known ? <Button asChild size="sm"><Link to={`${workloadPath(w)}${w.kind === "stack" ? "?tab=overview" : ""}`}>{t("openUpdate")}</Link></Button>
         : foreign ? <Button asChild size="sm" variant="outline"><Link to={workloadPath(w)}>{t("openContainer")}</Link></Button>
-        : <CheckUpdatesButton container={w.kind === "container"} owner={w.id} disabled={stale || !cap.available || (w.kind === "stack" ? !adapter.checkStackUpdates : !adapter.checkContainerUpdate)} title={stale ? t("updateUnknown") : cap.reason} check={async () => w.kind === "stack" ? (await adapter.checkStackUpdates!(w.id)) ?? { hasUpdate: false } : adapter.checkContainerUpdate!(w.id)} />}
+        : <CheckUpdatesButton container={w.kind === "container"} owner={w.id} disabled={stale || !!stack?.busyActionId || !cap.available || (w.kind === "stack" ? !adapter.checkStackUpdates : !adapter.checkContainerUpdate)} title={stale ? t("updateUnknown") : cap.reason} check={async () => w.kind === "stack" ? (await adapter.checkStackUpdates!(w.id)) ?? { hasUpdate: false } : adapter.checkContainerUpdate!(w.id)} />}
       {showFindings && <Button asChild variant="outline" size="sm"><Link to={findingScopeHref(workloadScopeOf(w))}>{t("findings")}</Link></Button>}
     </div>
     {showForeign && foreign && !known && <p className="text-xs text-muted-foreground">{workloadText("foreign")}</p>}

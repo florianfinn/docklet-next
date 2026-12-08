@@ -82,7 +82,7 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
   if (allImages.length && !images.length) return <p role="status">{t(allImages.some((i) => i.unavailable) ? "scanUnavailable" : "notScanned")}</p>;
   return (
     <div className="flex flex-col gap-6">
-      <section className="grid items-center gap-8 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+      <section className="grid items-start gap-8 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
         <div className="min-w-0"><WorkloadStatusCard status={status} /><FixFirst ranked={status.ranked} stacks={stacks} containers={containers} hosts={hosts} /></div>
         <div className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between">

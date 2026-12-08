@@ -124,6 +124,8 @@ export const enSecurity = {
     headline: "{count} of {total, plural, one {# running workload} other {# running workloads}} {count, plural, one {needs an update} other {need an update}} with a fix for critical or exploited vulnerabilities",
     segments: { urgent: "{count} urgent", high: "{count} high", medium: "{count} medium", none: "{count} no fix needed" },
     partly: "{count, plural, one {# workload is partly scanned} other {# workloads are partly scanned}}; only completed scans are counted.",
+    unscanned: "{count, plural, one {# running workload is} other {# running workloads are}} not scanned yet; only completed scans are counted.",
+    noRunning: "No running workload has a completed scan yet.",
     partlyRow: "Partly scanned", fixFirst: "Fix first", empty: "No actionable critical, exploited, high or medium findings in the scanned running workloads.",
     badges: { exploited: "Known exploited", critical: "Critical", high: "High", medium: "Medium", none: "No fix needed" },
     counts: "{urgent} urgent · {high} high · {medium} medium with a fix",
