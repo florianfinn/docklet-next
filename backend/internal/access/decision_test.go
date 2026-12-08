@@ -30,7 +30,7 @@ func TestAssignmentAndLevelOrder(t *testing.T) {
 	for _, body := range []string{`{}`, `null`, ``} {
 		require.Equal(t, Allow, Decide(ctx, p, "deploy-project", "0", Params{ProjectID: "project-uuid", Body: []byte(body)}))
 	}
-	for _, body := range []string{`{"pullPolicy":"missing"}`, `{"forceRecreate":false}`, `{"removeOrphans":false}`, `{"recreateVolumes":false}`} {
+	for _, body := range []string{`{"imageDriftAccepted":[]}`, `{"pullPolicy":"missing"}`, `{"forceRecreate":false}`, `{"removeOrphans":false}`, `{"recreateVolumes":false}`} {
 		require.Equal(t, FullRequired, Decide(ctx, p, "deploy-project", "0", Params{ProjectID: "project-uuid", Body: []byte(body)}))
 		require.Equal(t, Allow, Decide(ctx, testPrincipal("full"), "deploy-project", "0", Params{ProjectID: "project-uuid", Body: []byte(body)}))
 	}

@@ -80,7 +80,7 @@ func recoveryCodeValid(result dto.LifecycleResult) bool {
 	case "restore-failed":
 		return true
 	case "unavailable":
-		return slices.Contains([]string{"compose.env-attribution-unavailable", "restore.unavailable", "restore.files-changed", "restore.shared-reference", "image.busy", "container.auto-remove"}, recovery.Code)
+		return slices.Contains([]string{"compose.env-attribution-unavailable", "compose.image-drift", "restore.unavailable", "restore.files-changed", "restore.shared-reference", "image.busy", "container.auto-remove"}, recovery.Code)
 	}
 	return false
 }

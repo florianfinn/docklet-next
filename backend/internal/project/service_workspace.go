@@ -459,6 +459,13 @@ func (s *ProjectService) applyProjectRename(ctx context.Context, proj *Project, 
 
 // UpdateProjectServiceImages persists selected service image tags before recreating them.
 func (s *ProjectService) UpdateProjectServiceImages(ctx context.Context, projectID string, changes map[string]updatertypes.ServiceImageChange, user usertypes.Actor) error {
+	selected := make([]string, 0, len(changes))
+	for name := range changes {
+		selected = append(selected, name)
+	}
+	if err := s.requireImageDriftAccepted(ctx, projectID, selected, nil); err != nil {
+		return err
+	}
 	services, err := s.SaveProjectServiceImages(ctx, projectID, changes)
 	if err != nil {
 		return err

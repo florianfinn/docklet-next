@@ -297,9 +297,26 @@ func runtimeCanonicalizeSemanticInternal(command RuntimeCommand) (runtimeCanonic
 			options.PullPolicy = "missing"
 		}
 		switch options.PullPolicy {
-		case "", "missing", "always", "never":
+		case "", "missing", "always", "never", "build":
 		default:
 			return invalid()
+		}
+		if len(options.ImageDriftAccepted) > 32 {
+			return invalid()
+		}
+		options.ImageDriftAccepted = slices.Clone(options.ImageDriftAccepted)
+		seen := map[string]bool{}
+		for i, entry := range options.ImageDriftAccepted {
+			if !runtimeTextInternal(entry.Service, 128) || seen[entry.Service] || len(entry.RunningImageRefs) < 1 || len(entry.RunningImageRefs) > 4 {
+				return invalid()
+			}
+			seen[entry.Service] = true
+			for _, ref := range entry.RunningImageRefs {
+				if !runtimeTextInternal(ref, 4096) {
+					return invalid()
+				}
+			}
+			options.ImageDriftAccepted[i].RunningImageRefs = slices.Clone(entry.RunningImageRefs)
 		}
 		command.Options = RuntimeOptions{Deploy: &options}
 	case RuntimeRestartProject:

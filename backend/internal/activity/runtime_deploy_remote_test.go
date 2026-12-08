@@ -36,7 +36,7 @@ type deployEvidenceProjects struct {
 	point, code string
 }
 
-func (p *deployEvidenceProjects) PrepareDeployPoint(ctx context.Context, id, run, registration string) (context.Context, error) {
+func (p *deployEvidenceProjects) PrepareDeployPointWithOptions(ctx context.Context, id, run, registration string, _ *projectDTO.DeployOptions) (context.Context, error) {
 	row := life.Run{ID: run, PointID: p.point}
 	if p.code != "" {
 		row.PointCode = &p.code

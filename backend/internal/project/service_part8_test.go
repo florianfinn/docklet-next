@@ -658,7 +658,8 @@ func TestUpdateProjectServiceImagesPersistsBeforeDeploymentAndRetries(t *testing
 	require.NoError(t, db.Create(proj).Error)
 	deploymentError := errors.New("deployment failed after source persistence")
 	coordinator := &serviceImageCoordinator{err: deploymentError}
-	service := &ProjectService{db: db, settingsService: settingsService, eventService: event.NewEventService(db, nil, nil), composeCoordinator: coordinator}
+	daemon := &docker.DockerClientService{Client: newTestDockerClient(t, newProjectRuntimeDockerServer(t, nil))}
+	service := &ProjectService{db: db, settingsService: settingsService, eventService: event.NewEventService(db, nil, nil), dockerService: daemon, composeCoordinator: coordinator}
 	service.initChildren(nil, nil)
 	changes := map[string]updatertypes.ServiceImageChange{"app": {ExpectedRef: "app:1.2.0", TargetRef: "app:1.3.0"}}
 	for range 2 {

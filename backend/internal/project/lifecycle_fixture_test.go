@@ -7,6 +7,7 @@
 package project
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -58,6 +59,7 @@ const lifecycleOriginal = "# operator comment\nservices:\n  app:\n    image: reg
 type lifecycleWorkload struct {
 	ID, Service, Project, Reference, ImageID, ConfigHash string
 	Running, OneOff                                      bool
+	SummaryImage                                         string
 }
 type lifecycleFixture struct {
 	// pullTrailer, when set, is the daemon's final pull status ("Downloaded newer image", "Image is up to date").
@@ -81,6 +83,7 @@ type lifecycleFixture struct {
 	onPull                    func()
 	onList                    func()
 	onInspect                 func(string)
+	containerInspectFails     bool
 	onTag                     func(string) error
 	normalDeploy              bool
 	containerd                bool
@@ -204,10 +207,14 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 			if c.Running {
 				state = "running"
 			}
-			rows = append(rows, map[string]any{"Id": c.ID, "Image": c.Reference, "ImageID": c.ImageID, "State": state, "Labels": c.labels()})
+			rows = append(rows, map[string]any{"Id": c.ID, "Image": cmp.Or(c.SummaryImage, c.Reference), "ImageID": c.ImageID, "State": state, "Labels": c.labels()})
 		}
 		_ = json.NewEncoder(w).Encode(rows)
 	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/json"):
+		if f.containerInspectFails {
+			http.Error(w, "synthetic inspect failure", 500)
+			return
+		}
 		id := strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/json")
 		for _, c := range f.workloads {
 			if c.ID == id {

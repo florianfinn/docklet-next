@@ -112,7 +112,7 @@ export function mapStack(row: ProjectRow, hostId: string, containers: ContainerI
     if (!runtime.image && !runtime.containerId) return { ...common, image: { repository: "", tag: "" }, buildOnly: true as const, update: { state: "local" as const, current: { repository: "", tag: "" } } };
     const image = { ...imageVersion(runtime.image), ...(container?.image.deployed ? { deployed: container.image.deployed } : {}) };
     return { ...common, image,
-      update: { ...mapUpdateInfo(row.updateInfo?.serviceUpdates?.[runtime.name] ? (sameImageReference(row.updateInfo.serviceUpdates[runtime.name]!.imageRef, runtime.image) ? row.updateInfo.serviceUpdates[runtime.name]?.updateInfo : undefined) : imageReferenceValue(row.updateInfo?.updateInfoByRef, runtime.image), image, runtime.image, inventory.stale), incomplete } };
+      update: { ...mapUpdateInfo(row.updateInfo?.serviceUpdates?.[runtime.name] ? (sameImageReference(row.updateInfo.serviceUpdates[runtime.name]!.imageRef, runtime.image) ? row.updateInfo.serviceUpdates[runtime.name]?.updateInfo : undefined) : imageReferenceValue(row.updateInfo?.updateInfoByRef, runtime.image), image, runtime.image, inventory.stale), incomplete, ...(row.updateInfo?.serviceUpdates?.[runtime.name]?.runningImageRefs?.length ? { runningImageRefs: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefs ?? undefined, runningImageRefsTruncated: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsTruncated, definitionImage: row.updateInfo.serviceUpdates[runtime.name]!.imageRef } : {}) } };
   });
   const url = stackAddress(row.urls);
   // Without deploy history the newest container creation of the services is the last deploy.

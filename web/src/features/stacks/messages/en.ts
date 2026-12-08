@@ -1,6 +1,7 @@
 // American English texts of the stacks feature: overview, stack page, logs and deployments.
 
 export const enStacks = {
+ imageDrift: {"truncated": "More than four running image references were found. This deployment cannot be confirmed from the truncated list. Use the remedy below.", "title": "Runs a different image", "remedy": "The image variable comes from outside the project. Make it visible to Docklet with a .env beside the Compose file (a symlink is allowed). Or choose Shut down to remove the containers, then deploy the definition image.", "confirm": "Deploy with definition images", "running": "Running images", "definition": "Definition image"},
   hostCheck: {
     partial: "Some targets could not be checked.", partialCount: "{count, plural, one {# target} other {# targets}} could not be checked.", openRun: "Open run",
     check: "Check for updates", all: "Check all hosts for updates", checking: "Checking…",
