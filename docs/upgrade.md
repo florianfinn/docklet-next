@@ -384,6 +384,41 @@ The web app manifest and icons are static bundle files served without a
 session. Serve the hub over HTTPS to install it as an app; browsers may also
 offer installation on a local loopback address.
 
+Upgrading to 1.15.0: 1.15.0 adds no migration and no environment variable
+since 1.14.0, so hub and agent databases already on 1.14.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.14.0, the conservative path is to restore those copies with the 1.14.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract stays 30 and the minimum stays 18. The
+release default tools helper stays `docklet-tools` 0.3.0.
+
+"Update everything" is now called "Update hub and agents" and sits under
+**Docklet version** in Hub settings › Updates. Its start request takes an
+optional `requestId`, which the run status echoes. The new administrator-only
+route `GET /system/upgrade/all/preview` lists, on a current hub, the enabled
+and compatible agents whose readable version is below the target, the agents
+that qualify the hub to start a combined update; the web offers the action on
+a current hub only when one of them also reports an available update of its
+own. Both are hub-side API additions; a web bundle of 1.15.0 needs a 1.15.0
+hub.
+
+Update the hub first, then update every agent to 1.15.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). On the host that runs a stack update, a
+verified update now clears a service's stored update check when that check's
+candidate is the image the update installed, matched by the image's
+store-native key. A check for a newer candidate, a legacy check without
+platform, or a check that ran during the update can still show an update
+(#803). Agents with contract 18 to 30 and their expected schema fingerprint
+keep working; until they run 1.15.0, a stack updated on their host can keep
+showing its installed update until a later successful update check of that
+stack. The other changes are hub-side: the grouped update policies, the update
+confirmation and agent progress view, the install-app control in
+Settings › Appearance, and the chart and scan history fixes.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
