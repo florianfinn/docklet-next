@@ -575,6 +575,9 @@ func (s *ProjectService) UpdateProjectServices(ctx context.Context, projectID st
 	if err := requireRecordedAttribution(ctx); err != nil {
 		return err
 	}
+	if err := s.requireImageDriftAccepted(ctx, projectID, servicesToUpdate, nil); err != nil {
+		return err
+	}
 	proj, err := s.getMutableProject(ctx, projectID)
 	if err != nil {
 		return err

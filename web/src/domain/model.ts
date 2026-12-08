@@ -128,7 +128,7 @@ export type RebuildCompose = NonNullable<RebuildAdvice["compose"]>;
 
 export type UpdateLevel = "major" | "minor" | "patch";
 
-export type UpdateInfo = { code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
+export type UpdateInfo = { runningImageRefs?: string[]; runningImageRefsTruncated?: boolean; definitionImage?: string; code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
   | { state: "current"; current: ImageVersion; checkedAt: string; registry: string }
   | {
       state: "version";

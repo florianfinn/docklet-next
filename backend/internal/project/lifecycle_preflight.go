@@ -116,6 +116,11 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	if request.ExpectedRevision == "" || request.ExpectedRevision != current.SavedRevision {
 		return nil, lifecycleFailure("update.target-changed")
 	}
+	if request.PointID == "" && len(services) > 0 {
+		if err := s.requireImageDriftAccepted(ctx, id, services, nil); err != nil {
+			return nil, err
+		}
+	}
 	intent := &dto.LifecycleIntent{Request: request, TargetIdentity: current.TargetIdentity, SavedRevision: current.SavedRevision, ObservedRevision: lifecycleObserved(current), Selections: []dto.ImageSelection{}}
 	if request.PointID != "" {
 		point, saved, err := s.lifecycleStore().Point(ctx, request.PointID)
@@ -174,6 +179,21 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	if err != nil || checked == nil {
 		return nil, lifecycleFailure("update.check-unavailable")
 	}
+	// A whole-stack update recreates only services with an applicable candidate.
+	// Explicit selections were checked before the baseline read above.
+	if len(services) == 0 {
+		scope := []string{}
+		for name, row := range checked.ServiceUpdates {
+			if row.UpdateInfo != nil && (row.UpdateInfo.HasUpdate || request.ExpectedManifest != "") {
+				scope = append(scope, name)
+			}
+		}
+		if len(scope) > 0 {
+			if err := s.requireImageDriftAccepted(ctx, id, scope, nil); err != nil {
+				return nil, err
+			}
+		}
+	}
 	skipped := false
 	for _, key := range slices.Sorted(maps.Keys(current.Model.Services)) {
 		if !lifecycleServiceSelected(services, key) {
@@ -181,6 +201,9 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		}
 		img := current.Services[key]
 		row, ok := checked.ServiceUpdates[key]
+		if len(services) == 0 && len(row.RunningImageRefs) > 0 {
+			continue
+		}
 		if !ok || row.UpdateInfo == nil {
 			return nil, lifecycleFailure("update.check-unavailable")
 		}

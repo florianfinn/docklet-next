@@ -7,7 +7,10 @@
 package updater
 
 import (
+	"context"
+	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	a "github.com/florianfinn/docklet-next/types/activity"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	st "github.com/florianfinn/docklet-next/types/scheduler"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/stretchr/testify/require"
@@ -23,6 +26,7 @@ func TestPolicyRecoveryMapping(t *testing.T) {
 		want                    st.RunStatus
 		missing, unknown        bool
 	}{
+		{name: "image-drift", status: a.StatusFailed, outcome: "not-needed", code: "compose.image-drift", wantCode: "compose.image-drift", want: st.Failed},
 		{name: "success", status: a.StatusSuccess, want: st.Succeeded},
 		{name: "restored", status: a.StatusFailed, outcome: "restored", code: "update.unstable", wantCode: "update.auto-restored", want: st.Failed},
 		{name: "restore-failed", status: a.StatusFailed, outcome: "restore-failed", code: "update.unstable", wantCode: "update.auto-restore-failed", want: st.Failed},
@@ -53,4 +57,18 @@ func TestPolicyRecoveryMapping(t *testing.T) {
 			require.Equal(t, tc.wantCode, got.Code)
 		})
 	}
+}
+
+func TestImageDriftScheduledPreflightOutcome(t *testing.T) {
+	f := newPolicyFixture(t)
+	f.save(t, "example-stack", "scheduled")
+	f.p.ports.admit = func(context.Context, string, string, string, dto.LifecycleRequest, dto.PolicyBinding) (activity.RuntimeAdmissionResult, error) {
+		return activity.RuntimeAdmissionResult{}, imageDTO.Failure("compose.image-drift", 409)
+	}
+	out := f.run(t, "auto-update", st.Run{})
+	require.Len(t, out.Targets, 1)
+	require.Equal(t, "compose.image-drift", out.Targets[0].Code)
+	require.NoError(t, out.ValidateReasons())
+	require.Zero(t, f.admissions)
+	require.Empty(t, f.receipts)
 }

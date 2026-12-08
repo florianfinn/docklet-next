@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions.
 
+import { useTranslations } from "use-intl";
 import { useQuery } from "@tanstack/react-query";
 import { useAdapter } from "@/data/use-adapter";
 import { useHosts, useStack } from "@/data/queries";
@@ -37,10 +38,11 @@ export function useStackEligibility(stackId: string, enabled = true) {
 }
 export function StackBindingNotice({ stackId, enabled = true }: { stackId: string; enabled?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);
+  const stack=useStack(stackId), driftText=useTranslations("stacks.imageDrift");
   // Old agents, unknown versions and failed reads predict nothing; a real refusal explains itself.
   if (!enabled) return null;
   // Every current binding is explained, also for a service the update leaves out (#594).
-  return <>{eligibility.bindings.map((binding, index) => <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
+  return <>{eligibility.bindings.map((binding, index) => stack.data?.services.some(s=>s.name===binding.service && s.update.runningImageRefs?.length) ? <p key={binding.service}>{binding.service}: {driftText("title")}</p> : <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
 }
 
 /** Why an update of the selection ("*" = whole stack, else one service) is not

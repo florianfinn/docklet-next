@@ -651,6 +651,13 @@ func (s *ProjectService) enrichProjectUpdateInfo(ctx context.Context, resp *proj
 	} else {
 		resp.UpdateInfo = runtimeUpdateSummary(imageRefs, updateInfoByRef, resp.RuntimeServices, scoped)
 	}
+	if s.db != nil {
+		if p, err := s.GetProjectFromDatabaseByID(ctx, resp.ID); err == nil && p != nil {
+			if model, _, err := s.loadComposeProjectForProject(ctx, p, nil); err == nil {
+				s.attachImageDrift(ctx, p, model, &resp.UpdateInfo)
+			}
+		}
+	}
 	single := []projecttypes.Details{*resp}
 	s.attachRebuildAdviceInternal(ctx, single)
 	resp.UpdateInfo = single[0].UpdateInfo
@@ -743,6 +750,14 @@ func (s *ProjectService) enrichProjectsWithUpdateInfo(
 					scoped,
 				),
 			)
+			for j := range projectsList {
+				if projectsList[j].ID == details[i].ID {
+					if model, err := s.getCachedComposeProject(ctx, &projectsList[j], env); err == nil {
+						s.attachImageDrift(ctx, &projectsList[j], model, &details[i].UpdateInfo)
+					}
+					break
+				}
+			}
 			continue
 		}
 		refs := imageRefsByProjectID[details[i].ID]

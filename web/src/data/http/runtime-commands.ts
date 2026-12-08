@@ -205,7 +205,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     }, 2_000);
   }
   function admit(kind: "stack" | "container", target: string, command: StackCommand | ContainerCommand | "update" | "restore" | "recreate", lifecycle?: LifecycleInput, recreate?: { edit: RecreateInput; key?: string }, service?: Pick<components["schemas"]["ActivityRuntimeOptions"], "restartServices">, verified?: { expectedManifest?: string; autoRestore?: boolean }, acknowledgedUncertainty = "", frozenSuffix?: string, deployOptions?: StackDeployOptions): Promise<RuntimeAdmission> {
-    if (deployOptions && (kind !== "stack" || command !== "start" || deployOptions.pullPolicy !== "never")) return Promise.reject(runtimeError("runtime.invalid-command"));
+    if (deployOptions !== undefined && (kind !== "stack" || !["start", "redeploy"].includes(command) || !validStackDeployOptions(deployOptions))) return Promise.reject(runtimeError("runtime.invalid-command"));
     let host: string, raw: string;
     try { [host, raw] = splitInventoryId(target); } catch { return Promise.reject(runtimeError("runtime.invalid-target")); }
     const imageOperation = kind === "stack" && (command === "update" || command === "restore");
@@ -383,4 +383,12 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
       runs.clear(); pending.clear(); ambiguous.clear(); recreateKeys.clear(); reads.clear(); attempts.clear(); sequences.clear(); if (!retainOwners) detailOwners.clear(); explicitFollows.clear();
     },
   };
+}
+
+export function validStackDeployOptions(value: StackDeployOptions): boolean {
+ if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+ if (Object.keys(value).some(key => !["pullPolicy","imageDriftAccepted"].includes(key))) return false;
+ if (value.pullPolicy !== undefined && !["never","build"].includes(value.pullPolicy)) return false;
+ const rows=value.imageDriftAccepted;
+ return rows === undefined || Array.isArray(rows) && rows.length<=32 && rows.every(row => !!row && typeof row === "object" && !Array.isArray(row) && Object.keys(row).every(key => ["service","runningImageRefs"].includes(key)) && typeof row.service === "string" && row.service.length>=1 && row.service.length<=128 && Array.isArray(row.runningImageRefs) && row.runningImageRefs.length>=1 && row.runningImageRefs.length<=4 && row.runningImageRefs.every(ref => typeof ref === "string" && !!ref));
 }

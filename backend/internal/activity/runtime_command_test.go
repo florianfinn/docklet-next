@@ -683,3 +683,29 @@ func TestRuntimeCommandC1LegacyTextAndUUIDCompatibility(t *testing.T) {
 	}
 	c1InvalidBoth(t, c) // The accepted limit is checked before set compaction.
 }
+
+func TestRuntimeImageDriftAcceptanceBounds(t *testing.T) {
+	for _, size := range []int{0, 1, 32, 33} {
+		command := b1Fixture(t).command()
+		command.Operation = RuntimeDeployProject
+		accepted := make([]projecttypes.ImageDriftAcceptance, size)
+		for i := range accepted {
+			accepted[i] = projecttypes.ImageDriftAcceptance{Service: fmt.Sprintf("service-%d", i), RunningImageRefs: []string{"example.com/app:1"}}
+		}
+		command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "build", ImageDriftAccepted: accepted}
+		got, err := runtimeCanonicalizeInternal(command)
+		if size > 32 {
+			require.Error(t, err)
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, "build", got.command.Options.Deploy.PullPolicy)
+		}
+	}
+	for _, entry := range []projecttypes.ImageDriftAcceptance{{Service: "", RunningImageRefs: []string{"example.com/app:1"}}, {Service: strings.Repeat("a", 129), RunningImageRefs: []string{"example.com/app:1"}}, {Service: "app"}, {Service: "app", RunningImageRefs: []string{"1", "2", "3", "4", "5"}}} {
+		command := b1Fixture(t).command()
+		command.Operation = RuntimeDeployProject
+		command.Options.Deploy = &projecttypes.DeployOptions{ImageDriftAccepted: []projecttypes.ImageDriftAcceptance{entry}}
+		_, err := runtimeCanonicalizeInternal(command)
+		require.Error(t, err)
+	}
+}

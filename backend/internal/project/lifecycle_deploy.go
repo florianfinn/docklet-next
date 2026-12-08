@@ -14,6 +14,7 @@ import (
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -44,13 +45,24 @@ func (s *ProjectService) acquireDeployPointLease(ctx context.Context) (func(), b
 	}
 }
 
-// PrepareDeployPoint refuses only when recorded-input attribution is unavailable,
-// before any lease, point or pin; the returned context carries that listing for
+// PrepareDeployPoint checks input attribution and image drift before any lease,
+// point or pin; the returned context carries the recorded container listing for
 // the deploy. The baseline payload, including workload presence, is historical
 // evidence; current files only check support.
 func (s *ProjectService) PrepareDeployPoint(ctx context.Context, id, run, registration string) (context.Context, error) {
+	return s.PrepareDeployPointWithOptions(ctx, id, run, registration, nil)
+}
+
+func (s *ProjectService) PrepareDeployPointWithOptions(ctx context.Context, id, run, registration string, options *projectDTO.DeployOptions) (context.Context, error) {
 	ctx = s.composeInputContext(ctx)
 	if err := requireRecordedAttribution(ctx); err != nil {
+		return ctx, err
+	}
+	var accepted []projectDTO.ImageDriftAcceptance
+	if options != nil {
+		accepted = options.ImageDriftAccepted
+	}
+	if err := s.requireImageDriftAccepted(ctx, id, nil, accepted); err != nil {
 		return ctx, err
 	}
 	result := dto.LifecycleResult{RunID: run}

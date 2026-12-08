@@ -73,7 +73,7 @@ export class StackCreatedError extends Error {
 
 export type RecreateInput = components["schemas"]["ContainerRecreateRequest"]["edit"];
 
-export interface StackDeployOptions { pullPolicy: "never" }
+export interface StackDeployOptions { pullPolicy?: "never" | "build"; imageDriftAccepted?: { service: string; runningImageRefs: string[] }[] }
 
 export interface RuntimeAdmission { outcome: "started" | "joined"; runId: string }
 export interface RuntimeCommandRequest { kind: "stack" | "container"; id: string; command: StackCommand | ContainerCommand | "update"; input?: import("@/domain/stack-updates").LifecycleInput; deployOptions?: StackDeployOptions }

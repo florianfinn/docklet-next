@@ -249,6 +249,7 @@ export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, advic
  */
 export function StackUpdatePanel({ services, actions = {}, times, gaps }: { services: Pick<Service, "name" | "update">[]; actions?: UpdateActions; times?: UpdateTimes; gaps?: UpdateGaps }) {
   const t = useTranslations("common.updates");
+  const driftText = useTranslations("stacks.imageDrift");
   const copyOf = useUpdateCopy();
   const summary = summarizeUpdates(services);
   const tone = UPDATE_TONE[summary.visual];
@@ -266,6 +267,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
       />
       <ul className="flex flex-col divide-y divide-border/50 px-4 py-1">
         {services.map((s) => {
+          if (s.update.runningImageRefs?.length) return <li key={s.name} className="flex min-w-0 items-center gap-2 py-2.5"><span className="min-w-24 shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate">{driftText("title")}: {s.update.runningImageRefs.join(", ")}</span></li>;
           const copy = copyOf(s.update);
           const v = updateChipVisual(s.update);
           const latest = latestOf(s.update);
@@ -274,7 +276,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
           return (
             <li key={s.name} className="flex items-center gap-2 py-2.5">
               <RowIcon data-tone={rowTone} className="size-3.5 shrink-0 text-(--tone)" aria-hidden />
-              <span className="min-w-0 flex-1 truncate font-medium">{s.name}</span>
+              <span className="min-w-24 shrink-0 font-medium">{s.name}</span>
               {/* On narrow screens the running build truncates first; the arrow and target stay whole. */}
               <span className="flex min-w-0 items-center gap-1.5 font-mono text-[13px] font-semibold whitespace-nowrap" data-slot="update-versions">
                 <span data-slot="update-current" className={cn("min-w-0 truncate rounded-md px-1.5 py-0.5", latest ? "text-muted-foreground" : "bg-muted text-foreground")}>{v === "rebuild" ? <BuildLabel image={s.update.current} stamp={currentStamp(s.update)} other={latestStamp(s.update)} plain /> : s.update.current.version ?? s.update.current.tag}</span>
