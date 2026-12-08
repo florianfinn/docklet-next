@@ -56,6 +56,41 @@ describe("image workloads from the real inventory producer", () => {
     expect(image.consumers.some((c) => c.containerId === "first~hidden" && c.system)).toBe(true);
   });
 
+  it("reach getSecurity through the real HTTP producer for every consumer shape", async () => {
+    const f = securityFixture();
+    const previous = f.fetcher.getMockImplementation()!;
+    // Raw hub shapes: two Docklet projects share the image (one with two replicas), a foreign Compose project,
+    // a standalone container, Docklet's agent, an image used only by hidden system usage and one without consumers.
+    const extend = (path: string, data: unknown[]): unknown[] => {
+      if (path.endsWith("/projects")) return [...data, { ...(data[0] as object), id: "jobs", name: "jobs", path: "/srv/projects/jobs" }];
+      if (path.endsWith("/containers")) {
+        const base = data[0] as ContainerRow;
+        const extra = (id: string, labels: Record<string, string>, origin: ContainerRow["origin"], state = "running") => ({ ...base, id, names: [`/${id}`], labels, origin, state, ports: [], mounts: [] });
+        return [...data, extra("jobs-1", { "com.docker.compose.project": "jobs", "com.docker.compose.service": "worker" }, "compose", "exited"),
+          extra("edge-db", { "com.docker.compose.project": "edge", "com.docker.compose.service": "db" }, "compose"), extra("solo", {}, "standalone"), extra("agent", { "io.docklet.system": "agent" }, "compose")];
+      }
+      if (path.endsWith("/images")) return [...data, { ...(data[1] as object), id: "system-only", repoTags: ["system:1"], usedBy: [{ type: "container", id: "hidden", name: "hidden" }], inUse: true }];
+      return data;
+    };
+    f.fetcher.mockImplementation(async (input, init) => {
+      const response = await previous(input, init), path = new URL(String(input), "https://hub.example.com").pathname;
+      if (!/\/environments\/first\/(projects|containers|images)$/.test(path)) return response;
+      const body = await response.json();
+      body.data = extend(path, body.data);
+      if (body.pagination) body.pagination.totalItems = body.data.length;
+      return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+    });
+    const images = (await f.adapter.getSecurity()).images.filter((i) => i.hostId === "first");
+    const by = (id: string) => images.find((i) => i.id === `first~${id}`);
+    expect(by("sha256:user")?.workloads).toEqual([
+      { kind: "stack", id: "first~project", hostId: "first", name: "app", running: true },
+      { kind: "stack", id: "first~jobs", hostId: "first", name: "jobs", running: false },
+      { kind: "container", id: "first~edge-db", hostId: "first", name: "edge-db", project: "edge", service: "db", running: true },
+      { kind: "container", id: "first~solo", hostId: "first", name: "solo", running: true },
+    ]);
+    expect([by("unused")?.workloads, by("system-only")?.workloads, by("system-only")?.usage]).toEqual([[], [], "stopped"]);
+  });
+
   it("keep the same project and image on two hosts as two workloads", async () => {
     const security = await securityFixture().adapter.getSecurity();
     const shared = security.images.filter((i) => i.id?.endsWith("~sha256:user"));
