@@ -27,6 +27,7 @@ afterEach(() => { setAppLocale("de"); localStorage.clear(); });
 const at = "2026-12-08T03:00:00Z";
 const inventory = { observedAt: at, stale: false } as Parameters<typeof mapImage>[4];
 const project: ProjectRow = { id: "p-app", name: "app", status: "running", isArchived: false, runningCount: 2, serviceCount: 2, path: "/srv/projects/app", createdAt: at, updatedAt: at, tags: [], runtimeServices: [] };
+const second: ProjectRow = { ...project, id: "p-jobs", name: "jobs", runningCount: 0, serviceCount: 1, path: "/srv/projects/jobs" };
 const row = (id: string, labels: Record<string, string>, state = "running", origin: ContainerRow["origin"] = "compose"): ContainerRow => ({
   id, names: [`/${id}`], image: "example:1.0.0", imageId: "sha256:shared", imagePlatform: "unknown", command: "", created: 0, ports: [], labels, state, status: state === "running" ? "Up" : "Exited (0)",
   hostConfig: {}, networkSettings: { networks: {} }, mounts: [], autoUpdateEnabled: false, origin, originSource: "detected",
@@ -34,6 +35,7 @@ const row = (id: string, labels: Record<string, string>, state = "running", orig
 const containers = [
   row("app-web-1", { "com.docker.compose.project": "app", "com.docker.compose.service": "web" }, "exited"),
   row("app-web-2", { "com.docker.compose.project": "app", "com.docker.compose.service": "web" }),
+  row("jobs-worker-1", { "com.docker.compose.project": "jobs", "com.docker.compose.service": "worker" }, "exited"),
   row("edge-db-1", { "com.docker.compose.project": "edge", "com.docker.compose.service": "authentik-postgres" }),
   row("standalone", {}, "running", "standalone"),
   row("agent", { "io.docklet.system": "agent" }),
@@ -43,9 +45,10 @@ const summary = { id: "sha256:shared", repo: "example", tag: "1.0.0", repoTags: 
 
 describe("image workloads from the real inventory producer", () => {
   it("group Docklet stack members, keep other containers one by one with their Compose project, and never link system users", () => {
-    const image = mapImage(summary, "first", containers, [project], inventory);
+    const image = mapImage(summary, "first", containers, [project, second], inventory);
     expect(imageWorkloads(image.consumers)).toEqual([
       { kind: "stack", id: "first~p-app", hostId: "first", name: "app", running: true },
+      { kind: "stack", id: "first~p-jobs", hostId: "first", name: "jobs", running: false },
       { kind: "container", id: "first~edge-db-1", hostId: "first", name: "edge-db-1", project: "edge", service: "authentik-postgres", running: true },
       { kind: "container", id: "first~standalone", hostId: "first", name: "standalone", running: true },
     ]);
