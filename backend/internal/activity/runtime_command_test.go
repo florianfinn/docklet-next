@@ -709,3 +709,30 @@ func TestRuntimeImageDriftAcceptanceBounds(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+// Drift consent is part of the command intent: a consent-only change differs in digest and
+// gate key, entry order does not, and commands without consent keep their earlier digest.
+func TestRuntimeImageDriftConsentInIdentity(t *testing.T) {
+	f := b1Fixture(t)
+	canonical := func(accepted []projecttypes.ImageDriftAcceptance) runtimeCanonicalCommandInternal {
+		command := f.command()
+		command.Operation = RuntimeRedeployProject
+		command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "build", ImageDriftAccepted: accepted}
+		value, err := runtimeCanonicalizeInternal(command)
+		require.NoError(t, err)
+		return value
+	}
+	none := canonical(nil)
+	empty := canonical([]projecttypes.ImageDriftAcceptance{})
+	one := canonical([]projecttypes.ImageDriftAcceptance{{Service: "app", RunningImageRefs: []string{"registry.example.com/app:2"}}})
+	changed := canonical([]projecttypes.ImageDriftAcceptance{{Service: "app", RunningImageRefs: []string{"registry.example.com/app:3"}}})
+	two := canonical([]projecttypes.ImageDriftAcceptance{{Service: "b", RunningImageRefs: []string{"registry.example.com/b:1", "registry.example.com/a:1"}}, {Service: "a", RunningImageRefs: []string{"registry.example.com/a:1"}}})
+	reordered := canonical([]projecttypes.ImageDriftAcceptance{{Service: "a", RunningImageRefs: []string{"registry.example.com/a:1"}}, {Service: "b", RunningImageRefs: []string{"registry.example.com/a:1", "registry.example.com/b:1"}}})
+	require.Equal(t, none.digest, empty.digest)
+	require.Equal(t, runtimeDigestInternal([4]any{"build", false, false, false}), none.optionsDigest, "no consent keeps the earlier encoding")
+	require.NotEqual(t, none.digest, one.digest)
+	require.NotEqual(t, none.gateKey, one.gateKey)
+	require.NotEqual(t, one.digest, changed.digest)
+	require.NotEqual(t, one.gateKey, changed.gateKey)
+	require.Equal(t, two.digest, reordered.digest)
+}

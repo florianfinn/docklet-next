@@ -754,11 +754,6 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 		return err
 	}
 	var deployedEvidence *lifecycle.Snapshot
-	if s.db.Migrator().HasTable(&lifecycle.Baseline{}) {
-		if err := s.lifecycleStore().Invalidate(ctx, projectID); err == nil {
-			projects.HealthWaitSkipFromContext(ctx).ConfirmInvalidated()
-		}
-	}
 	projectFromDb, err := s.getMutableProject(ctx, projectID)
 	switch {
 	case errors.Is(err, common.ErrProjectArchived):
@@ -811,6 +806,15 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 			// Deployment pulls are recorded as system actions; builds retain the requesting actor.
 			operations.Pull = s.deployment.ImageOperations(nil, credentials).Pull
 			return operations, resolveRegistryCredentialsErr
+		},
+		// The baseline stays usable until containers change, so a failed pull or build keeps it.
+		BeforeCreate: func(ctx context.Context) error {
+			if s.db.Migrator().HasTable(&lifecycle.Baseline{}) {
+				if err := s.lifecycleStore().Invalidate(ctx, projectID); err == nil {
+					projects.HealthWaitSkipFromContext(ctx).ConfirmInvalidated()
+				}
+			}
+			return nil
 		},
 		Recover: func(ctx context.Context) {
 			services, servicesErr := s.projectServices(ctx, projectID)
