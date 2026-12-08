@@ -51,7 +51,8 @@ Decisions:
   may merge after acceptance, no release and no deployment.
 - Main thread (posted on #810): counting rules (running members, completed scans, unique
   occurrences, known exploited first); "Open update" never claims a fix; no check for foreign
-  Compose containers; AUTO-1 review follow-ups; AUTO-2 presentation notes to #812.
+  Compose containers; AUTO-1 review follow-ups. The S3/S4 review's presentation notes were left
+  out of the accepted package and filed as #812 (AUTO-2).
 
 ## Results
 
