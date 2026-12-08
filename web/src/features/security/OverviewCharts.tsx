@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { formatDate, formatTime } from "@/domain/format";
-import type { Finding, Host, ScannedImage, ScanRun } from "@/domain/model";
+import type { Host, ScanRun } from "@/domain/model";
 import { useChartTooltipDismiss } from "@/shared/lib/chart-tooltip-dismiss";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -13,55 +13,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 
-import { riskScore, SEVERITIES } from "./severity";
-
-/** Semicircle risk gauge (Arcane security overview). */
-export function RiskGauge({ images, top, onDriver }: { images: ScannedImage[]; top?: Finding; onDriver: (id: string) => void }) {
-  const t = useTranslations("security.risk");
-  const r = riskScore(images);
-  return (
-    <div className="flex flex-col items-center gap-2 text-center">
-      <svg viewBox="0 0 200 118" className="w-full max-w-80" role="img" aria-label={t("label", { score: r.score, band: t(`bands.${r.band}`) })}>
-        <defs>
-          <linearGradient id="gauge-grad" x1="0" x2="1">
-            <stop offset="0%" stopColor="var(--lime)" />
-            <stop offset="50%" stopColor="var(--warning)" />
-            <stop offset="100%" stopColor="var(--destructive)" />
-          </linearGradient>
-        </defs>
-        <path d="M20 104 A80 80 0 0 1 180 104" pathLength={100} fill="none" stroke="var(--muted)" strokeWidth={14} strokeLinecap="round" />
-        <path
-          d="M20 104 A80 80 0 0 1 180 104"
-          pathLength={100}
-          fill="none"
-          stroke="url(#gauge-grad)"
-          strokeWidth={14}
-          strokeLinecap="round"
-          strokeDasharray={`${r.score} 100`}
-          className="transition-[stroke-dasharray] duration-(--dur-slow) ease-(--ease-out)"
-          style={{ filter: `drop-shadow(0 0 calc(8px * var(--glow)) ${r.color})` }}
-        />
-        <text x={100} y={90} textAnchor="middle" className="fill-foreground text-[34px] font-semibold tabular-nums">
-          {r.score}
-        </text>
-        <text x={100} y={111} textAnchor="middle" className="text-[12px] font-medium" fill={r.color}>
-          {t(`bands.${r.band}`)}
-        </text>
-      </svg>
-      <p className="text-xs text-muted-foreground">{t("hint")}</p>
-      {top && (
-        <button type="button" onClick={() => onDriver(top.id)} className="lift rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-          {t("driver", { id: top.id, image: top.image.split("/").pop() ?? top.image })}
-          <span className="block font-mono text-xs">
-            {top.pkg} → {top.fixedIn ?? "–"}
-          </span>
-        </button>
-      )}
-    </div>
-  );
-}
-
-const trendConfig = Object.fromEntries(SEVERITIES.map((s) => [s.key, { label: s.key, color: s.color }])) satisfies ChartConfig;
+import { SEVERITIES } from "./severity";
 
 export function TrendChart({ history, animate, hosts }: { history: ScanRun[]; animate: boolean; hosts?: Map<string, Host> }) {
   const t = useTranslations("security");
@@ -70,7 +22,7 @@ export function TrendChart({ history, animate, hosts }: { history: ScanRun[]; an
   const config = Object.fromEntries(SEVERITIES.map((s) => [s.key, { label: t(`severities.${s.key}`), color: s.color }])) satisfies ChartConfig;
   if (!data.length) return <p className="text-sm text-muted-foreground">{t("historyEmpty")}</p>;
   return (
-    <ChartContainer ref={tooltipRef} config={{ ...trendConfig, ...config }} className="aspect-auto h-44 w-full" aria-label={t("trend.label")}>
+    <ChartContainer ref={tooltipRef} config={config} className="aspect-auto h-44 w-full" aria-label={t("trend.label")}>
       <BarChart data={data} margin={{ left: -20, right: 0, top: 10 }}>
         <CartesianGrid vertical={false} strokeDasharray="3 3" />
         <XAxis

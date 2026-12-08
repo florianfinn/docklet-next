@@ -25,9 +25,11 @@ import { SecurityTable } from "./SecurityTable";
 import { imageCoverage } from "./platform-coverage";
 import { FINDING_GROUPS, IMAGE_GROUPS } from "./security-layout";
 
-import { RiskGauge, ScanTimeline, SevDot, ShareBar, TrendChart } from "./OverviewCharts";
+import { ScanTimeline, SevDot, ShareBar, TrendChart } from "./OverviewCharts";
 import { SEVERITIES, totalOf } from "./severity";
 import { findingIdentity, identityKey, imageScopeOf, type FindingScope, type ResolvedScope } from "./finding-scope";
+import { FixFirst, WorkloadStatusCard } from "./FixFirst";
+import { workloadStatus } from "./workload-status";
 import { WorkloadChip } from "./WorkloadChip";
 import { workloadKey } from "@/domain/security-workloads";
 
@@ -50,7 +52,7 @@ interface Data {
 
 const short = (ref: string) => ref.split("/").pop() ?? ref;
 
-export function OverviewTab({ images: allImages, findings: allFindings, history, hosts, animate, onFocus, onImage }: Data & { animate: boolean; onFocus: (id: string) => void; onImage?: (scope: FindingScope) => void }) {
+export function OverviewTab({ images: allImages, findings: allFindings, history, hosts, stacks, containers, animate, onFocus, onImage }: Data & { containers?: readonly ContainerInfo[]; animate: boolean; onFocus: (id: string) => void; onImage?: (scope: FindingScope) => void }) {
   const t = useTranslations("security");
   const adapter = useAdapter();
   const read = useCapability("getScanSettings");
@@ -65,6 +67,7 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
     }));
     return allFindings.filter((finding) => readable.has(JSON.stringify([finding.hostId, finding.imageId ?? finding.image])));
   }, [images, allFindings]);
+  const status = useMemo(() => workloadStatus(allImages, allFindings, hosts), [allImages, allFindings, hosts]);
   const fixable = findings.filter((f) => f.fixedIn).length;
   const top = useMemo(() => [...findings].sort((a, b) => (b.risk ?? b.cvss) - (a.risk ?? a.cvss)).slice(0, 6), [findings]);
   const totals = SEVERITIES.map((s) => ({ key: s.key, label: t(`severities.${s.key}`), color: s.color, n: images.reduce((n, i) => n + (i.counts[s.key] ?? 0), 0) }));
@@ -80,7 +83,7 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
   return (
     <div className="flex flex-col gap-6">
       <section className="grid items-center gap-8 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-        <RiskGauge images={images} top={top[0]} onDriver={onFocus} />
+        <div className="min-w-0"><WorkloadStatusCard status={status} /><FixFirst ranked={status.ranked} stacks={stacks} containers={containers} hosts={hosts} /></div>
         <div className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between">
             <h3 className="text-sm font-medium">{t("trend.title")}</h3>

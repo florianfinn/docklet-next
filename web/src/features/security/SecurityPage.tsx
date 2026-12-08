@@ -162,7 +162,8 @@ export default function SecurityPage() {
           <TabsContent value="overview">
             <OverviewTab
               {...data}
-              stacks={stacks.data ?? []}
+              stacks={stacks.isError ? [] : stacks.data ?? []}
+              containers={containers.isError ? [] : containers.data}
               hosts={hosts.byId}
               animate={animate}
               onFocus={(id) => {
