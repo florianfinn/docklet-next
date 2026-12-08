@@ -104,6 +104,14 @@ export const deSecurity: typeof enSecurity = {
   },
   separate: "Getrennt von Updates: Ein Update-Hinweis bedeutet keine behobene Lücke, ein Befund keinen verfügbaren Update-Stand.",
   separateLabel: "Hinweis zu Updates",
+  workload: {
+    openStack: "Stack {name} öffnen",
+    openContainer: "Container {name} öffnen",
+    foreign: "nicht von Docklet verwaltet",
+    unused: "Nicht verwendet",
+    untagged: "{repository} (ohne Tag) · {digest}",
+    scope: "Nur Befunde von {name}",
+  },
   imageScope: { label: "Nur {image} auf {host}", clear: "Image-Filter entfernen", open: "{count, plural, one {# Befund} other {# Befunde}} in {image} auf {host} anzeigen" },
   off: {
     title: "Schwachstellenscans sind deaktiviert",

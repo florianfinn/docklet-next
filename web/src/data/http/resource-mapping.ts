@@ -28,7 +28,8 @@ export function mapImage(row: Schema["ImageSummary"], hostId: string, containers
   // Consumers reference other containers: each one that cannot be mapped is left out and counted once (#600).
   const consumers = unreadable.each(containers.filter((c) => c?.imageId === row.id), (raw) => {
     const c = mapContainer(raw, hostId, projects, inventory);
-    return { containerId: c.id, name: c.name, hostId, stackId: c.stackId, stackName: c.stackName, serviceName: c.serviceName, state: c.state, ...(systemRole(raw.labels) !== undefined ? { system: true } : {}) };
+    const project = raw.labels?.["com.docker.compose.project"];
+    return { containerId: c.id, name: c.name, hostId, stackId: c.stackId, stackName: c.stackName, serviceName: c.serviceName, ...(typeof project === "string" && project ? { project } : {}), state: c.state, ...(systemRole(raw.labels) !== undefined ? { system: true } : {}) };
   }, containerName, containerKey);
   // Hidden system consumers still protect shared images from appearing unused.
   const usedBy = row.usedBy ?? [];

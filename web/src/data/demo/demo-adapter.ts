@@ -14,12 +14,13 @@ import { demoInventoryContainers, demoNavInventory } from "./demo-nav-inventory"
 import { createDemoContainerOperations } from "./demo-container-operations";
 import { openScriptedShell } from "./shell-fixture";
 import { sameImageReference } from "@/domain/docker-reference";
+import { imageWorkloads } from "@/domain/security-workloads";
 import { createDemoRegistries } from "./demo-registries";
 import type { ActionKind, ContainerInfo, DeployStepKey, Service, Stack } from "@/domain/model";
 import { parseCompose } from "@/domain/compose/model";
 import { convertDockerRun } from "@/domain/compose/docker-run";
 import { stringify } from "yaml";
-import { withoutSystem } from "@/domain/system";
+import { isSystemWorkload, withoutSystem } from "@/domain/system";
 import { normalizeStackLabels } from "@/domain/stack-labels";
 import { hasUpdate, imageRef } from "@/domain/updates";
 
@@ -227,7 +228,17 @@ export function createDemoAdapter(options: DemoAdapterOptions = {}): DockletAdap
     listContainers: () => simulateRead("containers", () => (empty() ? [] : clone(demoInventoryContainers(db).filter((c) => c.dockerLabels?.["io.docklet.system"] !== "agent").map(({ imageId: _image, ...c }) => c)))),
     ...demoVulnerabilityCandidates(db, runner),
     ...demoVulnerabilityAdvisories(db, () => db.changed("security")),
-    getSecurity: () => simulateRead("security", () => (empty() ? { ...clone(db.security), images: [], findings: [], history: [] } : clone(db.security))),
+    getSecurity: () => simulateRead("security", () => {
+      if (empty()) return { ...clone(db.security), images: [], findings: [], history: [] };
+      // Workloads follow the real producer: image consumers grouped by Docklet stack, other containers one by one.
+      const containers = db.discoveredContainers();
+      const security = clone(db.security);
+      security.images = security.images.map((i) => ({ ...i, workloads: imageWorkloads(containers.filter((c) => c.hostId === i.hostId && sameImageReference(`${c.image.repository}:${c.image.tag}`, i.ref)).map((c) => ({
+        containerId: c.id, name: c.name, hostId: c.hostId, stackId: c.stackId, stackName: c.stackId ? db.stacks.find((s) => s.id === c.stackId)?.name : undefined, serviceName: c.serviceName,
+        ...(c.dockerLabels?.["com.docker.compose.project"] ? { project: c.dockerLabels["com.docker.compose.project"] } : {}), state: c.state, system: isSystemWorkload(c) || undefined,
+      }))) }));
+      return security;
+    }),
     getActiveSecurity: () => simulateRead("security", () => ({
       enabled: db.security.enabled,
       images: empty() ? [] : db.security.images.filter((i) => !!i.scannedAt).map((i) => ({ id: i.id ?? i.ref, hostId: i.hostId, ref: i.ref, inUse: i.usage !== "unused", counts: { ...i.counts }, scannedAt: i.scannedAt })),

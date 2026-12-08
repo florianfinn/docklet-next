@@ -5,6 +5,7 @@
 
 import type { ScanSchedule } from "./scan-schedule";
 import type { Schedule } from "./schedule";
+import type { SecurityWorkload } from "./security-workloads";
 
 export type Tone =
   | "ok"
@@ -512,6 +513,8 @@ export interface ScannedImage {
   ref: string;
   hostId: string;
   stackId?: string;
+  /** Stacks and containers using the image (security cross-links); absent in producers without inventory. */
+  workloads?: SecurityWorkload[];
   usage: "running" | "stopped" | "unused";
   counts: SecurityCounts;
   scannedAt: string;

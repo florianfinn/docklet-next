@@ -27,6 +27,18 @@ import { FINDING_GROUPS, IMAGE_GROUPS } from "./security-layout";
 
 import { RiskGauge, ScanTimeline, SevDot, ShareBar, TrendChart } from "./OverviewCharts";
 import { SEVERITIES, totalOf } from "./severity";
+import { findingIdentity, identityKey, imageScopeOf, type FindingScope, type ResolvedScope } from "./finding-scope";
+import { WorkloadChip } from "./WorkloadChip";
+import { workloadKey } from "@/domain/security-workloads";
+
+/** Digest-only images (`repo@<none>`) read as "repo (untagged) · sha256:abcd…" instead of the raw placeholder. */
+function imageDisplay(im: ScannedImage, t: ReturnType<typeof useTranslations<"security">>): { text: string; untagged: boolean } {
+  if (!im.ref.endsWith("@<none>")) return { text: im.ref, untagged: false };
+  let digest = "";
+  try { digest = im.id ? splitInventoryId(im.id)[1].replace(/^(sha256:)?(.{8}).*$/, "$1$2…") : ""; } catch { /* label without digest */ }
+  const repository = im.ref.slice(0, -"@<none>".length);
+  return { text: t("workload.untagged", { repository: repository || "–", digest: digest || "–" }), untagged: true };
+}
 
 interface Data {
   images: ScannedImage[];
@@ -38,11 +50,7 @@ interface Data {
 
 const short = (ref: string) => ref.split("/").pop() ?? ref;
 
-/** One scanned image on one host; findings match by host and scan image identity, never by display name alone. */
-export interface ImageScope { hostId: string; image: string; label: string }
-const imageIdentity = (f: Finding) => f.imageId ?? f.image;
-
-export function OverviewTab({ images: allImages, findings: allFindings, history, stacks, hosts, animate, onFocus, onImage }: Data & { animate: boolean; onFocus: (id: string) => void; onImage?: (scope: ImageScope) => void }) {
+export function OverviewTab({ images: allImages, findings: allFindings, history, hosts, animate, onFocus, onImage }: Data & { animate: boolean; onFocus: (id: string) => void; onImage?: (scope: FindingScope) => void }) {
   const t = useTranslations("security");
   const adapter = useAdapter();
   const read = useCapability("getScanSettings");
@@ -62,14 +70,11 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
   const totals = SEVERITIES.map((s) => ({ key: s.key, label: t(`severities.${s.key}`), color: s.color, n: images.reduce((n, i) => n + (i.counts[s.key] ?? 0), 0) }));
   const usage = (u: ScannedImage["usage"]) => images.filter((i) => i.usage === u && totalOf(i) > 0).length;
   const max = Math.max(1, ...images.map(totalOf));
-  const stackName = (id?: string) => stacks.find((s) => s.id === id)?.name;
   const multiHost = new Set(images.map((i) => i.hostId)).size > 1;
-  // The scan's image name can differ from the inventory reference; the label uses the scan name like the findings table.
-  const imageScope = (im: ScannedImage): ImageScope | undefined => {
-    let local: string | undefined;
-    try { local = im.id ? splitInventoryId(im.id)[1] : undefined; } catch { return undefined; }
-    const match = findings.find((f) => f.hostId === im.hostId && (local ? f.imageId === local : f.image === im.ref));
-    return match ? { hostId: im.hostId, image: imageIdentity(match), label: short(match.image) } : undefined;
+  // Findings match by host and scan image identity, never by display name alone.
+  const imageScope = (im: ScannedImage): FindingScope | undefined => {
+    const scope = imageScopeOf(im);
+    return scope?.kind === "image" && findings.some((f) => f.hostId === im.hostId && findingIdentity(f) === scope.image) ? scope : undefined;
   };
   if (allImages.length && !images.length) return <p role="status">{t(allImages.some((i) => i.unavailable) ? "scanUnavailable" : "notScanned")}</p>;
   return (
@@ -141,11 +146,11 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
             {images.map((im) => {
               const scope = onImage && totalOf(im) > 0 ? imageScope(im) : undefined;
               const hostName = hosts.get(im.hostId)?.name ?? im.hostId;
+              const label = imageDisplay(im, t);
+              const workloads = im.workloads ?? [];
               const body = <>
                 <span className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{im.ref}</span>
-                  {multiHost && <span className="shrink-0 text-xs text-muted-foreground">{hostName}</span>}
-                  {stackName(im.stackId) && <ToneBadge tone="accent">{stackName(im.stackId)}</ToneBadge>}
+                  <span data-untagged={label.untagged || undefined} className="min-w-0 flex-1 truncate font-mono text-xs data-[untagged]:text-muted-foreground" title={im.ref}>{label.text}</span>
                   <b className="text-sm tabular">{totalOf(im)}</b>
                 </span>
                 <span className="mt-1.5 flex h-1.5 gap-0.5" style={{ width: `${Math.max(6, (totalOf(im) / max) * 100)}%` }}>
@@ -155,8 +160,13 @@ export function OverviewTab({ images: allImages, findings: allFindings, history,
               return (
                 <li key={`${im.hostId}:${im.id ?? im.ref}`} className="border-t border-border/50 first:border-0">
                   {scope
-                    ? <button type="button" onClick={() => onImage?.(scope)} aria-label={t("imageScope.open", { image: im.ref, host: hostName, count: totalOf(im) })} className="block w-full rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-muted">{body}</button>
-                    : <div className="px-2 py-2.5">{body}</div>}
+                    ? <button type="button" onClick={() => onImage?.(scope)} aria-label={t("imageScope.open", { image: label.text, host: hostName, count: totalOf(im) })} className="block w-full rounded-lg px-2 pt-2.5 pb-1.5 text-left transition-colors hover:bg-muted">{body}</button>
+                    : <div className="px-2 pt-2.5 pb-1.5">{body}</div>}
+                  <div data-slot="image-workloads" className="flex flex-wrap items-center gap-1.5 px-2 pb-2.5">
+                    {workloads.map((w) => <WorkloadChip key={workloadKey(w)} workload={w} />)}
+                    {!workloads.length && im.usage === "unused" && <span className="text-xs text-muted-foreground">{t("workload.unused")}</span>}
+                    {multiHost && <span className="text-xs text-muted-foreground">{hostName}</span>}
+                  </div>
                 </li>
               );
             })}
@@ -195,10 +205,10 @@ const findingOccurrence = (f: Finding) => JSON.stringify([f.hostId, f.imageId ??
 
 const worst = (i: ScannedImage) => SEVERITIES.find((s) => (i.counts[s.key] ?? 0) > 0)?.color ?? "var(--border)";
 
-export function FindingsTab({ findings: allFindings, hosts, highlight, scope, onClearScope, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; scope?: ImageScope; onClearScope?: () => void; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
+export function FindingsTab({ findings: allFindings, hosts, highlight, scope, onClearScope, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; scope?: ResolvedScope; onClearScope?: () => void; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
   const t = useTranslations("security");
   const tf = useTranslations("common.columnFilters");
-  const findings = useMemo(() => scope ? allFindings.filter((f) => f.hostId === scope.hostId && imageIdentity(f) === scope.image) : allFindings, [allFindings, scope]);
+  const findings = useMemo(() => scope ? allFindings.filter((f) => scope.keys.has(identityKey(f.hostId, findingIdentity(f)))) : allFindings, [allFindings, scope]);
   const [values, setValues] = useState<FilterValues>({});
   const [sort, onSort] = useTableSort<FindingKey>({ key: "risk", dir: "desc" }, ["cvss", "severity", "risk", "epss"]);
   const filters = useMemo<ColumnFilter<Finding>[]>(() => {
@@ -282,7 +292,7 @@ export function FindingsTab({ findings: allFindings, hosts, highlight, scope, on
   return (
     <div className="flex flex-col gap-2">
     {scope && <div data-slot="image-scope" className="flex flex-wrap items-center gap-2 px-1 text-sm">
-      <span>{t("imageScope.label", { image: scope.label, host: hosts.get(scope.hostId)?.name ?? scope.hostId })}</span>
+      <span>{scope.workload ? t("workload.scope", { name: scope.label }) : t("imageScope.label", { image: scope.label, host: hosts.get(scope.hostId ?? "")?.name ?? scope.hostId ?? "" })}</span>
       <Button type="button" variant="outline" size="sm" onClick={onClearScope}><X data-icon="inline-start" />{t("imageScope.clear")}</Button>
     </div>}
     <SecurityTable

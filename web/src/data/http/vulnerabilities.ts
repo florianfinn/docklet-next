@@ -13,6 +13,7 @@ import type { DockletAdapter } from "../adapter";
 import { AdapterOutcomeError, unavailable, type CapabilityDescriptor, type ResourceRef } from "../capability";
 import type { DockerImage } from "@/domain/images";
 import { imageReference } from "@/domain/images";
+import { imageWorkloads } from "@/domain/security-workloads";
 import type { ActiveScannedImage, Finding, Host, InventoryObservation, ScannedImage, SecurityOverview } from "@/domain/model";
 import { ScanAdmissionError, type ScanAdmission } from "@/domain/security";
 import { splitInventoryId } from "./inventory-mapping";
@@ -104,7 +105,7 @@ export function createVulnerabilities(o: Options): Pick<DockletAdapter, "getSecu
     const rows: ScannedImage[] = local.map((im) => {
       const s = summary.get(splitInventoryId(im.id)[1]);
       const usage = im.consumers.some((c) => c.state === "running") ? "running" : im.consumers.length ? "stopped" : "unused";
-      return { id: im.id, ref: imageReference(im), hostId: host.id, stackId: im.consumers.find((c) => c.stackId)?.stackId, usage,
+      return { id: im.id, ref: imageReference(im), hostId: host.id, stackId: im.consumers.find((c) => c.stackId)?.stackId, workloads: imageWorkloads(im.consumers), usage,
         status: s?.status ?? "pending", unavailable: !!im.inventory?.stale,
         code: s?.errorCode, platform: s?.scannedPlatform, counts: s?.summary ? counts(s.summary) : empty(), scannedAt: s?.completedAt ?? "" };
     });
@@ -171,7 +172,7 @@ export function createVulnerabilities(o: Options): Pick<DockletAdapter, "getSecu
           if (isCancelledError(error)) throw error;
           recovery.failed(host, errorCode(error));
           const previous = retained.get(host.id);
-          const images: ScannedImage[] = previous ?? known.map((i) => ({ id: i.id, ref: imageReference(i), hostId: host.id, usage: i.consumers.some((c) => c.state === "running") ? "running" : i.consumers.length ? "stopped" : "unused", counts: empty(), scannedAt: "" }));
+          const images: ScannedImage[] = previous ?? known.map((i) => ({ id: i.id, ref: imageReference(i), hostId: host.id, workloads: imageWorkloads(i.consumers), usage: i.consumers.some((c) => c.state === "running") ? "running" : i.consumers.length ? "stopped" : "unused", counts: empty(), scannedAt: "" }));
           return { hostId: host.id, images: images.map((i) => ({ ...i, unavailable: true })), findings: [], history: [], code: errorCode(error) };
         }
       }));

@@ -103,6 +103,14 @@ export const enSecurity = {
   },
   separate: "Separate from updates: an update notice does not mean a fixed vulnerability, and a finding does not mean an update is available.",
   separateLabel: "About updates",
+  workload: {
+    openStack: "Open stack {name}",
+    openContainer: "Open container {name}",
+    foreign: "not managed by Docklet",
+    unused: "Not in use",
+    untagged: "{repository} (untagged) · {digest}",
+    scope: "Only findings of {name}",
+  },
   imageScope: { label: "Only {image} on {host}", clear: "Remove image filter", open: "Show {count, plural, one {# finding} other {# findings}} in {image} on {host}" },
   off: {
     title: "Vulnerability scans are disabled",
