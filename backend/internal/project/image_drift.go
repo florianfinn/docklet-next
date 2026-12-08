@@ -18,6 +18,7 @@ import (
 	reference "github.com/distribution/reference"
 	projectdetails "github.com/florianfinn/docklet-next/backend/internal/project/children/details"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/project"
 	"github.com/moby/moby/client"
@@ -160,18 +161,32 @@ func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id strin
 	if err != nil {
 		return err
 	}
-	model, _, err := s.loadComposeProjectForProject(ctx, p, nil, services...)
+	model, _, err := s.loadComposeProjectForProject(ctx, p, nil)
 	if err != nil {
 		return err
+	}
+	// A selection enables its profiles; those services join the full model for the check.
+	if len(services) > 0 {
+		selected, _, err := s.loadComposeProjectForProject(ctx, p, nil, services...)
+		if err != nil {
+			return err
+		}
+		for name, svc := range selected.Services {
+			if _, ok := model.Services[name]; !ok {
+				model.Services[name] = svc
+				model.Profiles = append(model.Profiles, svc.Profiles...)
+				delete(model.DisabledServices, name)
+			}
+		}
 	}
 	drift, err := s.imageDrift(ctx, p, model)
 	if err != nil {
 		return err
 	}
-	// Namespace dependents are recreated alongside the selected services.
 	if len(services) > 0 {
-		dependents, stopped := s.deployment.NamespaceDependents(ctx, model, services)
-		services = slices.Concat(services, dependents, stopped)
+		if services, err = s.imageDriftScope(ctx, model, services); err != nil {
+			return err
+		}
 	}
 	for name, row := range drift {
 		if len(services) > 0 && !slices.Contains(services, name) {
@@ -192,6 +207,42 @@ func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id strin
 		}
 	}
 	return nil
+}
+
+// imageDriftScope is the one rule for which services a selected Compose up may recreate:
+// the selection with its depends_on dependencies (Compose recreates diverged ones), every
+// service depending on a member with restart: true, and namespace dependents, to a fixpoint.
+// An empty selection means the whole stack.
+func (s *ProjectService) imageDriftScope(ctx context.Context, model *compose.Project, services []string) ([]string, error) {
+	scope := slices.Clone(services)
+	for {
+		before := len(scope)
+		selected, err := projects.SelectServices(model, scope)
+		if err != nil {
+			return nil, err
+		}
+		for name := range selected.Services {
+			if !slices.Contains(scope, name) {
+				scope = append(scope, name)
+			}
+		}
+		for name, svc := range model.Services {
+			for dependency, condition := range svc.DependsOn {
+				if condition.Restart && slices.Contains(scope, dependency) && !slices.Contains(scope, name) {
+					scope = append(scope, name)
+				}
+			}
+		}
+		dependents, stopped := s.deployment.NamespaceDependents(ctx, model, scope)
+		for _, name := range slices.Concat(dependents, stopped) {
+			if !slices.Contains(scope, name) {
+				scope = append(scope, name)
+			}
+		}
+		if len(scope) == before {
+			return scope, nil
+		}
+	}
 }
 
 func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model *compose.Project, summary **dto.UpdateInfo) {

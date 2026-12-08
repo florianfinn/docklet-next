@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original drift confirmation gesture and fresh-refusal coverage.
 
-import { requestImageDriftConfirmation } from "./image-drift-request";
+import { requestImageDriftConfirmation, rememberStackRequest } from "./image-drift-request";
 import {cleanup,fireEvent,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {createDemoAdapter} from "@/data/demo/demo-adapter";
@@ -28,7 +28,7 @@ it.each(["en-US","de"] as const)("%s confirmation binds consent to the displayed
  await waitFor(()=>expect(deploy).toHaveBeenCalledExactlyOnceWith(stack.id,"start",{pullPolicy:"never",imageDriftAccepted:[{service:stack.services[0]!.name,runningImageRefs:["example.com/external:2"]}]}));
 });
 
-it("refreshes the stack after a failed drift receipt and confirms fresh refs",async()=>{
+it("refreshes the stack after a failed drift receipt and confirms fresh refs with the sent command",async()=>{
  setAppLocale("en-US");const adapter=createDemoAdapter();
  const original=await adapter.getStack("media");
  const fresh={...original,services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/fresh:3"],definitionImage:"example.com/definition:1"}}))};
@@ -36,11 +36,27 @@ it("refreshes the stack after a failed drift receipt and confirms fresh refs",as
  const deploy=vi.spyOn(adapter,"runStackCommand").mockResolvedValue("new-run");
  const {useQueryClient}=await import("@tanstack/react-query");
  function Publish(){const client=useQueryClient();return <button onClick={()=>client.setQueryData(["actions"],[{id:"failed-run",status:"failed",stackId:fresh.id,lifecycleCode:"compose.image-drift",runtime:{currentIntent:true}}])}>Publish refusal</button>;}
+ rememberStackRequest(fresh.id,"start",{pullPolicy:"never"});
  renderWithApp(<><ImageDriftController/><Publish/></>,adapter);
  fireEvent.click(screen.getByRole("button",{name:"Publish refusal"}));
  expect((await screen.findByRole("alertdialog")).textContent).toContain("example.com/fresh:3");
  fireEvent.click(screen.getByRole("button",{name:"Deploy with definition images"}));
- await waitFor(()=>expect(deploy).toHaveBeenCalledWith(fresh.id,"redeploy",{imageDriftAccepted:[{service:fresh.services[0]!.name,runningImageRefs:["example.com/fresh:3"]}]}));
+ await waitFor(()=>expect(deploy).toHaveBeenCalledWith(fresh.id,"start",{pullPolicy:"never",imageDriftAccepted:[{service:fresh.services[0]!.name,runningImageRefs:["example.com/fresh:3"]}]}));
+});
+
+it("a refused run this browser did not send offers only the remedy",async()=>{
+ setAppLocale("en-US");const adapter=createDemoAdapter();
+ const original=await adapter.getStack("media");
+ const fresh={...original,id:"unsent-stack",services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/fresh:3"],definitionImage:"example.com/definition:1"}}))};
+ vi.spyOn(adapter,"getStack").mockResolvedValue(fresh);
+ const deploy=vi.spyOn(adapter,"runStackCommand").mockResolvedValue("new-run");
+ const {useQueryClient}=await import("@tanstack/react-query");
+ function Publish(){const client=useQueryClient();return <button onClick={()=>client.setQueryData(["actions"],[{id:"failed-run",status:"failed",stackId:fresh.id,lifecycleCode:"compose.image-drift",runtime:{currentIntent:true}}])}>Publish refusal</button>;}
+ renderWithApp(<><ImageDriftController/><Publish/></>,adapter);
+ fireEvent.click(screen.getByRole("button",{name:"Publish refusal"}));
+ expect((await screen.findByRole("alertdialog")).textContent).toContain("example.com/fresh:3");
+ expect(screen.queryByRole("button",{name:"Deploy with definition images"})===null).toBe(true);
+ fireEvent.click(screen.getByRole("button",{name:"Cancel"}));expect(deploy).not.toHaveBeenCalled();
 });
 
 it.each(["en-US","de"] as const)("%s truncated drift offers only the remedy and sends no acceptance",async locale=>{

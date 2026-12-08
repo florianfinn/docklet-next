@@ -179,19 +179,11 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	if err != nil || checked == nil {
 		return nil, lifecycleFailure("update.check-unavailable")
 	}
-	// A whole-stack update recreates only services with an applicable candidate.
-	// Explicit selections were checked before the baseline read above.
+	// A whole-stack update deploys the full model with forced recreation, so every
+	// drifted service counts. Explicit selections were checked before the baseline read above.
 	if len(services) == 0 {
-		scope := []string{}
-		for name, row := range checked.ServiceUpdates {
-			if row.UpdateInfo != nil && (row.UpdateInfo.HasUpdate || request.ExpectedManifest != "") {
-				scope = append(scope, name)
-			}
-		}
-		if len(scope) > 0 {
-			if err := s.requireImageDriftAccepted(ctx, id, scope, nil); err != nil {
-				return nil, err
-			}
+		if err := s.requireImageDriftAccepted(ctx, id, nil, nil); err != nil {
+			return nil, err
 		}
 	}
 	skipped := false
@@ -201,9 +193,6 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		}
 		img := current.Services[key]
 		row, ok := checked.ServiceUpdates[key]
-		if len(services) == 0 && len(row.RunningImageRefs) > 0 {
-			continue
-		}
 		if !ok || row.UpdateInfo == nil {
 			return nil, lifecycleFailure("update.check-unavailable")
 		}

@@ -2,7 +2,7 @@ import { captureCommandFailure } from "@/shared/components/command-failure";
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { driftServices, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
+import { driftServices, rememberStackRequest, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
 import type { StackCommand, StackDeployOptions } from "@/data/adapter";
 import { isRunBusy } from "@/data/run-gate";
 import { useAdapter } from "@/data/use-adapter";
@@ -57,6 +57,7 @@ export function useStackCommands() {
   return {
     run: (stackId: string, command: StackCommand, failAt?: DemoFailure["at"], options?: StackDeployOptions) => guard(() => {
       const stack=client.getQueryData<Stack>(queryKeys.stack(stackId)) ?? client.getQueryData<Stack[]>(queryKeys.stacks)?.find(row=>row.id===stackId);
+      if (["start","redeploy"].includes(command)) rememberStackRequest(stackId, command, options);
       if (["start","redeploy"].includes(command) && stack && driftServices(stack).length) { requestImageDriftConfirmation({stack,command,options}); return Promise.resolve(undefined); }
       if (failAt) queueDemoFailure(adapter, { operation: "runStackCommand", at: failAt });
       return options ? adapter.runStackCommand(stackId, command, options) : adapter.runStackCommand(stackId, command);

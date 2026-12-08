@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original no-proof baseline action using ordinary no-pull deploy admission.; M36 #568: record baseline without pulling images.
 
-import { driftServices, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
+import { driftServices, rememberStackRequest, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -35,7 +35,7 @@ export function RecordBaseline({ stack, host, disabled, inline }: { stack: Stack
     <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={t("recordBaseline")} description={t("recordBaselineConfirm")} confirmLabel={t("recordBaseline")} formatError={errorText}
       onConfirm={async () => {
         if (disabled || !noProof) return false;
-        const start = () => adapter.runStackCommand(stack.id, "start", { pullPolicy: "never" });
+        const start = () => { rememberStackRequest(stack.id, "start", { pullPolicy: "never" }); return adapter.runStackCommand(stack.id, "start", { pullPolicy: "never" }); };
         const id = await (inline ? startPresented({ stackId: stack.id }, "inline", start) : start());
         if (!id) return false;
         toast.info(t("recordBaselineStarted"));

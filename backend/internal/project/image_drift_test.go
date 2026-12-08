@@ -203,21 +203,44 @@ func TestImageDriftRestoreAllowed(t *testing.T) {
 	require.NotNil(t, intent)
 }
 
-func TestImageDriftWholeUpdateSkipsUnchangedSibling(t *testing.T) {
+// A whole-stack update deploys the full model with forced recreation, so a drifted service
+// refuses it even when only a sibling has a candidate.
+func TestImageDriftWholeUpdateRefuses(t *testing.T) {
 	f := newLifecycleFixture(t)
-	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource+"  sibling:\n    image: registry.example.com/side:1\n"), 0600))
 	current := f.establishBaseline()
 	w := f.workloads["app"]
 	w.Reference = "registry.example.com/external:2"
 	f.workloads["app"] = w
 	f.service.SetLifecycleChecker(func(context.Context, string) (*projectDTO.UpdateInfo, error) {
-		return &projectDTO.UpdateInfo{ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{"app": {RunningImageRefs: []string{w.Reference}}}}, nil
+		return &projectDTO.UpdateInfo{ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{
+			"app":     {RunningImageRefs: []string{w.Reference}},
+			"sibling": {ImageRef: "registry.example.com/side:1", UpdateInfo: &imageDTO.UpdateInfo{HasUpdate: true}},
+		}}, nil
 	})
-	intent, err := f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision})
-	require.NoError(t, err)
-	require.Empty(t, intent.Selections)
+	_, err := f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision})
+	lifecycleCode(t, err, "compose.image-drift")
 	require.Zero(t, f.pulls)
 	require.Zero(t, f.deploys)
+	require.Empty(t, lifecyclePoints(t, f))
+}
+
+// A selected Compose up also recreates depends_on dependencies and restart dependents, so
+// selecting a sibling of a drifted service refuses as well.
+func TestImageDriftScopeFollowsComposeRecreation(t *testing.T) {
+	for name, source := range map[string]string{
+		"dependency":        driftSource + "  sibling:\n    image: registry.example.com/side:1\n    depends_on: [app]\n",
+		"restart-dependent": "services:\n  app:\n    image: ${DRIFT_IMAGE:-registry.example.com/app:1.0.0}\n    depends_on:\n      sibling:\n        condition: service_started\n        restart: true\n  sibling:\n    image: registry.example.com/side:1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := driftFixture(t)
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
+			lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil), "compose.image-drift")
+		})
+	}
+	f := driftFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource+"  sibling:\n    image: registry.example.com/side:1\n"), 0600))
+	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil), "an unrelated sibling stays updatable")
 }
 
 func TestImageDriftPreservesOtherServiceMerge(t *testing.T) {
