@@ -2,7 +2,7 @@
 // Revision: cc93f43359147e8e128b2ac00bcd410c055eb423
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability. M51 #737: only the newest run line; older runs stay in the activity history; activity links in foreground colour for contrast.
+// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability. M51 #737: only the newest run line; older runs stay in the activity history; activity links in foreground colour for contrast. M55 #809: wrap update and candidate status in one compact line while retaining proof and actions.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -139,11 +139,13 @@ function CandidateVerdictContent({ host, occurrence: o, container, update: obser
   };
   if (!context) return null;
   return <div className="flex flex-col items-start gap-1">
+    <div data-candidate-status className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
     {!verified && <p>{observation?.state === "available" ? detail("updateAvailable", { version: observation.version || detail("versionUnknown") }) : observation?.state === "none" ? detail("noUpdate") : detail("updateUnknown")}</p>}
     {verified ? <div title={digest}>{t("closes", { reference: candidate!.consumer.reference, digest: digest!.slice(0, 19) })}<details><summary>{t("digest")}</summary><code>{digest}</code></details></div>
       : candidate?.code === "candidate.unavailable" || candidate?.state === "failed" ? <p><CandidateError code={candidate.reason ?? candidate.code} /></p>
       : currentProof(candidate) && verdict === "does-not-close" ? <p>{t("doesNotClose", { reference: candidate!.consumer.reference })}</p>
       : <p><CandidateState state={candidate && ["queued", "running", "cancelled", "interrupted", "deferred"].includes(candidate.state) ? candidate.state : "unchecked"} /></p>}
+    </div>
     {verified && capability.available && (!stack || (container.service && baselineAvailable)) && <AlertDialog open={!!dialog} onOpenChange={(open) => { if (!open) setDialog(undefined); }}>
       <AlertDialogTrigger asChild><Button size="sm" disabled={busy || !!activity} onClick={() => void prepare()}>{t("update")}</Button></AlertDialogTrigger>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t("update")}</AlertDialogTitle><AlertDialogDescription className="break-all">{t("confirm", { consumer: stack ? `${container.project ?? container.projectId} / ${container.service}` : container.name, digest: dialog?.digest ?? digest! })}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t("cancel")}</AlertDialogCancel><AlertDialogAction disabled={busy || !verified || !dialog || dialog.digest !== digest} onClick={() => void update()}>{t("confirmAction")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>

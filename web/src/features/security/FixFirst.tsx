@@ -2,25 +2,22 @@
 // Revision: 5503182fade1cbc4891bf62c30a595e1e157d2d5
 // Retrieved: 2026-12-08
 // License: Apache-2.0
-// Deviations: Original security overview workload card and inventory-owned actions.
+// Deviations: Original security overview workload card and inventory-owned actions. M55 #809: extract inventory-owned actions for reuse in advisory occurrences.
 
 import { useState } from "react";
-import { Link } from "react-router";
 import { useTranslations } from "use-intl";
-import { useAdapter } from "@/data/use-adapter";
-import { useCapability } from "@/data/use-capability";
 import type { ContainerInfo, Host, Stack } from "@/domain/model";
-import { workloadKey, workloadPath, type SecurityWorkload } from "@/domain/security-workloads";
-import { hasUpdate, summarizeUpdates, updateVisual } from "@/domain/updates";
-import { CheckUpdatesButton } from "@/shared/components/updates/check-updates-button";
+import { workloadKey } from "@/domain/security-workloads";
 import { ToneBadge } from "@/shared/components/tone";
 import { Button } from "@/shared/ui/button";
-import { findingScopeHref, workloadScopeOf } from "./finding-scope";
+import { FixFirstActions } from "./WorkloadUpdateActions";
 import { WorkloadChip } from "./WorkloadChip";
 import { STATUS_TIERS, type WorkloadStatus, type workloadStatus } from "./workload-status";
 
+export { FixFirstActions } from "./WorkloadUpdateActions";
+
 const COLORS = { urgent: "var(--destructive)", high: "var(--orange)", medium: "var(--warning)", none: "var(--lime)" };
-const NO_CONTAINERS: readonly ContainerInfo[] = [];
+
 export function WorkloadStatusCard({ status }: { status: ReturnType<typeof workloadStatus> }) {
   const t = useTranslations("security.status");
   return <section className="min-w-0 rounded-xl border p-4">
@@ -34,28 +31,6 @@ export function WorkloadStatusCard({ status }: { status: ReturnType<typeof workl
     </ul>
     {status.partlyScanned > 0 && <p className="mt-3 text-xs text-muted-foreground">{t("partly", { count: status.partlyScanned })}</p>}
   </section>;
-}
-
-export function FixFirstActions({ workload: w, stacks, containers = NO_CONTAINERS }: { workload: SecurityWorkload; stacks: readonly Stack[]; containers?: readonly ContainerInfo[] }) {
-  const t = useTranslations("security.status"), workloadText = useTranslations("security.workload"), adapter = useAdapter();
-  const cap = useCapability(w.kind === "stack" ? "checkUpdates" : "installContainerUpdate", { kind: w.kind, id: w.id });
-  const stack = w.kind === "stack" ? stacks.find((s) => s.id === w.id) : undefined;
-  const container = w.kind === "container" ? containers.find((c) => c.id === w.id) : undefined;
-  const inventory = stack ?? container;
-  const stale = !inventory || !!inventory.inventory?.stale;
-  const known = !stale && (stack ? stack.services.some((s) => hasUpdate(s.update)) : !!container && hasUpdate(container.update));
-  const visual = stale ? "unknown" : stack ? summarizeUpdates(stack.services).visual : container ? (container.update.incomplete && container.update.state === "current" ? "unknown" : updateVisual(container.update)) : "unknown";
-  const foreign = w.kind === "container" && !!w.project;
-  return <>
-    <p className="text-xs text-muted-foreground">{known ? t("updateAvailable") : visual === "current" ? t("updateCurrent") : t("updateUnknown")}</p>
-    <div className="flex flex-wrap gap-2">
-      {known ? <Button asChild size="sm"><Link to={`${workloadPath(w)}${w.kind === "stack" ? "?tab=overview" : ""}`}>{t("openUpdate")}</Link></Button>
-        : foreign ? <Button asChild size="sm" variant="outline"><Link to={workloadPath(w)}>{t("openContainer")}</Link></Button>
-        : <CheckUpdatesButton container={w.kind === "container"} owner={w.id} disabled={stale || !cap.available || (w.kind === "stack" ? !adapter.checkStackUpdates : !adapter.checkContainerUpdate)} title={stale ? t("updateUnknown") : cap.reason} check={async () => w.kind === "stack" ? (await adapter.checkStackUpdates!(w.id)) ?? { hasUpdate: false } : adapter.checkContainerUpdate!(w.id)} />}
-      <Button asChild variant="outline" size="sm"><Link to={findingScopeHref(workloadScopeOf(w))}>{t("findings")}</Link></Button>
-    </div>
-    {foreign && !known && <p className="text-xs text-muted-foreground">{workloadText("foreign")}</p>}
-  </>;
 }
 
 export function FixFirst({ ranked, stacks, containers, hosts }: { ranked: WorkloadStatus[]; stacks: readonly Stack[]; containers?: readonly ContainerInfo[]; hosts: ReadonlyMap<string, Host> }) {
