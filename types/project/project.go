@@ -634,6 +634,12 @@ type Details struct {
 	// Required: false
 	HasBuildDirective bool `json:"hasBuildDirective,omitempty"`
 
+	// BuildServices names the Compose services with a build directive, sorted; the
+	// project detail read sets it (#817), list rows leave it out.
+	//
+	// Required: false
+	BuildServices []string `json:"buildServices,omitempty" maxItems:"64"`
+
 	// RedeployDisabled indicates whether redeploy actions are disabled for this project.
 	//
 	// Required: false

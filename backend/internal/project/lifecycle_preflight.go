@@ -116,7 +116,10 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	if request.ExpectedRevision == "" || request.ExpectedRevision != current.SavedRevision {
 		return nil, lifecycleFailure("update.target-changed")
 	}
-	if request.PointID == "" && len(services) > 0 {
+	// Drift is named before baseline problems: its remedy is what lets the update proceed.
+	// A whole-stack update deploys the full model with forced recreation, so every drifted
+	// service counts (empty selection).
+	if request.PointID == "" {
 		if err := s.requireImageDriftAccepted(ctx, id, services, nil); err != nil {
 			return nil, err
 		}
@@ -178,13 +181,6 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	checked, err := s.lifecycleCheck(ctx, id)
 	if err != nil || checked == nil {
 		return nil, lifecycleFailure("update.check-unavailable")
-	}
-	// A whole-stack update deploys the full model with forced recreation, so every
-	// drifted service counts. Explicit selections were checked before the baseline read above.
-	if len(services) == 0 {
-		if err := s.requireImageDriftAccepted(ctx, id, nil, nil); err != nil {
-			return nil, err
-		}
 	}
 	skipped := false
 	for _, key := range slices.Sorted(maps.Keys(current.Model.Services)) {

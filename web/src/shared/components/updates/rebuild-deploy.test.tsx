@@ -131,3 +131,11 @@ it("re-confirms a drift-refused rebuild as a rebuild", async () => {
   expect(deploy.mock.calls.some(call => call[1] === "start")).toBe(false);
   expect(deploy).toHaveBeenCalledTimes(1);
 });
+
+it("names the build services from the stack detail read", async () => {
+  await setup({ buildServices: ["api", "web"] });
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  expect((await screen.findByRole("alertdialog")).textContent).toContain("Rebuilt services: api, web.");
+  const row = { id: "sample", name: "sample", status: "stopped", hasBuildDirective: true, buildServices: ["api"], createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-08T00:00:00Z", isArchived: false, path: "/stacks/sample", runningCount: 0, serviceCount: 0, tags: [] };
+  expect(mapStack(row, "0", [], { stale: false } as never).buildServices).toEqual(["api"]);
+});

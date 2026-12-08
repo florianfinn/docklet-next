@@ -283,3 +283,12 @@ func TestImageDriftTruncatedConsentRefuses(t *testing.T) {
 	require.True(t, row.Truncated)
 	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"app"}, []projectDTO.ImageDriftAcceptance{{Service: "app", RunningImageRefs: row.References}}), "compose.image-drift")
 }
+
+// A stack deployed outside Docklet has no baseline; its update still names the drift first.
+func TestImageDriftWholeUpdateWithoutBaseline(t *testing.T) {
+	f := driftFixture(t)
+	_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	_, err = f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision})
+	lifecycleCode(t, err, "compose.image-drift")
+}

@@ -175,14 +175,23 @@ func (s *ProjectService) enrichComposeDetails(ctx context.Context, proj *Project
 	// Convert map to slice
 	svcList := make([]types.ServiceConfig, 0, len(composeProj.Services))
 	hasBuildDirective := false
-	for _, svc := range composeProj.Services {
+	buildServices := []string{}
+	for name, svc := range composeProj.Services {
 		svcList = append(svcList, svc)
 		if svc.Build != nil {
 			hasBuildDirective = true
+			buildServices = append(buildServices, name)
 		}
 	}
 	resp.Services = svcList
 	resp.HasBuildDirective = resp.HasBuildDirective || hasBuildDirective
+	slices.Sort(buildServices)
+	if len(buildServices) > 64 {
+		buildServices = buildServices[:64]
+	}
+	if len(buildServices) > 0 {
+		resp.BuildServices = buildServices
+	}
 	return composeName
 }
 

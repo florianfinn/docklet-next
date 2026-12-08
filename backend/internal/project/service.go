@@ -780,7 +780,6 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 		slog.WarnContext(ctx, "failed to load registry auth for compose pulls", "error", authErr)
 	}
 	progressWriter, _ := ctx.Value(dockertypes.ProgressWriterKey{}).(io.Writer)
-	s.markDeployPointEffect(ctx)
 	projectModel, err := s.composeCoordinator.Deploy(ctx, projecttypes.ComposeDeployment{
 		ProjectID: projectID, ProjectPath: projectFromDb.Path, Options: options,
 		DefaultPullPolicy: s.settingsService.GetStringSetting(ctx, "defaultDeployPullPolicy", "missing"),
@@ -807,8 +806,10 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 			operations.Pull = s.deployment.ImageOperations(nil, credentials).Pull
 			return operations, resolveRegistryCredentialsErr
 		},
-		// The baseline stays usable until containers change, so a failed pull or build keeps it.
+		// The deploy point's effect and the baseline both turn at the container-effect boundary,
+		// so a failed pull or build keeps the baseline usable and the point unused.
 		BeforeCreate: func(ctx context.Context) error {
+			s.markDeployPointEffect(ctx)
 			if s.db.Migrator().HasTable(&lifecycle.Baseline{}) {
 				if err := s.lifecycleStore().Invalidate(ctx, projectID); err == nil {
 					projects.HealthWaitSkipFromContext(ctx).ConfirmInvalidated()

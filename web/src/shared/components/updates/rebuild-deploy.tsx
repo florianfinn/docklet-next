@@ -34,7 +34,7 @@ function RebuildConfirmation({ request, close }: { request: RebuildRequest; clos
   const usable = read.available && !baseline.isError && baseline.data?.available === true;
   const reason = !read.available ? read.reason ?? error("update.baseline-unavailable") : baseline.isError ? error(baseline.error) : baseline.data ? error(baseline.data.code ?? "update.baseline-unavailable") : updates("loading");
   return <ConfirmDialog open onOpenChange={open => { if (!open) close(); }} title={t("action")} confirmLabel={t("action")} formatError={error} confirmDisabled={!action.visible || action.disabled}
-    description={<><p>{t("services")}</p><p>{t("baseImages")}</p><p role="status">{usable ? t("pointKept") : read.available && baseline.isPending ? updates("loading") : t("noPoint", { reason })}</p></>}
+    description={<><p>{current.buildServices?.length ? t("servicesNamed", { services: current.buildServices.join(", ") }) : t("services")}</p><p>{t("baseImages")}</p><p role="status">{usable ? t("pointKept") : read.available && baseline.isPending ? updates("loading") : t("noPoint", { reason })}</p></>}
     onConfirm={() => {
       if (action.blocked()) return false;
       const lifetime = identityLifetime(adapter), version = lifetime.version();

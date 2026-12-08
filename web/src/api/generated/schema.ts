@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: c8af81271f6231514eab5c8ff4f77e641f406a7476bbabe3897e09b2e87ac688
+// Revision: 35358e040fee56067da294a2db385369290282430bb00571eafcea4f93d257ff
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -12161,6 +12161,7 @@ export interface components {
             activityId?: string;
             /** Format: date-time */
             archivedAt?: string;
+            buildServices?: string[] | null;
             composeContent?: string;
             composeFileName?: string;
             composeFiles?: string[] | null;
