@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M35 #555: the menu check runs in place. M48 #703: Stop for a failed stack. #754 item 1: settlement fence of the stack list.
 
+import { useRebuildDeploy } from "@/shared/components/updates/use-rebuild-deploy";
 import { useIsUser } from "@/data/use-principal";
 import { useAdapter } from "@/data/use-adapter";
 import { useStackCapability } from "@/shared/hooks/use-stack-capability";
@@ -25,6 +26,7 @@ export function useStackMenu(stack: Stack, hidden: boolean): MenuGroups {
   const t = useTranslations("stacks.menu");
   const navigate = useNavigate();
   const cmd = useStackCommands();
+  const rebuild = useRebuildDeploy(stack, "stacks");
   const live = useAdapter().kind === "http";
   const user = useIsUser();
   const ref = user ? { kind: "stack" as const, id: stack.id } : undefined;
@@ -62,6 +64,7 @@ export function useStackMenu(stack: Stack, hidden: boolean): MenuGroups {
     [
       ...run,
       ...stopMode.alternates.map((alternate): MenuAction => ({ id: alternate, label: stopText(alternate), icon: <Square />, disabled: busy || !command.available || !!stack.inventory?.stale, title: command.reason, onSelect: () => void cmd.run(stack.id, alternate) })),
+      ...(rebuild.visible ? [{ id: "rebuild", label: rebuild.label, icon: <RefreshCw />, disabled: rebuild.disabled, title: rebuild.title, onSelect: rebuild.start }] : []),
       { id: "redeploy", label: t("redeploy"), icon: <RefreshCw />, disabled: busy || !redeploy.available || !!stack.inventory?.stale, title: redeploy.reason, onSelect: () => void cmd.run(stack.id, "redeploy") },
       ...(pending > 0 ? [{ id: "update", label: t("update"), icon: <Download />, disabled: busy || ((!live || user) && !update.available), title: update.reason, onSelect: () => void cmd.installUpdates(stack.id) }] : []),
       { id: "check", label: t("check"), icon: <ScanSearch />, disabled: busy || ((!live || user) && !check.available), title: check.reason, onSelect: () => void cmd.checkUpdates(stack.id) },

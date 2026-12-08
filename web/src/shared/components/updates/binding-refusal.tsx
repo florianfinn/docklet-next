@@ -4,12 +4,15 @@
 // License: Apache-2.0
 // Deviations: Original bilingual concrete binding refusal consumer; #735 names the outside-project input; shared sentence for action surfaces, shown as a warning.
 
+import type { Stack } from "@/domain/model";
+import { RebuildDeployButton } from "./rebuild-deploy";
 import { TriangleAlert } from "lucide-react";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { useBindingText } from "./binding-text";
 
-export function BindingRefusal({ binding }: { binding?: ImageBinding }) {
+export function BindingRefusal({ binding, stack }: { binding?: ImageBinding; stack?: Stack }) {
   const text = useBindingText();
+  if (binding?.reason === "build-service" && stack?.hasBuildDirective) return <div className="flex flex-wrap items-center gap-2"><span>{binding.service}</span><RebuildDeployButton stack={stack} /></div>;
   return <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription>{text(binding)}</AlertDescription></Alert>;
 }

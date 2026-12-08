@@ -200,6 +200,8 @@ export type AutoUpdatePolicy = { mode: "check" } | { mode: "scheduled"; schedule
 export interface UpdateGaps { missing: number; notPulled: number }
 
 export interface Stack {
+  /** The wire reports stack-level build presence, not individual build services. */
+  hasBuildDirective?: boolean;
   /** A running Compose project Docklet does not track, read only under Stacks → Updates; never selectable or editable. */
   runtimeOnly?: true;
   /** Runtime-only rows: the hub's count of images with updates for the whole project. */

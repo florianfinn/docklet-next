@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original drift confirmation gesture and fresh-refusal coverage.
 
-import { requestImageDriftConfirmation, rememberStackRequest } from "./image-drift-request";
+import { imageDriftIntents, rememberStackRequest, requestImageDriftConfirmation } from "./image-drift-request";
 import {cleanup,fireEvent,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {createDemoAdapter} from "@/data/demo/demo-adapter";
@@ -67,4 +67,19 @@ it.each(["en-US","de"] as const)("%s truncated drift offers only the remedy and 
  const dialog=await screen.findByRole("alertdialog");expect(dialog.textContent).toContain(locale==="de"?"mehr als vier":"More than four");
  expect(screen.queryByRole("button",{name:locale==="de"?"Mit Images aus der Definition deployen":"Deploy with definition images"})===null).toBe(true);
  fireEvent.click(screen.getByRole("button",{name:locale==="de"?"Abbrechen":"Cancel"}));expect(deploy).not.toHaveBeenCalled();
+});
+
+it("retains rebuild intent when new drift is discovered during execution", async () => {
+ setAppLocale("en-US");const adapter=createDemoAdapter(), original=await adapter.getStack("media");
+ const fresh={...original,services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/fresh:3"],definitionImage:"example.com/definition:1"}}))};
+ vi.spyOn(adapter,"getStack").mockResolvedValue(fresh);
+ const accepted=vi.fn(), deploy=vi.spyOn(adapter,"runStackCommand");
+ imageDriftIntents.set("rebuild-run",{stack:original,command:"redeploy",options:{pullPolicy:"build"},onAccepted:accepted});
+ const {useQueryClient}=await import("@tanstack/react-query");
+ function Publish(){const client=useQueryClient();return <button onClick={()=>client.setQueryData(["actions"],[{id:"rebuild-run",status:"failed",stackId:fresh.id,lifecycleCode:"compose.image-drift",runtime:{currentIntent:true}}])}>Publish rebuild refusal</button>;}
+ renderWithApp(<><ImageDriftController/><Publish/></>,adapter);
+ fireEvent.click(screen.getByRole("button",{name:"Publish rebuild refusal"}));await screen.findByRole("alertdialog");
+ fireEvent.click(screen.getByRole("button",{name:"Deploy with definition images"}));
+ expect(accepted).toHaveBeenCalledExactlyOnceWith({pullPolicy:"build",imageDriftAccepted:[{service:fresh.services[0]!.name,runningImageRefs:["example.com/fresh:3"]}]});
+ expect(deploy).not.toHaveBeenCalled();expect(imageDriftIntents.has("rebuild-run")).toBe(false);
 });
