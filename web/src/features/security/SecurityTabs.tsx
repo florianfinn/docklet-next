@@ -27,7 +27,7 @@ import { FINDING_GROUPS, IMAGE_GROUPS } from "./security-layout";
 
 import { ScanTimeline, SevDot, ShareBar, TrendChart } from "./OverviewCharts";
 import { SEVERITIES, totalOf } from "./severity";
-import { findingIdentity, identityKey, imageScopeOf, type FindingScope, type ResolvedScope } from "./finding-scope";
+import { findingIdentity, findingScopeHref, identityKey, imageIdentity, imageScopeOf, type FindingScope, type ResolvedScope } from "./finding-scope";
 import { FixFirst, WorkloadStatusCard } from "./FixFirst";
 import { workloadStatus } from "./workload-status";
 import { WorkloadChip } from "./WorkloadChip";
@@ -208,9 +208,12 @@ const findingOccurrence = (f: Finding) => JSON.stringify([f.hostId, f.imageId ??
 
 const worst = (i: ScannedImage) => SEVERITIES.find((s) => (i.counts[s.key] ?? 0) > 0)?.color ?? "var(--border)";
 
-export function FindingsTab({ findings: allFindings, hosts, highlight, scope, onClearScope, onOpen }: Pick<Data, "findings" | "hosts"> & { highlight: string | null; scope?: ResolvedScope; onClearScope?: () => void; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
+const NO_IMAGES: ScannedImage[] = [];
+
+export function FindingsTab({ findings: allFindings, images = NO_IMAGES, hosts, highlight, scope, onClearScope, onOpen }: Pick<Data, "findings" | "hosts"> & { images?: ScannedImage[] } & { highlight: string | null; scope?: ResolvedScope; onClearScope?: () => void; onOpen?: (finding: Finding, element: HTMLElement) => void }) {
   const t = useTranslations("security");
   const tf = useTranslations("common.columnFilters");
+  const workloads = useMemo(() => new Map(images.map((image) => [identityKey(image.hostId, imageIdentity(image) ?? ""), image.workloads ?? []])), [images]);
   const findings = useMemo(() => scope ? allFindings.filter((f) => scope.keys.has(identityKey(f.hostId, findingIdentity(f)))) : allFindings, [allFindings, scope]);
   const [values, setValues] = useState<FilterValues>({});
   const [sort, onSort] = useTableSort<FindingKey>({ key: "risk", dir: "desc" }, ["cvss", "severity", "risk", "epss"]);
@@ -277,13 +280,14 @@ export function FindingsTab({ findings: allFindings, hosts, highlight, scope, on
       advisoryKey: advisoryKey(f.id),
       onOpen: onOpen ? (element: HTMLElement) => onOpen(f, element) : undefined,
       color: sev?.color ?? "var(--border)",
+      workloads: <div className="flex min-w-0 flex-wrap gap-1">{(workloads.get(identityKey(f.hostId, findingIdentity(f))) ?? []).map((w) => <WorkloadChip key={workloadKey(w)} workload={w} />)}</div>,
       cells: {
         id: <span className="font-mono" title={f.title}>{f.id}{f.knownExploited && <ToneBadge tone="err">{t("kev")}</ToneBadge>}</span>,
         severity: <ToneBadge tone={sev?.tone ?? "gray"}>{text.severity}</ToneBadge>,
         pkg: <span className="font-mono">{text.pkg}</span>,
         installed: <span className="font-mono text-muted-foreground">{text.installed}</span>,
         fixed: <span className="font-mono">{text.fixed}</span>,
-        image: <span className="font-mono">{text.image}</span>,
+        image: <Link className="font-mono underline underline-offset-4" to={findingScopeHref({ kind: "image", hostId: f.hostId, image: findingIdentity(f) })}>{text.image}</Link>,
         host: <HostChip host={hosts.get(f.hostId)} />,
         cvss: <span className="font-semibold tabular">{text.cvss}</span>,
         risk: <span className="tabular" title={f.risk === undefined ? t("unknownIntel") : undefined}>{text.risk}</span>,
@@ -301,6 +305,7 @@ export function FindingsTab({ findings: allFindings, hosts, highlight, scope, on
     <SecurityTable
       label={t("tabs.findings")}
       fitKey={findingsKey}
+      compactFacts
       condensed={FINDING_GROUPS}
       rows={visibleRows}
       paging={paging}

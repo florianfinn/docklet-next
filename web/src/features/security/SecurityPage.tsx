@@ -179,7 +179,7 @@ export default function SecurityPage() {
             />
           </TabsContent>
           <TabsContent value="findings">
-            <FindingsTab scope={scope} onClearScope={clearScope} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
+            <FindingsTab images={data.images} scope={scope} onClearScope={clearScope} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
               origin.current = element;
               setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceOf(f)); return p; });
             }} />

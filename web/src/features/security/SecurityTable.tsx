@@ -31,6 +31,7 @@ export interface SecurityRow<K extends string> {
   advisoryKey?: string;
   onOpen?: (element: HTMLElement) => void;
   cells: Record<K, ReactNode>;
+  workloads?: ReactNode;
 }
 interface Props<T, K extends string> {
   label: string;
@@ -47,6 +48,7 @@ interface Props<T, K extends string> {
   empty: ReactNode;
   paging?: PagerProps & { from: number; to: number };
   targetHidden?: boolean;
+  compactFacts?: boolean;
 }
 
 const HEADER_HELP = {
@@ -83,7 +85,7 @@ function CompactFilters<T, K extends string>({ columns, filters, values, onChang
 }
 
 /** The measured overview policy keeps all columns in cards and merges labelled fields in condensed tables. */
-export function SecurityTable<T, K extends string>({ label, fitKey, columns, condensed, rows, filters, values, setValues, sort, onSort, summary, empty, paging, targetHidden }: Props<T, K>) {
+export function SecurityTable<T, K extends string>({ label, fitKey, columns, condensed, rows, filters, values, setValues, sort, onSort, summary, empty, paging, targetHidden, compactFacts }: Props<T, K>) {
   const t = useTranslations("security");
   const tf = useTranslations("common.columnFilters");
   const tp = useTranslations("common.pager");
@@ -93,7 +95,7 @@ export function SecurityTable<T, K extends string>({ label, fitKey, columns, con
   const groups = securityColumnGroups(view, columns.map((c) => c.id), condensed);
   const help = new Map(Object.entries(HEADER_HELP).map(([id, key]) => [id, t(`headerHelp.${key}`, { severity: columns.find((c) => c.id === id)?.label ?? "" })]));
   const onChange = (id: string, value: string) => setValues((cur) => ({ ...cur, [id]: value }));
-  const labelled = (row: SecurityRow<K>, ids: readonly K[]) => <dl className={cn("grid min-w-0 gap-2", view === "cards" && "grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]")}>{ids.map((id) => <div key={id} className="min-w-0" data-field={id}>
+  const labelled = (row: SecurityRow<K>, ids: readonly K[]) => <dl className={cn("grid min-w-0 gap-2", view === "cards" && (compactFacts ? "grid-cols-2" : "grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]"))}>{ids.map((id) => <div key={id} className="min-w-0" data-field={id}>
     <dt className="text-[11px] text-muted-foreground"><FieldLabel label={columns.find((c) => c.id === id)!.label} help={view === "cards" ? help.get(id) : undefined} /></dt>
     <dd className="min-w-0 text-xs [overflow-wrap:anywhere]">{row.cells[id]}</dd>
   </div>)}</dl>;
@@ -118,6 +120,7 @@ export function SecurityTable<T, K extends string>({ label, fitKey, columns, con
       {view === "cards" ? <ul ref={ref as React.Ref<HTMLUListElement>} aria-label={label} className="flex min-w-0 flex-col gap-2">
         {!rows.length && <li className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{empty}</li>}
         {rows.map((row) => <li key={row.id} {...gestures(row)} data-security-row data-state={row.selected ? "selected" : undefined} style={edge(row)} className="min-w-0 rounded-xl border border-l-[3px] border-border/70 border-l-(--host) bg-card/50 p-3 data-[state=selected]:bg-primary/10">
+          {row.workloads}
           {labelled(row, groups.flat())}
         </li>)}
       </ul> : <BareTable ref={ref as React.Ref<HTMLTableElement>} aria-label={label} className="border-separate border-spacing-y-1">
@@ -133,7 +136,7 @@ export function SecurityTable<T, K extends string>({ label, fitKey, columns, con
           {!rows.length && <TableRow><TableCell colSpan={groups.length} className="rounded-xl border border-dashed py-8 text-center text-muted-foreground">{empty}</TableCell></TableRow>}
           {rows.map((row) => <TableRow key={row.id} {...gestures(row)} data-security-row data-state={row.selected ? "selected" : undefined} style={edge(row)} className={cn("transition-colors duration-(--dur-fast) [&>td]:py-1.5", ROW_SURFACE, ROW_EDGES)}>
             {groups.map((ids) => <TableCell key={ids[0]} className={cn("whitespace-normal text-xs [overflow-wrap:anywhere]", view === "condensed" && "min-w-40")}>
-              {view === "table" ? row.cells[ids[0]!] : labelled(row, ids)}
+              {view === "table" ? <>{row.cells[ids[0]!]}{ids.includes("image" as K) && row.workloads}</> : <>{ids.includes("image" as K) && row.workloads}{labelled(row, ids)}</>}
             </TableCell>)}
           </TableRow>)}
         </TableBody>
