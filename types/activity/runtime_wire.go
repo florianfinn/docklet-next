@@ -36,7 +36,7 @@ type RuntimeExecutionRefusal struct {
 }
 
 func (r RuntimeExecutionRefusal) Safe() bool {
-	return r.Code == CodeRunBusy || r.Code == CodeRunCancelling
+	return r.Code == CodeRunBusy || r.Code == CodeRunCancelling || r.Code == CodeRebuildUnsupportedAgent
 }
 
 type RuntimeCancellation struct {

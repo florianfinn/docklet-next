@@ -131,6 +131,22 @@ func BuildImagePullPlan(project *composetypes.Project) map[string]ImagePullStep 
 	return plan
 }
 
+// DeployPullPolicyBuild is the explicit Rebuild and deploy request (#817): every service with a
+// build section is built with its base images pulled; it is never a default or service policy.
+const DeployPullPolicyBuild = "build"
+
+type explicitRebuildKey struct{}
+
+// withExplicitRebuild marks a deploy whose operator asked to rebuild every build service.
+func withExplicitRebuild(ctx context.Context) context.Context {
+	return context.WithValue(ctx, explicitRebuildKey{}, true)
+}
+
+func explicitRebuild(ctx context.Context) bool {
+	rebuild, _ := ctx.Value(explicitRebuildKey{}).(bool)
+	return rebuild
+}
+
 // NormalizePullPolicy normalizes compose pull policy aliases.
 func NormalizePullPolicy(policy string) string {
 	policy = strings.ToLower(strings.TrimSpace(policy))

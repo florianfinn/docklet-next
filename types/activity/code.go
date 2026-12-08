@@ -39,6 +39,7 @@ const (
 	CodeRunFresh                          Code = "run.fresh"
 	CodeRunBusy                           Code = "run.busy"
 	CodeRunCancelling                     Code = "run.cancelling"
+	CodeRebuildUnsupportedAgent           Code = "deploy.rebuild-unsupported-agent"
 	CodeActivityQueued                    Code = "activity.queued"
 	CodeActivityRunning                   Code = "activity.running"
 	CodeActivitySuccess                   Code = "activity.success"
@@ -152,6 +153,7 @@ func Values() []Code {
 		CodeRunFresh,
 		CodeRunBusy,
 		CodeRunCancelling,
+		CodeRebuildUnsupportedAgent,
 		CodeActivityQueued,
 		CodeActivityRunning,
 		CodeActivitySuccess,

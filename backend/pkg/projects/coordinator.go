@@ -68,6 +68,10 @@ func (c *composeCoordinatorInternal) Deploy(ctx context.Context, request project
 		pullPolicy = NormalizeDeployPullPolicy(request.Options.PullPolicy)
 		forceRecreate, recreateVolumes = request.Options.ForceRecreate, request.Options.RecreateVolumes
 	}
+	// Rebuild and deploy builds every build service; the others keep a normal deploy's policy.
+	if request.Options != nil && NormalizePullPolicy(request.Options.PullPolicy) == DeployPullPolicyBuild {
+		ctx = withExplicitRebuild(ctx)
+	}
 	if pullPolicy == "" {
 		pullPolicy = NormalizeDeployPullPolicy(request.DefaultPullPolicy)
 	}
@@ -355,7 +359,7 @@ func (c *composeCoordinatorInternal) PrepareImagesForDeploy(
 		}
 
 		decision := DecideDeployImageAction(localSvc, pullPolicyOverride)
-		if updated {
+		if updated || (localSvc.Build != nil && explicitRebuild(ctx)) {
 			decision = DeployImageDecision{Build: true}
 		}
 		if localSvc.Build == nil && built[refs.NormalizeImageUpdateRef(imageName)] {
@@ -481,6 +485,9 @@ func (c *composeCoordinatorInternal) buildServiceImageForDeployInternal(
 	buildReq, updatedSvc, updated, err := PrepareServiceBuildRequest(projectID, project, serviceName, svc, projecttypes.BuildOptions{}, operations.BuildProvider)
 	if err != nil {
 		return err
+	}
+	if explicitRebuild(ctx) {
+		buildReq.Pull = true
 	}
 	if updated {
 		project.Services[serviceName] = updatedSvc
