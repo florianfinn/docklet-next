@@ -401,8 +401,8 @@ optional `requestId`, which the run status echoes. The new administrator-only
 route `GET /system/upgrade/all/preview` lists, on a current hub, the enabled
 and compatible agents whose readable version is below the target, the agents
 that qualify the hub to start a combined update; the web offers the action on
-a current hub only when one of them also reports an available update for that
-target. Both are hub-side API additions; a web bundle of 1.15.0 needs a 1.15.0
+a current hub only when one of them also reports an available update of its
+own. Both are hub-side API additions; a web bundle of 1.15.0 needs a 1.15.0
 hub.
 
 Update the hub first, then update every agent to 1.15.0 with "Update hub and
