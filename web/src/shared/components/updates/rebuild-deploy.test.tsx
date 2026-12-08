@@ -6,6 +6,8 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { act } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { CodedActionRun } from "@/data/message-code";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { renderWithApp } from "@/test/render";
@@ -14,8 +16,10 @@ import { RebuildDeployButton, RebuildDeployController } from "./rebuild-deploy";
 import { ImageDriftController } from "./image-drift";
 import type { Stack } from "@/domain/model";
 import { mapStack } from "@/data/http/inventory-mapping";
+import { rememberStackRequest } from "./image-drift-request";
 
 const label = "Rebuild and deploy";
+let cacheRuns: (runs: CodedActionRun[]) => void = () => {};
 afterEach(() => { cleanup(); setAppLocale("de"); });
 async function setup(patch: Partial<Stack> = {}, denied = false) {
   setAppLocale("en-US");
@@ -31,11 +35,13 @@ async function setup(patch: Partial<Stack> = {}, denied = false) {
   vi.spyOn(adapter, "subscribeActions").mockImplementation(listener => { publish = listener; listener([]); return () => {}; });
   const active = { id: "active", kind: "redeploy", title: { code: "x", params: {}, sourceText: "Deploy" }, target: { code: "x", params: {}, sourceText: "app" }, hostId: "0", stackId: stack.id, services: [], steps: [], status: "running", progress: 0, startedAt: "2026-12-08T00:00:00Z", log: [], output: [] } as unknown as CodedActionRun;
   function Harness() {
+    const client = useQueryClient();
+    cacheRuns = runs => client.setQueryData(["actions"], runs);
     return <><RebuildDeployButton stack={stack} /><RebuildDeployController /><ImageDriftController />
       <button onClick={() => publish([active])}>Lock run</button></>;
   }
   renderWithApp(<Harness />, adapter);
-  return { adapter, stack, deploy };
+  return { adapter, stack, deploy, publish: (runs: CodedActionRun[]) => publish(runs) };
 }
 it("maps only the producer's explicit stack build flag", () => {
   const row = { id: "sample", name: "sample", status: "stopped", hasBuildDirective: true, createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-08T00:00:00Z", isArchived: false, path: "/stacks/sample", runningCount: 0, serviceCount: 0, tags: [] };
@@ -101,4 +107,27 @@ it("uses the redeploy capability for the rebuild action", async () => {
   fireEvent.click(screen.getByRole("button", { name: label }));
   expect(screen.queryByRole("alertdialog") === null).toBe(true);
   expect(deploy).not.toHaveBeenCalled();
+});
+
+// A rebuild refused by drift that appeared after the read is confirmed as a rebuild again,
+// not as the last other command this browser sent for the stack.
+it("re-confirms a drift-refused rebuild as a rebuild", async () => {
+  const { adapter, deploy } = await setup();
+  rememberStackRequest("media", "start", { pullPolicy: "never" });
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  await screen.findByRole("alertdialog");
+  fireEvent.click(screen.getAllByRole("button", { name: label }).at(-1)!);
+  await waitFor(() => expect(deploy).toHaveBeenCalledExactlyOnceWith("media", "redeploy", { pullPolicy: "build" }));
+  const original = await createDemoAdapter().getStack("media");
+  const services = original.services.slice(0, 1).map(s => ({ ...s, update: { state: "unchecked" as const, current: s.image, runningImageRefs: ["example.com/external:2"], definitionImage: "example.com/definition:1" } }));
+  vi.spyOn(adapter, "getStack").mockResolvedValue({ ...original, hasBuildDirective: true, services });
+  const run = { id: "run", kind: "redeploy", title: { code: "x", params: {}, sourceText: "Deploy" }, target: { code: "x", params: {}, sourceText: "app" }, hostId: "0", stackId: "media", services: [], steps: [], progress: 0, startedAt: "2026-12-08T00:00:00Z", log: [], output: [] };
+  act(() => cacheRuns([{ ...run, status: "running" } as unknown as CodedActionRun]));
+  act(() => cacheRuns([{ ...run, status: "failed", lifecycleCode: "compose.image-drift" } as unknown as CodedActionRun]));
+  fireEvent.click(await screen.findByRole("button", { name: "Deploy with definition images" }));
+  // The accepted drift reopens the rebuild confirmation with the acceptance; the stack's
+  // last other request (Start, pullPolicy never) is never resent.
+  await screen.findByText("All build services will be rebuilt.");
+  expect(deploy.mock.calls.some(call => call[1] === "start")).toBe(false);
+  expect(deploy).toHaveBeenCalledTimes(1);
 });

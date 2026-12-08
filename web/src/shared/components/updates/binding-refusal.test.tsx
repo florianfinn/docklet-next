@@ -33,3 +33,20 @@ it.each(["en-US", "de"] as const)("names the outside-project input in %s and kee
   expect(text.includes("../shared/app.env") || text.includes("{path}") || text === namedText).toBe(false);
   plain.unmount();
 });
+
+// A build service that can be rebuilt keeps its refusal reason next to the action (#817).
+it.each(["en-US", "de"] as const)("keeps the built-locally reason beside Rebuild and deploy in %s", async (locale) => {
+  const { renderWithApp } = await import("@/test/render");
+  const { setAppLocale } = await import("@/app/i18n/locale-store");
+  const { createDemoAdapter } = await import("@/data/demo/demo-adapter");
+  setAppLocale(locale);
+  const adapter = createDemoAdapter();
+  const stack = { ...await adapter.getStack("media"), hasBuildDirective: true };
+  const view = renderWithApp(<BindingRefusal binding={{ scope: "service", service: "example-service", reason: "build-service" }} stack={stack} />, adapter);
+  const text = view.container.textContent ?? "";
+  expect(text.includes(locale === "de" ? "Update nicht angeboten:" : "Update not offered:")).toBe(true);
+  expect(text.includes("example-service")).toBe(true);
+  expect(text.includes(locale === "de" ? "Neu bauen und bereitstellen" : "Rebuild and deploy")).toBe(true);
+  view.unmount();
+  setAppLocale("de");
+});

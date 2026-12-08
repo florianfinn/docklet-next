@@ -13,6 +13,7 @@ import { useBindingText } from "./binding-text";
 
 export function BindingRefusal({ binding, stack }: { binding?: ImageBinding; stack?: Stack }) {
   const text = useBindingText();
-  if (binding?.reason === "build-service" && stack?.hasBuildDirective) return <div className="flex flex-wrap items-center gap-2"><span>{binding.service}</span><RebuildDeployButton stack={stack} /></div>;
-  return <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription>{text(binding)}</AlertDescription></Alert>;
+  // A build service keeps its refusal reason; the action follows it when the stack can rebuild.
+  const rebuild = binding?.reason === "build-service" && stack?.hasBuildDirective;
+  return <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{text(binding)}</span>{rebuild && <RebuildDeployButton stack={stack} />}</AlertDescription></Alert>;
 }
