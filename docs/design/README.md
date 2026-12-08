@@ -33,6 +33,7 @@ GitHub issues and milestones hold implementation and acceptance evidence.
 | [Update version badges](update-version-badges.md) | M40 decision: one shared self-update check for Settings and host cards, identity-owned cache, check-version authority, compact panel |
 | [Images and updates](images-updates.md) | Host image guards, safe registry credentials, update policies, scheduled apply, restore points and lifecycle prerequisites |
 | [Local images: rebuild hints and update coverage](local-image-rebuild-hints.md) | Rebuild advice for local images with fixable findings, registry provenance on the containerd store, manual check results and runtime-only stacks in the Updates view (M52) |
+| [Image drift and Rebuild and deploy](image-drift-and-rebuild.md) | Running images from variables Docklet cannot resolve, drift confirmation bound to the shown references, and the build deploy policy for Rebuild and deploy (M56, contract 31) |
 | [Image identity and initial update reads](images-updates-identity.md) | Classic/containerd identity, initial policy/schedule/baseline DTOs, producer fixtures and candidate regression proofs |
 | [Observed updates and recovery](scheduled-update-recovery.md) | Two-minute observation, opt-in manual checks, container/stack recovery, outcomes, limits and failed-candidate suppression |
 | [Stack updates UI contract](updates-ui.md) | Production update/restore dialogs, policy and notification states, contract gaps and behavioural proofs |

@@ -31,6 +31,8 @@ export const enImageErrors = {
   "update_candidate-failed": "This candidate previously failed and was restored. It will be skipped.",
   "restore_files-changed": "The stack files changed. Automatic restore is unavailable.",
   "container_auto-remove": "Automatic restore is unavailable for a running auto-remove container.",
+  "compose_image-drift": "A service runs an image whose variable comes from outside the stack. Confirm to deploy the definition's image, put a .env beside the Compose file (a symlink is allowed), or shut down the stack first.",
+  "deploy_rebuild-unsupported-agent": "This host's agent is too old to rebuild stacks. Update the agent and try again.",
 
   "candidate_unavailable": enBackend.errors.candidate.unavailable,
   "candidate_deferred": enBackend.errors.candidate.deferred,
