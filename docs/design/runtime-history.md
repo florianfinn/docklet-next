@@ -73,7 +73,9 @@ running. A project without containers counts as stopped when Docklet stopped it.
 The web maps the four conditions to the four colours of the fleet ring decision
 (#371): green running, yellow unhealthy, red down (an unreachable host is drawn pale and
 dashed), grey stopped. The same mapping is used for status dots, lists, pages and
-history bars. Live inventory decides running, restarting and health at once; the hub
+history bars. A ring segment for an origin group (containers without Compose on one
+host) keeps the worst state for chips and filters but draws one part per container
+in that container's colour. Live inventory decides running, restarting and health at once; the hub
 condition decides grey or red for a stopped container and adds the restart-loop signal.
 
 ## 3. Stop intents
