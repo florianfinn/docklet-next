@@ -63,3 +63,23 @@ describe("fleet ring glow", () => {
     expect(ids.length === 2 && ids[0] !== ids[1]).toBe(true);
   });
 });
+
+describe("fleet ring origin groups", () => {
+  it("splits a group segment into one part per container in its own state", () => {
+    if (!host || !base) throw new Error("fixture missing");
+    const down = { containerId: "u-0", condition: "down" as const, reason: "exit", exitCode: 255, sampledAt: "2026-12-08T00:00:00Z" };
+    const list: ContainerInfo[] = [
+      { ...base, id: "u-0", name: "u0", stackId: undefined, origin: "unraid", hostId: host.id, state: "stopped", health: "none", condition: down },
+      { ...base, id: "u-1", name: "u1", stackId: undefined, origin: "unraid", hostId: host.id, state: "stopped", health: "none" },
+      { ...base, id: "u-2", name: "u2", stackId: undefined, origin: "unraid", hostId: host.id, state: "running", health: "healthy" },
+    ];
+    const groups = fleetUnits([host], [], list);
+    expect(groups.length === 1 && groups[0]?.state === "down").toBe(true);
+    const { container } = renderWithApp(<FleetRing hosts={[host]} units={groups} label="Ring" center={{ value: "", caption: "" }} />);
+    const parts = [...container.querySelectorAll("path[data-part]")].map((p) => p.getAttribute("data-part"));
+    expect(parts).toEqual(["down", "stopped", "running"]);
+    // The whole-group arc stays the focus and hit target but no longer paints the worst state over all members.
+    expect(container.querySelector('path[data-segment="0"]')?.getAttribute("stroke")).toBe("transparent");
+    expect(container.querySelector("path[data-remainder]") === null).toBe(true);
+  });
+});

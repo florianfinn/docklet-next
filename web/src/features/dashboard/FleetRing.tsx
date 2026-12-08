@@ -5,13 +5,14 @@ import { useTranslations } from "use-intl";
 import type { Host } from "@/domain/model";
 
 import { placeInfoCard, TONE_VAR, useSegmentPopup, type FleetSegment } from "./fleet-segments";
-import { FLEET_TONE, hostUnreachable, matchesFleetFilter, remainderStart, type FleetFilter, type FleetUnit } from "./fleet-status";
+import { FLEET_TONE, groupParts, hostUnreachable, matchesFleetFilter, remainderStart, type FleetFilter, type FleetUnit } from "./fleet-status";
 import { arcPath, glowRegion, hitBand, hitCells, layoutRing, polar, ringGeometry, sectorPath, segmentFan } from "./ring-geometry";
 import { SegmentCard } from "./SegmentCard";
 import { SegmentMenu } from "./SegmentMenu";
 import { useUnitName } from "./unit-name";
 
 const GLOW_BLUR = 3;
+const alarming = (s: string) => s === "down" || s === "unhealthy" || s === "restarting";
 /** Disconnected host: one faint block with a dashed outline, neither confirmed running nor an error fill. */
 const UNREACHABLE_FILL = "color-mix(in oklch, var(--destructive) 22%, transparent)";
 interface FleetRingProps {
@@ -31,8 +32,8 @@ interface FleetRingProps {
 /**
  * Every stack (and each origin group of containers outside Compose) as one
  * ring segment, grouped by host with the host colour on the outer arc. Colour
- * = aggregated fleet state; a disconnected host's arc and its stacks turn red
- * and dashed.
+ * = aggregated fleet state; an origin group shows one part per container. A
+ * disconnected host's arc and its stacks turn red and dashed.
  *
  * Hover, focus or the arrow keys show a read-only info card beside the ring:
  * it has no controls, takes no pointer events and never covers the ring, so
@@ -166,7 +167,8 @@ export function FleetRing({ hosts, units, label, center, size = 220, fan = true,
           const active = popup.open && popup.active === index;
           const cell = cells[i]!;
           const edge = Math.max(1, 1.2 * (size / 220));
-          const rest = remainderStart(s, e, item);
+          const parts = groupParts(s, e, item, host, 0.6);
+          const rest = parts ? undefined : remainderStart(s, e, item);
           const updW = Math.max(2, 3 * (size / 220));
           const dimmed = !!highlight && !matchesFleetFilter(item, highlight);
           return (
@@ -202,16 +204,19 @@ export function FleetRing({ hosts, units, label, center, size = 220, fan = true,
                     aria-describedby={active ? infoId : undefined}
                     aria-keyshortcuts="Shift+F10"
                     fill="none"
-                    stroke={unreachable ? UNREACHABLE_FILL : TONE_VAR[FLEET_TONE[st]]}
+                    stroke={parts ? "transparent" : unreachable ? UNREACHABLE_FILL : TONE_VAR[FLEET_TONE[st]]}
                     strokeWidth={g.segW}
                     strokeLinecap="butt"
-                    filter={st === "down" || st === "unhealthy" || st === "restarting" ? `url(#${glowId})` : undefined}
+                    filter={!parts && alarming(st) ? `url(#${glowId})` : undefined}
                     opacity={!fan && active ? 0.8 : undefined}
                     className="ring-seg cursor-pointer outline-none"
                     onPointerEnter={props.onPointerEnter}
                     onFocus={props.onFocus}
                     onBlur={props.onBlur}
                   />
+                  {parts?.map((p, k) => (
+                    <path key={k} d={arcPath(c, c, g.segR, p.start, p.end)} data-part={p.state} fill="none" stroke={TONE_VAR[FLEET_TONE[p.state]]} strokeWidth={g.segW} strokeLinecap="butt" filter={alarming(p.state) ? `url(#${glowId})` : undefined} opacity={!fan && active ? 0.8 : undefined} pointerEvents="none" aria-hidden />
+                  ))}
                   {rest !== undefined && (
                     <path d={arcPath(c, c, g.segR, rest, e)} data-remainder={item.stopped} fill="none" stroke={TONE_VAR.gray} strokeWidth={g.segW} strokeLinecap="butt" pointerEvents="none" aria-hidden />
                   )}
