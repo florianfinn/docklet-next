@@ -10,6 +10,8 @@ export interface ImageConsumer {
   stackId?: string;
   stackName?: string;
   serviceName?: string;
+  /** Compose project label; display only, ownership comes from stackId. */
+  project?: string;
   state: ContainerState;
   /** Docklet's own agent; listed for honesty, never linked as a user workload. */
   system?: boolean;

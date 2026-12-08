@@ -1,5 +1,5 @@
 import { Activity, AlertTriangle, Package, ScanSearch, Shield } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslations } from "use-intl";
 
@@ -31,7 +31,8 @@ import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
 import { AdvisorySheet } from "./AdvisorySheet";
 import { occurrenceSelectionKey } from "./advisory-selection";
 import { weightOf } from "./severity";
-import { FindingsTab, ImagesTab, OverviewTab, type ImageScope } from "./SecurityTabs";
+import { FindingsTab, ImagesTab, OverviewTab } from "./SecurityTabs";
+import { findingIdentity, identityKey, parseFindingScope, resolveScope, scopeParam } from "./finding-scope";
 
 const TABS = [
   { id: "overview", icon: Activity },
@@ -75,8 +76,6 @@ export default function SecurityPage() {
   const [params, setParams] = useSearchParams();
   const origin = useRef<HTMLElement | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
-  // An overview image row narrows the findings tab until the user clears it, leaves the tab or opens another overview target.
-  const [scope, setScope] = useState<ImageScope | undefined>();
   const findingsTab = useRef<HTMLButtonElement | null>(null);
   const tab = (["overview", "findings", "images"].includes(params.get("tab") ?? (params.has("finding") ? "findings" : "")) ? (params.get("tab") ?? "findings") : "overview") as "overview" | "findings" | "images";
   const scan = runs.find((r) => r.kind === "scan" && r.status === "running" && isHostVisible(hosts.selection, r.hostId ?? "0"));
@@ -91,23 +90,27 @@ export default function SecurityPage() {
     };
   }, [security.data, hosts.selection]);
 
-  const setTab = (v: string) => setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true });
-  // The URL decides the tab (clicks, history, links): leaving findings ends the scope, and so does an advisory
-  // link to a finding outside it, so the linked row is never filtered away.
-  const [shownTab, setShownTab] = useState(tab);
-  if (shownTab !== tab) {
-    setShownTab(tab);
-    if (shownTab === "findings") setScope(undefined);
-  }
+  // Switching tabs ends a findings scope (`scope` URL parameter, see finding-scope.ts).
+  const setTab = (v: string) => setParams((p) => { const next = new URLSearchParams(p); next.set("tab", v); if (v !== "findings") next.delete("scope"); return next; }, { replace: true });
+  const clearScope = () => setParams((p) => { const next = new URLSearchParams(p); next.delete("scope"); return next; }, { replace: true });
+  const scopeValue = tab === "findings" ? params.get("scope") : null;
+  const resolved = useMemo(() => {
+    const parsed = parseFindingScope(scopeValue);
+    return parsed && security.data ? resolveScope(parsed, security.data.images, security.data.findings) : undefined;
+  }, [scopeValue, security.data]);
   const urlFinding = params.get("finding");
-  if (scope && urlFinding && data) {
+  // An advisory link to a finding outside the scope ends it, so the linked row is never filtered away.
+  let outside = false;
+  if (resolved && urlFinding && data) {
     // Same target resolution as the findings table: encoded or legacy plain advisory id, optionally one occurrence.
     let advisory = urlFinding;
     try { advisory = decodeAdvisoryKey(urlFinding); } catch { /* Legacy plain advisory ids remain valid. */ }
     const occ = params.get("occ");
     const linked = data.findings.filter((f) => f.id === advisory && (!occ || occurrenceOf(f) === occ));
-    if (linked.length && !linked.some((f) => f.hostId === scope.hostId && (f.imageId ?? f.image) === scope.image)) setScope(undefined);
+    outside = linked.length > 0 && !linked.some((f) => resolved.keys.has(identityKey(f.hostId, findingIdentity(f))));
   }
+  const scope = outside ? undefined : resolved;
+  useEffect(() => { if (outside) clearScope(); });
 
   return (
     <>
@@ -159,7 +162,8 @@ export default function SecurityPage() {
           <TabsContent value="overview">
             <OverviewTab
               {...data}
-              stacks={stacks.data ?? []}
+              stacks={stacks.isError ? [] : stacks.data ?? []}
+              containers={containers.isError ? [] : containers.data}
               hosts={hosts.byId}
               animate={animate}
               onFocus={(id) => {
@@ -168,15 +172,14 @@ export default function SecurityPage() {
               }}
               onImage={(next) => {
                 setHighlight(null);
-                setScope(next);
-                setTab("findings");
+                setParams((p) => { const nextParams = new URLSearchParams(p); nextParams.set("tab", "findings"); nextParams.set("scope", scopeParam(next)); return nextParams; }, { replace: true });
                 // The clicked row unmounts with the overview; keyboard focus continues on the findings tab.
                 requestAnimationFrame(() => findingsTab.current?.focus());
               }}
             />
           </TabsContent>
           <TabsContent value="findings">
-            <FindingsTab scope={scope} onClearScope={() => setScope(undefined)} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
+            <FindingsTab images={data.images} scope={scope} onClearScope={clearScope} findings={data.findings} hosts={hosts.byId} highlight={highlight} onOpen={(f, element) => {
               origin.current = element;
               setParams((current) => { const p = new URLSearchParams(current); p.set("finding", advisoryKey(f.id)); p.set("occ", occurrenceOf(f)); return p; });
             }} />

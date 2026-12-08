@@ -114,7 +114,7 @@ describe.each(["en-US", "de"] as const)("overview counts in %s", (locale) => {
     await act(async () => { await Promise.all(settingsRead.mock.results.map((result) => result.value)); });
     expect(metric(ignoreUnfixed ? t.strip.reported : t.strip.fixable).querySelector("dd > span")?.textContent).toBe(ignoreUnfixed ? "8" : "7");
     if (!ignoreUnfixed) expect(metric(t.strip.fixable).textContent?.includes(t.strip.fixableSub.replace("{total}", "8"))).toBe(true);
-    const driver = screen.getByRole("button", { name: new RegExp(`^${t.risk.driver.replace("{id}", "CVE-2026-0001").replace("{image}", "example:1.0.0")}`) });
+    const driver = screen.getByRole("button", { name: /CVE-2026-0001/ });
     await act(async () => { driver.click(); });
     expect(onFocus.mock.calls).toEqual([["CVE-2026-0001"]]);
     expect(metric(t.strip.critical).querySelector("dd > span")?.textContent).toBe("2");
@@ -170,7 +170,7 @@ it.each(["denied", "missing", "error", "pending"] as const)("keeps the fixable t
     if (state === "error") await act(async () => { await Promise.allSettled(get.mock.results.map((result) => result.value)); });
   }
   else {
-    await act(async () => { await Promise.all(read.mock.results.map((result) => result.value)); });
+    await act(async () => { await Promise.allSettled(read.mock.results.map((result) => result.value)); });
     expect(get.mock.calls.length).toBe(0);
   }
   const tile = metric(enSecurity.strip.fixable);

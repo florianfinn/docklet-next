@@ -20,6 +20,7 @@ import { renderRoutes, renderWithApp } from "@/test/render";
 
 import SecurityPage from "./SecurityPage";
 import { FindingsTab, OverviewTab } from "./SecurityTabs";
+import { resolveScope } from "./finding-scope";
 
 // Two images on one host share the short name app:1; an untagged third image is named differently by the scan.
 const findings = [
@@ -32,7 +33,7 @@ const images = [image("image-a", "registry.example.com/one/app:1", 1, 0), image(
 const hosts = new Map([["example", { ...HOSTS[0]!, id: "example", name: "Example host" }]]);
 
 describe("overview per-image rows", () => {
-  it("pass host and scan image identity, label by scan name, and leave clean images plain", async () => {
+  it("pass host and scan image identity and leave clean images plain", async () => {
     setAppLocale("en-US");
     const onImage = vi.fn();
     renderWithApp(<OverviewTab images={images} findings={findings} history={[]} stacks={[]} hosts={hosts} animate={false} onFocus={vi.fn()} onImage={onImage} />);
@@ -40,16 +41,18 @@ describe("overview per-image rows", () => {
     expect(rows.map((row) => !!row.querySelector("button"))).toEqual([true, true, true, false]);
     for (const row of rows.slice(0, 3)) await act(async () => { row.querySelector("button")!.click(); });
     expect(onImage.mock.calls.map(([scope]) => scope)).toEqual([
-      { hostId: "example", image: "image-a", label: "app:1" },
-      { hostId: "example", image: "image-b", label: "app:1" },
-      { hostId: "example", image: "image-c", label: "three:2" },
+      { kind: "image", hostId: "example", image: "image-a" },
+      { kind: "image", hostId: "example", image: "image-b" },
+      { kind: "image", hostId: "example", image: "image-c" },
     ]);
+    // The scope label uses the scan's image name like the findings table.
+    expect(["image-a", "image-c"].map((id) => resolveScope({ kind: "image", hostId: "example", image: id }, images, findings).label)).toEqual(["app:1", "three:2"]);
   });
 
   it("a scope keeps only its own image even when another image has the same short name", async () => {
     setAppLocale("en-US");
     const onClear = vi.fn();
-    renderWithApp(<FindingsTab findings={findings} hosts={hosts} highlight={null} scope={{ hostId: "example", image: "image-b", label: "app:1" }} onClearScope={onClear} />);
+    renderWithApp(<FindingsTab findings={findings} hosts={hosts} highlight={null} scope={resolveScope({ kind: "image", hostId: "example", image: "image-b" }, images, findings)} onClearScope={onClear} />);
     const table = document.querySelector('[data-slot="security-table"]')!;
     expect(["CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003"].map((id) => table.textContent!.includes(id))).toEqual([false, true, false]);
     await userEvent.click(screen.getByRole("button", { name: catalogs["en-US"].security.imageScope.clear }));
@@ -144,10 +147,13 @@ describe("security page", () => {
     const row = rows.find((button) => button.querySelector(".font-mono")!.textContent === shared.image)!;
     await userEvent.click(row);
     await waitFor(() => expect(document.querySelector('[data-slot="image-scope"]') !== null).toBe(true));
-    await act(async () => { await router.navigate(`/security?tab=findings&finding=${encodeURIComponent(shared.id)}`); });
+    // The scope lives in the URL; links that carry it keep it unless their target lies outside.
+    const scope = new URLSearchParams(router.state.location.search).get("scope")!;
+    await act(async () => { await router.navigate(`/security?tab=findings&scope=${encodeURIComponent(scope)}&finding=${encodeURIComponent(shared.id)}`); });
     expect(document.querySelector('[data-slot="image-scope"]') !== null).toBe(true);
     const occ = occurrenceSelectionKey({ host: elsewhere.hostId, imageId: elsewhere.imageId ?? "", package: elsewhere.pkg, installed: elsewhere.installed, class: "", type: "" });
-    await act(async () => { await router.navigate(`/security?tab=findings&finding=${encodeURIComponent(advisoryKey(shared.id))}&occ=${encodeURIComponent(occ)}`); });
+    await act(async () => { await router.navigate(`/security?tab=findings&scope=${encodeURIComponent(scope)}&finding=${encodeURIComponent(advisoryKey(shared.id))}&occ=${encodeURIComponent(occ)}`); });
     await waitFor(() => expect(document.querySelector('[data-slot="image-scope"]')).toBe(null));
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).has("scope")).toBe(false));
   });
 });

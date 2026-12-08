@@ -47,7 +47,7 @@ for (const locale of ["en-US", "de"] as const) {
         const rows = () => [...container.querySelectorAll('[data-security-row]')];
         expect(rows().length).toBe(2);
         const row = rows()[0]!;
-        if (view === "cards") expect(row.querySelector("dl")?.className).toContain("grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]");
+        if (view === "cards") expect(row.querySelector("dl")?.className).toContain("grid-cols-2");
         expect(row.getAttribute("data-state")).toBe("selected");
         expect(row.textContent?.includes(findings[0]!.image)).toBe(true);
         expect(row.textContent?.includes(findings[0]!.pkg)).toBe(true);
