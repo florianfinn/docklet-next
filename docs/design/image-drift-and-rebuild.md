@@ -122,9 +122,10 @@ This removes the Compose default-name question (DR-1).
     failed with the code and details, before any lease, lifecycle run row,
     point, pin or container change. A scheduled update records the bounded
     policy outcome with the code and changes nothing.
-  - The receipt details are bounded: at most 32 services, each with
-    `configuredImageRef`, `runningImageRefs` (≤ 4) and the truncation flag.
-    The web reads them from the receipt.
+  - The receipt carries the code only, not the drifted services (AUTO-1).
+    The web takes the services from the stack read (`runningImageRefs`),
+    refreshes that read after a `compose.image-drift` failure, and opens the
+    confirmation with the fresh drift.
 - **Acceptance (K-1).** `DeployOptions.imageDriftAccepted` lists
   `{service, runningImageRefs}` the operator confirmed (≤ 32 entries). The
   guard passes only when every drifted service it would recreate is listed
@@ -166,7 +167,8 @@ Rejected alternatives:
   and definition images, and the remedy. **Deploy with definition images**
   sends the acceptance; Cancel sends nothing.
 - A failed run with `compose.image-drift`, from a drift that is new or changed
-  since the read, shows the same dialog with the receipt's details.
+  since the read, refreshes the stack read and shows the same dialog with the
+  fresh drift.
 
 ## Part B: Rebuild and deploy (#817)
 
@@ -223,7 +225,7 @@ baseline capture of a normal deploy. No separate build call is made.
 - `types/`: `ServiceUpdateInfo.runningImageRefs`,
   `runningImageRefsTruncated`; `DeployOptions.pullPolicy` adds `build`;
   `DeployOptions.imageDriftAccepted`;
-  failure codes `compose.image-drift` (details as above) and
+  failure codes `compose.image-drift` (code only) and
   `deploy.rebuild-unsupported-agent`; `AgentHubVersion` 31.
 - Checked-in OpenAPI (`api/`) regenerated with `scripts/openapi-contract.mjs`.
   Generated TypeScript (`web/src/api/generated/schema.ts`) is regenerated, as
