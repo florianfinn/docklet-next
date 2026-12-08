@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions.
 
+import { RebuildDeployButton } from "./rebuild-deploy";
 import { useTranslations } from "use-intl";
 import { useQuery } from "@tanstack/react-query";
 import { useAdapter } from "@/data/use-adapter";
@@ -42,7 +43,8 @@ export function StackBindingNotice({ stackId, enabled = true }: { stackId: strin
   // Old agents, unknown versions and failed reads predict nothing; a real refusal explains itself.
   if (!enabled) return null;
   // Every current binding is explained, also for a service the update leaves out (#594).
-  return <>{eligibility.bindings.map((binding, index) => stack.data?.services.some(s=>s.name===binding.service && s.update.runningImageRefs?.length) ? <p key={binding.service}>{binding.service}: {driftText("title")}</p> : <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
+  const builds = eligibility.bindings.filter(binding => binding.reason === "build-service" && !stack.data?.services.some(s => s.name === binding.service && s.update.runningImageRefs?.length));
+  return <>{builds.length > 0 && stack.data?.hasBuildDirective && <div className="flex flex-wrap items-center gap-2"><span>{builds.map(binding => binding.service).join(", ")}</span><RebuildDeployButton stack={stack.data} /></div>}{eligibility.bindings.filter(binding => !(stack.data?.hasBuildDirective && builds.includes(binding))).map((binding, index) => stack.data?.services.some(s=>s.name===binding.service && s.update.runningImageRefs?.length) ? <p key={binding.service}>{binding.service}: {driftText("title")}</p> : <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
 }
 
 /** Why an update of the selection ("*" = whole stack, else one service) is not

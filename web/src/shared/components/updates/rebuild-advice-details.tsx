@@ -4,6 +4,8 @@
 // License: Apache-2.0
 // Deviations: Original read-only rebuild advice facts and guidance; #747 guidance waits for a pending source.
 
+import { useStacks } from "@/data/queries";
+import { RebuildDeployButton } from "./rebuild-deploy";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 
@@ -19,6 +21,9 @@ export function RebuildAdviceDetails({ advice, stale, sourcePending, onNavigate 
   const security = useTranslations("security");
   const canReadSecurity = useCapability("getSecurity").available;
   const { compose } = advice;
+  const stacks = useStacks(!sourcePending && compose?.source === "build");
+  // A path and Compose name must identify exactly one managed stack across hosts.
+  const matches = compose?.source === "build" && compose.projectPath ? stacks.data?.filter(stack => !stack.runtimeOnly && stack.path === compose.projectPath && (stack.composeName ?? stack.name) === compose.project) ?? [] : [];
   const commands = !stale && compose ? composeRebuildCommands(compose) : [];
   const severity = advice.highestSeverity.toLowerCase() as Lowercase<RebuildAdvice["highestSeverity"]>;
   return (
@@ -39,6 +44,7 @@ export function RebuildAdviceDetails({ advice, stale, sourcePending, onNavigate 
         <p>{t("runOnHost")}</p>
         <pre tabIndex={0} aria-label={t("runOnHost")} className="overflow-x-auto rounded-md bg-muted p-2 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring"><code>{commands.join("\n")}</code></pre>
       </> : <p>{compose?.source === "image" ? t("image") : compose?.source === "external" ? t("external", { project: compose.project, service: compose.service }) : t("generic")}</p>}
+      {!stale && !sourcePending && matches.length === 1 && <RebuildDeployButton stack={matches[0]!} />}
       {canReadSecurity && <Link className="self-start text-primary-text underline underline-offset-4" to="/security?tab=images" onClick={onNavigate}>{t("security")}</Link>}
     </div>
   );

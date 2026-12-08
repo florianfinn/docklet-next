@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
 import type { Stack } from "@/domain/model";
 import type { CodedActionRun } from "@/data/message-code";
-import { driftServices, type ImageDriftRequest } from "./image-drift-request";
+import { imageDriftIntents, driftServices, type ImageDriftRequest } from "./image-drift-request";
 import { useAdapter } from "@/data/use-adapter";
 import { queryKeys } from "@/data/query-keys";
 import { identityLifetime } from "@/data/identity-lifetime";
@@ -29,15 +29,17 @@ export function ImageDriftController() {
   const receive=(event:Event)=>setRequest((event as CustomEvent<ImageDriftRequest>).detail);
   window.addEventListener("docklet:image-drift",receive);
   let current=true, epoch=0;
-  const offIdentity=identityLifetime(adapter).listen(()=>{ epoch++; setRequest(undefined); seen.current.clear(); });
+  const offIdentity=identityLifetime(adapter).listen(()=>{ epoch++; setRequest(undefined); seen.current.clear(); imageDriftIntents.clear(); });
   const off=client.getQueryCache().subscribe(event=> {
    if (event.query.queryKey[0]!=="actions") return;
    const runs=event.query.state.data as (CodedActionRun & {runtime?:{currentIntent?:boolean}})[] | undefined;
    for (const run of Array.isArray(runs)?runs:[]) {
+    if (run.status === "succeeded" || run.status === "cancelled" || (run.status === "failed" && run.lifecycleCode !== "compose.image-drift")) imageDriftIntents.delete(run.id);
     const prior=seen.current.get(run.id); seen.current.set(run.id,run.status);
     if (run.status!=="failed" || run.lifecycleCode!=="compose.image-drift" || !run.stackId || prior==="failed" || (!run.runtime?.currentIntent && prior!=="running" && prior!=="queued")) continue;
+    const intent=imageDriftIntents.get(run.id); imageDriftIntents.delete(run.id);
     const observed=epoch;
-    void adapter.getStack(run.stackId).then(stack=>{if(!current || observed!==epoch)return;client.setQueryData(queryKeys.stack(stack.id),stack);if(driftServices(stack).length)setRequest({stack,command:"redeploy"});}).catch(()=>undefined);
+    void adapter.getStack(run.stackId).then(stack=>{if(!current || observed!==epoch)return;client.setQueryData(queryKeys.stack(stack.id),stack);if(driftServices(stack).length)setRequest({...intent,stack,command:"redeploy"});}).catch(()=>undefined);
    }
   });
   return ()=>{current=false;off();offIdentity();window.removeEventListener("docklet:image-drift",receive);};
@@ -46,7 +48,7 @@ export function ImageDriftController() {
  const services=driftServices(request.stack);
  const rows=<ul className="space-y-3">{services.map(service=><li key={service.name}><strong>{service.name}</strong><p className="break-all">{t("running")}: {service.update.runningImageRefs!.join(", ")}{service.update.runningImageRefsTruncated && " …"}</p><p className="break-all">{t("definition")}: {service.update.definitionImage}</p></li>)}</ul>;
  if(services.some(service=>service.update.runningImageRefsTruncated)) return <AlertDialog open onOpenChange={open=>{if(!open)setRequest(undefined);}}><AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription asChild><div><p>{t("truncated")}</p><p>{t("remedy")}</p></div></AlertDialogDescription></AlertDialogHeader>{rows}<AlertDialogFooter><AlertDialogCancel>{common("cancel")}</AlertDialogCancel></AlertDialogFooter></AlertDialogContent></AlertDialog>;
- return <ConfirmDialog open onOpenChange={open=>{if(!open)setRequest(undefined);}} title={t("title")} description={t("remedy")} confirmLabel={t("confirm")} onConfirm={()=>adapter.runStackCommand(request.stack.id,request.command,{...request.options,imageDriftAccepted:services.map(service=>({service:service.name,runningImageRefs:service.update.runningImageRefs!}))})}>
+ return <ConfirmDialog open onOpenChange={open=>{if(!open)setRequest(undefined);}} title={t("title")} description={t("remedy")} confirmLabel={t("confirm")} onConfirm={()=>{ const options={...request.options,imageDriftAccepted:services.map(service=>({service:service.name,runningImageRefs:service.update.runningImageRefs!}))}; return request.onAccepted ? request.onAccepted(options) : adapter.runStackCommand(request.stack.id,request.command,options); }}>
  {rows}
  </ConfirmDialog>;
 }
