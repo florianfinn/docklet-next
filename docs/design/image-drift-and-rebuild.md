@@ -118,10 +118,20 @@ This removes the Compose default-name question (DR-1).
     and scheduled updates via `policy_execution.go`;
   - `UpdateProjectServices`, which covers the source-edit update path.
     `SaveProjectServiceImages` runs after the guard, so no tag is saved.
-  - Behaviour: admission still answers 202. The runtime receipt settles
-    failed with the code and details, before any lease, lifecycle run row,
-    point, pin or container change. A scheduled update records the bounded
-    policy outcome with the code and changes nothing.
+  - **Scope rule** (one function, `imageDriftScope`): a selection counts with
+    its `depends_on` dependencies (Compose recreates diverged ones), every
+    service depending on a member with `restart: true`, and namespace
+    dependents, to a fixpoint; a selection still enables its profiles. An
+    empty selection, a whole-stack update and every deploy count the whole
+    stack, because they deploy the full model.
+  - Behaviour for deploy-type requests: admission answers 202. The runtime
+    receipt settles failed with the code before any lease, lifecycle run row,
+    point, pin or container change.
+  - Behaviour for updates (AUTO-3): the existing typed preflight refuses with
+    HTTP 409 and no activity, as for every other update preflight refusal.
+    Drift is checked before the baseline, so a stack deployed outside Docklet
+    without a baseline names drift and its remedy. A scheduled update records
+    the bounded policy outcome with the code and changes nothing.
   - The receipt carries the code only, not the drifted services (AUTO-1).
     The web takes the services from the stack read (`runningImageRefs`),
     refreshes that read after a `compose.image-drift` failure, and opens the
@@ -168,7 +178,12 @@ Rejected alternatives:
   sends the acceptance; Cancel sends nothing.
 - A failed run with `compose.image-drift`, from a drift that is new or changed
   since the read, refreshes the stack read and shows the same dialog with the
-  fresh drift.
+  fresh drift. Confirming resends exactly the refused request: the run's own
+  intent (Rebuild and deploy), otherwise the last command and options this
+  browser sent for the stack (for example Deploy now with `pullPolicy:
+  never`). A refusal this browser did not send offers the remedy only.
+- A drift with more than four running references cannot be confirmed
+  (AUTO-2): the dialog shows the remedy only.
 
 ## Part B: Rebuild and deploy (#817)
 
@@ -201,22 +216,27 @@ baseline capture of a normal deploy. No separate build call is made.
 - **Restore points (DR-8):** the deploy point exists only when the stack has a
   usable baseline. The confirmation text says whether a restore point will be
   kept and why not, from `ImageBaselineStatus`.
+- **Effect boundary:** a deploy marks its deploy point's effect and
+  invalidates the baseline in the `BeforeCreate` hook, after image
+  preparation and right before Compose up. A run that fails during pull or
+  build therefore keeps the baseline usable and leaves its point unused.
 
 ### Web
 
-- `hasBuildDirective` and the list of build services are mapped into the web
-  stack domain (`inventory-mapping.ts`). The action appears only when that list
-  is not empty. It honours `redeployStack` capability, busy, stale and run
+- `hasBuildDirective` (list and detail) and `buildServices` (names, sorted,
+  from the compose read the stack detail already loads) are mapped into the
+  web stack domain. The action appears only when `hasBuildDirective` is set. It honours `redeployStack` capability, busy, stale and run
   locks like Redeploy.
   - Stack detail: in the Redeploy dropdown.
   - Stack row: in the row menu.
-  - Update dialog: the "Update not offered: <service>: built locally" lines
-    become one line with a **Rebuild and deploy** button.
+  - Update dialog and stack notice: the "Update not offered: <service>: built
+    locally" reason stays, followed by a **Rebuild and deploy** button.
   - M52 rebuild advice: the command text gains the same button when the advice
     maps to a stack.
-- Confirmation (one step): the build services, the note that base images are
-  pulled, and the restore-point availability. Then the normal deploy progress
-  runs.
+- Confirmation (one step): the build services by name (falls back to "all
+  build services" when the compose read is unavailable), the note that base
+  images are pulled, and the restore-point availability (a loading line while
+  it is read). Then the normal deploy progress runs.
 - `StackDeployOptions` becomes `{ pullPolicy: "never" | "build" }`. Any other
   value is rejected.
 
@@ -224,9 +244,12 @@ baseline capture of a normal deploy. No separate build call is made.
 
 - `types/`: `ServiceUpdateInfo.runningImageRefs`,
   `runningImageRefsTruncated`; `DeployOptions.pullPolicy` adds `build`;
-  `DeployOptions.imageDriftAccepted`;
+  `DeployOptions.imageDriftAccepted` (part of the canonical request digest
+  and gate key when present); `Details.buildServices` (≤ 64);
   failure codes `compose.image-drift` (code only) and
-  `deploy.rebuild-unsupported-agent`; `AgentHubVersion` 31.
+  `deploy.rebuild-unsupported-agent` (also an activity message code, refusal
+  gate code and documented in `api-contract.md`); `AgentHubVersion` 31;
+  contract 30 agents stay compatible through their frozen fingerprint.
 - Checked-in OpenAPI (`api/`) regenerated with `scripts/openapi-contract.mjs`.
   Generated TypeScript (`web/src/api/generated/schema.ts`) is regenerated, as
   are the v31 agent contract fixture (`scripts/agent-contract.mjs`) and the
