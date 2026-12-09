@@ -46,9 +46,11 @@ func TestProjectPolicyIdentityRoles(t *testing.T) {
 }
 func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, options ...string) {
 	f := newPolicyFixture(t)
-	requested, arch, variant, moved := "linux/amd64", "amd64", "", ""
+	requested, arch, variant, moved, fenced := "linux/amd64", "amd64", "", "", false
 	for _, option := range options {
-		if strings.HasPrefix(option, "moved-") {
+		if option == "install-fence" {
+			fenced = true
+		} else if strings.HasPrefix(option, "moved-") {
 			moved = option
 		} else {
 			requested = option
@@ -94,6 +96,7 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 		}
 	}
 	effects := 0
+	var onContainerList func()
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method != http.MethodGet {
@@ -110,6 +113,10 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/containers/json") {
+			// The container list follows the local identity reads and precedes the candidate lookup.
+			if onContainerList != nil {
+				defer onContainerList()
+			}
 			if moved != "" {
 				listed := id.String()
 				if store == "containerd" {
@@ -175,7 +182,44 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 	engine, err := updater.New(updater.Config{DockerClientProvider: fakeDockerClientProviderInternal{client: cli}, RegistryDigestResolver: registrySvc})
 	require.NoError(t, err)
 	service := &UpdaterService{engine: engine, deps: updaterDependenciesInternal{ImageUpdates: observed, RegistryDigestResolver: registrySvc}}
+	fence := observed.ProjectInstallFence("example-stack")
+	if fenced {
+		// A verified update installs the candidate right after the check captured A (#803).
+		nextConfig, e := next.ConfigName()
+		require.NoError(t, e)
+		installed := map[string]imageupdate.InstalledImage{"app": {ImageID: nextConfig.String()}}
+		if store == "containerd" {
+			installed["app"] = imageupdate.InstalledImage{ImageID: "sha256:" + strings.Repeat("d", 64), Digest: nextDigest.String()}
+		}
+		key := installed["app"].ImageID
+		if store == "containerd" {
+			key = installed["app"].Digest
+		}
+		acked := imageupdate.ImageUpdateRecord{ID: "project::example-stack::app", ProjectID: "example-stack", ServiceName: "app", Repository: repository, Tag: "1.0.0", CheckTime: time.Now().UTC(), Platform: new("native-v1:" + store + ":linux/amd64"), CurrentDigest: &key, LatestDigest: &key, UpdateType: imageupdate.UpdateTypeDigest}
+		require.NoError(t, f.db.Create(&acked).Error)
+		onContainerList = func() {
+			onContainerList = nil
+			require.NoError(t, observed.MarkProjectServicesInstalled(t.Context(), "example-stack", installed, installed))
+		}
+	}
 	record := service.checkProjectServiceInternal(t.Context(), "example-stack", compose.ServiceConfig{Name: "app", Platform: requested, Image: repository + ":1.0.0", Labels: map[string]string{labels.LabelUpdateStrategy: "digest"}}, "example-stack")
+	if fenced {
+		require.Nil(t, onContainerList, "the stamp happened during the observation")
+		require.Nil(t, record.LastError)
+		require.True(t, record.HasUpdate, "the check observed A with candidate B")
+		got, err := observed.SaveProjectChecks(t.Context(), "example-stack", fence, []imageupdate.ImageUpdateRecord{record})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		require.False(t, got[0].HasUpdate, "the answer is the acknowledged row")
+		var stored imageupdate.ImageUpdateRecord
+		require.NoError(t, f.db.First(&stored, "id = ?", "project::example-stack::app").Error)
+		require.False(t, stored.HasUpdate)
+		require.Equal(t, *stored.LatestDigest, *stored.CurrentDigest)
+		fresh, err := observed.SaveProjectChecks(t.Context(), "example-stack", observed.ProjectInstallFence("example-stack"), []imageupdate.ImageUpdateRecord{record})
+		require.NoError(t, err)
+		require.True(t, fresh[0].HasUpdate, "a check that began after the install saves normally")
+		return
+	}
 	if moved != "" {
 		require.NotNil(t, record.LastError)
 		require.False(t, record.HasUpdate)
@@ -224,6 +268,14 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 	require.Equal(t, "2026-11-12T08:00:00Z", record.CurrentCreated.Format(time.RFC3339))
 	require.Equal(t, wantLatest, record.LatestCreated.Format(time.RFC3339))
 	require.Zero(t, effects)
+}
+
+// A stack check whose registry-backed A→B observation overlaps a verified
+// install keeps the acknowledged row, on the classic and containerd stores (#803).
+func TestProjectCheckInstallFenceStores(t *testing.T) {
+	for _, store := range []string{"classic", "containerd"} {
+		t.Run(store, func(t *testing.T) { testPolicyNativeObservation(t, store, false, "install-fence") })
+	}
 }
 
 func TestPolicyMovedTagFenceStores(t *testing.T) {

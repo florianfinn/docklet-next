@@ -37,8 +37,14 @@ func TestFailedImageObservationKeepsNewerOwnResults(t *testing.T) {
 		return r
 	}
 	start := time.Now().UTC()
-	require.NoError(t, db.Create(&[]ImageUpdateRecord{own("newer", start.Add(time.Hour)), own("older", start.Add(-time.Hour))}).Error)
-	consumers := []container.Summary{{ID: "newer", Image: ref, ImageID: id, Labels: labels}, {ID: "older", Image: ref, ImageID: id, Labels: labels}}
+	// A newer own result stored under another policy key (labels changed since) must
+	// survive policy cleanup too; so must a newer stack row of the same repository and tag.
+	repolicy := own("repolicy", start.Add(time.Hour))
+	repolicy.PolicyKey = imageref.UpdatePolicyKey(ref, map[string]string{"com.getarcaneapp.arcane.updater.strategy": "tag"})
+	stack := own("unused", start.Add(time.Hour))
+	stack.ID, stack.ContainerID, stack.ProjectID, stack.ServiceName = "project::stack::app", "", "stack", "app"
+	require.NoError(t, db.Create(&[]ImageUpdateRecord{own("newer", start.Add(time.Hour)), own("older", start.Add(-time.Hour)), repolicy, stack}).Error)
+	consumers := []container.Summary{{ID: "newer", Image: ref, ImageID: id, Labels: labels}, {ID: "older", Image: ref, ImageID: id, Labels: labels}, {ID: "repolicy", Image: ref, ImageID: id, Labels: labels}}
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -66,6 +72,12 @@ func TestFailedImageObservationKeepsNewerOwnResults(t *testing.T) {
 	require.True(t, newer.HasUpdate, "a newer own result survives the failed image observation")
 	require.NotNil(t, newer.Platform)
 	require.Nil(t, newer.LastError)
+	for _, kept := range []string{"container::repolicy", "project::stack::app"} {
+		var r ImageUpdateRecord
+		require.NoError(t, db.First(&r, "id = ?", kept).Error, kept)
+		require.True(t, r.HasUpdate, kept)
+		require.NotNil(t, r.Platform, kept)
+	}
 	older := stored("older")
 	require.False(t, older.HasUpdate, "an older own result is invalidated as before")
 	require.Nil(t, older.Platform)

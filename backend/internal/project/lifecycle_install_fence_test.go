@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
-	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	activityDTO "github.com/florianfinn/docklet-next/types/activity"
 	dto "github.com/florianfinn/docklet-next/types/updater"
@@ -44,18 +43,36 @@ func TestLifecycleStaleCheckSavedAfterVerifiedUpdate(t *testing.T) {
 	require.False(t, lifecycleStackSummary(t, f))
 }
 
-// A restore stamps the image it runs again without acknowledging: a check that
-// began before the update and observed that image keeps its candidate.
+// A verified restore stamps the image it runs again without acknowledging: a
+// check that began before the update and observed that image keeps its
+// candidate, and a check that observed the update's image is fenced.
 func TestLifecycleRestoreStampsRunningImage(t *testing.T) {
 	f := newLifecycleFixture(t)
 	f.establishBaseline()
 	fence := f.updates.ProjectInstallFence(f.project.ID)
-	updated := f.wait(f.admit(f.intent("rebuild")))
-	require.True(t, updated.ImageLifecycle.Verified)
-	restored := &life.Snapshot{Services: map[string]life.ServiceImage{"app": {Present: true, ImageID: lifecycleOldID}}}
-	f.service.acknowledgeInstalledUpdates(t.Context(), f.project.ID, []dto.ImageSelection{{Service: "app", Kind: "restore"}}, restored)
+	require.True(t, f.wait(f.admit(f.intent("rebuild"))).ImageLifecycle.Verified)
+	_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	points := lifecyclePoints(t, f)
+	require.NotEmpty(t, points)
+	intent, err := f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision, PointID: points[0].ID, ReplaceConfiguration: true})
+	require.NoError(t, err)
+	restored := f.wait(f.admit(intent))
+	require.Equal(t, activityDTO.StatusSuccess, restored.Status)
+	require.True(t, restored.ImageLifecycle.Verified)
+	f.mu.Lock()
+	running := f.workloads["app"].ImageID
+	f.mu.Unlock()
+	require.Equal(t, lifecycleOldID, running, "the restore runs the earlier image again")
 
-	_, err := f.updates.SaveProjectChecks(t.Context(), f.project.ID, fence, []imageupdate.ImageUpdateRecord{staleServiceCheck(f)})
+	sawUpdate := staleServiceCheck(f)
+	sawUpdate.CurrentDigest = new(lifecycleNewID)
+	_, err = f.updates.SaveProjectChecks(t.Context(), f.project.ID, fence, []imageupdate.ImageUpdateRecord{sawUpdate})
+	require.NoError(t, err)
+	_, err = f.updates.SaveProjectChecks(t.Context(), f.project.ID, fence, []imageupdate.ImageUpdateRecord{staleServiceCheck(f)})
 	require.NoError(t, err)
 	require.True(t, lifecycleServiceUpdatePending(t, f, f.project.ID), "the restored image A has candidate B again")
+	var row imageupdate.ImageUpdateRecord
+	require.NoError(t, f.db.First(&row, "id = ?", "project::"+f.project.ID+"::app").Error)
+	require.Equal(t, lifecycleOldID, *row.CurrentDigest)
 }

@@ -7,6 +7,7 @@
 package imageupdate
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -237,4 +238,23 @@ func TestSaveProjectChecksDropsRemovedServices(t *testing.T) {
 	var count int64
 	require.NoError(t, db.Model(&ImageUpdateRecord{}).Where("id = ?", "project::stack::gone").Count(&count).Error)
 	require.Zero(t, count, "a service no longer in the model leaves the store")
+
+	// The service returns to the model: a check begun after its stamp saves it.
+	_, err = svc.SaveProjectChecks(t.Context(), "stack", svc.ProjectInstallFence("stack"), []ImageUpdateRecord{fenceRow("app", "classic", fenceA, fenceB), fenceRow("gone", "classic", fenceA, fenceB)})
+	require.NoError(t, err)
+	require.True(t, fenceStored(t, db, "gone").HasUpdate)
+}
+
+func TestMarkProjectServicesInstalledCancelledAcknowledgementKeepsStamp(t *testing.T) {
+	db := setupImageUpdateRegistryTestDBInternal(t)
+	svc := &ImageUpdateService{db: db}
+	fence := svc.ProjectInstallFence("stack")
+	require.NoError(t, db.Create(&[]ImageUpdateRecord{fenceRow("app", "classic", fenceA, fenceB)}).Error)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	installed := map[string]InstalledImage{"app": {ImageID: fenceB}}
+	require.Error(t, svc.MarkProjectServicesInstalled(cancelled, "stack", installed, installed))
+	_, err := svc.SaveProjectChecks(t.Context(), "stack", fence, []ImageUpdateRecord{fenceRow("app", "classic", fenceA, fenceC)})
+	require.NoError(t, err)
+	require.Equal(t, fenceB, *fenceStored(t, db, "app").LatestDigest, "the stamp of a cancelled acknowledgement still fences")
 }

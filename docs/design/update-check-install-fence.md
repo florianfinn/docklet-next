@@ -91,16 +91,16 @@ Rejected:
 An image-level observation that fails invalidates only rows whose own result
 is not newer than the failed observation's start; ties count as older. The
 rule holds on every write of the failure chain: the no-local-identity
-invalidation of rows for the repository and tag, the invalidation of digest
-consumers, and each consumer's failed save (conditional inside one
-transaction). A newer own container result stays actionable; an older one
+invalidation of rows for the repository and tag, the policy cleanup of digest
+consumers, their invalidation, and each consumer's failed save (conditional
+inside one transaction). A newer own container result stays actionable; an older one
 still loses its candidate.
 
 ## Break map
 
 | # | Case | Decision | Test | Red mutation |
 |---|---|---|---|---|
-| 1 | check saw A, update installs B and acknowledges, check saves | stored row kept | `TestSaveProjectChecksKeepsInstalledRowAgainstStaleCheck`, `TestLifecycleStaleCheckSavedAfterVerifiedUpdate`, `TestCheckProjectUpdatesFencesInstallDuringObservation` | ignore the fence; acknowledgement without stamp; fence taken after observing |
+| 1 | check saw A, update installs B and acknowledges, check saves | stored row kept | `TestProjectCheckInstallFenceStores` (registry-backed A→B observation, stamp after the local identity reads, classic and containerd index), `TestLifecycleStaleCheckSavedAfterVerifiedUpdate`, `TestCheckProjectUpdatesFencesInstallDuringObservation`, `TestSaveProjectChecksKeepsInstalledRowAgainstStaleCheck` | ignore the fence; acknowledgement without stamp; fence taken after observing |
 | 2 | older check saves after a newer one | newer row kept | `TestSaveProjectChecksOverlappingChecksKeepNewer` | ignore the fence |
 | 3 | stale check saw A→C | dropped | `TestSaveProjectChecksKeepsInstalledRowAgainstStaleCheck` | compare the candidate only |
 | 4 | one check spans installs of x and then y | both kept | `TestSaveProjectChecksPerServiceStamps` | replace the service map per stamp |
@@ -111,14 +111,21 @@ still loses its candidate.
 | 9 | stamp and save interleave | decision under the project lock | `TestSaveProjectChecksDecidesUnderProjectLock` (race detector) | decide before taking the lock |
 | 10 | answer of a fenced check | stored rows | updater and unit tests | answer with the new records |
 | 11 | check after the stamp | saved | `TestSaveProjectChecksAfterInstallSavesNormally` | fence on equal generations |
-| 12 | check, update, restore, late save | restored image observed, candidate kept | `TestLifecycleRestoreStampsRunningImage`, `TestSaveProjectChecksRestoreStampKeepsMatchingObservation` | restore without stamp |
-| 13 | acknowledgement transaction fails | stamp stays | `TestMarkProjectServicesInstalledStampSurvivesFailedAcknowledgement` | roll the stamp back |
-| 14 | service removed from the model | its row leaves the store | `TestSaveProjectChecksDropsRemovedServices` | — |
-| 15 | failed image observation, newer and older own results | newer kept, older invalidated | `TestFailedImageObservationKeepsNewerOwnResults` | drop the condition on each of the three writes |
-| 16 | one image update service per process | single Fx provider | `TestImageUpdateServiceHasOneProductionConstructor` | a second constructor call |
+| 12 | check, update, verified restore, late saves | a row that observed the restored image is kept, one that observed the update's image is fenced | `TestLifecycleRestoreStampsRunningImage` (real restore run), `TestSaveProjectChecksRestoreStampKeepsMatchingObservation` | restore without stamp |
+| 13 | acknowledgement transaction fails or is cancelled | stamp stays | `TestMarkProjectServicesInstalledStampSurvivesFailedAcknowledgement`, `TestMarkProjectServicesInstalledCancelledAcknowledgementKeepsStamp` | roll the stamp back |
+| 14 | service removed from the model and added again | its row leaves the store; a later check saves it again | `TestSaveProjectChecksDropsRemovedServices` | — |
+| 15 | failed image observation, newer and older own results (also under another policy key, and stack rows of the same reference) | newer kept, older invalidated | `TestFailedImageObservationKeepsNewerOwnResults` | drop the condition on each of the four writes |
+| 16 | one image update service per process (hub, Direct, Edge) | single Fx provider; checks and acknowledgements share stamps | `TestImageUpdateServiceHasOneProductionConstructor` (structural), `TestLifecycleStaleCheckSavedAfterVerifiedUpdate` | acknowledge on a second instance |
 | 17 | fresh process | no stamps, saves normally | `TestSaveProjectChecksAfterInstallSavesNormally` | — |
 
 ## Limits
+
+- Direct and Edge agents run the same in-process code; the transports carry
+  only the check request and the lifecycle envelope. Parity evidence is the
+  single-constructor guard, the second-instance mutation and the practical
+  acceptance cell on both agent kinds.
+- The lifecycle preflight check saves before its own run stamps, so its
+  fence never drops its rows (rule of row 11).
 
 - A check that began before an update, observed the newly installed image and
   saves after a later restore is dropped; the stored row stays until the next

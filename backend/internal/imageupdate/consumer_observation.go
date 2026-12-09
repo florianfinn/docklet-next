@@ -135,8 +135,12 @@ func (s *ImageUpdateService) saveFailedDigestObservations(ctx context.Context, r
 			}
 		}
 	}
-	if err := s.deleteContainerUpdateRecordsInternal(ctx, consumers); err != nil {
-		return imageDTO.Failure("update.persistence-failed", 500)
+	// Policy cleanup keeps a consumer's own result newer than the failed observation (K-6).
+	for _, cnt := range consumers {
+		key := imageref.UpdatePolicyKey(cnt.Image, cnt.Labels)
+		if err := s.db.WithContext(ctx).Where("container_id = ? AND policy_key <> ? AND (check_time IS NULL OR check_time <= ?)", cnt.ID, key, result.CheckTime).Delete(&ImageUpdateRecord{}).Error; err != nil {
+			return imageDTO.Failure("update.persistence-failed", 500)
+		}
 	}
 	if err := s.invalidateConsumerObservations(ctx, ref, result); err != nil {
 		return err
