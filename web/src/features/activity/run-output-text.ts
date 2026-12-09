@@ -1,3 +1,4 @@
+import { activeLocale, type AppLocale } from "@/domain/locale";
 import type { ActionRun } from "@/domain/model";
 
 import { collapseOutput } from "./output-collapse";
@@ -16,7 +17,7 @@ export function outputTime(iso: string, timeZone: string): string {
 }
 
 /** Plain-text export as a terminal shows it: chronological, layer progress folded to its newest frame. */
-export function outputText(run: Pick<ActionRun, "title" | "output">): string {
-  const rows = collapseOutput(run.output);
+export function outputText(run: Pick<ActionRun, "title" | "output">, locale: AppLocale = activeLocale()): string {
+  const rows = collapseOutput(run.output, locale);
   return [`# ${run.title}`, ...rows.map(({ line: l }) => `${l.at} [${l.stream}]${l.level ? ` [${l.level}]` : ""} ${l.stream === "cmd" ? `$ ${l.text}` : l.text}`)].join("\n");
 }

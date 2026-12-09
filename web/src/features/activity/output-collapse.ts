@@ -1,3 +1,8 @@
+import { renderMessage } from "@/data/message-code";
+import { wireKey } from "@/data/wire-catalogue";
+import { MESSAGE_CODE_KEYS } from "@/data/wire-catalogue-messages";
+import { IMAGE_ERROR_KEYS } from "@/data/wire-catalogue-errors";
+import { activeLocale, type AppLocale } from "@/domain/locale";
 import type { RunOutputLine } from "@/domain/model";
 
 /** One displayed output line; repeated progress frames of a layer fold into it. */
@@ -11,15 +16,20 @@ export interface OutputRow {
 
 /**
  * Compose progress is stored as `{"log":"…"}` frames. Display, folding, copy and
- * download show the line itself, decoded once; any other frame stays verbatim.
+ * download decode log and failure frames once; other shapes stay verbatim.
  */
-export function presentOutputText(text: string): string {
+export function presentOutputText(text: string, locale: AppLocale = activeLocale()): string {
   if (!text.startsWith("{")) return text;
   try {
     const frame: unknown = JSON.parse(text);
     if (frame !== null && typeof frame === "object" && !Array.isArray(frame)) {
       const keys = Object.keys(frame);
       const log = (frame as { log?: unknown }).log;
+      const { error, code } = frame as { error?: unknown; code?: unknown };
+      if (typeof error === "string" && keys.every((key) => key === "error" || key === "code") && (code === undefined || typeof code === "string")) {
+        const key = typeof code === "string" ? wireKey(IMAGE_ERROR_KEYS, code) ?? wireKey(MESSAGE_CODE_KEYS, code) : undefined;
+        return key ? renderMessage({ code: key, params: {}, sourceText: error }, locale) : error;
+      }
       if (keys.length === 1 && keys[0] === "log" && typeof log === "string") return log.replace(/\r?\n$/, "");
     }
   } catch {
@@ -35,8 +45,8 @@ const LAYER_STATUS = /^\s*([0-9a-f]{12})\s+(?:Pulling fs layer|Waiting|Downloadi
  * same layer within one command fold into a single row showing the newest
  * frame; every other line stays as it is, in chronological order.
  */
-export function collapseOutput(lines: readonly RunOutputLine[]): OutputRow[] {
-  const sorted = lines.map((line) => ({ ...line, text: presentOutputText(line.text) })).sort((a, b) => a.at.localeCompare(b.at));
+export function collapseOutput(lines: readonly RunOutputLine[], locale: AppLocale = activeLocale()): OutputRow[] {
+  const sorted = lines.map((line) => ({ ...line, text: presentOutputText(line.text, locale) })).sort((a, b) => a.at.localeCompare(b.at));
   const rows: OutputRow[] = [];
   const open = new Map<string, number>();
   let command = 0;

@@ -61,6 +61,8 @@ it("navigates a present stack by a real click and shows names, status tones and 
   expect(view.container.textContent).toContain(catalogs["en-US"].images.errors["update_image-not-pulled"]);
   await userEvent.click(await screen.findByRole("link", { name: "Example stack" }));
   expect(view.router.state.location.pathname).toBe("/stacks/direct~project");
+  expect(view.router.state.location.search).toBe("");
+  expect(view.router.state.location.hash).toBe("");
 });
 it.each(["original", "replacement"])("links a %s container by its stable name", async (id) => {
   setAppLocale("en-US"); const view = renderWithApp(<><InventoryReady /><JobUpdateOutcomes run={run} /></>, await fixture(false, "app", "direct", id));
@@ -110,4 +112,12 @@ it("renders a malformed target snapshot as an unlinked row instead of failing th
   await waitFor(() => expect(screen.getByTestId("inventory-ready").textContent).toBe("true"));
   expect(screen.getByText("Malformed stack").closest("a") === null).toBe(true);
   expect(screen.queryByText("Example container") !== null).toBe(true);
+});
+
+it("gives a running target the running tone and a spinning icon", async () => {
+  const adapter = await fixture();
+  adapter.getUpdateJobTargets = async () => [{ ...targets[0]!, status: "running" }];
+  const view = renderWithApp(<JobUpdateOutcomes run={run} />, adapter);
+  await screen.findByText("Example stack");
+  expect(view.container.querySelector('[data-job-target] [data-tone="run"] .animate-spin') !== null).toBe(true);
 });

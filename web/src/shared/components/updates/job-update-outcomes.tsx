@@ -12,7 +12,6 @@ import { CheckCircle2, Clock3, Loader2, MinusCircle, XCircle } from "lucide-reac
 import { Link } from "react-router";
 import { inventoryId } from "@/data/http/inventory-mapping";
 import { findRouteContainer } from "@/features/containers/container-route";
-import { jobHref } from "@/domain/job-links";
 import type { UpdateJobTarget } from "@/domain/stack-updates";
 import type { ContainerInfo, Stack } from "@/domain/model";
 import { ToneBadge } from "@/shared/components/tone";
@@ -39,7 +38,7 @@ export function JobUpdateOutcomes({ run }: { run: ActionRun }) {
     const tone = failed ? "err" : target.status === "skipped" ? "warn" : target.status === "succeeded" ? "ok" : "gray";
     const Icon = failed ? XCircle : target.status === "skipped" ? MinusCircle : target.status === "succeeded" ? CheckCircle2 : target.status === "running" ? Loader2 : Clock3;
     return <div key={target.id} className="rounded-lg border p-3 text-sm" data-job-target={target.id}>
-    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{target.targetKind && <span className="text-muted-foreground">{t(`targetKind.${target.targetKind}`)}</span>}{href ? <Link to={href} className={target.name ? "min-w-0 break-all text-primary-text hover:underline" : "min-w-0 break-all font-mono text-primary-text hover:underline"}>{name}</Link> : <span className={target.name ? "min-w-0 break-all" : "min-w-0 break-all font-mono"}>{name}</span>}{target.environmentId && <HostChip host={hosts.data?.find((h) => h.id === target.environmentId)} />}<ToneBadge tone={tone}><Icon className="size-3.5" aria-hidden />{activity(`jobStep.${target.status}`)}</ToneBadge>{target.inCurrentPlan === false && <ToneBadge tone="gray">{activity("bulk.outsidePlan")}</ToneBadge>}{target.updateAvailable && <ToneBadge tone="info">{activity("bulk.updateAvailable")}</ToneBadge>}</p>
+    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{target.targetKind && <span className="text-muted-foreground">{t(`targetKind.${target.targetKind}`)}</span>}{href ? <Link to={href} className={target.name ? "min-w-0 break-all text-primary-text hover:underline" : "min-w-0 break-all font-mono text-primary-text hover:underline"}>{name}</Link> : <span className={target.name ? "min-w-0 break-all" : "min-w-0 break-all font-mono"}>{name}</span>}{target.environmentId && <HostChip host={hosts.data?.find((h) => h.id === target.environmentId)} />}<ToneBadge tone={tone} data-tone={target.status === "running" ? "run" : tone}><Icon className={target.status === "running" ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />{activity(`jobStep.${target.status}`)}</ToneBadge>{target.inCurrentPlan === false && <ToneBadge tone="gray">{activity("bulk.outsidePlan")}</ToneBadge>}{target.updateAvailable && <ToneBadge tone="info">{activity("bulk.updateAvailable")}</ToneBadge>}</p>
     {target.code && <p>{errors(target.code)}</p>}
     {/* The child's recovery evidence decides the volume warning; a target code alone cannot prove an effect. */}
     {target.activityId && target.environmentId && target.status !== "skipped" && <ActionDetail run={{ ...run, id: target.activityId, hostId: target.environmentId, jobRef: undefined, updateRecovery: undefined }}>{(child) => <UpdateRecovery run={child} />}</ActionDetail>}
@@ -54,7 +53,7 @@ function targetHref(target: UpdateJobTarget, stacks: Stack[] | undefined, contai
   const ref = inventoryId(target.environmentId, target.targetId);
   if (target.targetKind === "stack") {
     const stack = stacks?.find((row) => row.id === ref && row.hostId === target.environmentId);
-    return stack && !stack.inventory?.stale && !stack.inventory?.scopeStale ? jobHref({ kind: "auto-update", stackId: ref }) : undefined;
+    return stack && !stack.inventory?.stale && !stack.inventory?.scopeStale ? `/stacks/${encodeURIComponent(ref)}` : undefined;
   }
   if (target.targetKind === "container") {
     const container = findRouteContainer(containers, ref);

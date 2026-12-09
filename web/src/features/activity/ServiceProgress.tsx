@@ -72,7 +72,7 @@ export function ServiceProgress({ run, className }: { run: ActionRun; className?
   const t = useTranslations("activity.serviceStages");
   const data = deployServicesOf(run);
   if (!data) return null;
-  const showBuild = !data.services.plan || data.services.rows.some((row) => row.planBuild || row.build);
+  const showBuild = !data.services.plan || data.services.builds === true || data.services.rows.some((row) => row.planBuild || row.build);
   const stages = DEPLOY_STAGES.filter((stage) => showBuild || stage !== "build");
   const images = imageOutcomeCounts(data.services.rows);
   return (
