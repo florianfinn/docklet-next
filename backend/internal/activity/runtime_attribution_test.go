@@ -9,6 +9,11 @@ package activity_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	dto "github.com/florianfinn/docklet-next/types/updater"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +29,30 @@ import (
 )
 
 func TestRuntimeAttributionRefusalAcrossTransports(t *testing.T) {
+	for _, isEdge := range []bool{false, true} {
+		t.Run(map[bool]string{false: "direct", true: "edge"}[isEdge]+"/lifecycle-prepare", func(t *testing.T) {
+			f := newRemoteIntegration(t, isEdge)
+			f.agent.project("example-project", "example-project", "services:\n  app:\n    image: registry.example.com/app:1\n")
+			f.agent.http.onCall = func(w http.ResponseWriter, r *http.Request) bool {
+				if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/containers/json") && strings.Contains(r.URL.Query().Get("filters"), "com.docker.compose.project.working_dir") {
+					w.WriteHeader(500)
+					_, _ = w.Write([]byte(`{"message":"raw-docker-sentinel"}`))
+					return true
+				}
+				return false
+			}
+			_, err := f.sender.Resolve(t.Context(), activitytypes.RuntimeTargetRequest{
+				Registration: activitytypes.RuntimeExecutorIdentity{ManagerID: f.store.ManagerID, RegistrationID: f.store.RegistrationID, ExecutorGeneration: f.store.ExecutorGeneration},
+				Target:       activity.RuntimeTarget{Kind: "stack", ID: "example-project"}, Lifecycle: &dto.LifecycleRequest{},
+			})
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.Equal(t, "compose.env-attribution-unavailable", problem.Problem.Code)
+			require.Equal(t, 503, problem.Status)
+			require.Empty(t, runtimeEffectEvents(f.agent.http.snapshot()))
+		})
+	}
+
 	for _, refusal := range []struct {
 		code   string
 		status int
@@ -104,4 +133,22 @@ func TestRuntimeAttributionRefusalAcrossTransports(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestRuntimeLifecycleExecuteAttributionKeepsProducerRecord(t *testing.T) {
+	f := newRuntimeServicesFixture(t)
+	f.project("example-project", "example-project", "name: example_stack\nservices:\n  app:\n    image: registry.example.com/app:1\n")
+	ctx := projects.WithComposeContainerLabels(t.Context(), func(context.Context) ([]map[string]string, error) { return nil, errors.New("raw-docker-sentinel") })
+	records := []dto.LifecycleResult{}
+	ctx = dto.WithResultSink(ctx, func(result dto.LifecycleResult) { records = append(records, result) })
+	command := f.command(activity.RuntimeUpdateProject, activity.RuntimeTarget{Kind: "stack", ID: "example-project", Name: new("example_stack")})
+	command.ProposedRunID = uuid.NewString()
+	command.Options.Lifecycle = &dto.LifecycleIntent{}
+	err := f.adapter.ExecuteRuntime(ctx, command, io.Discard)
+	var problem *imageDTO.OperationError
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, "compose.env-attribution-unavailable", problem.Problem.Code)
+	require.Len(t, records, 1, "the runtime must preserve the inner producer's record")
+	require.Equal(t, dto.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: 503}, records[0])
+	require.Empty(t, runtimeEffectEvents(f.http.snapshot()))
 }

@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -24,40 +25,43 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/auth"
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
+	"github.com/florianfinn/docklet-next/backend/internal/project"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/sqlitestore"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
+	usertypes "github.com/florianfinn/docklet-next/types/user"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
 )
 
 type remoteIntegration struct {
-	endpoint         string
-	handlerMu        sync.RWMutex
-	receiverHandler  http.Handler
-	onConnect        func(context.Context)
-	agent            *runtimeServicesFixture
-	db               *database.DB
-	hub              *activity.RuntimeService
-	hubActivity      *activity.ActivityService
-	control          *activity.RuntimeRemoteCoordinator
-	sender           *activity.RuntimeSender
-	store            activity.RuntimeStoreBinding
-	token            string
-	executeCalls     atomic.Int32
-	skipCalls        atomic.Int32
-	admittedContract atomic.Int64
-	accessCalls      atomic.Int32
-	loseAck          atomic.Bool
-	dropTerminal     atomic.Bool
-	lostTerminal     atomic.Int32
-	accessMu         sync.Mutex
-	executeCancel    context.CancelFunc
-	tunnels          *edge.TunnelRegistry
+	endpoint             string
+	handlerMu            sync.RWMutex
+	receiverHandler      http.Handler
+	onConnect            func(context.Context)
+	agent                *runtimeServicesFixture
+	db                   *database.DB
+	hub                  *activity.RuntimeService
+	hubActivity          *activity.ActivityService
+	control              *activity.RuntimeRemoteCoordinator
+	sender               *activity.RuntimeSender
+	store                activity.RuntimeStoreBinding
+	token                string
+	executeCalls         atomic.Int32
+	skipCalls            atomic.Int32
+	receivedDeployPolicy atomic.Pointer[string]
+	admittedContract     atomic.Int64
+	accessCalls          atomic.Int32
+	loseAck              atomic.Bool
+	dropTerminal         atomic.Bool
+	lostTerminal         atomic.Int32
+	accessMu             sync.Mutex
+	executeCancel        context.CancelFunc
+	tunnels              *edge.TunnelRegistry
 }
 type remoteDiscardResponse struct {
 	http.ResponseWriter
@@ -97,6 +101,15 @@ func newRemoteIntegration(t *testing.T, isEdge bool, customize ...func(*runtimeS
 		execute := r.Method == http.MethodPost && r.URL.Path == "/api/environments/0/runtime-runs"
 		if execute {
 			f.executeCalls.Add(1)
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			var envelope activitytypes.RuntimeExecutionEnvelope
+			require.NoError(t, json.Unmarshal(body, &envelope))
+			if envelope.Options.Deploy != nil {
+				policy := envelope.Options.Deploy.PullPolicy
+				f.receivedDeployPolicy.Store(&policy)
+			}
 		}
 		if execute && f.loseAck.CompareAndSwap(true, false) {
 			receiverHandler.ServeHTTP(&remoteDiscardResponse{ResponseWriter: w, header: make(http.Header)}, r)
@@ -225,17 +238,41 @@ func (f *remoteIntegration) command(op activity.RuntimeOperation, target activit
 	c.Store = f.store
 	return c
 }
-func TestRuntimeRemoteActualDirectAndEdgeSevenOperations(t *testing.T) {
+
+type rebuildObservedProject struct {
+	*project.ProjectService
+	policy atomic.Pointer[string]
+}
+
+func (p *rebuildObservedProject) RedeployProject(ctx context.Context, id string, actor usertypes.Actor, options *projecttypes.DeployOptions) error {
+	policy := ""
+	if options != nil {
+		policy = options.PullPolicy
+	}
+	p.policy.Store(&policy)
+	return p.ProjectService.RedeployProject(ctx, id, actor, options)
+}
+
+func TestRuntimeRemoteActualDirectAndEdgeEightOperations(t *testing.T) {
 	for _, isEdge := range []bool{false, true} {
-		for _, op := range []activity.RuntimeOperation{activity.RuntimeDeployProject, activity.RuntimeDownProject, activity.RuntimeRestartProject, activity.RuntimeRedeployProject, activity.RuntimeStartContainer, activity.RuntimeStopContainer, activity.RuntimeRestartContainer} {
+		for index, op := range []activity.RuntimeOperation{activity.RuntimeDeployProject, activity.RuntimeDownProject, activity.RuntimeRestartProject, activity.RuntimeRedeployProject, activity.RuntimeStartContainer, activity.RuntimeStopContainer, activity.RuntimeRestartContainer, activity.RuntimeRedeployProject} {
 			name := string(op)
+			rebuild := index == 7
+			if rebuild {
+				name = "rebuild-and-deploy"
+			}
 			if isEdge {
 				name = "edge/" + name
 			} else {
 				name = "direct/" + name
 			}
 			t.Run(name, func(t *testing.T) {
-				f := newRemoteIntegration(t, isEdge)
+				var observed *rebuildObservedProject
+				f := newRemoteIntegration(t, isEdge, func(agent *runtimeServicesFixture) {
+					observed = &rebuildObservedProject{ProjectService: agent.projects}
+					agent.adapter = activity.NewRuntimeServiceAdapter(observed, agent.containers)
+				})
+				f.admittedContract.Store(31)
 				target := activity.RuntimeTarget{Kind: "container", ID: runtimeContainerID}
 				if strings.Contains(string(op), "project") {
 					target = activity.RuntimeTarget{Kind: "stack", ID: "example-project"}
@@ -249,6 +286,9 @@ func TestRuntimeRemoteActualDirectAndEdgeSevenOperations(t *testing.T) {
 				if op == activity.RuntimeDeployProject || op == activity.RuntimeRedeployProject {
 					command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "never"}
 				}
+				if rebuild {
+					command.Options.Deploy.PullPolicy = "build"
+				}
 				admitted, err := f.hub.Admit(t.Context(), command)
 				require.NoError(t, err)
 				ref := activity.RuntimeRunReference{Store: f.store, RunID: admitted.ActivityID}
@@ -260,6 +300,12 @@ func TestRuntimeRemoteActualDirectAndEdgeSevenOperations(t *testing.T) {
 				agentResult, err := f.agent.waitLocal(ref.RunID)
 				require.NoError(t, err)
 				require.Equal(t, activitytypes.StatusSuccess, agentResult.Status, f.agent.debugEvents())
+				if rebuild {
+					require.NotNil(t, observed.policy.Load())
+					require.Equal(t, "build", *observed.policy.Load(), "agent adapter must bind the received policy")
+					require.NotNil(t, f.receivedDeployPolicy.Load())
+					require.Equal(t, "build", *f.receivedDeployPolicy.Load())
+				}
 				snapshot, err := f.control.Wait(wait, ref, nil)
 				require.NoError(t, err)
 				require.Equal(t, activitytypes.StatusSuccess, snapshot.Status)

@@ -255,6 +255,9 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		rows = append(rows, row)
 	}
 	result := map[string]any{"v": 1, "services": rows}
+	if r.planBuild || len(r.builds) > 0 {
+		result["builds"] = true
+	}
 	if r.plan {
 		result["plan"] = true
 	}

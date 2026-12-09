@@ -11,7 +11,7 @@ stacks show an empty dashed Build column throughout.
 Decision: the producer reports the plan it already has. `DeployReporter.ConfigureProject`
 reads the resolved Compose model before the run; it records per service
 `planBuild: true` when the service declares a `build` section, and the
-`deployServices` root gets `plan: true`. Both are optional keys of the existing
+`deployServices` root gets `plan: true` and optional `builds: true` if any planned or observed build exists, including services beyond the 64 published rows. Both are optional keys of the existing
 `v: 1` metadata; no OpenAPI or protocol change. `ConfigureProject` may run again
 after build image names resolve; it recomputes the same flags. The flags describe
 the effective model the deploy uses (pull policy `never` removes `Build` before
