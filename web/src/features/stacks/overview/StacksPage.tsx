@@ -1,6 +1,7 @@
 import { useBulkRun, useBulkCapabilities } from "@/shared/hooks/use-bulk-run";
 import type { BulkAction, BulkItem } from "@/shared/hooks/bulk-run";
 import { HostCheckAction } from "@/shared/components/updates/host-check-action";
+import { partitionDriftedRedeploy, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
 import { BulkUpdateDialog } from "@/shared/components/updates/BulkUpdateDialog";
 import { InventoryNotice } from "../InventoryNotice";
 import { unreadableRows } from "@/domain/unreadable";
@@ -142,8 +143,11 @@ export default function StacksPage() {
   const closeUpdates = useCallback(() => setUpdateItems(undefined), []);
   const bulk = (action: BulkAction) => {
     const captured = items.map((item) => ({ ...item }));
-    if (action === "update") setUpdateItems(captured);
-    else { clearSelection(); void bulkRun.run(captured, action); }
+    if (action === "update") { setUpdateItems(captured); return; }
+    clearSelection();
+    const { run, drifted } = action === "redeploy" ? partitionDriftedRedeploy(captured, rows) : { run: captured, drifted: [] };
+    for (const stack of drifted) requestImageDriftConfirmation({ stack, command: "redeploy" });
+    if (run.length) void bulkRun.run(run, action);
   };
 
   const scope = hosts.filtered ? t("scopeSome", { hosts: hosts.visible.map((h) => h.name).join(", ") }) : t("scopeAll");

@@ -13,6 +13,12 @@ export function rememberStackRequest(stackId: string, command: StackCommand, opt
 export function clearSentStackRequests(stackId?: string) { if (stackId) sentRequests.delete(stackId); else sentRequests.clear(); }
 export function sentStackRequest(stackId: string) { return sentRequests.get(stackId); }
 export function requestImageDriftConfirmation(request: ImageDriftRequest) { window.dispatchEvent(new CustomEvent("docklet:image-drift",{detail:request})); }
+// A bulk redeploy sends drifted stacks through their confirmation, one after the other; the rest run as a batch.
+export function partitionDriftedRedeploy<T extends { id: string }>(items: readonly T[], stacks: readonly Stack[]): { run: T[]; drifted: Stack[] } {
+ const run: T[] = [], drifted: Stack[] = [];
+ for (const item of items) { const stack = stacks.find(row => row.id === item.id); if (stack && driftServices(stack).length) drifted.push(stack); else run.push(item); }
+ return { run, drifted };
+}
 
 // Retain the requested deploy mode when a newly discovered drift refuses admission.
 // Unobserved receipts expire and the bounded map also limits memory during a disconnected feed.
