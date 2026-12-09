@@ -4,6 +4,8 @@
 // License: Apache-2.0
 // Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions.
 
+import { RebuildDeployButton } from "./rebuild-deploy";
+import { useTranslations } from "use-intl";
 import { useQuery } from "@tanstack/react-query";
 import { useAdapter } from "@/data/use-adapter";
 import { useHosts, useStack } from "@/data/queries";
@@ -13,6 +15,8 @@ import { hasUpdate } from "@/domain/updates";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { BindingRefusal } from "./binding-refusal";
 import { useBindingText } from "./binding-text";
+import { TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/shared/ui/alert";
 
 /** Bindings that refuse a selection: project scope, the selected service, or for
  * the whole stack only services with a pending update (the server skips the rest).
@@ -37,10 +41,12 @@ export function useStackEligibility(stackId: string, enabled = true) {
 }
 export function StackBindingNotice({ stackId, enabled = true }: { stackId: string; enabled?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);
+  const stack=useStack(stackId), driftText=useTranslations("stacks.imageDrift"), bindingText=useBindingText();
   // Old agents, unknown versions and failed reads predict nothing; a real refusal explains itself.
   if (!enabled) return null;
   // Every current binding is explained, also for a service the update leaves out (#594).
-  return <>{eligibility.bindings.map((binding, index) => <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
+  const builds = eligibility.bindings.filter(binding => binding.reason === "build-service" && !stack.data?.services.some(s => s.name === binding.service && s.update.runningImageRefs?.length));
+  return <>{builds.length > 0 && stack.data?.hasBuildDirective && <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{builds.map(bindingText).join(" ")}</span><RebuildDeployButton stack={stack.data} /></AlertDescription></Alert>}{eligibility.bindings.filter(binding => !(stack.data?.hasBuildDirective && builds.includes(binding))).map((binding, index) => stack.data?.services.some(s=>s.name===binding.service && s.update.runningImageRefs?.length) ? <p key={binding.service}>{binding.service}: {driftText("title")}</p> : <BindingRefusal key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`} binding={binding} />)}</>;
 }
 
 /** Why an update of the selection ("*" = whole stack, else one service) is not

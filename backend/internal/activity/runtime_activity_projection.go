@@ -126,7 +126,7 @@ func (s *ActivityService) deduplicateRuntimeRemoteInternal(ctx context.Context, 
 
 // Only an executor's explicit gate refusal certifies that no effect was admitted.
 func runtimeRefusedGateCode(disposition, reason string) activitytypes.Code {
-	if disposition == "refused" && (reason == string(activitytypes.CodeRunBusy) || reason == string(activitytypes.CodeRunCancelling)) {
+	if disposition == "refused" && (activitytypes.RuntimeExecutionRefusal{Code: activitytypes.Code(reason)}).Safe() {
 		return activitytypes.Code(reason)
 	}
 	return ""

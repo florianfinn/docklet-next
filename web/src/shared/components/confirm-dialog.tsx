@@ -33,6 +33,7 @@ interface ConfirmDialogProps {
   onDetached?: (result: unknown) => void;
   formatError?: (error: unknown) => string;
   destructive?: boolean;
+  confirmDisabled?: boolean;
   contentClassName?: string;
   children?: ReactNode;
 }
@@ -40,7 +41,7 @@ interface ConfirmDialogProps {
 const isPromise = (v: unknown): v is Promise<unknown> => !!v && typeof (v as Promise<unknown>).then === "function";
 
 /** Confirmation for destructive or draft-discarding actions; Escape and Cancel keep everything. */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, onConfirm, onDetached, formatError, destructive, children, contentClassName }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, onConfirm, onDetached, formatError, destructive, confirmDisabled, children, contentClassName }: ConfirmDialogProps) {
   const t = useTranslations("common.actions");
   const feedback = useDialogCommand(open, title, formatError);
   const [pending, setPending] = useState(false);
@@ -53,7 +54,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
   };
 
   const confirm = (e: MouseEvent<HTMLButtonElement>) => {
-    if (inFlight.current) {
+    if (inFlight.current || confirmDisabled) {
       e.preventDefault();
       return;
     }
@@ -94,6 +95,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
           <AlertDialogAction
+            disabled={confirmDisabled}
             className={cn(destructive && buttonVariants({ variant: "destructive" }), "aria-busy:cursor-progress aria-busy:opacity-80")}
             onClick={confirm}
             aria-busy={pending || undefined}

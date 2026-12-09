@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
@@ -93,6 +94,12 @@ func NewRuntimeSender(target RuntimeRemoteTarget, access remenv.AgentAccessCheck
 	lifecycle.Timeout = 30 * time.Minute
 	return &RuntimeSender{target: target, access: access, client: &copyClient, lifecycle: &lifecycle, tunnels: tunnels}, nil
 }
+
+type runtimeMinimumContractKey struct{}
+
+// runtimeRebuildContract is the first agent contract that accepts the build deploy policy.
+const runtimeRebuildContract = 31
+
 func (s *RuntimeSender) Execute(ctx context.Context, envelope activitytypes.RuntimeExecutionEnvelope) (activitytypes.RuntimeExecutionOutcome, error) {
 	if s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion && envelope.Options.AcknowledgedUncertainty != "" {
 		return activitytypes.RuntimeExecutionOutcome{}, remenv.ErrAgentUpdateRequired
@@ -100,6 +107,9 @@ func (s *RuntimeSender) Execute(ctx context.Context, envelope activitytypes.Runt
 	body, err := json.Marshal(envelope, json.FormatNilSliceAsNull(true))
 	if err != nil {
 		return activitytypes.RuntimeExecutionOutcome{}, ErrRuntimeTransport
+	}
+	if deploy := envelope.Options.Deploy; deploy != nil && projects.NormalizePullPolicy(deploy.PullPolicy) == projects.DeployPullPolicyBuild {
+		ctx = context.WithValue(ctx, runtimeMinimumContractKey{}, runtimeRebuildContract)
 	}
 	return s.request(ctx, http.MethodPost, "/api/environments/0/runtime-runs", "", body, envelope.Identity, true)
 }
@@ -163,6 +173,10 @@ func (s *RuntimeSender) roundTrip(ctx context.Context, lifecycle bool, method, p
 	}
 	if strings.HasSuffix(path, "/skip-health-wait") && !remenv.AgentAdmissionAllows(accessCtx, s.target.Endpoint, 30) {
 		return 0, nil, remenv.ErrAgentUpdateRequired
+	}
+	// Rebuild and deploy needs an agent whose freshly admitted session reports contract 31 (#817).
+	if minimum, _ := ctx.Value(runtimeMinimumContractKey{}).(int); minimum > 0 && !remenv.AgentAdmissionAllows(accessCtx, s.target.Endpoint, minimum) {
+		return 0, nil, &RuntimeExecutionRefused{Code: activitytypes.CodeRebuildUnsupportedAgent}
 	}
 	headers := map[string]string{"Content-Type": "application/json", "Accept": "application/json", remenv.HeaderAgentToken: s.target.Token, activitytypes.RuntimeHubContractHeader: strconv.Itoa(contract.AgentHubVersion)}
 	var status int

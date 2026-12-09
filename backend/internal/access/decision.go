@@ -176,7 +176,7 @@ func Decide(ctx context.Context, p Principal, operation, env string, params Para
 			if len(params.Body) > 0 && json.Unmarshal(params.Body, &body) != nil {
 				return FullRequired
 			}
-			for _, key := range []string{"pullPolicy", "forceRecreate", "removeOrphans", "recreateVolumes"} {
+			for _, key := range []string{"imageDriftAccepted", "pullPolicy", "forceRecreate", "removeOrphans", "recreateVolumes"} {
 				if _, ok := body[key]; ok {
 					return FullRequired
 				}

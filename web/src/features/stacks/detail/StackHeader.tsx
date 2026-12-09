@@ -4,6 +4,9 @@
 // License: Apache-2.0
 // Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. Acceptance #85: preserve live inventory state, names, host isolation and accurate resource presentation. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: preserve progress text, scoped controls and localized timestamps. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M48 #703: Stop for a failed stack. M53 #743: run-aware lifecycle lock.
 
+import { useRebuildDeploy } from "@/shared/components/updates/use-rebuild-deploy";
+import { ImageDriftNotice } from "@/shared/components/updates/image-drift";
+
 import { useStackDefinitionHint, useStackNamePeers } from "@/shared/hooks/use-stack-definition-hint";
 import { useAdapter } from "@/data/use-adapter";
 import { StackBindingNotice } from "@/shared/components/updates/stack-binding-notice";
@@ -57,6 +60,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const present = (start: () => Promise<string | undefined>) => void (inline ? startPresented({ stackId: stack.id }, "inline", start) : start());
   const stopMode = useStackStopMode();
   const stopText = useTranslations("stacks.stopMode");
+  const rebuild = useRebuildDeploy(stack);
   const busy = !!stack.busyActionId;
   // Start, Stop and Restart wait for a fresh stack read after each settled run (#743).
   const lock = useStackRunLock(stack.id);
@@ -155,11 +159,11 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           {offerInstall && <UpdateSplitButton size="sm" label={t("actions.installUpdates", { count: updateCount })} disabled={busy || !install.available} title={install.reason} onUpdate={() => present(() => cmd.installUpdates(stack.id))} onChecked={() => present(() => cmd.installUpdates(stack.id, undefined, true))} />}
           <div className="flex">
             <HelpTarget topic="action.redeploy">
-              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", import.meta.env.DEV && "rounded-r-none")} disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
+              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", (import.meta.env.DEV || rebuild.visible) && "rounded-r-none")} disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
                 <RefreshCw data-icon="inline-start" className={busy ? "animate-spin" : "spin-on-hover"} /> {t("actions.redeploy")}
               </Button>
             </HelpTarget>
-            {import.meta.env.DEV && <DropdownMenu>
+            {(import.meta.env.DEV || rebuild.visible) && <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant={offerInstall ? "outline" : "default"} className="rounded-l-none border-l border-primary-foreground/20 px-2" disabled={busy} aria-label={t("redeployMenu")}>
                   <ChevronDown />
@@ -167,15 +171,17 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onSelect={() => present(() => cmd.run(stack.id, "redeploy", "pull"))}>
+                  {rebuild.visible && <DropdownMenuItem disabled={rebuild.disabled} onSelect={rebuild.start}><RefreshCw />{rebuild.label}</DropdownMenuItem>}
+                  {import.meta.env.DEV && <DropdownMenuItem onSelect={() => present(() => cmd.run(stack.id, "redeploy", "pull"))}>
                     <FlaskConical /> {t("actions.failDemo")}
-                  </DropdownMenuItem>
+                  </DropdownMenuItem>}
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>}
           </div>
         </div>
       </div>
+      <ImageDriftNotice stack={stack} />
       {adapter.kind === "http" && <StackBindingNotice key={stack.id} stackId={stack.id} enabled={stack.services.some((service) => hasUpdate(service.update))} />}
       {!user && <RecordBaseline key={stack.id} stack={stack} host={host} inline={inline} disabled={busy || !command.available || !!stack.inventory?.stale} />}
       {stack.definitionHint === "definition-invalid" && <Alert><TriangleAlert /><AlertDescription>{definitionHint}</AlertDescription></Alert>}

@@ -115,5 +115,24 @@
     "isArchived": false,
     "hasBuildDirective": false,
     "redeployDisabled": false
+  },
+  "compose": {
+    "tags": [],
+    "status": "",
+    "composeContent": "services:\n  app:\n    build: ./app\n  cache:\n    image: registry.example.com/cache:7\n",
+    "name": "builder",
+    "id": "9c47d2ea-afa1-4552-873a-b7e4f352ba84",
+    "path": "",
+    "updatedAt": "",
+    "createdAt": "",
+    "runningCount": 0,
+    "serviceCount": 0,
+    "isDiscovered": false,
+    "isArchived": false,
+    "hasBuildDirective": true,
+    "buildServices": [
+      "app"
+    ],
+    "redeployDisabled": false
   }
 }

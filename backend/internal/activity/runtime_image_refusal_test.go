@@ -56,6 +56,7 @@ func TestRuntimeImageTypedRefusalThroughDirectAndEdgeHTTP(t *testing.T) {
 			status, wantStatus int
 			want               string
 		}{
+			{"compose.image-drift", 409, 409, "compose.image-drift"},
 			{"update.config-drift", 409, 409, "update.config-drift"},
 			{"update.candidate-failed", 409, 409, "update.candidate-failed"},
 			{"restore.shared-reference", 409, 409, "restore.shared-reference"},

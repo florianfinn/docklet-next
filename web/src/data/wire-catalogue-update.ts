@@ -23,6 +23,8 @@ export const UPDATE_REASON_KEYS = {
   "update.candidate-failed": IMAGE_ERROR_KEYS["update.candidate-failed"],
   "restore.files-changed": IMAGE_ERROR_KEYS["restore.files-changed"],
   "container.auto-remove": IMAGE_ERROR_KEYS["container.auto-remove"],
+  "compose.image-drift": IMAGE_ERROR_KEYS["compose.image-drift"],
+  "deploy.rebuild-unsupported-agent": IMAGE_ERROR_KEYS["deploy.rebuild-unsupported-agent"],
 
   "candidate.unavailable": IMAGE_ERROR_KEYS["candidate.unavailable"],
   "candidate.deferred": IMAGE_ERROR_KEYS["candidate.deferred"],

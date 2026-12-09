@@ -27,6 +27,8 @@ export const IMAGE_ERROR_KEYS = {
   "update.candidate-failed": "images.errors.update_candidate-failed",
   "restore.files-changed": "images.errors.restore_files-changed",
   "container.auto-remove": "images.errors.container_auto-remove",
+  "compose.image-drift": "images.errors.compose_image-drift",
+  "deploy.rebuild-unsupported-agent": "images.errors.deploy_rebuild-unsupported-agent",
 
   "candidate.unavailable": "images.errors.candidate_unavailable",
   "candidate.deferred": "images.errors.candidate_deferred",

@@ -4,6 +4,8 @@
 // License: Apache-2.0
 // Deviations: Original no-proof baseline action using ordinary no-pull deploy admission.; M36 #568: record baseline without pulling images.
 
+import { driftServices, rememberStackRequest, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
+
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
@@ -29,11 +31,11 @@ export function RecordBaseline({ stack, host, disabled, inline }: { stack: Stack
   if (!read.available || baseline.isError || !noProof || !running) return null;
   return <div className="flex flex-wrap items-center gap-3 text-sm">
     <span role="status">{t("noBaseline")}</span>
-    <Button size="sm" variant="outline" disabled={disabled} onClick={() => setConfirm(true)}>{t("recordBaseline")}</Button>
+    <Button size="sm" variant="outline" disabled={disabled} onClick={() => driftServices(stack).length ? requestImageDriftConfirmation({stack,command:"start",options:{pullPolicy:"never"}}) : setConfirm(true)}>{t("recordBaseline")}</Button>
     <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={t("recordBaseline")} description={t("recordBaselineConfirm")} confirmLabel={t("recordBaseline")} formatError={errorText}
       onConfirm={async () => {
         if (disabled || !noProof) return false;
-        const start = () => adapter.runStackCommand(stack.id, "start", { pullPolicy: "never" });
+        const start = () => { rememberStackRequest(stack.id, "start", { pullPolicy: "never" }); return adapter.runStackCommand(stack.id, "start", { pullPolicy: "never" }); };
         const id = await (inline ? startPresented({ stackId: stack.id }, "inline", start) : start());
         if (!id) return false;
         toast.info(t("recordBaselineStarted"));

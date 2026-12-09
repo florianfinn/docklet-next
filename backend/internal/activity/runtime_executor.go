@@ -128,8 +128,8 @@ func runtimeFullContainerID(id string) bool {
 func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command RuntimeCommand, output io.Writer) (resultErr error) {
 	defer func() {
 		var problem *imageDTO.OperationError
-		if errors.As(resultErr, &problem) && problem.Problem.Code == "compose.env-attribution-unavailable" {
-			evidence := updaterDTO.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: 503}
+		if errors.As(resultErr, &problem) && (problem.Problem.Code == "compose.env-attribution-unavailable" || problem.Problem.Code == "compose.image-drift") {
+			evidence := updaterDTO.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: problem.Status}
 			if _, observed := runtimeObservedExecution(command); observed {
 				evidence.Recovery = &updaterDTO.RecoveryResult{Outcome: "not-needed"}
 			}
@@ -290,6 +290,11 @@ func (a *RuntimeServiceAdapter) prepareDeployPoint(ctx context.Context, command 
 		point = result
 		updaterDTO.RecordLifecycleResult(ctx, result)
 	})
+	if port, ok := a.projects.(interface {
+		PrepareDeployPointWithOptions(context.Context, string, string, string, *projecttypes.DeployOptions) (context.Context, error)
+	}); ok {
+		return port.PrepareDeployPointWithOptions(merged, command.Target.ID, command.ProposedRunID, command.Store.RegistrationID, command.Options.Deploy)
+	}
 	if port, ok := a.projects.(interface {
 		PrepareDeployPoint(context.Context, string, string, string) (context.Context, error)
 	}); ok {

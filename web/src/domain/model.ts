@@ -128,7 +128,7 @@ export type RebuildCompose = NonNullable<RebuildAdvice["compose"]>;
 
 export type UpdateLevel = "major" | "minor" | "patch";
 
-export type UpdateInfo = { code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
+export type UpdateInfo = { runningImageRefs?: string[]; runningImageRefsTruncated?: boolean; definitionImage?: string; code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
   | { state: "current"; current: ImageVersion; checkedAt: string; registry: string }
   | {
       state: "version";
@@ -200,6 +200,10 @@ export type AutoUpdatePolicy = { mode: "check" } | { mode: "scheduled"; schedule
 export interface UpdateGaps { missing: number; notPulled: number }
 
 export interface Stack {
+  /** Stack-level build presence; list rows carry no per-service names. */
+  hasBuildDirective?: boolean;
+  /** Build service names from the stack detail read; absent on list rows. */
+  buildServices?: string[];
   /** A running Compose project Docklet does not track, read only under Stacks → Updates; never selectable or editable. */
   runtimeOnly?: true;
   /** Runtime-only rows: the hub's count of images with updates for the whole project. */

@@ -2,6 +2,8 @@
 import type { enStacks } from "./en";
 
 export const deStacks: typeof enStacks = {
+ rebuild: { servicesNamed: "Neu gebaute Services: {services}.", action: "Neu bauen und bereitstellen", services: "Alle Build-Services werden neu gebaut.", baseImages: "Basis-Images werden geladen; der Layer-Cache bleibt erhalten.", pointKept: "Ein Wiederherstellungspunkt bleibt erhalten.", noPoint: "Kein Wiederherstellungspunkt: {reason}" },
+ imageDrift: {"truncated": "Es gibt mehr als vier verwendete Image-Referenzen. Diese gekürzte Liste kann nicht bestätigt werden. Nutze die unten beschriebene Abhilfe.", "title": "Verwendet ein anderes Image", "remedy": "Die Image-Variable kommt von außerhalb des Projekts. Mache sie Docklet über eine .env neben der Compose-Datei zugänglich (ein Symlink ist erlaubt). Oder wähle Herunterfahren, um die Container zu entfernen, und deploye dann das Image aus der Definition.", "confirm": "Mit Images aus der Definition deployen", "running": "Verwendete Images", "definition": "Image aus der Definition"},
   hostCheck: {
     partial: "Einige Ziele konnten nicht geprüft werden.", partialCount: "{count, plural, one {# Ziel konnte} other {# Ziele konnten}} nicht geprüft werden.", openRun: "Lauf öffnen",
     check: "Auf Updates prüfen", all: "Alle Hosts auf Updates prüfen", checking: "Prüfung läuft…",

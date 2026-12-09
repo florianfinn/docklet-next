@@ -111,3 +111,10 @@ it("an envelope without a result never falls back to the reference entry of anot
   const mapped = mapStack(row, "host", [], { stale: false });
   expect(mapped.services.map((service) => service.update.state)).toEqual(["current", "unchecked"]);
 });
+
+it("maps running drift refs instead of a mismatched configured local check",()=>{
+ const row={id:"drift",name:"drift",status:"running",runtimeServices:[{name:"app",image:"example.com/external:2",status:"running",redeployDisabled:false}],updateInfo:{status:"unknown",hasUpdate:false,imageCount:0,checkedImageCount:0,imagesWithUpdates:0,imagesNotPulled:0,errorCount:0,serviceUpdates:{app:{imageRef:"example.com/definition:1",runningImageRefs:["example.com/external:2"],runningImageRefsTruncated:true}}}} as unknown as ProjectRow;
+ const stack=mapStack(row,"0",[],{stale:false});
+ expect(stack.services[0]!.update).toMatchObject({state:"unchecked",runningImageRefs:["example.com/external:2"],runningImageRefsTruncated:true,definitionImage:"example.com/definition:1"});
+ expect(hasUpdate(stack.services[0]!.update)).toBe(false);
+});

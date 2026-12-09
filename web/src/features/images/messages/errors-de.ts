@@ -31,6 +31,8 @@ export const deImageErrors = {
   "update_candidate-failed": "Dieser Kandidat ist zuvor fehlgeschlagen und wurde wiederhergestellt. Er wird übersprungen.",
   "restore_files-changed": "Die Stack-Dateien haben sich geändert. Automatische Wiederherstellung ist nicht möglich.",
   "container_auto-remove": "Automatische Wiederherstellung ist für einen laufenden Auto-Remove-Container nicht möglich.",
+  "compose_image-drift": "Ein Service läuft mit einem Image, dessen Variable von außerhalb des Stacks stammt. Bestätige das Deployen mit dem Image der Definition, lege eine .env neben die Compose-Datei (ein Symlink ist erlaubt) oder fahre den Stack zuerst herunter.",
+  "deploy_rebuild-unsupported-agent": "Der Agent dieses Hosts ist zu alt, um Stacks neu zu bauen. Aktualisiere den Agent und versuche es erneut.",
 
   "candidate_unavailable": deBackend.errors.candidate.unavailable,
   "candidate_deferred": deBackend.errors.candidate.deferred,

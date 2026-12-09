@@ -18,7 +18,7 @@ func TestHealthWaitContractBoundaryV30(t *testing.T) {
 	require.NoError(t, err)
 	digest := sha256.Sum256(old)
 	require.Equal(t, AgentHubV29Fingerprint, hex.EncodeToString(digest[:]))
-	require.Equal(t, 30, AgentHubVersion)
+	require.Equal(t, 31, AgentHubVersion)
 	require.Equal(t, 18, MinimumAgentVersion)
 	require.True(t, AgentCompatible(29, AgentHubV29Fingerprint))
 	require.True(t, ModuleCompatible(29, AgentHubV29Fingerprint))

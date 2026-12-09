@@ -48,9 +48,14 @@ func TestDeployPointLastRecordedBaselineAndRecovery(t *testing.T) {
 	edited := strings.Replace(lifecycleOriginal, "app:1.0.0", "app:1.1.0", 1)
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(edited), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "service.env"), []byte("SYNTHETIC_VALUE=edited\n"), 0600))
+	// The edited image is present, so the deploy reaches Compose up before it fails.
+	f.mu.Lock()
+	f.tags["registry.example.com/app:1.1.0"] = lifecycleNewID
+	f.mu.Unlock()
 	f.up = func(context.Context, *compose.Project) error { return errors.New("synthetic compose failure") }
 	failed := runDeployPoint(t, f, activity.RuntimeDeployProject)
 	require.Equal(t, activityDTO.StatusFailed, failed.Status)
+	require.Equal(t, 1, f.deploys)
 	require.NotNil(t, failed.ImageLifecycle)
 	require.NotEmpty(t, failed.ImageLifecycle.RestorePointID)
 	point, saved, err := f.service.lifecycleStore().Point(t.Context(), failed.ImageLifecycle.RestorePointID)

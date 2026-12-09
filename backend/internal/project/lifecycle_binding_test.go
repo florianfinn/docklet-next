@@ -125,13 +125,13 @@ func TestBindingInputAndWriterReasons(t *testing.T) {
 func TestBindingRefusalConstructionGuard(t *testing.T) {
 	const code = "update.image-binding-unsupported"
 	allowed := map[string]int{
-		"project/lifecycle_binding.go:bindingFailure":             1,
-		"project/lifecycle_deploy.go:PrepareDeployPoint":          3,
-		"updater/check_relay.go:relayedCheckRefusal":              1,
-		"activity/runtime_layout_refusal.go:const":                2,
-		"activity/runtime_layout_refusal.go:runtimeTargetFailure": 1,
-		"activity/runtime_layout_refusal.go:runtimeLayoutBinding": 1,
-		"activity/runtime_sender.go:metadata":                     1,
+		"project/lifecycle_binding.go:bindingFailure":               1,
+		"project/lifecycle_deploy.go:PrepareDeployPointWithOptions": 3,
+		"updater/check_relay.go:relayedCheckRefusal":                1,
+		"activity/runtime_layout_refusal.go:const":                  2,
+		"activity/runtime_layout_refusal.go:runtimeTargetFailure":   1,
+		"activity/runtime_layout_refusal.go:runtimeLayoutBinding":   1,
+		"activity/runtime_sender.go:metadata":                       1,
 	}
 	field, ok := reflect.TypeFor[imageDTO.Binding]().FieldByName("Reason")
 	require.True(t, ok)

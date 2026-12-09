@@ -116,6 +116,14 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	if request.ExpectedRevision == "" || request.ExpectedRevision != current.SavedRevision {
 		return nil, lifecycleFailure("update.target-changed")
 	}
+	// Drift is named before baseline problems: its remedy is what lets the update proceed.
+	// A whole-stack update deploys the full model with forced recreation, so every drifted
+	// service counts (empty selection).
+	if request.PointID == "" {
+		if err := s.requireImageDriftAccepted(ctx, id, services, nil); err != nil {
+			return nil, err
+		}
+	}
 	intent := &dto.LifecycleIntent{Request: request, TargetIdentity: current.TargetIdentity, SavedRevision: current.SavedRevision, ObservedRevision: lifecycleObserved(current), Selections: []dto.ImageSelection{}}
 	if request.PointID != "" {
 		point, saved, err := s.lifecycleStore().Point(ctx, request.PointID)

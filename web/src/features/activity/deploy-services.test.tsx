@@ -5,7 +5,7 @@
 // Deviations: Original per-service deploy stage projection and behavioural coverage; optional build plans and four-column presentation.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { IntlProvider } from "use-intl";
@@ -157,7 +157,8 @@ it.each(["timeline", "console"] as const)("%s dialog design renders the service 
   </AdapterContext.Provider></QueryClientProvider>);
   try {
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.querySelectorAll('[data-slot="service-progress"] [data-service]')).toHaveLength(4);
+    // The dialog shell mounts before the asynchronous activity detail publishes its service rows.
+    await waitFor(() => expect(dialog.querySelectorAll('[data-slot="service-progress"] [data-service]')).toHaveLength(4));
     const facts = dialog.querySelector('[data-slot="dialog-facts"]');
     expect(facts?.hasAttribute("data-compact")).toBe(true);
     expect(facts?.textContent).toMatch(/^\d+ s · Example /);

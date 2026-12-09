@@ -297,10 +297,30 @@ func runtimeCanonicalizeSemanticInternal(command RuntimeCommand) (runtimeCanonic
 			options.PullPolicy = "missing"
 		}
 		switch options.PullPolicy {
-		case "", "missing", "always", "never":
+		case "", "missing", "always", "never", "build":
 		default:
 			return invalid()
 		}
+		if len(options.ImageDriftAccepted) > 32 {
+			return invalid()
+		}
+		options.ImageDriftAccepted = slices.Clone(options.ImageDriftAccepted)
+		seen := map[string]bool{}
+		for i, entry := range options.ImageDriftAccepted {
+			if !runtimeTextInternal(entry.Service, 128) || seen[entry.Service] || len(entry.RunningImageRefs) < 1 || len(entry.RunningImageRefs) > 4 {
+				return invalid()
+			}
+			seen[entry.Service] = true
+			for _, ref := range entry.RunningImageRefs {
+				if !runtimeTextInternal(ref, 4096) {
+					return invalid()
+				}
+			}
+			refs := slices.Clone(entry.RunningImageRefs)
+			slices.Sort(refs)
+			options.ImageDriftAccepted[i].RunningImageRefs = slices.Compact(refs)
+		}
+		slices.SortFunc(options.ImageDriftAccepted, func(a, b projecttypes.ImageDriftAcceptance) int { return strings.Compare(a.Service, b.Service) })
 		command.Options = RuntimeOptions{Deploy: &options}
 	case RuntimeRestartProject:
 		if command.Options.Deploy != nil {
@@ -336,6 +356,14 @@ func runtimeCanonicalizeSemanticInternal(command RuntimeCommand) (runtimeCanonic
 		options = command.Options.Lifecycle
 	} else if deploy := command.Options.Deploy; deploy != nil {
 		options = [4]any{deploy.PullPolicy, deploy.ForceRecreate, deploy.RemoveOrphans, deploy.RecreateVolumes}
+		// Drift consent is part of the intent; commands without it keep their earlier digest.
+		if len(deploy.ImageDriftAccepted) > 0 {
+			consent := make([][2]any, 0, len(deploy.ImageDriftAccepted))
+			for _, entry := range deploy.ImageDriftAccepted {
+				consent = append(consent, [2]any{entry.Service, entry.RunningImageRefs})
+			}
+			options = [5]any{deploy.PullPolicy, deploy.ForceRecreate, deploy.RemoveOrphans, deploy.RecreateVolumes, consent}
+		}
 	} else if command.Operation == RuntimeRestartProject {
 		services := command.Options.RestartServices
 		if services == nil {

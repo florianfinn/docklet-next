@@ -2,7 +2,8 @@ import { captureCommandFailure } from "@/shared/components/command-failure";
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import type { StackCommand } from "@/data/adapter";
+import { driftServices, rememberStackRequest, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
+import type { StackCommand, StackDeployOptions } from "@/data/adapter";
 import { isRunBusy } from "@/data/run-gate";
 import { useAdapter } from "@/data/use-adapter";
 import { queryKeys } from "@/data/query-keys";
@@ -54,9 +55,12 @@ export function useStackCommands() {
   );
 
   return {
-    run: (stackId: string, command: StackCommand, failAt?: DemoFailure["at"]) => guard(() => {
+    run: (stackId: string, command: StackCommand, failAt?: DemoFailure["at"], options?: StackDeployOptions) => guard(() => {
+      const stack=client.getQueryData<Stack>(queryKeys.stack(stackId)) ?? client.getQueryData<Stack[]>(queryKeys.stacks)?.find(row=>row.id===stackId);
+      if (["start","redeploy"].includes(command)) rememberStackRequest(stackId, command, options);
+      if (["start","redeploy"].includes(command) && stack && driftServices(stack).length) { requestImageDriftConfirmation({stack,command,options}); return Promise.resolve(undefined); }
       if (failAt) queueDemoFailure(adapter, { operation: "runStackCommand", at: failAt });
-      return adapter.runStackCommand(stackId, command);
+      return options ? adapter.runStackCommand(stackId, command, options) : adapter.runStackCommand(stackId, command);
     }),
     installUpdates: (stackId: string, services?: string[], autoRestore?: boolean) => adapter.kind === "http" ? Promise.resolve(window.dispatchEvent(new CustomEvent("docklet:stack-update", { detail: { stackId, services, autoRestore } }))).then(() => undefined) : guard(() => adapter.installStackUpdates(stackId)),
     checkUpdates: (stackId: string) => adapter.kind === "http" ? guard(() => adapter.checkStackUpdates!(stackId)) : guard(() => adapter.checkUpdates({ stackId })),
