@@ -46,6 +46,17 @@ it("identity change clears the queue, resend memory and unobserved intents",asyn
  await screen.findByRole("alertdialog");reset();
  expect(screen.queryByRole("alertdialog")===null).toBe(true);expect(sentStackRequest(stack.id)).toBeUndefined();expect(imageDriftIntents.size).toBe(0);expect(deploy).not.toHaveBeenCalled();
 });
+it("a confirmation pending across an identity change does not swallow the next owner's cancellation",async()=>{
+ const {stack,reset,deploy}=await setup();
+ deploy.mockReturnValueOnce(new Promise<string>(()=>{}));
+ act(()=>requestImageDriftConfirmation({stack,command:"start"}));
+ await screen.findByRole("alertdialog");fireEvent.click(screen.getByRole("button",{name:"Deploy with definition images"}));
+ reset();
+ const cancelled=vi.fn();
+ act(()=>requestImageDriftConfirmation({stack:{...stack,id:"bulk"},command:"redeploy",onAccepted:vi.fn(),onCancelled:cancelled}));
+ await screen.findByRole("alertdialog");fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
+ await waitFor(()=>expect(cancelled).toHaveBeenCalledTimes(1));
+});
 it.each(["succeeded","cancelled","failed"])("settlement %s clears resend memory and intent",async status=>{
  const {stack,publish}=await setup();rememberStackRequest(stack.id,"start");rememberImageDriftIntent("run",{stack,command:"redeploy"});
  publish([{id:"run",status,stackId:stack.id,runtime:{currentIntent:true}}]);expect(sentStackRequest(stack.id)).toBeUndefined();expect(imageDriftIntents.has("run")).toBe(false);
