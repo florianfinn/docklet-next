@@ -26,7 +26,9 @@ export function ImageDriftController() {
  const adapter=useAdapter(), client=useQueryClient(), t=useTranslations("stacks.imageDrift"), common=useTranslations("common.actions");
  const [requests,setRequests]=useState<ImageDriftRequest[]>([]);
  const request=requests[0];
- const advance=()=>setRequests(queue=>queue.slice(1));
+ const confirmed=useRef(false);
+ // Closing without confirming reports the cancellation to the request owner (bulk result).
+ const advance=()=>{ if(!confirmed.current) requests[0]?.onCancelled?.(); confirmed.current=false; setRequests(queue=>queue.slice(1)); };
  const seen=useRef(new Map<string,string>());
  useEffect(()=> {
   const receive=(event:Event)=>setRequests(queue=>[...queue,(event as CustomEvent<ImageDriftRequest>).detail]);
@@ -60,7 +62,7 @@ export function ImageDriftController() {
  const rows=<ul className="space-y-3">{services.map(service=><li key={service.name}><strong>{service.name}</strong><p className="break-all">{t("running")}: {service.update.runningImageRefs!.join(", ")}{service.update.runningImageRefsTruncated && " …"}</p><p className="break-all">{t("definition")}: {service.update.definitionImage}</p></li>)}</ul>;
  // A refusal whose request this browser did not send cannot be confirmed safely: remedy only.
  if(request.remedyOnly || services.some(service=>service.update.runningImageRefsTruncated)) return <AlertDialog open onOpenChange={open=>{if(!open)advance();}}><AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription asChild><div>{!request.remedyOnly && <p>{t("truncated")}</p>}<p>{t("remedy")}</p></div></AlertDialogDescription></AlertDialogHeader>{rows}<AlertDialogFooter><AlertDialogCancel>{common("cancel")}</AlertDialogCancel></AlertDialogFooter></AlertDialogContent></AlertDialog>;
- return <ConfirmDialog key={request.stack.id + ":" + request.command} open onOpenChange={open=>{if(!open)advance();}} title={t("title")} description={t("remedy")} confirmLabel={t("confirm")} onConfirm={()=>{ const options={...request.options,imageDriftAccepted:services.map(service=>({service:service.name,runningImageRefs:service.update.runningImageRefs!}))}; return request.onAccepted ? request.onAccepted(options) : adapter.runStackCommand(request.stack.id,request.command,options); }}>
+ return <ConfirmDialog key={request.stack.id + ":" + request.command} open onOpenChange={open=>{if(!open)advance();}} title={t("title")} description={t("remedy")} confirmLabel={t("confirm")} onConfirm={()=>{ confirmed.current=true; const options={...request.options,imageDriftAccepted:services.map(service=>({service:service.name,runningImageRefs:service.update.runningImageRefs!}))}; return request.onAccepted ? request.onAccepted(options) : adapter.runStackCommand(request.stack.id,request.command,options); }}>
  {rows}
  </ConfirmDialog>;
 }

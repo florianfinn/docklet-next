@@ -6,16 +6,17 @@
 import type {Stack} from "@/domain/model";
 import type {StackCommand,StackDeployOptions} from "@/data/adapter";
 export const driftServices = (stack: Pick<Stack,"services">) => stack.services.filter(service => service.update.runningImageRefs?.length).filter((service,index,rows) => rows.findIndex(row => row.name===service.name)===index);
-export interface ImageDriftRequest { stack: Stack; command: StackCommand; options?: StackDeployOptions; remedyOnly?: boolean; onAccepted?: (options: StackDeployOptions) => unknown }
+export interface ImageDriftRequest { stack: Stack; command: StackCommand; options?: StackDeployOptions; remedyOnly?: boolean; onAccepted?: (options: StackDeployOptions) => unknown; onCancelled?: () => void }
 // The last deploy-type request sent per stack; a refused run is confirmed with exactly this command and these options.
 const sentRequests = new Map<string, { command: StackCommand; options?: StackDeployOptions }>();
 export function rememberStackRequest(stackId: string, command: StackCommand, options?: StackDeployOptions) { sentRequests.set(stackId, { command, options }); }
 export function clearSentStackRequests(stackId?: string) { if (stackId) sentRequests.delete(stackId); else sentRequests.clear(); }
 export function sentStackRequest(stackId: string) { return sentRequests.get(stackId); }
 export function requestImageDriftConfirmation(request: ImageDriftRequest) { window.dispatchEvent(new CustomEvent("docklet:image-drift",{detail:request})); }
-// A bulk redeploy sends drifted stacks through their confirmation, one after the other; the rest run as a batch.
-export function partitionDriftedRedeploy<T extends { id: string }>(items: readonly T[], stacks: readonly Stack[]): { run: T[]; drifted: Stack[] } {
+// A bulk start or redeploy sends drifted stacks through their confirmation, one after the other; the rest run as a batch.
+export function partitionDriftedDeploy<T extends { id: string }>(action: string, items: readonly T[], stacks: readonly Stack[]): { run: T[]; drifted: Stack[] } {
  const run: T[] = [], drifted: Stack[] = [];
+ if (action !== "start" && action !== "redeploy") return { run: [...items], drifted };
  for (const item of items) { const stack = stacks.find(row => row.id === item.id); if (stack && driftServices(stack).length) drifted.push(stack); else run.push(item); }
  return { run, drifted };
 }

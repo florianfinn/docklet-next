@@ -72,3 +72,10 @@ it("bulk update eligibility uses policy candidates and baseline only for savedRe
   const result = await runBulk(adapter, eligible.map((row) => row.item), "update", new Map(eligible.map((row) => [row.item.id, row.revision!])));
   expect(result.map((row) => [row.outcome, row.code])).toEqual([["joined", undefined], ["failed", "run.request-mismatch"]]);
 });
+it("drift consent travels with exactly its own stack in a bulk deploy", async () => {
+  const adapter = fixture();
+  const consent = { imageDriftAccepted: [{ service: "app", runningImageRefs: ["example.com/external:2"] }] };
+  await runBulk(adapter, [item("drifted"), item("plain")], "redeploy", undefined, new Map([["drifted", consent]]));
+  const sent = vi.mocked(adapter.admitRuntimeCommand!).mock.calls.map(([request]) => [request.id, request.deployOptions]);
+  expect(sent).toEqual([["drifted", consent], ["plain", undefined]]);
+});

@@ -11,7 +11,7 @@ import { setAppLocale } from "@/app/i18n/locale-store";
 import { renderWithApp } from "@/test/render";
 import type { Stack } from "@/domain/model";
 import { ImageDriftController } from "./image-drift";
-import { clearSentStackRequests, imageDriftIntents, partitionDriftedRedeploy, requestImageDriftConfirmation } from "./image-drift-request";
+import { clearSentStackRequests, imageDriftIntents, partitionDriftedDeploy, requestImageDriftConfirmation } from "./image-drift-request";
 
 afterEach(() => { cleanup(); clearSentStackRequests(); imageDriftIntents.clear(); setAppLocale("de"); });
 
@@ -24,13 +24,17 @@ it("bulk redeploy confirms each drifted stack in turn and batches only the rest"
   const one = drifted(base, "drift-one", "example.com/external:2"), two = drifted(base, "drift-two", "example.com/external:3");
   const plain = { ...base, id: "plain", services: base.services.slice(0, 1).map((service) => ({ ...service, update: { state: "unchecked" as const, current: service.image } })) };
   const items = [{ id: one.id }, { id: plain.id }, { id: two.id }];
-  const { run, drifted: confirm } = partitionDriftedRedeploy(items, [one, plain, two]);
+  const { run, drifted: confirm } = partitionDriftedDeploy("redeploy", items, [one, plain, two]);
   expect(run).toEqual([{ id: "plain" }]);
   expect(confirm.map((stack) => stack.id)).toEqual(["drift-one", "drift-two"]);
+  // Start is a deploy-type command too; stop, restart and update keep their batch.
+  expect(partitionDriftedDeploy("start", items, [one, plain, two]).drifted.map((stack) => stack.id)).toEqual(["drift-one", "drift-two"]);
+  for (const action of ["stop", "restart", "update"]) expect(partitionDriftedDeploy(action, items, [one, plain, two])).toEqual({ run: items, drifted: [] });
 
   const deploy = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run");
   renderWithApp(<ImageDriftController />, adapter);
-  for (const stack of confirm) requestImageDriftConfirmation({ stack, command: "redeploy" });
+  const accepted = vi.fn(), cancelled = vi.fn();
+  for (const stack of confirm) requestImageDriftConfirmation({ stack, command: "redeploy", ...(stack.id === "drift-two" ? { onAccepted: accepted, onCancelled: cancelled } : {}) });
   expect((await screen.findByRole("alertdialog")).textContent).toContain("example.com/external:2");
   fireEvent.click(screen.getByRole("button", { name: "Deploy with definition images" }));
   await waitFor(() => expect(deploy).toHaveBeenCalledExactlyOnceWith("drift-one", "redeploy", { imageDriftAccepted: [{ service: one.services[0]!.name, runningImageRefs: ["example.com/external:2"] }] }));
@@ -38,4 +42,22 @@ it("bulk redeploy confirms each drifted stack in turn and batches only the rest"
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(deploy).toHaveBeenCalledTimes(1);
+  expect(accepted).not.toHaveBeenCalled();
+  expect(cancelled).toHaveBeenCalledTimes(1);
+});
+
+it("a bulk owner receives the consent of a confirmed start and nothing from the controller itself", async () => {
+  setAppLocale("en-US");
+  const adapter = createDemoAdapter();
+  const stack = drifted(await adapter.getStack("media"), "drift-start", "example.com/external:4");
+  const deploy = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run");
+  const accepted = vi.fn(), cancelled = vi.fn();
+  renderWithApp(<ImageDriftController />, adapter);
+  requestImageDriftConfirmation({ stack, command: "start", onAccepted: accepted, onCancelled: cancelled });
+  await screen.findByRole("alertdialog");
+  fireEvent.click(screen.getByRole("button", { name: "Deploy with definition images" }));
+  await waitFor(() => expect(accepted).toHaveBeenCalledExactlyOnceWith({ imageDriftAccepted: [{ service: stack.services[0]!.name, runningImageRefs: ["example.com/external:4"] }] }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(cancelled).not.toHaveBeenCalled();
+  expect(deploy).not.toHaveBeenCalled();
 });
