@@ -184,7 +184,7 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 	service := &UpdaterService{engine: engine, deps: updaterDependenciesInternal{ImageUpdates: observed, RegistryDigestResolver: registrySvc}}
 	fence := observed.ProjectInstallFence("example-stack")
 	if fenced {
-		// A verified update installs the candidate right after the check captured A (#803).
+		// The install stamp of the candidate is recorded right after the check captured A (#803).
 		nextConfig, e := next.ConfigName()
 		require.NoError(t, e)
 		installed := map[string]imageupdate.InstalledImage{"app": {ImageID: nextConfig.String()}}
@@ -217,7 +217,7 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 		require.Equal(t, *stored.LatestDigest, *stored.CurrentDigest)
 		fresh, err := observed.SaveProjectChecks(t.Context(), "example-stack", observed.ProjectInstallFence("example-stack"), []imageupdate.ImageUpdateRecord{record})
 		require.NoError(t, err)
-		require.True(t, fresh[0].HasUpdate, "a check that began after the install saves normally")
+		require.True(t, fresh[0].HasUpdate, "a save under a fence taken after the stamp is not dropped")
 		return
 	}
 	if moved != "" {
@@ -270,8 +270,8 @@ func testPolicyNativeObservation(t *testing.T, store string, sameConfig bool, op
 	require.Zero(t, effects)
 }
 
-// A stack check whose registry-backed A→B observation overlaps a verified
-// install keeps the acknowledged row, on the classic and containerd stores (#803).
+// A stack check whose registry-backed A→B observation overlaps an install
+// stamp keeps the acknowledged row, on the classic and containerd stores (#803).
 func TestProjectCheckInstallFenceStores(t *testing.T) {
 	for _, store := range []string{"classic", "containerd"} {
 		t.Run(store, func(t *testing.T) { testPolicyNativeObservation(t, store, false, "install-fence") })
