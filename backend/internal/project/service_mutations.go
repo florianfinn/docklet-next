@@ -46,6 +46,7 @@ import (
 	"gorm.io/gorm"
 	"io"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -342,7 +343,7 @@ func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, 
 	if cerr != nil {
 		slog.WarnContext(ctx, "failed to resolve registry credentials for redeploy pull", "error", cerr)
 	}
-	if pullProjectImagesErr := s.PullProjectImages(ctx, projectID, progressWriter, user, credentials); pullProjectImagesErr != nil {
+	if pullProjectImagesErr := s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, options); pullProjectImagesErr != nil {
 		projects.DeployReporterFromContext(ctx).PullWarning()
 		slog.WarnContext(ctx, "failed to pull project images", "error", pullProjectImagesErr)
 	}
@@ -351,6 +352,10 @@ func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, 
 }
 
 func (s *ProjectService) PullProjectImages(ctx context.Context, projectID string, progressWriter io.Writer, user usertypes.Actor, credentials []containerregistry.Credential) error {
+	return s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, nil)
+}
+
+func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string, progressWriter io.Writer, user usertypes.Actor, credentials []containerregistry.Credential, options *projecttypes.DeployOptions) error {
 	ctx = s.composeInputContext(ctx)
 	proj, err := s.getMutableProject(ctx, projectID)
 	if err != nil {
@@ -364,7 +369,14 @@ func (s *ProjectService) PullProjectImages(ctx context.Context, projectID string
 
 	defer s.eventService.BeginComposeSuppressionWindow(compProj.Name)()
 
-	projects.DeployReporterFromContext(ctx).ConfigureProject(compProj)
+	reporterModel := compProj
+	if options != nil && projects.NormalizeDeployPullPolicy(options.PullPolicy) == "never" {
+		copyModel := *compProj
+		copyModel.Services = maps.Clone(compProj.Services)
+		reporterModel = &copyModel
+		projects.ForceLocalImages(projectID, reporterModel)
+	}
+	projects.DeployReporterFromContext(ctx).ConfigureProject(reporterModel)
 	for _, imageRef := range projects.PullableImageRefs(compProj) {
 		projects.DeployReporterFromContext(ctx).Phase("pull")
 		pull := func() error { return s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials) }

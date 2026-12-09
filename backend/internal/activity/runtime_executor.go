@@ -126,7 +126,18 @@ func runtimeFullContainerID(id string) bool {
 // scope cannot be silently executed; Docker/Compose changes after this read
 // remain outside the application's atomic control.
 func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command RuntimeCommand, output io.Writer) (resultErr error) {
+	parent := ctx
+	recorded := false
+	ctx = updaterDTO.WithResultSink(ctx, func(result updaterDTO.LifecycleResult) {
+		if result.RunID == command.ProposedRunID {
+			recorded = true
+		}
+		updaterDTO.RecordLifecycleResult(parent, result)
+	})
 	defer func() {
+		if recorded {
+			return
+		}
 		var problem *imageDTO.OperationError
 		if errors.As(resultErr, &problem) && (problem.Problem.Code == "compose.env-attribution-unavailable" || problem.Problem.Code == "compose.image-drift") {
 			evidence := updaterDTO.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: problem.Status}
