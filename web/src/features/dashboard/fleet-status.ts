@@ -86,7 +86,20 @@ export function remainderStart(start: number, end: number, unit: FleetUnit): num
   return end - ((end - start) * unit.stopped) / unit.containers.length;
 }
 
-const GROUP_ORDER: readonly Exclude<ContainerOrigin, "compose">[] = ["standalone", "unraid", "unknown"];
+/**
+ * A reachable origin group with several containers is drawn as one equal part per
+ * container in that container's own state, in member order; the unit state still
+ * feeds chips and filters. Others are drawn whole (undefined).
+ */
+export function groupParts(start: number, end: number, unit: FleetUnit, host: Host | undefined, gap: number): { start: number; end: number; state: FleetState }[] | undefined {
+  const n = unit.containers.length;
+  if (unit.kind !== "group" || n < 2 || unit.state === "unreachable") return undefined;
+  const g = Math.min(gap, (end - start) / (n * 3));
+  const w = (end - start - g * (n - 1)) / n;
+  return unit.containers.map((c, i) => ({ start: start + i * (w + g), end: start + i * (w + g) + w, state: fleetState(c, host) }));
+}
+
+const GROUP_ORDER:readonly Exclude<ContainerOrigin, "compose">[] = ["standalone", "unraid", "unknown"];
 
 /** Units per host in host order: stacks by name (also those without containers), then the origin groups. */
 export function fleetUnits(hosts: readonly Host[], stacks: readonly Stack[], containers: readonly ContainerInfo[]): FleetUnit[] {

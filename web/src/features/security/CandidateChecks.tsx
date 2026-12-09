@@ -2,7 +2,7 @@
 // Revision: cc93f43359147e8e128b2ac00bcd410c055eb423
 // Retrieved: 2026-11-09
 // License: Apache-2.0
-// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability. M51 #737: only the newest run line; older runs stay in the activity history; activity links in foreground colour for contrast. M55 #809: wrap update and candidate status in one compact line while retaining proof and actions.
+// Deviations: Original candidate proof consumer and verified update integration. M21 R1-S12W B2 N1 N3 N5: stable refresh, single refusal text, newest runs. M26 #445: stack-only baseline capability. M51 #737: only the newest run line; older runs stay in the activity history; activity links in foreground colour for contrast. M55 #809: wrap update and candidate status in one compact line while retaining proof and actions. #812: status line takes the inventory update text and separates it from the candidate state.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -71,7 +71,8 @@ export function CandidateChecks({ host, advisory, children }: { host: string; ad
   </CandidateContext>;
 }
 
-type VerdictProps = { host: string; occurrence: AdvisoryOccurrence; container: AdvisoryOccurrence["containers"][number]; update?: AdvisoryOccurrence["updates"][number] };
+/** `updateText` is the inventory's update state for the workload, the same source as the occurrence's update actions. */
+type VerdictProps = { host: string; occurrence: AdvisoryOccurrence; container: AdvisoryOccurrence["containers"][number]; updateText?: string };
 
 export function CandidateVerdict(props: VerdictProps) {
   return props.container.projectId ? <StackCandidateVerdict {...props} /> : <CandidateVerdictContent {...props} baselineAvailable />;
@@ -82,8 +83,8 @@ function StackCandidateVerdict(props: VerdictProps) {
   return <CandidateVerdictContent {...props} baselineAvailable={baseline.available} />;
 }
 
-function CandidateVerdictContent({ host, occurrence: o, container, update: observation, baselineAvailable }: VerdictProps & { baselineAvailable: boolean }) {
-  const context = useCandidateContext(), adapter = useAdapter(), t = useTranslations("security.candidates"), detail = useTranslations("security.detail");
+function CandidateVerdictContent({ host, occurrence: o, container, updateText, baselineAvailable }: VerdictProps & { baselineAvailable: boolean }) {
+  const context = useCandidateContext(), adapter = useAdapter(), t = useTranslations("security.candidates");
   const candidate = context?.data?.results.find((r) => r.consumer.imageId === o.imageId && r.consumer.containerId === container.id && r.consumer.projectId === container.projectId && r.consumer.service === container.service);
   const verdict = candidate?.verdicts.find((v) => v.advisory === o.vulnerabilityId && v.package === o.pkgName && v.installed === o.installedVersion && v.class === (o.class ?? "") && v.type === (o.type ?? ""))?.verdict;
   const stack = !!container.projectId, target = `${host}~${container.projectId ?? container.id}`;
@@ -140,7 +141,7 @@ function CandidateVerdictContent({ host, occurrence: o, container, update: obser
   if (!context) return null;
   return <div className="flex flex-col items-start gap-1">
     <div data-candidate-status className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
-    {!verified && <p>{observation?.state === "available" ? detail("updateAvailable", { version: observation.version || detail("versionUnknown") }) : observation?.state === "none" ? detail("noUpdate") : detail("updateUnknown")}</p>}
+    {!verified && updateText && <><p data-update-state>{updateText}</p><span aria-hidden>·</span></>}
     {verified ? <div title={digest}>{t("closes", { reference: candidate!.consumer.reference, digest: digest!.slice(0, 19) })}<details><summary>{t("digest")}</summary><code>{digest}</code></details></div>
       : candidate?.code === "candidate.unavailable" || candidate?.state === "failed" ? <p><CandidateError code={candidate.reason ?? candidate.code} /></p>
       : currentProof(candidate) && verdict === "does-not-close" ? <p>{t("doesNotClose", { reference: candidate!.consumer.reference })}</p>
