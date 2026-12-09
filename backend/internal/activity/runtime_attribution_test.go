@@ -78,6 +78,8 @@ func TestRuntimeAttributionRefusalAcrossTransports(t *testing.T) {
 					if refusal.code == "compose.image-drift" {
 						require.NoError(t, os.WriteFile(filepath.Join(executor.services.root, "example-project", "compose.yaml"), []byte("name: example_stack\nservices:\n  app:\n    image: ${EXTERNAL_IMAGE:-registry.example.com/definition:1}\n"), 0600))
 						executor.services.http.setComposeContainer(true)
+						// Drift reads the stack's containers through the project attribution (working directory label).
+						executor.services.http.setLabels(map[string]string{"com.docker.compose.project": "example_stack", "com.docker.compose.service": "app", "com.docker.compose.container-number": "1", "com.docker.compose.config-hash": "example-hash", "com.docker.compose.project.working_dir": filepath.Join(executor.services.root, "example-project")})
 						executor.services.http.onCall = nil
 					}
 					key := uuid.NewString()
