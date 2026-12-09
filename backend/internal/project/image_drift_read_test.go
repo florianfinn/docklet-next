@@ -7,8 +7,10 @@
 package project
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -94,5 +96,63 @@ func normalizeNullableSchema(value any) {
 		for _, child := range node {
 			normalizeNullableSchema(child)
 		}
+	}
+}
+
+func TestImageDriftAttributionParity(t *testing.T) {
+	for _, scenario := range []string{"single", "shared-name", "shared-directory", "ambiguous-directory"} {
+		t.Run(scenario, func(t *testing.T) {
+			svc, root := runtimeIdentityFixture(t)
+			p := runtimeIdentityProject(t, svc, root, "drift-id", "drift", driftSource)
+			containers := []container.Summary{{ID: "drift-container", Image: "registry.example.com/external:2", State: container.StateRunning, Labels: map[string]string{"com.docker.compose.project": "drift", "com.docker.compose.service": "app", "com.docker.compose.project.working_dir": p.Path}}}
+			wantDrift := scenario == "single"
+			switch scenario {
+			case "shared-name":
+				peer := runtimeIdentityProject(t, svc, root, "a-owner", "peer", driftSource)
+				require.NoError(t, svc.db.Model(peer).Update("compose_project_name", "drift").Error)
+			case "shared-directory":
+				peer := runtimeIdentityProject(t, svc, root, "a-owner", "peer", driftSource)
+				require.NoError(t, svc.db.Model(peer).Updates(map[string]any{"compose_project_name": "external"}).Error)
+				containers[0].Labels["com.docker.compose.project"] = "external"
+			case "ambiguous-directory":
+				containers[0].Labels["com.docker.compose.project"] = "external-one"
+				second := containers[0]
+				second.ID = "second-container"
+				second.Labels = map[string]string{"com.docker.compose.project": "external-two", "com.docker.compose.service": "app", "com.docker.compose.project.working_dir": p.Path}
+				containers = append(containers, second)
+			}
+			server := httptest.NewServer(labelFilteredContainersInternal(containers, newProjectRuntimeDockerServer(t, containers).Config.Handler))
+			t.Cleanup(server.Close)
+			svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
+			svc.initChildren(nil, nil)
+			// Keep saved identities fixed while testing container ownership, independently of label discovery.
+			ctx := projects.WithComposeContainerLabels(t.Context(), func(context.Context) ([]map[string]string, error) { return nil, nil })
+			members, err := svc.projectContainers(ctx, *p, containers)
+			require.NoError(t, err)
+			require.Equal(t, wantDrift, len(members) > 0)
+			model, _, err := svc.loadComposeProjectForProject(ctx, p, nil)
+			require.NoError(t, err)
+			drift, err := svc.imageDrift(ctx, p, model)
+			require.NoError(t, err)
+			require.Equal(t, wantDrift, len(drift) > 0)
+			err = svc.requireImageDriftAccepted(ctx, p.ID, nil, nil)
+			if wantDrift {
+				lifecycleCode(t, err, "compose.image-drift")
+			} else {
+				require.NoError(t, err)
+			}
+			rows, _, err := svc.ListProjects(ctx, pagination.QueryParams{Limit: -1})
+			require.NoError(t, err)
+			found := false
+			for _, row := range rows {
+				if row.ID != p.ID {
+					continue
+				}
+				found = true
+				require.NotNil(t, row.UpdateInfo)
+				require.Equal(t, wantDrift, len(row.UpdateInfo.ServiceUpdates["app"].RunningImageRefs) > 0)
+			}
+			require.True(t, found)
+		})
 	}
 }

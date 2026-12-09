@@ -24,7 +24,7 @@ import (
 
 func TestImageDriftHTTPAccessAndBounds(t *testing.T) {
 	for _, level := range []string{"restricted", "full"} {
-		for _, count := range []int{1, 33} {
+		for _, count := range []int{0, 1, 33} {
 			t.Run(fmt.Sprintf("%s/%d", level, count), func(t *testing.T) {
 				mux := echo.New()
 				api := humaecho.NewWithGroup(mux, mux.Group("/api"), huma.DefaultConfig("access", "test"))
@@ -49,7 +49,11 @@ func TestImageDriftHTTPAccessAndBounds(t *testing.T) {
 				for i := range accepted {
 					accepted[i] = project.ImageDriftAcceptance{Service: fmt.Sprintf("service-%d", i), RunningImageRefs: []string{"example.com/app:2"}}
 				}
-				body, err := json.Marshal(project.DeployOptions{PullPolicy: "build", ImageDriftAccepted: accepted})
+				options := project.DeployOptions{ImageDriftAccepted: accepted}
+				if count == 0 {
+					options.PullPolicy = "build"
+				}
+				body, err := json.Marshal(options)
 				require.NoError(t, err)
 				request := httptest.NewRequest("POST", "/api/environments/0/projects/stack/up", strings.NewReader(string(body)))
 				request.Header.Set("Content-Type", "application/json")
