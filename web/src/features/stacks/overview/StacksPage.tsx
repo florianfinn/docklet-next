@@ -1,8 +1,9 @@
 import { useBulkRun, useBulkCapabilities } from "@/shared/hooks/use-bulk-run";
-import type { BulkAction, BulkItem, BulkResult } from "@/shared/hooks/bulk-run";
+import type { BulkAction, BulkItem } from "@/shared/hooks/bulk-run";
 import { HostCheckAction } from "@/shared/components/updates/host-check-action";
-import { partitionDriftedDeploy, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
-import type { StackDeployOptions } from "@/data/adapter";
+import { partitionDriftedDeploy } from "@/shared/components/updates/image-drift-request";
+import { confirmDriftedBulk } from "@/shared/components/updates/bulk-drift";
+import { useAdapter } from "@/data/use-adapter";
 import { BulkUpdateDialog } from "@/shared/components/updates/BulkUpdateDialog";
 import { InventoryNotice } from "../InventoryNotice";
 import { unreadableRows } from "@/domain/unreadable";
@@ -137,7 +138,7 @@ export default function StacksPage() {
     );
   };
   const filtersActive = !!query.trim() || status !== "all" || labels.length > 0;
-  const bulkRun = useBulkRun();
+  const bulkRun = useBulkRun(), adapter = useAdapter();
   const items: BulkItem[] = rows.filter((row) => !row.runtimeOnly && visibleSelected.includes(row.id)).map((row) => ({ kind: "stack", id: row.id, name: row.name, host: hosts.byId.get(row.hostId)?.name ?? row.hostId, stale: row.inventory?.stale }));
   const commandCapability = useBulkCapabilities(items, "start"), redeploy = useBulkCapabilities(items, "redeploy"), update = useBulkCapabilities(items, "update");
   const [updateItems, setUpdateItems] = useState<BulkItem[]>();
@@ -149,13 +150,8 @@ export default function StacksPage() {
     const { run, drifted } = partitionDriftedDeploy(action, captured, rows);
     if (run.length) void bulkRun.run(run, action);
     if (!drifted.length) return;
-    // Drifted stacks are confirmed one after the other; the accepted ones then run as one bulk with their consent.
-    const command = action as "start" | "redeploy";
-    void Promise.all(drifted.map((stack) => new Promise<StackDeployOptions | undefined>((resolve) => requestImageDriftConfirmation({ stack, command, onAccepted: resolve, onCancelled: () => resolve(undefined) })))).then((decisions) => {
-      const accepted = new Map<string, StackDeployOptions>(), skipped: BulkResult[] = [];
-      drifted.forEach((stack, index) => { const item = captured.find((entry) => entry.id === stack.id)!; const options = decisions[index]; if (options) accepted.set(stack.id, options); else skipped.push({ ...item, outcome: "skipped", code: "compose.image-drift" }); });
-      void bulkRun.run(captured.filter((item) => accepted.has(item.id)), action, undefined, skipped, accepted);
-    });
+    // Drifted stacks are confirmed one after the other; each confirmed one starts at once, one summary follows.
+    void confirmDriftedBulk(adapter, action as "start" | "redeploy", drifted, captured).then((results) => bulkRun.run([], action, undefined, results));
   };
 
   const scope = hosts.filtered ? t("scopeSome", { hosts: hosts.visible.map((h) => h.name).join(", ") }) : t("scopeAll");

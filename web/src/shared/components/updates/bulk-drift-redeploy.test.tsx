@@ -12,6 +12,7 @@ import { renderWithApp } from "@/test/render";
 import type { Stack } from "@/domain/model";
 import { ImageDriftController } from "./image-drift";
 import { clearSentStackRequests, imageDriftIntents, partitionDriftedDeploy, requestImageDriftConfirmation } from "./image-drift-request";
+import { confirmDriftedBulk } from "./bulk-drift";
 
 afterEach(() => { cleanup(); clearSentStackRequests(); imageDriftIntents.clear(); setAppLocale("de"); });
 
@@ -60,4 +61,25 @@ it("a bulk owner receives the consent of a confirmed start and nothing from the 
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(cancelled).not.toHaveBeenCalled();
   expect(deploy).not.toHaveBeenCalled();
+});
+
+it("a confirmed drifted stack is admitted before the next confirmation is decided; one result covers all", async () => {
+  setAppLocale("en-US");
+  const adapter = createDemoAdapter();
+  const base = await adapter.getStack("media");
+  const one = drifted(base, "drift-one", "example.com/external:2"), two = drifted(base, "drift-two", "example.com/external:3");
+  vi.spyOn(adapter, "getCapability").mockImplementation(async (operationId, resourceRef) => ({ operationId, resourceRef: resourceRef!, available: true }));
+  const deploy = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run-one");
+  renderWithApp(<ImageDriftController />, adapter);
+  const items = [one, two].map((stack) => ({ id: stack.id, name: stack.name, host: "Example host", kind: "stack" as const }));
+  const done = confirmDriftedBulk(adapter, "redeploy", [one, two], items);
+  await screen.findByRole("alertdialog");
+  fireEvent.click(screen.getByRole("button", { name: "Deploy with definition images" }));
+  await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain("example.com/external:3"));
+  // The first stack runs now, while the second confirmation is still open.
+  expect(deploy).toHaveBeenCalledExactlyOnceWith("drift-one", "redeploy", { imageDriftAccepted: [{ service: one.services[0]!.name, runningImageRefs: ["example.com/external:2"] }] });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const results = await done;
+  expect(results.map((row) => [row.id, row.outcome, row.code])).toEqual([["drift-one", "started", undefined], ["drift-two", "skipped", "compose.image-drift"]]);
+  expect(deploy).toHaveBeenCalledTimes(1);
 });
