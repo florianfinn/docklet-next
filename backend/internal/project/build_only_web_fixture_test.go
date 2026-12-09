@@ -58,11 +58,17 @@ func TestBuildOnlyProjectWebFixture(t *testing.T) {
 		slices.Sort(rows[i].UpdateInfo.ImageRefs)
 	}
 	detail.CreatedAt, detail.UpdatedAt, detail.Path = "", "", "/srv/projects/"+detail.Name
+	// The compose read (GetProjectCompose options) names the build services (#817).
+	composeRead, err := svc.GetProjectDetails(t.Context(), buildProjectID, dto.DetailsOptions{IncludeComposeContent: true, IncludeEnvState: true, IncludeIncludeFiles: true, IncludeServiceConfigs: true})
+	require.NoError(t, err)
+	require.Equal(t, []string{"app"}, composeRead.BuildServices)
+	compose := dto.Details{ID: composeRead.ID, Name: composeRead.Name, ComposeContent: composeRead.ComposeContent, EnvContent: composeRead.EnvContent, HasBuildDirective: composeRead.HasBuildDirective, BuildServices: composeRead.BuildServices}
 	// Keep timestamps, paths and unordered collections stable in the fixture.
 	writeBuildOnlyWebFixture(t, struct {
 		Projects []dto.Details `json:"projects"`
 		Detail   dto.Details   `json:"detail"`
-	}{rows, detail})
+		Compose  dto.Details   `json:"compose"`
+	}{rows, detail, compose})
 }
 
 func writeBuildOnlyWebFixture(t *testing.T, value any) {

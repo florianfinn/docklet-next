@@ -77,6 +77,20 @@ describe("#600 per-row inventory isolation", () => {
     expect(detail.services.find((s) => s.name === "app")?.buildOnly).toBe(true);
   });
 
+  it("names the build services from the hub's compose read bytes (#817)", async () => {
+    const f = isolationFixture("second", [], { projects: produced.projects });
+    const original = f.fetcher.getMockImplementation()!;
+    f.fetcher.mockImplementation(async (input) => {
+      const url = new URL(String(input), "https://hub.example.com");
+      const headers = { "Content-Type": "application/json", "X-Docklet-Observed-At": "2026-10-17T12:00:00Z" };
+      if (url.pathname === `/api/environments/second/projects/${produced.detail.id}`) return new Response(JSON.stringify({ success: true, data: produced.detail }), { headers });
+      if (url.pathname === `/api/environments/second/projects/${produced.detail.id}/compose`) return new Response(JSON.stringify({ success: true, data: produced.compose }), { headers });
+      return original(input);
+    });
+    const detail = await f.adapter.getStack(inventoryId("second", produced.detail.id));
+    expect(detail.buildServices).toEqual(["app"]);
+  });
+
   it("leaves out only a malformed project and reports it on the host", async () => {
     const f = isolationFixture("second", ["projects"], { projects: [{ id: "named-broken", name: "broken", status: "stopped", runtimeServices: [{ name: "x", image: "", status: "running", containerId: "missing" }] }] });
     const stacks = await f.adapter.listStacks();

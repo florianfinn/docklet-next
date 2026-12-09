@@ -139,3 +139,12 @@ it("names the build services from the stack detail read", async () => {
   const row = { id: "sample", name: "sample", status: "stopped", hasBuildDirective: true, buildServices: ["api"], createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-08T00:00:00Z", isArchived: false, path: "/stacks/sample", runningCount: 0, serviceCount: 0, tags: [] };
   expect(mapStack(row, "0", [], { stale: false } as never).buildServices).toEqual(["api"]);
 });
+
+it("shows a loading line, never a missing restore point, while the baseline status loads", async () => {
+  const { adapter } = await setup();
+  vi.spyOn(adapter, "getUpdateBaseline").mockReturnValue(new Promise(() => {}));
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  await screen.findByRole("alertdialog");
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Loading update state…"));
+  expect(screen.getByRole("status").textContent?.includes("No restore point")).toBe(false);
+});

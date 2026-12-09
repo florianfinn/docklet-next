@@ -33,3 +33,18 @@ it("predicts no refusal for a v22 agent and sends no unsupported eligibility com
  expect(document.body.textContent?.includes(catalogs.de.containers.updateCheck.notOffered.split(":")[0]!)).toBe(false);
  expect(f.calls.filter(call=>call.path.endsWith("/update-eligibility"))).toHaveLength(0);expect(f.writes()).toHaveLength(0);
 });
+it.each(["en-US","de"] as const)("%s groups build services with their built-locally reason and the rebuild action (#817)",async locale=>{
+ const {setAppLocale}=await import("@/app/i18n/locale-store");setAppLocale(locale);
+ const f=updateFixture();await f.adapter.getCurrentUser();
+ const host=(await createDemoAdapter().listHosts())[0]!;
+ host.id="direct";host.componentVersion={...host.componentVersion,agentContractVersion:31} as NonNullable<typeof host.componentVersion>;
+ f.adapter.listHosts=async()=>[host];
+ const demo=await createDemoAdapter().getStack("media");f.adapter.getStack=async()=>({...demo,id:"direct~project",hostId:"direct",hasBuildDirective:true});
+ f.state.hold=path=>path.endsWith("/update-eligibility")?Promise.resolve(envelope({services:[{service:"app",eligible:false,binding:{scope:"service",service:"app",reason:"build-service"}}]})):undefined;
+ renderWithApp(<StackBindingNotice stackId="direct~project" />,f.adapter);
+ await screen.findByRole("button",{name:locale==="de"?"Neu bauen und bereitstellen":"Rebuild and deploy"});
+ const text=document.body.textContent??"";
+ expect(text.includes(locale==="de"?"Update nicht angeboten:":"Update not offered:")).toBe(true);
+ expect(text.includes("app")).toBe(true);
+ setAppLocale("de");
+});
