@@ -22,7 +22,7 @@ database migration.
   runs a reference other than the resolved one, and that reference is not the last deployed one.
   Stack rows and the update dialog name the service and its running image instead of "built
   locally". Every Compose up except restore refuses with `compose.image-drift` when it would
-  recreate a drifted service; the scope is the selection with its `depends_on` dependencies,
+  recreate a drifted service, unless the request carries a matching confirmation; the scope is the selection with its `depends_on` dependencies,
   `restart: true` dependents and namespace dependents, and the whole stack for deploys and
   whole-stack updates. Updates refuse before admission with HTTP 409, before the baseline check.
   The confirmation sends `imageDriftAccepted` bound to the shown running references; the consent
@@ -31,9 +31,9 @@ database migration.
   service with a `build:` section is rebuilt with base images pulled and the layer cache kept;
   other services keep a normal deploy's decision. It is offered in the stack detail Redeploy
   dropdown, the row menu, the update dialog and the rebuild advice. The hub sends it to a remote
-  agent only when the admitted session reports contract 31. A deploy now marks its point's
+  agent only when the admitted session reports contract 31 or later. A deploy now marks its point's
   effect and invalidates the baseline right before Compose creates containers, so a failed pull
-  or build leaves containers, baseline and point untouched.
+  or build leaves containers and baseline untouched and the point unused.
 
 Roles:
 - The Claude main thread planned the milestone, wrote the design note, implemented S1 and the S3
@@ -87,7 +87,9 @@ Matrix cells (no exclusions):
   image and container; a restore point exists for the run.
 - C6 restoring that point brings back the previous image.
 - C7 a failed build leaves container, image and baseline unchanged.
-- C8 the action appears only for stacks with build services.
+- C8 the action appears only for stacks with build services. The frozen criterion said the update
+  dialog shows the button instead of the "built locally" line; the accepted product keeps both
+  (S3 web review fix, placement K-5). The runner recorded PASS with both visible.
 - REG standard kit regression.
 
 ## Limits and follow-ups
