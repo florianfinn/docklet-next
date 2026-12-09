@@ -32,7 +32,6 @@ import (
 	"go.getarcane.app/updater/pkg/utils/tagpolicy"
 	"go.getarcane.app/updater/refs"
 	updatertypes "go.getarcane.app/updater/types"
-	"gorm.io/gorm"
 
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 
@@ -117,10 +116,13 @@ func (s *UpdaterService) clearUnscopedRecordInternal(ctx context.Context, record
 
 // CheckProjectUpdates checks effective Compose service policies without deploying containers.
 func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID string) (*projecttypes.UpdateInfo, error) {
-	ctx = s.beginLocalImageCheck(ctx)
-	if s.deps.Projects == nil || s.deps.DB == nil || s.engine == nil {
+	if s.deps.Projects == nil || s.deps.ImageUpdates == nil || s.engine == nil {
 		return nil, errors.New("project update checker unavailable")
 	}
+	// The fence is taken before the first Docker read: a verified stack lifecycle
+	// stamped after it makes the save keep that service's stored row.
+	fence := s.deps.ImageUpdates.ProjectInstallFence(projectID)
+	ctx = s.beginLocalImageCheck(ctx)
 	if err := s.deps.Projects.UpdateLayoutRefusal(ctx, projectID); err != nil {
 		return nil, err
 	}
@@ -138,18 +140,11 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 		}
 		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, projectName))
 	}
-	if transactionErr := s.deps.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if deleteProjectUpdatesErr := tx.Where("project_id = ?", projectID).Delete(&imageupdate.ImageUpdateRecord{}).Error; deleteProjectUpdatesErr != nil {
-			return deleteProjectUpdatesErr
-		}
-		if len(records) == 0 {
-			return nil
-		}
-		return tx.Create(&records).Error
-	}); transactionErr != nil {
-		return nil, fmt.Errorf("save project update checks: %w", transactionErr)
+	stored, err := s.deps.ImageUpdates.SaveProjectChecks(ctx, projectID, fence, records)
+	if err != nil {
+		return nil, fmt.Errorf("save project update checks: %w", err)
 	}
-	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, records), nil
+	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, stored), nil
 }
 func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projectID string, service types.ServiceConfig, projectNames ...string) imageupdate.ImageUpdateRecord {
 	record := imageupdate.ImageUpdateRecord{

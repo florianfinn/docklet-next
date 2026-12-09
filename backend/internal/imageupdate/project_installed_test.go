@@ -27,13 +27,14 @@ func TestMarkProjectServicesInstalledMatchesStoreNativeKey(t *testing.T) {
 	rows := []ImageUpdateRecord{row("stack", "classic", "classic"), row("stack", "containerd", "containerd"), row("stack", "manifest-only", "classic"), legacy, row("stack", "unselected", "classic"), row("other", "classic", "classic")}
 	require.NoError(t, db.Create(&rows).Error)
 	svc := &ImageUpdateService{db: db}
-	require.NoError(t, svc.MarkProjectServicesInstalled(t.Context(), "stack", map[string]InstalledImage{
+	installed := map[string]InstalledImage{
 		"classic":    {ImageID: next},
 		"containerd": {ImageID: index, Digest: next},
 		// A classic check stores the image ID; an equal manifest digest is not that key.
 		"manifest-only": {ImageID: index, Digest: next},
 		"legacy":        {ImageID: next},
-	}))
+	}
+	require.NoError(t, svc.MarkProjectServicesInstalled(t.Context(), "stack", installed, installed))
 	pending := map[string]bool{}
 	var got []ImageUpdateRecord
 	require.NoError(t, db.Find(&got).Error)

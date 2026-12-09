@@ -8,6 +8,7 @@ package imageupdate
 
 import (
 	"context"
+	"gorm.io/gorm"
 	"strings"
 
 	"github.com/distribution/reference"
@@ -73,7 +74,20 @@ func (s *ImageUpdateService) saveConsumerObservation(ctx context.Context, consum
 	if result.Code != "" && record.LastError == nil {
 		record.LastError = new(imageDTO.Failure(result.Code, 503).Error())
 	}
-	if err := s.db.WithContext(ctx).Save(&record).Error; err != nil {
+	save := func(tx *gorm.DB) error { return tx.Save(&record).Error }
+	if record.LastError != nil || result.State == "unknown" || result.State == "error" {
+		// A failed observation never replaces this consumer's newer own result (K-6).
+		save = func(tx *gorm.DB) error {
+			return tx.Transaction(func(tx *gorm.DB) error {
+				var newer int64
+				if err := tx.Model(&ImageUpdateRecord{}).Where("id = ? AND check_time > ?", record.ID, record.CheckTime).Count(&newer).Error; err != nil || newer > 0 {
+					return err
+				}
+				return tx.Save(&record).Error
+			})
+		}
+	}
+	if err := save(s.db.WithContext(ctx)); err != nil {
 		return imageDTO.Failure("update.persistence-failed", 500)
 	}
 	return nil
@@ -97,7 +111,8 @@ func (s *ImageUpdateService) invalidateConsumerObservations(ctx context.Context,
 	if code == "" {
 		code = "update.check-unavailable"
 	}
-	err = s.db.WithContext(ctx).Model(&ImageUpdateRecord{}).Where("repository=? AND tag=? AND container_id <> ''", reference.TrimNamed(named).String(), tagged.Tag()).Updates(map[string]any{"platform": nil, "has_update": false, "last_error": imageDTO.Failure(code, 503).Error(), "check_time": result.CheckTime, "current_created": nil, "latest_created": nil, "latest_manifest": nil}).Error
+	// A consumer's own result newer than the failed observation stays (K-6).
+	err = s.db.WithContext(ctx).Model(&ImageUpdateRecord{}).Where("repository=? AND tag=? AND container_id <> ''", reference.TrimNamed(named).String(), tagged.Tag()).Where("check_time IS NULL OR check_time <= ?", result.CheckTime).Updates(map[string]any{"platform": nil, "has_update": false, "last_error": imageDTO.Failure(code, 503).Error(), "check_time": result.CheckTime, "current_created": nil, "latest_created": nil, "latest_manifest": nil}).Error
 	if err != nil {
 		return imageDTO.Failure("update.persistence-failed", 500)
 	}

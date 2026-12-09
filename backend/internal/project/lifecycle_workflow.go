@@ -559,17 +559,24 @@ func (s *ProjectService) reconcileFailedRebuild(ctx context.Context, run string,
 	return nil
 }
 
-// acknowledgeInstalledUpdates clears this stack's stored checks for the updated
-// services whose candidate is the image the verified deploy observed running;
-// the mutable tag is never resolved again. Restores and other stacks stay untouched.
+// acknowledgeInstalledUpdates stamps the images every selected service runs after
+// the verified deploy, restores included, so an older stack check cannot replace
+// them; it clears the stored checks of the updated (non-restore) services whose
+// candidate is that image. The mutable tag is never resolved again.
 func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projectID string, selections []dto.ImageSelection, observed *life.Snapshot) {
+	running := map[string]imageupdate.InstalledImage{}
 	installed := map[string]imageupdate.InstalledImage{}
 	for _, sel := range selections {
-		if img := observed.Services[sel.Service]; sel.Kind != "restore" && img.Present {
-			installed[sel.Service] = imageupdate.InstalledImage{ImageID: img.ImageID, Digest: img.Digest}
+		img := observed.Services[sel.Service]
+		if !img.Present {
+			continue
+		}
+		running[sel.Service] = imageupdate.InstalledImage{ImageID: img.ImageID, Digest: img.Digest}
+		if sel.Kind != "restore" {
+			installed[sel.Service] = running[sel.Service]
 		}
 	}
-	if err := s.imageService.AcknowledgeInstalledProjectServices(ctx, projectID, installed); err != nil {
+	if err := s.imageService.AcknowledgeInstalledProjectServices(ctx, projectID, running, installed); err != nil {
 		slog.WarnContext(ctx, "failed to acknowledge installed image updates", "project", projectID, "error", err)
 	}
 }

@@ -69,6 +69,7 @@ type lifecycleFixture struct {
 	service                   *ProjectService
 	db                        *database.DB
 	activity                  *activity.ActivityService
+	updates                   *imageupdate.ImageUpdateService
 	runtime                   *activity.RuntimeService
 	binding                   activity.RuntimeStoreBinding
 	project                   *Project
@@ -113,6 +114,7 @@ func newLifecycleFixture(t *testing.T) *lifecycleFixture {
 	f.activity = activity.NewActivityService(db, nil)
 	registries := registryService.NewContainerRegistryService(db, nil, nil, nil)
 	updates := imageupdate.NewImageUpdateService(db, settingsService, registries, daemon, events, nil, f.activity)
+	f.updates = updates
 	images := image.NewImageService(db, daemon, nil, updates, nil, events, settingsService, f.activity)
 	framework := francistest.New(t)
 	gate := runs.NewAdmission(framework.Service(), t.Name())
