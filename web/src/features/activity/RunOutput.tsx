@@ -1,6 +1,7 @@
+import type { AppLocale } from "@/domain/locale";
 import { ChevronRight, Download, Terminal } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import { useTimeZone, useTranslations } from "use-intl";
+import { useLocale, useTimeZone, useTranslations } from "use-intl";
 
 import type { ActionRun } from "@/domain/model";
 import { useAdapter } from "@/data/use-adapter";
@@ -25,7 +26,7 @@ function LineView({ row, timeZone }: { row: OutputRow; timeZone: string }) {
       data-frames={frames > 1 ? frames : undefined}
       title={[outputTime(line.at, timeZone), frames > 1 ? t("folded", { count: frames }) : undefined].filter(Boolean).join(" · ")}
       className={cn(
-        "grid w-max min-w-full grid-cols-[max-content] sm:grid-cols-[5rem_max-content] gap-x-2 border-l-2 border-transparent px-2 py-px",
+        "grid grid-cols-[max-content] sm:grid-cols-[5rem_max-content] gap-x-2 border-l-2 border-transparent px-2 py-px",
         line.stream === "cmd" && "mt-1 text-primary-text",
         line.stream === "stderr" && "text-foreground/75",
         line.stream === "note" && "text-muted-foreground italic",
@@ -56,7 +57,8 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
   const listRef = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   // Folded rows keep their index, so it serves as a stable key.
-  const rows = useMemo(() => collapseOutput(run.output).map((row, index) => ({ ...row, index })), [run.output]);
+  const locale = useLocale() as AppLocale;
+  const rows = useMemo(() => collapseOutput(run.output, locale).map((row, index) => ({ ...row, index })), [run.output, locale]);
   const shown = view.onlyStderr ? rows.filter((r) => r.line.stream === "stderr") : rows;
   const errors = run.output.filter((l) => l.level === "error").length;
   const last = shown.at(-1);
@@ -101,8 +103,8 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
             <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" aria-pressed={view.onlyStderr} onClick={() => setView({ onlyStderr: !view.onlyStderr })}>
               {t("onlyErrors")}
             </Button>
-            <CopyButton text={outputText(run)} label={t("copy")} className="h-7 text-xs" />
-            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => downloadBlob(`${run.id}.log`, outputText(run), "text/plain")}>
+            <CopyButton text={outputText(run, locale)} label={t("copy")} className="h-7 text-xs" />
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => downloadBlob(`${run.id}.log`, outputText(run, locale), "text/plain")}>
               <Download data-icon="inline-start" />
               {t("download")}
             </Button>
@@ -124,7 +126,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className }:
               const el = e.currentTarget;
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
             }}
-            className={cn("min-w-0 max-w-full overflow-auto border-t bg-code py-1.5 font-mono text-[11.5px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring", fill ? "min-h-0 flex-1" : "max-h-80")}
+            className={cn("grid auto-rows-min grid-cols-[minmax(max-content,1fr)] min-w-0 max-w-full overflow-auto border-t bg-code py-1.5 font-mono text-[11.5px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring", fill ? "min-h-0 flex-1" : "max-h-80")}
           >
             {shown.map((r) => (
               <LineView key={r.index} row={r} timeZone={timeZone} />

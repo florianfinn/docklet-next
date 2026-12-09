@@ -1,3 +1,5 @@
+import type { AppLocale } from "@/domain/locale";
+import { presentOutputText } from "./output-collapse";
 import { useBulkCheckCounts } from "./bulk-check-counts";
 import { useRunTarget } from "./use-run-target";
 import { useScanCounts } from "./scan-counts";
@@ -7,7 +9,7 @@ import { JobUpdateOutcomes } from "@/shared/components/updates/job-update-outcom
 import { summaryStepsAvailable } from "./summary-presentation";
 import { UpdateRecovery } from "@/shared/components/updates/update-recovery";
 import { DeployRecovery } from "@/shared/components/updates/deploy-recovery";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 
 import { withPercent } from "@/domain/locale";
 import type { ActionRun } from "@/domain/model";
@@ -69,6 +71,7 @@ export function RunFacts({ run, now, className }: { run: ActionRun; now: number;
 }
 
 export function RunErrorBox({ run }: { run: ActionRun }) {
+  const locale = useLocale() as AppLocale;
   const t = useTranslations("activity");
   if (run.status !== "failed") return null;
   const diagnosis = run.output.filter((l) => l.level === "error").slice(-2);
@@ -76,7 +79,7 @@ export function RunErrorBox({ run }: { run: ActionRun }) {
     <div className="shrink-0 rounded-xl border border-destructive/35 bg-destructive/8 p-3 text-xs" data-slot="dialog-error">
       <p className="font-medium text-destructive [overflow-wrap:anywhere]">{run.error ?? t("toast.unknownError")}</p>
       <RunHealthFailures run={run} />
-      {diagnosis.length > 0 && <pre className="mt-2 rounded-lg bg-code p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-destructive/90 [overflow-wrap:anywhere]">{diagnosis.map((l) => l.text).join("\n")}</pre>}
+      {diagnosis.length > 0 && <pre className="mt-2 rounded-lg bg-code p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-destructive/90 [overflow-wrap:anywhere]">{diagnosis.map((l) => presentOutputText(l.text, locale)).join("\n")}</pre>}
       {run.restorePointId && <p className="mt-1.5 text-muted-foreground">{t("restoreHint")}</p>}
     </div>
   );

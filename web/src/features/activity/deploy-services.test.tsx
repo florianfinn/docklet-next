@@ -273,3 +273,14 @@ it.each(["unhealthy", "exited", "timeout"] as const)("renders %s with a failed h
  expect(view.container.querySelector('[data-service="app"]')?.textContent).toContain({ unhealthy: "Unhealthy", exited: "Exited (code 7)", timeout: "Not healthy in time" }[failure]);
  view.unmount();
 });
+
+it("keeps the build column for a truncated plan whose building service is hidden", () => {
+  const metadata = { v: 1, plan: true, builds: true, truncated: true, services: Array.from({ length: 64 }, (_, i) => ({ name: `app-${i}` })) };
+  expect(parseDeployServices(metadata)?.builds).toBe(true);
+  for (const builds of [false, null, 1, "true"]) expect(parseDeployServices({ ...metadata, builds })).toBeUndefined();
+  const run = renderRun(mapActivitySummary(row("running", "deploy", metadata)), "en-US");
+  const view = wrap("en-US", <RunFocusBody run={run} now={Date.parse(run.startedAt)} />);
+  expect(view.container.querySelector('[data-slot="service-progress"] .grid-cols-5') !== null).toBe(true);
+  expect(view.container.querySelectorAll('[data-stage="build"]').length).toBe(64);
+  view.unmount();
+});

@@ -20,6 +20,8 @@ import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActionDialog } from "./ActionDialog";
 import { actionDialogStore, openActionDialog } from "./action-dialog-store";
 import { ActionToastView } from "./ActionToastView";
+import failureFrames from "./testdata/runtime-failure-frames.json";
+import { RunFocusBody } from "./RunFocus";
 import { RunStatusLine } from "./RunFocus";
 
 const sourceReason = "Runtime workflow or output failed; effects unverified";
@@ -87,4 +89,32 @@ it.each(["en-US", "de"] as const)("%s runtime reason rendering covers coded fail
   }
   const detail = runtimeDetail(snapshot("0", { status: "failed", error: "example uncoded error" }));
   expect(renderRun(mapActivityDetail(detail), locale).error).toBe("example uncoded error");
+});
+
+it.each(["en-US", "de"] as const)("%s producer failure reaches dialog, stack progress and toast without raw JSON", async (locale) => {
+  const reason = catalogs[locale].images.errors["update_target-changed"];
+  const detail = runtimeDetail(snapshot("edge", { type: "project_update", resourceType: "stack", resourceId: "project", status: "failed", outcomeState: "known", error: "The operation could not be completed.", imageLifecycle: { runId: RUN_ID, verified: false, volumeDataIncluded: false, code: "update.target-changed" } }), {
+    output: failureFrames.map((text, i) => ({ timestamp: at, text, stream: "stderr" as const, level: "error" as const, outputSeq: i + 1 })),
+  });
+  const run = renderRun(mapActivityDetail(detail), locale);
+  expect(run.error).toBe(reason);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const f = runtimeFixture();
+  const view = render(<QueryClientProvider client={client}><AdapterContext.Provider value={f.adapter}>
+    <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC"><TooltipProvider><MemoryRouter>
+      <RunFocusBody run={run} now={Date.parse(at)} outputOpen />
+      <ActionToastView run={run} design="bar" detail="full" now={Date.parse(at)} major onClose={() => {}} onOpen={() => {}} />
+    </MemoryRouter></TooltipProvider></IntlProvider>
+  </AdapterContext.Provider></QueryClientProvider>);
+  try {
+    const errorBox = view.container.querySelector('[data-slot="dialog-error"]');
+    expect(errorBox?.textContent).toContain(reason);
+    expect(errorBox?.textContent).not.toContain('{"error":');
+    expect(errorBox?.textContent).not.toContain("The operation could not be completed.");
+    expect(view.container.querySelector('[data-slot="run-output"]')?.textContent).toContain(reason);
+    const toast = view.container.querySelector('[data-slot="action-toast"]');
+    expect(toast?.textContent).toContain(reason);
+    expect(toast?.textContent).not.toContain('{"error":');
+    expect(view.container.querySelector('[data-slot="run-focus"]')?.textContent).not.toContain('{"error":');
+  } finally { view.unmount(); client.clear(); f.helper.reset(); }
 });
