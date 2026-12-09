@@ -151,7 +151,7 @@ export default function StacksPage() {
     if (run.length) void bulkRun.run(run, action);
     if (!drifted.length) return;
     // Drifted stacks are confirmed one after the other; each confirmed one starts at once, one summary follows.
-    void confirmDriftedBulk(adapter, action as "start" | "redeploy", drifted, captured).then((results) => bulkRun.run([], action, undefined, results));
+    void confirmDriftedBulk(adapter, action as "start" | "redeploy", drifted, captured).then((results) => { if (results) void bulkRun.run([], action, undefined, results); });
   };
 
   const scope = hosts.filtered ? t("scopeSome", { hosts: hosts.visible.map((h) => h.name).join(", ") }) : t("scopeAll");

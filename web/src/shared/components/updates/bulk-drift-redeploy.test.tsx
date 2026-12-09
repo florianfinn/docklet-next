@@ -9,6 +9,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { renderWithApp } from "@/test/render";
+import { act } from "@testing-library/react";
+import { registerIdentityLifetime } from "@/data/identity-lifetime";
 import type { Stack } from "@/domain/model";
 import { ImageDriftController } from "./image-drift";
 import { clearSentStackRequests, imageDriftIntents, partitionDriftedDeploy, requestImageDriftConfirmation } from "./image-drift-request";
@@ -80,6 +82,25 @@ it("a confirmed drifted stack is admitted before the next confirmation is decide
   expect(deploy).toHaveBeenCalledExactlyOnceWith("drift-one", "redeploy", { imageDriftAccepted: [{ service: one.services[0]!.name, runningImageRefs: ["example.com/external:2"] }] });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   const results = await done;
-  expect(results.map((row) => [row.id, row.outcome, row.code])).toEqual([["drift-one", "started", undefined], ["drift-two", "skipped", "compose.image-drift"]]);
+  expect(results!.map((row) => [row.id, row.outcome, row.code])).toEqual([["drift-one", "started", undefined], ["drift-two", "skipped", "compose.image-drift"]]);
   expect(deploy).toHaveBeenCalledTimes(1);
+});
+
+it("an identity change during the last pending admission publishes no result for the old identity", async () => {
+  setAppLocale("en-US");
+  const adapter = createDemoAdapter();
+  let version = 0, reset = () => {};
+  registerIdentityLifetime(adapter.subscribeChanges, { version: () => version, active: () => true, listen: (cb) => { reset = cb; return () => {}; } });
+  const stack = drifted(await adapter.getStack("media"), "drift-held", "example.com/external:5");
+  vi.spyOn(adapter, "getCapability").mockImplementation(async (operationId, resourceRef) => ({ operationId, resourceRef: resourceRef!, available: true }));
+  let settle!: (id: string) => void;
+  vi.spyOn(adapter, "runStackCommand").mockReturnValue(new Promise<string>((resolve) => { settle = resolve; }));
+  renderWithApp(<ImageDriftController />, adapter);
+  const done = confirmDriftedBulk(adapter, "redeploy", [stack], [{ id: stack.id, name: stack.name, host: "Example host", kind: "stack" }]);
+  await screen.findByRole("alertdialog");
+  fireEvent.click(screen.getByRole("button", { name: "Deploy with definition images" }));
+  await waitFor(() => expect(adapter.runStackCommand).toHaveBeenCalledTimes(1));
+  act(() => { version = 1; reset(); });
+  settle("late-run");
+  expect(await done).toBeUndefined();
 });
