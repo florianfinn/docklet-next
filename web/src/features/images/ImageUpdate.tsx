@@ -27,7 +27,7 @@ export function ImageUpdate({ image, detail = false, onNavigate }: { image: Dock
       {update.currentVersion && <span>{t("currentVersion", { version: update.currentVersion })}</span>}
       {update.candidateVersion && <span>{t("candidateVersion", { version: update.candidateVersion })}</span>}
       {update.checkedAt && <span>{t("checkedAt", { time: formatDateTime(update.checkedAt) })}</span>}
-      {advice && <RebuildAdviceDetails advice={advice} stale={image.inventory?.stale} onNavigate={onNavigate} />}
+      {advice && <RebuildAdviceDetails hostId={image.hostId} advice={advice} stale={image.inventory?.stale} onNavigate={onNavigate} />}
       {update.code && <span>{error(update.code)}</span>}
     </>}
   </div>;

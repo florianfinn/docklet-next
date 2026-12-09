@@ -10,8 +10,26 @@ export interface ImageDriftRequest { stack: Stack; command: StackCommand; option
 // The last deploy-type request sent per stack; a refused run is confirmed with exactly this command and these options.
 const sentRequests = new Map<string, { command: StackCommand; options?: StackDeployOptions }>();
 export function rememberStackRequest(stackId: string, command: StackCommand, options?: StackDeployOptions) { sentRequests.set(stackId, { command, options }); }
+export function clearSentStackRequests(stackId?: string) { if (stackId) sentRequests.delete(stackId); else sentRequests.clear(); }
 export function sentStackRequest(stackId: string) { return sentRequests.get(stackId); }
 export function requestImageDriftConfirmation(request: ImageDriftRequest) { window.dispatchEvent(new CustomEvent("docklet:image-drift",{detail:request})); }
 
 // Retain the requested deploy mode when a newly discovered drift refuses admission.
-export const imageDriftIntents = new Map<string, ImageDriftRequest>();
+// Unobserved receipts expire and the bounded map also limits memory during a disconnected feed.
+class DriftIntents extends Map<string, ImageDriftRequest> {
+ override set(id: string, request: ImageDriftRequest) {
+  super.delete(id);
+  super.set(id, request);
+  if (this.size > 128) this.delete(this.keys().next().value!);
+  return this;
+ }
+}
+export const imageDriftIntents = new DriftIntents();
+const intentDeadlines = new WeakMap<ImageDriftRequest, number>();
+export function rememberImageDriftIntent(id: string, request: ImageDriftRequest) {
+ intentDeadlines.set(request, Date.now() + 300_000);
+ imageDriftIntents.set(id, request);
+}
+export function pruneImageDriftIntents(observed: ReadonlyMap<string, string> = new Map()) {
+ for (const [id, request] of imageDriftIntents) if (!observed.has(id) && (intentDeadlines.get(request) ?? 0) <= Date.now()) imageDriftIntents.delete(id);
+}

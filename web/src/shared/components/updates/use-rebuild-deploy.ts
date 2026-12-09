@@ -11,10 +11,10 @@ import type { Stack } from "@/domain/model";
 import type { StackDeployOptions } from "@/data/adapter";
 import { driftServices, requestImageDriftConfirmation } from "./image-drift-request";
 
-export interface RebuildRequest { stack: Stack; source: StackSource; options: StackDeployOptions }
+export interface RebuildRequest { stack: Stack; source: StackSource; options: StackDeployOptions; execute?: (options: StackDeployOptions) => Promise<string | undefined> }
 export const requestRebuild = (request: RebuildRequest) => window.dispatchEvent(new CustomEvent("docklet:rebuild", { detail: request }));
 
-export function useRebuildDeploy(stack: Stack, source: StackSource = "stack") {
+export function useRebuildDeploy(stack: Stack, source: StackSource = "stack", execute?: RebuildRequest["execute"]) {
   const capability = useCapability("redeployStack", { kind: "stack", id: stack.id });
   const lock = useStackRunLock(stack.id, source);
   const t = useTranslations("stacks.rebuild");
@@ -22,7 +22,7 @@ export function useRebuildDeploy(stack: Stack, source: StackSource = "stack") {
   return { blocked: () => !stack.hasBuildDirective || disabled || lock.blocked(), visible: stack.hasBuildDirective === true, disabled, title: capability.reason, label: t("action"),
     start: () => {
       if (!stack.hasBuildDirective || disabled || lock.blocked()) return;
-      if (driftServices(stack).length) requestImageDriftConfirmation({ stack, command: "redeploy", options: { pullPolicy: "build" }, onAccepted: options => { requestRebuild({ stack, source, options }); } });
-      else requestRebuild({ stack, source, options: { pullPolicy: "build" } });
+      if (driftServices(stack).length) requestImageDriftConfirmation({ stack, command: "redeploy", options: { pullPolicy: "build" }, onAccepted: options => { requestRebuild({ stack, source, options, execute }); } });
+      else requestRebuild({ stack, source, options: { pullPolicy: "build" }, execute });
     } };
 }

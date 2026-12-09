@@ -16,14 +16,14 @@ import { composeRebuildCommands } from "@/domain/rebuild-advice";
 import { ToneBadge } from "../tone";
 
 /** `sourcePending`: the Compose mapping is still being read, so neither commands nor guidance show yet. */
-export function RebuildAdviceDetails({ advice, stale, sourcePending, onNavigate }: { advice: RebuildAdvice; stale?: boolean; sourcePending?: boolean; onNavigate?: () => void }) {
+export function RebuildAdviceDetails({ advice, hostId, stale, sourcePending, onNavigate }: { advice: RebuildAdvice; hostId?: string; stale?: boolean; sourcePending?: boolean; onNavigate?: () => void }) {
   const t = useTranslations("common.updates.rebuildAdvice");
   const security = useTranslations("security");
   const canReadSecurity = useCapability("getSecurity").available;
   const { compose } = advice;
   const stacks = useStacks(!sourcePending && compose?.source === "build");
-  // A path and Compose name must identify exactly one managed stack across hosts.
-  const matches = compose?.source === "build" && compose.projectPath ? stacks.data?.filter(stack => !stack.runtimeOnly && stack.path === compose.projectPath && (stack.composeName ?? stack.name) === compose.project) ?? [] : [];
+  // Compose identity is host-scoped; project paths may differ under a path mapping.
+  const matches = compose?.source === "build" && hostId ? stacks.data?.filter(stack => !stack.runtimeOnly && stack.hostId === hostId && (stack.composeName ?? stack.name) === compose.project) ?? [] : [];
   const commands = !stale && compose ? composeRebuildCommands(compose) : [];
   const severity = advice.highestSeverity.toLowerCase() as Lowercase<RebuildAdvice["highestSeverity"]>;
   return (
