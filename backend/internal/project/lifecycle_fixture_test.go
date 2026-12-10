@@ -215,7 +215,7 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(404)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"Descriptor": map[string]any{"digest": digest}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"Descriptor": map[string]any{"digest": digest}, "Platforms": []map[string]any{{"os": "linux", "architecture": "amd64"}}})
 	case path == "/containers/json":
 		if f.onList != nil {
 			hook := f.onList

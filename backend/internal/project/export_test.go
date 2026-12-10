@@ -24,6 +24,7 @@ import (
 	registryService "github.com/florianfinn/docklet-next/backend/internal/registry"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	activityDTO "github.com/florianfinn/docklet-next/types/activity"
+	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/google/go-containerregistry/pkg/name"
 	registryServer "github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -63,9 +64,11 @@ func (g *manifestGate) hold() {
 	}
 }
 
-func NewConnectedStackForTest(t *testing.T) *ConnectedStack {
+// NewConnectedStackForTest builds the stack on the classic or containerd store.
+func NewConnectedStackForTest(t *testing.T, store string) *ConnectedStack {
 	t.Helper()
 	f := newLifecycleFixture(t)
+	f.containerd = store == "containerd"
 	gate := &manifestGate{}
 	registryHandler := registryServer.New()
 	// Candidate lookups reach the registry directly or through the daemon; both hold.
@@ -96,12 +99,18 @@ func NewConnectedStackForTest(t *testing.T) *ConnectedStack {
 	oldDigest, err := old.Digest()
 	require.NoError(t, err)
 	c.OldID, c.NewID, c.NewDigest = oldID.String(), newID.String(), newDigest.String()
+	repository := strings.TrimSuffix(c.Reference, ":1.0.0")
+	f.repoDigests = map[string][]string{c.OldID: {repository + "@" + oldDigest.String()}, c.NewID: {repository + "@" + c.NewDigest}}
+	if f.containerd {
+		// A single-platform image's containerd ID is its manifest digest; the
+		// config digest differs.
+		c.OldID, c.NewID = oldDigest.String(), newDigest.String()
+		f.repoDigests = map[string][]string{c.OldID: {repository + "@" + c.OldID}, c.NewID: {repository + "@" + c.NewID}}
+	}
 	require.NoError(t, f.db.Create(&registryService.ContainerRegistry{URL: server.URL, Enabled: true, Insecure: true, RegistryType: "generic"}).Error)
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte("services:\n  app:\n    image: "+c.Reference+"\n"), 0600))
 	f.mu.Lock()
 	f.tags = map[string]string{c.Reference: c.OldID, c.OldID: c.OldID, c.NewID: c.NewID}
-	repository := strings.TrimSuffix(c.Reference, ":1.0.0")
-	f.repoDigests = map[string][]string{c.OldID: {repository + "@" + oldDigest.String()}, c.NewID: {repository + "@" + c.NewDigest}}
 	app := f.workloads["app"]
 	app.Reference, app.ImageID = c.Reference, c.OldID
 	f.workloads["app"] = app
@@ -110,7 +119,7 @@ func NewConnectedStackForTest(t *testing.T) *ConnectedStack {
 		defer f.mu.Unlock()
 		// The fixture records every pulled reference as its synthetic new image.
 		for pulled, id := range f.tags {
-			if id == lifecycleNewID {
+			if id == lifecycleNewID || id == lifecycleDigest {
 				f.tags[pulled] = c.NewID
 			}
 		}
@@ -155,13 +164,20 @@ func (c *ConnectedStack) HoldNextManifest() (held <-chan struct{}, release func(
 	return c.gate.held, sync.OnceFunc(func() { close(c.gate.release) })
 }
 
-// InstallCandidate runs a verified stack update of app to B through the real
-// lifecycle (deploy, observation, install stamp and acknowledgement).
-func (c *ConnectedStack) InstallCandidate() activityDTO.RuntimeSnapshot {
-	intent := c.f.intent("rebuild")
-	sel := &intent.Selections[0]
-	sel.SourceReference, sel.Reference, sel.Digest, sel.ImageID = c.Reference, c.Reference, c.NewDigest, c.NewID
-	return c.f.wait(c.f.admit(intent))
+// InstallCandidate prepares a stack update of app through the production entry
+// (its preflight runs the wired update checker) and runs the returned intent
+// through the real lifecycle: deploy, observation, install stamp and acknowledgement.
+func (c *ConnectedStack) InstallCandidate() (activityDTO.RuntimeSnapshot, error) {
+	ctx := c.f.t.Context()
+	_, current, err := c.f.service.lifecycleCurrent(ctx, c.f.project.ID, c.f.registration)
+	if err != nil {
+		return activityDTO.RuntimeSnapshot{}, err
+	}
+	intent, err := c.f.service.PrepareImageLifecycle(ctx, c.f.project.ID, c.f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision, Services: []string{"app"}})
+	if err != nil {
+		return activityDTO.RuntimeSnapshot{}, err
+	}
+	return c.f.wait(c.f.admit(intent)), nil
 }
 
 // Running is the image ID the app container runs.

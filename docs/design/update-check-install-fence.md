@@ -117,7 +117,7 @@ still loses its candidate.
 | 15 | failed image observation, newer and older own results (also under another policy key, and stack rows of the same reference) | newer kept, older invalidated | `TestFailedImageObservationKeepsNewerOwnResults` | drop the condition on each of the four writes |
 | 16 | one image update service per process (hub, Direct, Edge) | single Fx provider; checks and acknowledgements share stamps | `TestImageUpdateServiceHasOneProductionConstructor` (structural), `TestLifecycleStaleCheckSavedAfterVerifiedUpdate` | acknowledge on a second instance |
 | 17 | fresh process | no stamps, saves normally | `TestSaveProjectChecksAfterInstallSavesNormally` | — |
-| 18 | connected: real registry-backed check captures A and is held at its candidate lookup; a real verified update installs B; late save; fresh check | answer and stored row show no update; the fresh check reports current | `TestConnectedStackCheckAfterVerifiedUpdate` (classic store) | ignore the fence |
+| 18 | connected: real registry-backed check captures A and is held at its candidate lookup; a real verified update installs B; late save; fresh check | answer and stored row show no update; the fresh check reports current | `TestConnectedStackCheckAfterVerifiedUpdate` (classic and containerd stores; the update is prepared through `PrepareImageLifecycle`, whose preflight runs the same real check) | ignore the fence; stamp without the manifest digest |
 | 19 | pull acknowledgement through the public entry after an acknowledgement: installed image, moved tag, legacy row of the same reference | acknowledged row unchanged | `TestPullAcknowledgementKeepsAcknowledgedStackRow` | drop the candidate match |
 | 20 | pull acknowledgement whose row changed while Docker was read (check time only) | row kept as written | `TestPullAcknowledgementKeepsRowChangedDuringRead` | drop the check time from the compare |
 | 21 | no-local-identity failure started before or after an acknowledgement | before: kept; after: candidate cleared, never an update | `TestFailedImageObservationAgainstAcknowledgedStackRow` | drop the time condition |
@@ -149,5 +149,6 @@ only rows that are not newer than its start (K-6).
   check.
 - Plain deploy and redeploy runs do not stamp; #803 concerns verified image
   lifecycles.
-- The connected test runs on the classic store; containerd keys are covered by
-  the registry-backed observation test and the unit rows.
+- The connected containerd case uses a single-platform image, whose local ID
+  is its manifest digest; an index whose ID differs from the platform manifest
+  is covered by the registry-backed observation test and the unit rows.

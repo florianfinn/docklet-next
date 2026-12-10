@@ -34,12 +34,20 @@ func storedApp(t *testing.T, c *project.ConnectedStack) imageupdate.ImageUpdateR
 // Neither its answer nor the stored row offers B again, and a fresh check
 // reports current (#824, break-map row 18).
 func TestConnectedStackCheckAfterVerifiedUpdate(t *testing.T) {
-	c := project.NewConnectedStackForTest(t)
+	for _, store := range []string{"classic", "containerd"} {
+		t.Run(store, func(t *testing.T) { testConnectedStackCheck(t, store) })
+	}
+}
+
+func testConnectedStackCheck(t *testing.T, store string) {
+	c := project.NewConnectedStackForTest(t, store)
 	// The updater resolves registry digests through the local daemon client.
 	daemon := c.Docker().Client
 	resolver := registry.NewContainerRegistryService(c.DB(), func(context.Context) (registry.RegistryDaemonClient, error) { return daemon, nil }, kv.NewKVService(c.DB()), c.Settings())
 	checker, err := updater.NewUpdaterService(c.DB(), c.Settings(), c.Docker(), c.Projects(), c.Updates(), resolver, c.Events(), c.Images(), nil, c.Activity(), &config.Config{}, nil, nil, nil)
 	require.NoError(t, err)
+	// The update's preflight runs the same real check.
+	c.Projects().SetLifecycleChecker(checker.CheckProjectUpdates)
 
 	// An earlier check offers B: the stack shows the update.
 	first, err := checker.CheckProjectUpdates(t.Context(), c.ProjectID())
@@ -64,7 +72,8 @@ func TestConnectedStackCheckAfterVerifiedUpdate(t *testing.T) {
 		t.Fatalf("the check finished without its candidate lookup: %v %+v", got.err, got.info)
 	}
 
-	updated := c.InstallCandidate()
+	updated, err := c.InstallCandidate()
+	require.NoError(t, err, "the preflight check completes while the old check is held")
 	require.Equal(t, activityDTO.StatusSuccess, updated.Status, "%v %+v", updated.Error, updated.ImageLifecycle)
 	require.True(t, updated.ImageLifecycle.Verified)
 	require.Equal(t, c.NewID, c.Running())
