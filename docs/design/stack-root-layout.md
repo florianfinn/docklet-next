@@ -23,7 +23,7 @@ Docklet behaves like `docker compose` run in the root (checked against Docker Co
 | `COMPOSE_FILE` entries | relative to the root; every entry stays inside the root |
 | Project directory | the directory of the first selected file; relative paths resolve from there |
 | Project name | unchanged loader precedence (a top-level `name:` wins over Docklet's stored default) |
-| Container label `working_dir` | the base file's directory, matched as part of the stack |
+| Container label `working_dir` | the base file's directory |
 
 A selection outside the root, or an absolute entry, stays refused as `compose.selection-unsupported`.
 There is no implicit discovery of a Compose file one level down: without `COMPOSE_FILE`, a folder that
@@ -55,8 +55,11 @@ subfolder is never registered separately. A registration of the covered subfolde
 leaves the inventory through discovery cleanup: only the record is removed; nothing is stopped and no file
 changes. Its restore points go with the record; the root starts a fresh one.
 
-Container matching accepts the stack's root or project directory as `working_dir`; the Compose project
-label stays the primary match.
+Containers match by their Compose project label (a top-level `name:` gives the same name to Docklet and
+to `docker compose`). The inventory's directory fallback stays an exact match on the stack root, so an
+unrelated stack in a subfolder never joins the parent; a stack's details also accept the base file's
+directory. Without `name:` and with a different stored name, containers started by the CLI are not
+attributed (project-name precedence is unchanged).
 
 ## Lifecycle and restore
 

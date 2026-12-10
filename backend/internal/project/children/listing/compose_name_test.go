@@ -81,14 +81,14 @@ func TestComposeNameListingDiscoveryDoesNotHideReplacedDefault(t *testing.T) {
 }
 
 // Containers started from a stack root whose COMPOSE_FILE base sits in repo/
-// record working_dir = root/repo and still belong to the stack (#833).
+// match by their Compose project name; an unrelated stack in a subfolder never
+// joins the parent through the directory fallback (#833).
 func TestProjectContainersSubfolderWorkingDirectory(t *testing.T) {
-	row := project.Record{ID: "owner", Name: "example", Path: "/srv/projects/example"}
+	row := project.Record{ID: "owner", Name: "example", ComposeProjectName: new("edge"), Path: "/srv/projects/example"}
 	groups := map[string][]container.Summary{
 		"edge": {{ID: "nested", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example/repo"}}, {ID: "root", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example"}}},
 	}
-	got := ProjectContainers(row, groups)
-	require.Len(t, got, 2)
-	groups["sibling"] = []container.Summary{{ID: "outside", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example-other"}}}
-	require.Len(t, ProjectContainers(row, groups), 2, "a sibling prefix is not a subfolder")
+	require.Len(t, ProjectContainers(row, groups), 2)
+	flat := project.Record{ID: "flat", Name: "missing", Path: "/srv/projects/example"}
+	require.Empty(t, ProjectContainers(flat, map[string][]container.Summary{"tools": {{ID: "tools", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example/tools"}}}}))
 }

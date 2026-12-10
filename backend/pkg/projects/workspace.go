@@ -467,7 +467,7 @@ func readProjectWorkspaceFileLimitedInternal(root *os.Root, rel string, maxBytes
 }
 
 func renameProjectWorkspacePathInternal(root *os.Root, protected map[string]bool, rel, newName string) error {
-	if err := ensureWritableProjectRelPathInternal(protected, rel); err != nil {
+	if err := ensureMovableProjectRelPathInternal(protected, rel); err != nil {
 		return err
 	}
 	if err := ensureProjectPathHasNoSymlinkInternal(root, rel); err != nil {
@@ -512,7 +512,7 @@ func normalizeOptionalProjectParentPathInternal(input string) (string, error) {
 }
 
 func moveProjectWorkspacePathInternal(root *os.Root, protected map[string]bool, rel, newParentPath string) error {
-	if err := ensureWritableProjectRelPathInternal(protected, rel); err != nil {
+	if err := ensureMovableProjectRelPathInternal(protected, rel); err != nil {
 		return err
 	}
 	if err := ensureProjectPathHasNoSymlinkInternal(root, rel); err != nil {
@@ -597,7 +597,7 @@ func validateProjectMoveParentInternal(root *os.Root, parentRel string) error {
 }
 
 func deleteProjectWorkspacePathInternal(root *os.Root, protected map[string]bool, rel string, recursive bool) error {
-	if err := ensureWritableProjectRelPathInternal(protected, rel); err != nil {
+	if err := ensureMovableProjectRelPathInternal(protected, rel); err != nil {
 		return err
 	}
 	if err := ensureProjectPathHasNoSymlinkInternal(root, rel); err != nil {
@@ -669,14 +669,25 @@ func ensureWritableProjectRelPathInternal(protected map[string]bool, rel string)
 		return errors.New("project workspace root cannot be modified")
 	}
 	rootName, _, _ := strings.Cut(rel, "/")
-	if protected[rel] || protected[rootName] || containsProtected(protected, rel) {
+	if protected[rel] || protected[rootName] {
 		return fmt.Errorf("%s: %w", rel, ErrProjectWorkspaceProtectedPath)
 	}
 	return nil
 }
 
-// containsProtected reports a protected file below directory rel, so renaming,
-// moving or deleting that directory cannot remove a subfolder Compose base.
+// ensureMovableProjectRelPathInternal also refuses a directory that contains a
+// protected file, so renaming, moving or deleting it keeps a subfolder Compose base.
+func ensureMovableProjectRelPathInternal(protected map[string]bool, rel string) error {
+	if err := ensureWritableProjectRelPathInternal(protected, rel); err != nil {
+		return err
+	}
+	if containsProtected(protected, rel) {
+		return fmt.Errorf("%s: %w", rel, ErrProjectWorkspaceProtectedPath)
+	}
+	return nil
+}
+
+// containsProtected reports a protected file below directory rel.
 func containsProtected(protected map[string]bool, rel string) bool {
 	for name := range protected {
 		if strings.HasPrefix(name, rel+"/") {

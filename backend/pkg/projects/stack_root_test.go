@@ -213,6 +213,12 @@ func TestWorkspaceProtectsSubfolderComposeBase(t *testing.T) {
 	}
 	require.FileExists(t, filepath.Join(root, "repo", "docker-compose.yml"))
 	require.NoError(t, ApplyProjectWorkspaceChanges(t.Context(), root, []project.WorkspaceFileChange{{Operation: project.FileOpDelete, RelativePath: "repo/README.md"}}, nil, opts))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "notes.txt"), []byte("x\n"), 0o600))
+	require.NoError(t, ApplyProjectWorkspaceChanges(t.Context(), root, []project.WorkspaceFileChange{{Operation: project.FileOpMove, RelativePath: "notes.txt", NewParentPath: "repo"}}, nil, opts), "ordinary files may move into the base's folder")
+	require.FileExists(t, filepath.Join(root, "repo", "notes.txt"))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "docker-compose.yml.new"), []byte("x\n"), 0o600))
+	err := ApplyProjectWorkspaceChanges(t.Context(), root, []project.WorkspaceFileChange{{Operation: project.FileOpRename, RelativePath: "docker-compose.yml.new", NewName: "docker-compose.yml"}}, nil, ProjectWorkspaceApplyOptions{ComposeFileName: "repo/docker-compose.yml"})
+	require.ErrorIs(t, err, ErrProjectWorkspaceProtectedPath, "root compose names stay protected")
 	entries, _, _, err := ReadProjectWorkspace(t.Context(), root, 5, "", opts.ComposeFileName, 0, 0)
 	require.NoError(t, err)
 	for _, entry := range entries {
