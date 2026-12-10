@@ -9,6 +9,9 @@ package project
 import (
 	"context"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	dto "github.com/florianfinn/docklet-next/types/project"
+	"github.com/moby/moby/api/types/container"
+	"sync"
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
@@ -16,22 +19,21 @@ import (
 )
 
 func (s *ProjectService) composeInputContext(ctx context.Context) context.Context {
+	if ctx.Value(driftRequestKey{}) == nil {
+		ctx = context.WithValue(ctx, driftRequestKey{}, &driftRequest{})
+	}
 	if projects.HasComposeContainerLabels(ctx) || s.dockerService == nil {
 		return ctx
 	}
 	return projects.WithComposeContainerLabels(ctx, func(ctx context.Context) ([]map[string]string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		c, err := s.dockerService.GetClient(ctx)
+		items, err := s.driftContainers(ctx)
 		if err != nil {
 			return nil, err
 		}
-		listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project.working_dir")})
-		if err != nil {
-			return nil, err
-		}
-		labels := make([]map[string]string, 0, len(listed.Items))
-		for _, item := range listed.Items {
+		labels := make([]map[string]string, 0, len(items))
+		for _, item := range items {
 			labels = append(labels, item.Labels)
 		}
 		return labels, nil
@@ -61,4 +63,32 @@ func requireRecordedAttribution(ctx context.Context) error {
 		return imageDTO.Failure("compose.env-attribution-unavailable", 503)
 	}
 	return nil
+}
+
+type driftInventoryKey struct{}
+type driftRequestKey struct{}
+type driftRequest struct {
+	containersOnce sync.Once
+	containers     []container.Summary
+	containerErr   error
+	ownersOnce     sync.Once
+	owners         map[string]string
+	identities     []dto.Record
+	ownerErr       error
+}
+
+func (s *ProjectService) driftContainers(ctx context.Context) ([]container.Summary, error) {
+	read := func() ([]container.Summary, error) {
+		c, err := s.dockerService.GetClient(ctx)
+		if err != nil {
+			return nil, err
+		}
+		listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project")})
+		return listed.Items, err
+	}
+	if memo, ok := ctx.Value(driftRequestKey{}).(*driftRequest); ok {
+		memo.containersOnce.Do(func() { memo.containers, memo.containerErr = read() })
+		return memo.containers, memo.containerErr
+	}
+	return read()
 }

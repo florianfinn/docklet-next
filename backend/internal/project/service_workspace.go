@@ -740,12 +740,19 @@ func (s *ProjectService) reconcileComposeProjectTags(ctx context.Context, projec
 
 // projectComposeOwners reads all identities so filters/pages cannot promote aliases.
 func (s *ProjectService) projectComposeOwners(ctx context.Context) (map[string]string, []projecttypes.Record, error) {
-	var records []Project
-	if err := s.db.WithContext(ctx).Select("id", "name", "compose_project_name").Find(&records).Error; err != nil {
-		return nil, nil, fmt.Errorf("load Compose project owners: %w", err)
+	read := func() (map[string]string, []projecttypes.Record, error) {
+		var records []Project
+		if err := s.db.WithContext(ctx).Select("id", "name", "compose_project_name").Find(&records).Error; err != nil {
+			return nil, nil, fmt.Errorf("load Compose project owners: %w", err)
+		}
+		identities := projectRecords(records)
+		return listing.ComposeProjectOwners(identities), identities, nil
 	}
-	identities := projectRecords(records)
-	return listing.ComposeProjectOwners(identities), identities, nil
+	if memo, ok := ctx.Value(driftRequestKey{}).(*driftRequest); ok {
+		memo.ownersOnce.Do(func() { memo.owners, memo.identities, memo.ownerErr = read() })
+		return memo.owners, memo.identities, memo.ownerErr
+	}
+	return read()
 }
 
 func (s *ProjectService) projectContainers(ctx context.Context, p Project, containers []container.Summary) ([]container.Summary, error) {

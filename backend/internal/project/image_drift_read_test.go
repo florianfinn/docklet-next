@@ -9,11 +9,16 @@ package project
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"gorm.io/gorm"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -155,4 +160,47 @@ func TestImageDriftAttributionParity(t *testing.T) {
 			require.True(t, found)
 		})
 	}
+}
+
+func TestImageDriftRequestObservationShared(t *testing.T) {
+	svc, root := runtimeIdentityFixture(t)
+	var items []container.Summary
+	for i := 0; i < 4; i++ {
+		name := fmt.Sprintf("stack-%d", i)
+		p := runtimeIdentityProject(t, svc, root, name, name, driftSource)
+		items = append(items, container.Summary{ID: name, Image: "registry.example.com/external:2", Labels: map[string]string{"com.docker.compose.project": name, "com.docker.compose.service": "app", "com.docker.compose.project.working_dir": p.Path}})
+	}
+	var calls atomic.Int32
+	base := labelFilteredContainersInternal(items, newProjectRuntimeDockerServer(t, items).Config.Handler)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/containers/json") {
+			if strings.Contains(r.URL.Query().Get("filters"), "com.docker.compose.project\"") {
+				calls.Add(1)
+			}
+		}
+		base.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
+	svc.initChildren(nil, nil)
+	var ownerReads atomic.Int32
+	require.NoError(t, svc.db.Callback().Query().Before("gorm:query").Register("count_drift_owners", func(tx *gorm.DB) {
+		if tx.Statement.Table == "projects" && strings.Join(tx.Statement.Selects, ",") == "id,name,compose_project_name" {
+			ownerReads.Add(1)
+		}
+	}))
+	ctx := svc.composeInputContext(t.Context())
+	// The inventory projection and recorded-input reads share a fresh observation.
+	require.NoError(t, requireRecordedAttribution(ctx))
+	for _, item := range items {
+		p, err := svc.GetProjectFromDatabaseByID(ctx, item.ID)
+		require.NoError(t, err)
+		model, _, err := svc.loadComposeProjectForProject(ctx, p, nil)
+		require.NoError(t, err)
+		drift, err := svc.imageDrift(ctx, p, model)
+		require.NoError(t, err)
+		require.NotEmpty(t, drift)
+	}
+	require.EqualValues(t, 1, calls.Load())
+	require.EqualValues(t, 1, ownerReads.Load())
 }
