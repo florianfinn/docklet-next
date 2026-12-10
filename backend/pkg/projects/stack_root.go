@@ -36,8 +36,7 @@ func StackRootForComposeFile(ctx context.Context, projectsDirectory, composeFile
 		if info, statErr := os.Stat(filepath.Join(dir, EffectiveEnvFileName)); statErr != nil || info.IsDir() {
 			continue
 		}
-		files, selErr := ComposeFileEnvSelection(ctx, projectsDirectory, dir)
-		if selErr == nil && len(files) > 0 && canonicalPath(files[0]) == target {
+		if files := conventionalSelection(ctx, projectsDirectory, dir); len(files) > 0 && canonicalPath(files[0]) == target {
 			return dir
 		}
 	}
@@ -51,6 +50,20 @@ func ModelStackRoot(model *composetypes.Project) string {
 		return root
 	}
 	return model.WorkingDir
+}
+
+// conventionalSelection is the COMPOSE_FILE selection of dir's own .env. The
+// layout is a filesystem fact, so recorded env files never decide the root.
+func conventionalSelection(ctx context.Context, projectsDirectory, dir string) []string {
+	env, _, err := NewEnvLoader(projectsDirectory, dir, false).loadConventionalEnvironment(ctx)
+	if err != nil {
+		return nil
+	}
+	files, err := resolveComposeFileSelectionInternal(dir, env)
+	if err != nil {
+		return nil
+	}
+	return files
 }
 
 type stackRootKey struct{}

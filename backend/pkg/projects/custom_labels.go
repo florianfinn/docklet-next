@@ -149,6 +149,7 @@ func parseArcaneComposeMetadataFromFileInternal(ctx context.Context, composeFile
 			inherited.Directory = workdir
 			inherited.Environment = mergedEnv
 			inherited.configFiles, _ = canonicalConfigFiles(workdir, absPath)
+			inherited.workingDir, _ = filepath.EvalSymlinks(filepath.Dir(absPath))
 			ctx = WithResolvedInputs(ctx, &inherited)
 		}
 	} else {

@@ -109,6 +109,7 @@ func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*
 		source.load(ctx)
 		realDir, err := filepath.EvalSymlinks(dir)
 		if err == nil {
+			selectedDir := selectedBaseDirectory(ctx, root, dir)
 			var selected []string
 			found := false
 			for _, labels := range source.labels {
@@ -116,7 +117,9 @@ func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*
 					continue
 				}
 				work, e := filepath.EvalSymlinks(labels["com.docker.compose.project.working_dir"])
-				if e != nil || (work != realDir && !pathBelow(realDir, work)) {
+				// A subfolder belongs to this stack only when the root .env selects its base
+				// file there; an independent child stack keeps its own attribution.
+				if e != nil || (work != realDir && work != selectedDir) {
 					continue
 				}
 				configs, valid := canonicalConfigFiles(realDir, labels["com.docker.compose.project.config_files"])
@@ -169,6 +172,21 @@ func labelEntries(raw string) []string {
 	}
 	return strings.Split(raw, ",")
 }
+
+// selectedBaseDirectory is the real directory of the base file the root's own
+// .env selects through COMPOSE_FILE when it sits in a subfolder, else "".
+func selectedBaseDirectory(ctx context.Context, root, dir string) string {
+	files := conventionalSelection(ctx, root, dir)
+	if len(files) == 0 {
+		return ""
+	}
+	base, err := filepath.EvalSymlinks(filepath.Dir(files[0]))
+	if err != nil {
+		return ""
+	}
+	return base
+}
+
 func canonicalConfigFiles(dir, raw string) ([]string, bool) {
 	entries := labelEntries(raw)
 	if len(entries) == 0 {

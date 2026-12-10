@@ -119,7 +119,7 @@ func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots .
 				return lifecycleFailure("update.target-changed")
 			}
 		}
-		input, err := projects.FreshComposeInputs(s.composeInputContext(ctx), root, snapshot.Model.WorkingDir, false)
+		input, err := projects.FreshComposeInputs(s.composeInputContext(ctx), root, projects.ModelStackRoot(snapshot.Model), false)
 		if err != nil {
 			if len(snapshot.External) == 0 && (input == nil || input.State == "none") {
 				continue

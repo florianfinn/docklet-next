@@ -7,6 +7,7 @@
 package projects
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -121,4 +122,69 @@ func TestRecordedInputsNestedWorkingDirectory(t *testing.T) {
 	model, err := LoadComposeProject(WithResolvedInputs(ctx, input), file, "example", projectsDir, false, nil, nil, nil, false, nil, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, "recorded", *model.Services["app"].Environment["X"])
+}
+
+// An independent child stack's labels never enter its parent's attribution.
+func TestRecordedInputsIgnoreIndependentChildStack(t *testing.T) {
+	projectsDir := t.TempDir()
+	parent := filepath.Join(projectsDir, "parent")
+	child := filepath.Join(parent, "child")
+	require.NoError(t, os.MkdirAll(child, 0o750))
+	parentFile := filepath.Join(parent, "compose.yaml")
+	childFile := filepath.Join(child, "compose.yaml")
+	require.NoError(t, os.WriteFile(parentFile, []byte(nestedCompose), 0o600))
+	require.NoError(t, os.WriteFile(childFile, []byte(nestedCompose), 0o600))
+	parentEnv := filepath.Join(projectsDir, "parent.env")
+	childEnv := filepath.Join(projectsDir, "child.env")
+	require.NoError(t, os.WriteFile(parentEnv, []byte("FOO=parent\n"), 0o600))
+	require.NoError(t, os.WriteFile(childEnv, []byte("FOO=child\n"), 0o600))
+	ctx := recordedContext(t,
+		map[string]string{"com.docker.compose.project.working_dir": parent, "com.docker.compose.project.config_files": parentFile, EnvironmentFileLabel: parentEnv},
+		map[string]string{"com.docker.compose.project.working_dir": child, "com.docker.compose.project.config_files": childFile, EnvironmentFileLabel: childEnv},
+	)
+	input, err := ResolveComposeInputs(ctx, projectsDir, parent, false)
+	require.NoError(t, err)
+	require.Equal(t, []string{parentEnv}, input.Paths)
+}
+
+// The value-free projection of a subfolder stack never carries recorded values.
+func TestProjectionOfNestedRecordedStackHidesValues(t *testing.T) {
+	projectsDir, root, file := nestedStack(t, nestedCompose)
+	recorded := filepath.Join(root, "repo", ".env")
+	require.NoError(t, os.WriteFile(recorded, []byte("FOO=private-sentinel\n"), 0o600))
+	ctx := recordedContext(t, map[string]string{
+		"com.docker.compose.project.working_dir":  filepath.Join(root, "repo"),
+		"com.docker.compose.project.config_files": file,
+		EnvironmentFileLabel:                      recorded,
+	})
+	input, err := ResolveComposeInputs(ctx, projectsDir, root, false)
+	require.NoError(t, err)
+	pinned := WithResolvedInputs(ctx, input)
+	model, err := LoadComposeProject(pinned, file, "example", projectsDir, false, nil, nil, nil, false, nil, nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, "private-sentinel", *model.Services["app"].Environment["X"])
+	projection, err := ProjectServiceProjection(pinned, model, projectsDir, nil)
+	require.NoError(t, err)
+	body, err := json.Marshal(projection.Services)
+	require.NoError(t, err)
+	require.NotContains(t, string(body), "private-sentinel")
+}
+
+// Metadata of a recorded flat stack follows an include in a subfolder.
+func TestRecordedMetadataFollowsSubfolderInclude(t *testing.T) {
+	projectsDir := t.TempDir()
+	dir := filepath.Join(projectsDir, "flat")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o750))
+	file := filepath.Join(dir, "compose.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("include: [sub/inc.yaml]\n"+nestedCompose[len("name: edge\n"):]), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sub", "inc.yaml"), []byte("services:\n  other:\n    image: registry.example.com/other:1.0.0\n"), 0o600))
+	external := filepath.Join(projectsDir, "runtime.env")
+	require.NoError(t, os.WriteFile(external, []byte("FOO=recorded\n"), 0o600))
+	ctx := recordedContext(t, map[string]string{"com.docker.compose.project.working_dir": dir, "com.docker.compose.project.config_files": file, EnvironmentFileLabel: external})
+	input, err := ResolveComposeInputs(ctx, projectsDir, dir, false)
+	require.NoError(t, err)
+	require.True(t, input.Recorded())
+	meta, err := ParseArcaneComposeMetadata(WithResolvedInputs(ctx, input), file, projectsDir, false)
+	require.NoError(t, err)
+	require.Contains(t, meta.ComposeFiles, filepath.Join(dir, "sub", "inc.yaml"))
 }
