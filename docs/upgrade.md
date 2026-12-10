@@ -479,6 +479,44 @@ links to stacks, containers and updates, the advisory status line, the split
 dashboard ring segments, and the rendering of the drift badge in the stack
 list, the merged drift confirmations and the build column.
 
+Upgrading to 1.17.0: 1.17.0 adds no migration and no environment variable
+since 1.16.0, so hub and agent databases already on 1.16.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.16.0, the conservative path is to restore those copies with the 1.16.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract stays 31 and the minimum stays 18; see
+[compatibility](compatibility.md). The release default tools helper stays
+`docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.17.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). A 1.17.0 web bundle needs a 1.17.0 hub.
+The stack layout below runs on the host that executes it, so a remote host gets
+it only with its 1.17.0 agent:
+
+- A stack root's `.env` may select its Compose file in a subfolder inside the
+  root, for example `COMPOSE_FILE=repo/docker-compose.yml`. Docklet then reads
+  the root `.env` for interpolation and `COMPOSE_*`, resolves relative paths
+  from the Compose file's directory, and supports update checks, service
+  updates and restore points for that file. A selection outside the stack root
+  stays refused, and the stack view now says why. An agent before 1.17.0
+  keeps refusing image updates and restores of such a stack and asks for an
+  agent update.
+- Discovery registers such a root as one stack. If Docklet had registered the
+  subfolder itself (for example `<root>/repo`), the next sync on the host that
+  runs the stack removes that record together with its restore points and
+  lists the root as a new stack with fresh history. Nothing is stopped and no
+  file changes.
+- Containers started by `docker compose` from the root are attributed by their
+  Compose project name. When the Compose file sets no top-level `name:` and
+  Docklet's stored name differs, their attribution does not change.
+
+The editor names the selected file, saves it in its subfolder, and the file
+browser refuses to rename, move or delete that file or a folder containing it.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
