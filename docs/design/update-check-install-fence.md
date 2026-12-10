@@ -117,6 +117,23 @@ still loses its candidate.
 | 15 | failed image observation, newer and older own results (also under another policy key, and stack rows of the same reference) | newer kept, older invalidated | `TestFailedImageObservationKeepsNewerOwnResults` | drop the condition on each of the four writes |
 | 16 | one image update service per process (hub, Direct, Edge) | single Fx provider; checks and acknowledgements share stamps | `TestImageUpdateServiceHasOneProductionConstructor` (structural), `TestLifecycleStaleCheckSavedAfterVerifiedUpdate` | acknowledge on a second instance |
 | 17 | fresh process | no stamps, saves normally | `TestSaveProjectChecksAfterInstallSavesNormally` | — |
+| 18 | connected: real registry-backed check captures A and is held at its candidate lookup; a real verified update installs B; late save; fresh check | answer and stored row show no update; the fresh check reports current | `TestConnectedStackCheckAfterVerifiedUpdate` (classic store) | ignore the fence |
+| 19 | pull acknowledgement through the public entry after an acknowledgement: installed image, moved tag, legacy row of the same reference | acknowledged row unchanged | `TestPullAcknowledgementKeepsAcknowledgedStackRow` | drop the candidate match |
+| 20 | pull acknowledgement whose row changed while Docker was read (check time only) | row kept as written | `TestPullAcknowledgementKeepsRowChangedDuringRead` | drop the check time from the compare |
+| 21 | no-local-identity failure started before or after an acknowledgement | before: kept; after: candidate cleared, never an update | `TestFailedImageObservationAgainstAcknowledgedStackRow` | drop the time condition |
+| 22 | version update changed the tag | the acknowledgement stores the deployed definition's policy key; the stack reads current without a check | `TestLifecycleVersionUpdateAcknowledgesNewPolicyKey`, `TestLifecycleDigestUpdateKeepsPolicyKey` | keep the old key |
+| 23 | restore after a version update | stamps only; key and candidate kept | `TestLifecycleRestoreKeepsPolicyKey` | write the key on restore |
+
+The numbering above is the reference for the break map (#824).
+
+## Other writers
+
+Besides the fenced save and the acknowledgement, three writers touch stack
+rows. A pull acknowledgement writes a row only when the pulled local image is
+the row's candidate and the row is unchanged since it was read; an
+acknowledged row has a native observation, so its pulls never take the legacy
+fallback. A failed image observation without a local identity invalidates
+only rows that are not newer than its start (K-6).
 
 ## Limits
 
@@ -132,3 +149,5 @@ still loses its candidate.
   check.
 - Plain deploy and redeploy runs do not stamp; #803 concerns verified image
   lifecycles.
+- The connected test runs on the classic store; containerd keys are covered by
+  the registry-backed observation test and the unit rows.
