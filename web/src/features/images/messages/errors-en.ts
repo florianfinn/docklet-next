@@ -174,7 +174,7 @@ export const enImageErrors = {
   "binding_outside-project": "The Compose file reads a file that Docklet cannot include in an update, for example a configs or secrets file outside the stack directory (the folder containing the Compose file) or an env file outside the projects directory. Move the file into the stack directory, update its path and deploy again.",
   "binding_outside-project-named": "The Compose file reads {path}, which Docklet cannot include in an update. Move the file into the stack directory (the folder containing the Compose file), update its path in the Compose file and deploy again.",
   "binding_shared-image-anchor": "{service}: the image comes from a YAML anchor shared with other services. Write it out per service, then deploy again.",
-  "binding_nested-compose-file": "This host's agent is too old for a Compose file in a subfolder. Update the agent.",
+  "binding_nested-compose-file": "This host''s agent is too old for a Compose file in a subfolder. Update the agent.",
   "binding_unwritable-file": "The Compose file cannot be written: it is read-only, a link or not a regular file. Make it a writable regular file, then retry.",
   "binding_unparsable": "The Compose file could not be interpreted safely. Repair its syntax or write the image reference literally, then deploy again.",
   "binding_file-missing": "The Compose file was not found. Restore the file or correct its selection, then deploy again.",
