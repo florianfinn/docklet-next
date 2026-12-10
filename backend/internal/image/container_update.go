@@ -143,11 +143,12 @@ func (s *ImageService) CandidateContainerImage(ctx context.Context, current cont
 	return expected.String(), local.Platform.String(), observed.Digest, err
 }
 
-// AcknowledgeInstalledProjectServices clears a project's service update checks
-// whose candidate is the verified image each service now runs.
-func (s *ImageService) AcknowledgeInstalledProjectServices(ctx context.Context, projectID string, services map[string]imageupdate.InstalledImage) error {
+// AcknowledgeInstalledProjectServices stamps the images a verified stack
+// lifecycle observed running and clears the update checks of the installed
+// services whose candidate is the verified image each service now runs.
+func (s *ImageService) AcknowledgeInstalledProjectServices(ctx context.Context, projectID string, running, installed map[string]imageupdate.InstalledImage) error {
 	if s.imageUpdateService == nil {
 		return nil
 	}
-	return s.imageUpdateService.MarkProjectServicesInstalled(ctx, projectID, services)
+	return s.imageUpdateService.MarkProjectServicesInstalled(ctx, projectID, running, installed)
 }

@@ -58,7 +58,7 @@ export function useStackCommands() {
     run: (stackId: string, command: StackCommand, failAt?: DemoFailure["at"], options?: StackDeployOptions) => guard(() => {
       const stack=client.getQueryData<Stack>(queryKeys.stack(stackId)) ?? client.getQueryData<Stack[]>(queryKeys.stacks)?.find(row=>row.id===stackId);
       if (["start","redeploy"].includes(command)) rememberStackRequest(stackId, command, options);
-      if (["start","redeploy"].includes(command) && stack && driftServices(stack).length) { requestImageDriftConfirmation({stack,command,options}); return Promise.resolve(undefined); }
+      if (["start","redeploy"].includes(command) && stack && !options?.imageDriftAccepted && driftServices(stack).length) { requestImageDriftConfirmation({stack,command,options}); return Promise.resolve(undefined); }
       if (failAt) queueDemoFailure(adapter, { operation: "runStackCommand", at: failAt });
       return options ? adapter.runStackCommand(stackId, command, options) : adapter.runStackCommand(stackId, command);
     }),

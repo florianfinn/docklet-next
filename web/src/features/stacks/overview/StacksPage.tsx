@@ -1,6 +1,9 @@
 import { useBulkRun, useBulkCapabilities } from "@/shared/hooks/use-bulk-run";
 import type { BulkAction, BulkItem } from "@/shared/hooks/bulk-run";
 import { HostCheckAction } from "@/shared/components/updates/host-check-action";
+import { partitionDriftedDeploy } from "@/shared/components/updates/image-drift-request";
+import { confirmDriftedBulk } from "@/shared/components/updates/bulk-drift";
+import { useAdapter } from "@/data/use-adapter";
 import { BulkUpdateDialog } from "@/shared/components/updates/BulkUpdateDialog";
 import { InventoryNotice } from "../InventoryNotice";
 import { unreadableRows } from "@/domain/unreadable";
@@ -135,15 +138,20 @@ export default function StacksPage() {
     );
   };
   const filtersActive = !!query.trim() || status !== "all" || labels.length > 0;
-  const bulkRun = useBulkRun();
+  const bulkRun = useBulkRun(), adapter = useAdapter();
   const items: BulkItem[] = rows.filter((row) => !row.runtimeOnly && visibleSelected.includes(row.id)).map((row) => ({ kind: "stack", id: row.id, name: row.name, host: hosts.byId.get(row.hostId)?.name ?? row.hostId, stale: row.inventory?.stale }));
   const commandCapability = useBulkCapabilities(items, "start"), redeploy = useBulkCapabilities(items, "redeploy"), update = useBulkCapabilities(items, "update");
   const [updateItems, setUpdateItems] = useState<BulkItem[]>();
   const closeUpdates = useCallback(() => setUpdateItems(undefined), []);
   const bulk = (action: BulkAction) => {
     const captured = items.map((item) => ({ ...item }));
-    if (action === "update") setUpdateItems(captured);
-    else { clearSelection(); void bulkRun.run(captured, action); }
+    if (action === "update") { setUpdateItems(captured); return; }
+    clearSelection();
+    const { run, drifted } = partitionDriftedDeploy(action, captured, rows);
+    if (run.length) void bulkRun.run(run, action);
+    if (!drifted.length) return;
+    // Drifted stacks are confirmed one after the other; each confirmed one starts at once, one summary follows.
+    void confirmDriftedBulk(adapter, action as "start" | "redeploy", drifted, captured).then((results) => { if (results) void bulkRun.run([], action, undefined, results); });
   };
 
   const scope = hosts.filtered ? t("scopeSome", { hosts: hosts.visible.map((h) => h.name).join(", ") }) : t("scopeAll");

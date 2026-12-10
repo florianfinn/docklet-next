@@ -16,11 +16,11 @@ import { RebuildDeployButton, RebuildDeployController } from "./rebuild-deploy";
 import { ImageDriftController } from "./image-drift";
 import type { Stack } from "@/domain/model";
 import { mapStack } from "@/data/http/inventory-mapping";
-import { rememberStackRequest } from "./image-drift-request";
+import { clearSentStackRequests, imageDriftIntents, rememberStackRequest } from "./image-drift-request";
 
 const label = "Rebuild and deploy";
 let cacheRuns: (runs: CodedActionRun[]) => void = () => {};
-afterEach(() => { cleanup(); setAppLocale("de"); });
+afterEach(() => { cleanup(); clearSentStackRequests(); imageDriftIntents.clear(); setAppLocale("de"); });
 async function setup(patch: Partial<Stack> = {}, denied = false) {
   setAppLocale("en-US");
   const adapter = createDemoAdapter();
@@ -98,7 +98,7 @@ it.each(["en-US", "de"] as const)("%s shows why no restore point is available", 
   const action = locale === "de" ? "Neu bauen und bereitstellen" : label;
   fireEvent.click(await screen.findByRole("button", { name: action }));
   await waitFor(() => expect(screen.getByRole("status").textContent).toContain(locale === "de" ? "gespeicherten Stack-Änderungen" : "saved stack changes"));
-  expect(screen.getByRole("status").textContent).toContain(locale === "de" ? "Kein Wiederherstellungspunkt" : "No restore point");
+  expect(screen.getByRole("status").textContent).toContain(locale === "de" ? "möglicherweise nicht erhalten" : "may not be retained");
 });
 
 it("uses the redeploy capability for the rebuild action", async () => {

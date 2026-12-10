@@ -39,22 +39,42 @@ function HintReference({ value }: { value: string }) {
 export function HostUpdateSettings({ hostId, name, host }: { hostId: string; name: string; host?: Pick<Host, "identity" | "agentVersion"> }) {
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
   const hintRead = useCapability("listSystemComponents", { kind: "host", id: hostId });
-  // Hints belong to the host's registration and reported agent version, like its self-update check:
-  // an updated agent selects a fresh entry instead of showing the old version as available.
-  const hints = useQuery({ queryKey: ["schedule", hostId, "hints", host?.identity ?? "", host?.agentVersion ?? ""], queryFn: () => adapter.getSystemImageHints!(hostId), enabled: hintRead.available && !!adapter.getSystemImageHints });
+  // Hints belong to the host registration;
+  // version and settlement observations share one recovery read per observed operation.
+  const hints = useQuery({ queryKey: ["schedule", hostId, "hints", host?.identity ?? ""], queryFn: () => adapter.getSystemImageHints!(hostId), enabled: hintRead.available && !!adapter.getSystemImageHints });
   const selfUpdate = useQuery<SelfUpdateCheck>({ queryKey: selfUpdateQueryKey(hostId, host), enabled: false });
-  const phase = selfUpdate.data?.operation?.phase, lastPhase = useRef(phase), refetchHints = hints.refetch;
+  const phase = selfUpdate.data?.operation?.phase, refetchHints = hints.refetch;
+  const scope = JSON.stringify([hostId, host?.identity ?? ""]), version = host?.agentVersion ?? "";
+  const recovery = useRef({ scope, version, phase, versionRead: false, settledRead: false });
   const [deleting, setDeleting] = useState<{ hostId: string; point: UpdatePoint }>();
   const orphanDelete = useCapability("deleteHostRestorePoint", { kind: "host", id: hostId });
   const orphanRead = useCapability("listHostRestorePoints", { kind: "host", id: hostId });
   // Like the hints, restore points read during an agent restart may have failed; the recovered agent gets a fresh read.
-  const orphans = useQuery({ queryKey: ["schedule", hostId, "orphan-points", host?.identity ?? "", host?.agentVersion ?? ""], queryFn: () => adapter.listHostRestorePoints!(hostId), enabled: orphanRead.available && !!adapter.listHostRestorePoints });
+  const orphans = useQuery({ queryKey: ["schedule", hostId, "orphan-points", host?.identity ?? ""], queryFn: () => adapter.listHostRestorePoints!(hostId), enabled: orphanRead.available && !!adapter.listHostRestorePoints });
   const refetchOrphans = orphans.refetch;
   useEffect(() => {
-    // A settled self-update can report the same version (a failed or repeated update): read both once more.
-    if (lastPhase.current && lastPhase.current !== "settled" && phase === "settled") { void refetchHints(); void refetchOrphans(); }
-    lastPhase.current = phase;
-  }, [phase, refetchHints, refetchOrphans]);
+    const previous = recovery.current;
+    if (previous.scope !== scope) {
+      recovery.current = { scope, version, phase, versionRead: false, settledRead: false };
+      return;
+    }
+    if (phase && phase !== "settled" && previous.phase === "settled") {
+      previous.versionRead = false;
+      previous.settledRead = false;
+    }
+    const versionChanged = previous.version !== version;
+    const settled = previous.phase && previous.phase !== "settled" && phase === "settled";
+    // Either observation can arrive first. A same-version settlement still retries restart failures.
+    const refresh = (versionChanged && !previous.settledRead) || (settled && !previous.versionRead);
+    if (versionChanged) { previous.versionRead = true; previous.settledRead = false; }
+    if (settled) previous.settledRead = !previous.versionRead;
+    previous.version = version;
+    previous.phase = phase;
+    if (refresh) {
+      if (hintRead.available && adapter.getSystemImageHints) void refetchHints();
+      if (orphanRead.available && adapter.listHostRestorePoints) void refetchOrphans();
+    }
+  }, [scope, version, phase, refetchHints, refetchOrphans, hintRead.available, orphanRead.available, adapter]);
   const refreshPoints = async () => { const result = await orphans.refetch(); if (result.isError) throw result.error; return result.data!; };
   // The hub's own Docker runs no agent: its agent hint compares the hub image and can never be checked.
   const hintRows = hints.data?.images.filter((h) => hostId !== "0" || h.kind !== "agent") ?? [];

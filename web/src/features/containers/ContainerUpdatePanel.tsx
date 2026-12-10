@@ -20,5 +20,5 @@ export function ContainerUpdatePanel({ container, onNavigate }: { container: Con
     ? { ...update, stale, rebuildAdvice: detailAdvice ?? update.rebuildAdvice }
     : update;
   // The list advice has no Compose mapping, so the source line waits for the details (#747).
-  return <UpdatePanel update={shown} onNavigate={onNavigate} adviceSourcePending={update.state === "local" && detail.isPending} />;
+  return <UpdatePanel hostId={hostId} update={shown} onNavigate={onNavigate} adviceSourcePending={update.state === "local" && detail.isPending} />;
 }

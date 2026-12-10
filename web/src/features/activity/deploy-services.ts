@@ -29,7 +29,7 @@ export interface DeployServiceRow {
   oneShot?: true;
 }
 /** `prepared`: the producer reached deploy, so pulls and builds not observed were not needed. */
-export interface DeployServices { rows: DeployServiceRow[]; truncated: boolean; prepared: boolean; plan?: true }
+export interface DeployServices { rows: DeployServiceRow[]; truncated: boolean; prepared: boolean; plan?: true; builds?: true }
 export type DeployServicesView<T> = T & { deployServices?: DeployServices };
 
 export const DEPLOY_STAGES = ["pull", "build", "create", "start", "health"] as const;
@@ -42,7 +42,7 @@ const stage = (value: unknown): value is DeployStageState | undefined => value =
 /** Validates the producer's `deployServices` metadata; any invalid row hides the whole projection. */
 export function parseDeployServices(metadata: unknown): DeployServices | undefined {
   const root = object(metadata);
-  if (root?.v !== 1 || !Array.isArray(root.services) || root.services.length > 64 || (root.truncated !== undefined && root.truncated !== true) || (root.plan !== undefined && root.plan !== true) || (root.prepared !== undefined && root.prepared !== true)) return undefined;
+  if (root?.v !== 1 || !Array.isArray(root.services) || root.services.length > 64 || (root.truncated !== undefined && root.truncated !== true) || (root.builds !== undefined && root.builds !== true) || (root.plan !== undefined && root.plan !== true) || (root.prepared !== undefined && root.prepared !== true)) return undefined;
   const rows: DeployServiceRow[] = [];
   for (const item of root.services) {
     const row = object(item);
@@ -75,7 +75,7 @@ export function parseDeployServices(metadata: unknown): DeployServices | undefin
     }
     rows.push(parsed);
   }
-  return rows.length ? { rows, truncated: root.truncated === true, prepared: root.prepared === true, ...(root.plan === true ? { plan: true as const } : {}) } : undefined;
+  return rows.length ? { rows, ...(root.builds === true ? { builds: true as const } : {}), truncated: root.truncated === true, prepared: root.prepared === true, ...(root.plan === true ? { plan: true as const } : {}) } : undefined;
 }
 
 /** "interrupted": the stage was running when the run settled, so its outcome is unknown. */

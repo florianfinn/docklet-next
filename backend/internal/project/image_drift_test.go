@@ -117,7 +117,7 @@ func TestImageDriftProducer(t *testing.T) {
 		require.NoError(t, err)
 		f.service.dockerService = nil
 		_, err = f.service.imageDrift(t.Context(), f.project, model)
-		require.ErrorContains(t, err, "container client unavailable")
+		lifecycleCode(t, err, "compose.env-attribution-unavailable")
 	})
 	t.Run("list error fails guard", func(t *testing.T) {
 		f := driftFixture(t)

@@ -215,6 +215,8 @@ type observationServices struct {
 	buildID, pulledID                  string
 	registryRequests, externalInspects atomic.Int32
 	containerLists                     atomic.Int32
+	// onDockerRequest runs before each fake daemon answer when set.
+	onDockerRequest func()
 }
 
 type rejectingRegistryTransport struct {
@@ -264,6 +266,9 @@ func newObservationServices(t *testing.T, f *policyFixture) *observationServices
 		{ID: s.pulledID, RepoTags: []string{pulledRef}},
 	}
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.onDockerRequest != nil {
+			s.onDockerRequest()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		path := r.URL.Path
 		switch {

@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original drift confirmation gesture and fresh-refusal coverage.
 
-import { imageDriftIntents, rememberStackRequest, requestImageDriftConfirmation } from "./image-drift-request";
+import { clearSentStackRequests, imageDriftIntents, rememberStackRequest, requestImageDriftConfirmation } from "./image-drift-request";
 import {cleanup,fireEvent,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {createDemoAdapter} from "@/data/demo/demo-adapter";
@@ -13,7 +13,7 @@ import {renderWithApp} from "@/test/render";
 import {setAppLocale} from "@/app/i18n/locale-store";
 import {ImageDriftController,ImageDriftNotice} from "./image-drift";
 import {StackUpdatePanel} from "./update-panel";
-afterEach(()=>{cleanup();setAppLocale("de");});
+afterEach(()=>{cleanup(); clearSentStackRequests(); imageDriftIntents.clear();setAppLocale("de");});
 it.each(["en-US","de"] as const)("%s confirmation binds consent to the displayed references; cancel sends nothing",async locale=>{
  setAppLocale(locale);const adapter=createDemoAdapter();
  const original=renderStackDetail(await adapter.getStack("media"),locale);
@@ -74,6 +74,7 @@ it("retains rebuild intent when new drift is discovered during execution", async
  const fresh={...original,services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/fresh:3"],definitionImage:"example.com/definition:1"}}))};
  vi.spyOn(adapter,"getStack").mockResolvedValue(fresh);
  const accepted=vi.fn(), deploy=vi.spyOn(adapter,"runStackCommand");
+ rememberStackRequest(fresh.id,"start",{pullPolicy:"never"});
  imageDriftIntents.set("rebuild-run",{stack:original,command:"redeploy",options:{pullPolicy:"build"},onAccepted:accepted});
  const {useQueryClient}=await import("@tanstack/react-query");
  function Publish(){const client=useQueryClient();return <button onClick={()=>client.setQueryData(["actions"],[{id:"rebuild-run",status:"failed",stackId:fresh.id,lifecycleCode:"compose.image-drift",runtime:{currentIntent:true}}])}>Publish rebuild refusal</button>;}

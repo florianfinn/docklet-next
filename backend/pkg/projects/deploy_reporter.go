@@ -47,6 +47,7 @@ type DeployReporter struct {
 	pullSent           bool
 	prepared           bool
 	plan               bool
+	planBuild          bool
 	bindings           map[string]string
 	containers         map[string]*deployStages
 	dirty              bool
@@ -94,6 +95,10 @@ func (r *DeployReporter) ConfigureProject(project *composetypes.Project) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.plan = true
+	r.planBuild = false
+	for _, service := range project.Services {
+		r.planBuild = r.planBuild || service.Build != nil
+	}
 	r.services = r.services[:0]
 	// Sorted before the cap so repeated binding keeps the same services.
 	for _, name := range slices.Sorted(maps.Keys(project.Services)) {

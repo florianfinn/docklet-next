@@ -200,7 +200,7 @@ function DemoActionFooter({ actions, pending }: { actions: UpdateActions; pendin
  * Rich panel for a single image (container or service). `updatedAt` is the
  * caller's recorded last update; without it only the last check is shown.
  */
-export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, adviceSourcePending }: { update: UpdateInfo; actions?: UpdateActions; updatedAt?: string | null; onNavigate?: () => void; adviceSourcePending?: boolean }) {
+export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, adviceSourcePending, hostId }: { update: UpdateInfo; actions?: UpdateActions; updatedAt?: string | null; onNavigate?: () => void; hostId?: string; adviceSourcePending?: boolean }) {
   const t = useTranslations("common.updates");
   const copy = useUpdateCopy()(update);
   const tone = UPDATE_TONE[copy.visual];
@@ -234,7 +234,7 @@ export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, advic
           </>
         )}
       </div>
-      {update.state === "local" && update.rebuildAdvice && <RebuildAdviceDetails advice={update.rebuildAdvice} stale={update.stale} sourcePending={adviceSourcePending} onNavigate={onNavigate} />}
+      {update.state === "local" && update.rebuildAdvice && <RebuildAdviceDetails hostId={hostId} advice={update.rebuildAdvice} stale={update.stale} sourcePending={adviceSourcePending} onNavigate={onNavigate} />}
       {update.incomplete && <p className="px-4 pb-3 text-muted-foreground">{t("incomplete")}</p>}
       {update.stale && <p className="px-4 pb-3 text-muted-foreground">{t("stale")}</p>}
       <TimesList times={{ ...checkTimes([update]), updatedAt: updatedAt ?? undefined }} local={update.state === "local"} showUpdated={updatedAt !== undefined} />
@@ -267,7 +267,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
       />
       <ul className="flex flex-col divide-y divide-border/50 px-4 py-1">
         {services.map((s) => {
-          if (s.update.runningImageRefs?.length) return <li key={s.name} className="flex min-w-0 items-center gap-2 py-2.5"><span className="min-w-24 shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate">{driftText("title")}: {s.update.runningImageRefs.join(", ")}</span></li>;
+          if (s.update.runningImageRefs?.length) return <li key={s.name} className="flex min-w-0 items-center gap-2 py-2.5"><span className="min-w-24 max-w-40 truncate shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate">{driftText("title")}: {s.update.runningImageRefs.join(", ")}</span></li>;
           const copy = copyOf(s.update);
           const v = updateChipVisual(s.update);
           const latest = latestOf(s.update);
@@ -276,7 +276,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
           return (
             <li key={s.name} className="flex items-center gap-2 py-2.5">
               <RowIcon data-tone={rowTone} className="size-3.5 shrink-0 text-(--tone)" aria-hidden />
-              <span className="min-w-24 shrink-0 font-medium">{s.name}</span>
+              <span className="min-w-24 max-w-40 truncate shrink-0 font-medium">{s.name}</span>
               {/* On narrow screens the running build truncates first; the arrow and target stay whole. */}
               <span className="flex min-w-0 items-center gap-1.5 font-mono text-[13px] font-semibold whitespace-nowrap" data-slot="update-versions">
                 <span data-slot="update-current" className={cn("min-w-0 truncate rounded-md px-1.5 py-0.5", latest ? "text-muted-foreground" : "bg-muted text-foreground")}>{v === "rebuild" ? <BuildLabel image={s.update.current} stamp={currentStamp(s.update)} other={latestStamp(s.update)} plain /> : s.update.current.version ?? s.update.current.tag}</span>

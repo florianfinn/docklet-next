@@ -57,10 +57,19 @@ func (s *ImageUpdateService) MarkImageRefUpToDateAfterPull(ctx context.Context, 
 // and, on the containerd store, its platform manifest digest.
 type InstalledImage struct{ ImageID, Digest string }
 
-// MarkProjectServicesInstalled acknowledges the named project's service checks
-// whose candidate is the image the service verifiably runs. It reads and writes
-// in one transaction, so a stack check saved before it is acknowledged too.
-func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, projectID string, installed map[string]InstalledImage) error {
+// MarkProjectServicesInstalled stamps the images a verified stack lifecycle
+// observed running (running), then acknowledges the checks of the installed
+// services whose candidate is that image. Stamp and acknowledgement share the
+// project lock with SaveProjectChecks, so a check observed before the stamp
+// cannot replace the acknowledgement; a check saved before it is acknowledged too.
+func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, projectID string, running, installed map[string]InstalledImage) error {
+	if s == nil {
+		return nil
+	}
+	p := s.projectInstallsInternal(projectID)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stampInternal(running)
 	if s.db == nil || len(installed) == 0 {
 		return nil
 	}

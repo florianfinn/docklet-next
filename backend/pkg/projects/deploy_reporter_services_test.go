@@ -339,3 +339,31 @@ func TestDeployServiceRowsMarkOneShot(t *testing.T) {
 	require.Equal(t, "timeout", rows["job"]["failure"])
 	require.NotContains(t, rows["app"], "oneShot")
 }
+
+func TestDeployServiceHiddenBuildKeepsRootFlag(t *testing.T) {
+	for _, count := range []int{65, 513} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			model := &composetypes.Project{Name: "example", Services: composetypes.Services{}}
+			for i := 0; i < count; i++ {
+				name := fmt.Sprintf("service-%03d", i)
+				model.Services[name] = composetypes.ServiceConfig{Name: name, Image: "registry.example.com/app:1"}
+			}
+			hiddenName := fmt.Sprintf("service-%03d", count-1)
+			hidden := model.Services[hiddenName]
+			hidden.Build = &composetypes.BuildConfig{Context: "."}
+			model.Services[hiddenName] = hidden
+			var patch map[string]any
+			reporter := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+			reporter.ConfigureProject(model)
+			reporter.Flush(true)
+			require.Len(t, serviceRows(t, patch), 64)
+			require.NotContains(t, serviceRows(t, patch), hiddenName)
+			require.Equal(t, true, patch["deployServices"].(map[string]any)["builds"])
+			hidden.Build = nil
+			model.Services[hiddenName] = hidden
+			reporter.ConfigureProject(model)
+			reporter.Flush(true)
+			require.NotContains(t, patch["deployServices"].(map[string]any), "builds")
+		})
+	}
+}

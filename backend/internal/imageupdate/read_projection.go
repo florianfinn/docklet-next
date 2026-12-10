@@ -64,7 +64,8 @@ func (s *ImageUpdateService) readImageObservationAt(ctx context.Context, ref, re
 				if info.Error != "" {
 					lastError = info.Error
 				}
-				e = s.db.WithContext(ctx).Model(&ImageUpdateRecord{}).Where("repository = ? AND tag = ?", record.Repository, record.Tag).Updates(map[string]any{"platform": nil, "current_digest": nil, "latest_digest": nil, "last_error": lastError, "check_time": info.CheckTime, "has_update": false, "update_type": info.UpdateType, "auth_method": info.AuthState, "current_created": nil, "latest_created": nil, "latest_manifest": nil}).Error
+				// Rows with an own result newer than this observation stay (K-6).
+				e = s.db.WithContext(ctx).Model(&ImageUpdateRecord{}).Where("repository = ? AND tag = ?", record.Repository, record.Tag).Where("check_time IS NULL OR check_time <= ?", info.CheckTime).Updates(map[string]any{"platform": nil, "current_digest": nil, "latest_digest": nil, "last_error": lastError, "check_time": info.CheckTime, "has_update": false, "update_type": info.UpdateType, "auth_method": info.AuthState, "current_created": nil, "latest_created": nil, "latest_manifest": nil}).Error
 			} else if info.State == "local" {
 				if e = s.saveLocalObservation(ctx, c, ref, record); e != nil {
 					return nil, e

@@ -11,6 +11,9 @@ import { mapActivityDetail } from "@/data/http/map-dto";
 import { renderRun } from "@/data/message-code";
 import { downloadBlob } from "@/shared/lib/tar";
 import { renderWithApp } from "@/test/render";
+import failureFrames from "./testdata/runtime-failure-frames.json";
+import { catalogs } from "@/app/i18n/catalog";
+import { setAppLocale } from "@/app/i18n/locale-store";
 import { RunOutput } from "./RunOutput";
 
 vi.mock("@/shared/lib/tar", () => ({ downloadBlob: vi.fn() }));
@@ -40,7 +43,9 @@ it("keeps raw output on single scrollable rows and exports the original time, st
     expect(rows[0]?.querySelector("time")?.classList.contains("sm:block")).toBe(true);
     expect(rows[0]?.title.startsWith("12:00:00.123")).toBe(true);
     expect(rows[0]?.title.endsWith(" · 2 Fortschrittsstände in einer Zeile")).toBe(true);
-    expect(rows[0]?.classList.contains("w-max") && rows[0]?.classList.contains("min-w-full")).toBe(true);
+    expect(rows[0]?.classList.contains("w-max")).toBe(false);
+    expect(view.container.querySelector("ol")?.classList.contains("grid")).toBe(true);
+    expect(view.container.querySelector("ol")?.classList.contains("grid-cols-[minmax(max-content,1fr)]")).toBe(true);
     expect(rows[0]?.lastElementChild?.classList.contains("whitespace-pre")).toBe(true);
     expect(rows[0]?.lastElementChild?.textContent).toBe("0123456789ab Pull complete");
     expect(rows[1]?.lastElementChild?.textContent).toBe("$  docker compose up");
@@ -65,4 +70,22 @@ it("keeps raw output on single scrollable rows and exports the original time, st
     fireEvent.click(buttons.find((b) => b.getAttribute("aria-pressed") !== null)!);
     expect(view.container.querySelectorAll("li[data-stream]").length).toBe(2);
   } finally { view.unmount(); vi.unstubAllGlobals(); }
+});
+
+it.each(["en-US", "de"] as const)("%s copies and downloads producer failure frames as plain translated lines", async (locale) => {
+  setAppLocale(locale);
+  const at = "2026-11-12T12:00:00Z";
+  const run = renderRun(mapActivityDetail({ activity: { id: "failure-output", type: "project_update", environmentId: "direct", status: "failed", startedAt: at, createdAt: at }, messages: [], output: failureFrames.map((text) => ({ timestamp: at, stream: "stderr", text })), stepTrace: [], outputTruncated: false } as never), locale);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const view = renderWithApp(<RunOutput run={run} defaultOpen />);
+  try {
+    const expected = `# ${run.title}\n${at} [stderr] ${catalogs[locale].images.errors["update_target-changed"]}\n${at} [stderr] synthetic uncoded failure`;
+    const buttons = [...view.container.querySelectorAll("button")];
+    fireEvent.click(buttons.find((b) => b.querySelector(".lucide-copy") !== null)!);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expected));
+    fireEvent.click(buttons.find((b) => b.querySelector(".lucide-download") !== null)!);
+    expect(downloadBlob).toHaveBeenCalledWith("failure-output.log", expected, "text/plain");
+    expect(view.container.textContent).not.toContain('{"error":');
+  } finally { view.unmount(); vi.unstubAllGlobals(); setAppLocale("de"); }
 });

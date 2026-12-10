@@ -9,8 +9,8 @@ package project
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -42,8 +42,14 @@ func normalizedDriftReference(value string) string {
 
 // imageDrift is shared by inventory and all Compose-up admission paths. Failed
 // live observations propagate to guards; inventory callers omit the projection.
-func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *compose.Project) (map[string]serviceImageDrift, error) {
-	result := map[string]serviceImageDrift{}
+func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *compose.Project) (result map[string]serviceImageDrift, observationErr error) {
+	defer func() {
+		if observationErr != nil {
+			slog.ErrorContext(ctx, "image drift observation failed", "projectId", p.ID, "error", observationErr)
+			observationErr = imageDTO.Failure("compose.env-attribution-unavailable", 503)
+		}
+	}()
+	result = map[string]serviceImageDrift{}
 	if model == nil || len(model.ComposeFiles) == 0 {
 		return result, nil
 	}
@@ -103,16 +109,16 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 	if err != nil {
 		return nil, err
 	}
+	members, err := s.projectContainers(ctx, *p, listed.Items)
+	if err != nil {
+		return nil, err
+	}
 	distinct := map[string]map[string]bool{}
 	drifted := map[string]bool{}
-	for _, item := range listed.Items {
+	for _, item := range members {
 		name := item.Labels["com.docker.compose.service"]
 		svc, exists := model.Services[name]
 		if !exists || !variables[name] || strings.EqualFold(item.Labels["com.docker.compose.oneoff"], "true") {
-			continue
-		}
-		projectName, dir := item.Labels["com.docker.compose.project"], item.Labels["com.docker.compose.project.working_dir"]
-		if projectName != model.Name && projectName != observedComposeName(*p) && !(dir != "" && model.WorkingDir != "" && filepath.Clean(dir) == filepath.Clean(model.WorkingDir)) {
 			continue
 		}
 		running := item.Image

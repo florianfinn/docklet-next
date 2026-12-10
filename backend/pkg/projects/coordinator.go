@@ -77,7 +77,7 @@ func (c *composeCoordinatorInternal) Deploy(ctx context.Context, request project
 	}
 	pullPolicy = cmp.Or(pullPolicy, "missing")
 	if request.Options != nil && NormalizeDeployPullPolicy(request.Options.PullPolicy) == "never" {
-		forceLocalImages(request.ProjectID, model)
+		ForceLocalImages(request.ProjectID, model)
 	}
 	// Bound before preparation so pulls and builds land on service rows; rebound after it for resolved build images.
 	DeployReporterFromContext(ctx).ConfigureProject(model)
@@ -111,9 +111,9 @@ func (c *composeCoordinatorInternal) Deploy(ctx context.Context, request project
 	return model, nil
 }
 
-// forceLocalImages makes an explicit request policy "never" win over service pull_policy and build, as the restore
+// ForceLocalImages makes an explicit request policy "never" win over service pull_policy and build, as the restore
 // path does: every service runs its existing local image (build services their resolved image name).
-func forceLocalImages(projectID string, model *composetypes.Project) {
+func ForceLocalImages(projectID string, model *composetypes.Project) {
 	for name, svc := range model.Services {
 		if svc.Build != nil {
 			image, resolved, _ := EnsureServiceImage(projectID, model.Name, name, svc)

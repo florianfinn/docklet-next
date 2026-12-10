@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original bounded bulk admission and captured result ownership. M19 web consumer integration.
 
-import type { DockletAdapter, RuntimeCommandRequest } from "@/data/adapter";
+import type { DockletAdapter, RuntimeCommandRequest, StackDeployOptions } from "@/data/adapter";
 import { AdapterOutcomeError } from "@/data/capability";
 import { identityLifetime } from "@/data/identity-lifetime";
 import { isRunBusy } from "@/data/run-gate";
@@ -26,7 +26,7 @@ export function bulkErrorCode(error: unknown) {
   return isRunBusy(error) ? "run.busy" : error instanceof AdapterOutcomeError ? error.outcome.kind === "not-available" ? error.outcome.reasonCode : error.outcome.code : "http.error";
 }
 /** Every request owns its copied label and reaches the same adapter admission as a single action. */
-export async function runBulk(adapter: DockletAdapter, selection: readonly BulkItem[], action: BulkAction, revisions?: ReadonlyMap<string, string>): Promise<BulkResult[]> {
+export async function runBulk(adapter: DockletAdapter, selection: readonly BulkItem[], action: BulkAction, revisions?: ReadonlyMap<string, string>, deployOptions?: ReadonlyMap<string, StackDeployOptions>): Promise<BulkResult[]> {
   const snapshot = selection.map((item) => ({ ...item }));
   const lifetime = identityLifetime(adapter), version = lifetime.version();
   const ended = () => !lifetime.active() || version !== lifetime.version();
@@ -38,8 +38,8 @@ export async function runBulk(adapter: DockletAdapter, selection: readonly BulkI
       const capability = await adapter.getCapability(bulkOperation(item.kind, action), { kind: item.kind, id: item.id });
       if (ended()) return fail("session.ended");
       if (!capability.available) return { ...item, outcome: "skipped", code: capability.disabledReasonCode };
-      const request: RuntimeCommandRequest = { kind: item.kind, id: item.id, command: action, ...(action === "update" ? { input: { expectedRevision: revisions?.get(item.id) ?? "" } } : {}) };
-      const result = adapter.admitRuntimeCommand ? await adapter.admitRuntimeCommand(request, { quiet: true }) : { outcome: "started" as const, runId: item.kind === "container" ? await adapter.runContainerCommand(item.id, action as "start" | "stop" | "restart") : action === "update" ? await adapter.installStackUpdates(item.id, request.input) : await adapter.runStackCommand(item.id, action) };
+      const request: RuntimeCommandRequest = { kind: item.kind, id: item.id, command: action, ...(action === "update" ? { input: { expectedRevision: revisions?.get(item.id) ?? "" } } : {}), ...(deployOptions?.has(item.id) ? { deployOptions: deployOptions.get(item.id) } : {}) };
+      const result = adapter.admitRuntimeCommand ? await adapter.admitRuntimeCommand(request, { quiet: true }) : { outcome: "started" as const, runId: item.kind === "container" ? await adapter.runContainerCommand(item.id, action as "start" | "stop" | "restart") : action === "update" ? await adapter.installStackUpdates(item.id, request.input) : await adapter.runStackCommand(item.id, action, request.deployOptions) };
       if (ended()) return fail("session.ended");
       return { ...item, ...result };
     } catch (error) { return fail(ended() ? "session.ended" : bulkErrorCode(error), error); }

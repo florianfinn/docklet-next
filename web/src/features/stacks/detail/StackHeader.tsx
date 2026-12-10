@@ -60,7 +60,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const present = (start: () => Promise<string | undefined>) => void (inline ? startPresented({ stackId: stack.id }, "inline", start) : start());
   const stopMode = useStackStopMode();
   const stopText = useTranslations("stacks.stopMode");
-  const rebuild = useRebuildDeploy(stack);
+  const rebuild = useRebuildDeploy(stack, "stack", options => inline ? startPresented({ stackId: stack.id }, "inline", () => cmd.run(stack.id, "redeploy", undefined, options)) : cmd.run(stack.id, "redeploy", undefined, options));
   const busy = !!stack.busyActionId;
   // Start, Stop and Restart wait for a fresh stack read after each settled run (#743).
   const lock = useStackRunLock(stack.id);
@@ -171,7 +171,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuGroup>
-                  {rebuild.visible && <DropdownMenuItem disabled={rebuild.disabled} onSelect={rebuild.start}><RefreshCw />{rebuild.label}</DropdownMenuItem>}
+                  {rebuild.visible && <DropdownMenuItem disabled={rebuild.disabled} title={rebuild.title} onSelect={rebuild.start}><RefreshCw />{rebuild.label}</DropdownMenuItem>}
                   {import.meta.env.DEV && <DropdownMenuItem onSelect={() => present(() => cmd.run(stack.id, "redeploy", "pull"))}>
                     <FlaskConical /> {t("actions.failDemo")}
                   </DropdownMenuItem>}

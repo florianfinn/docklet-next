@@ -20,6 +20,7 @@ import (
 	compose "github.com/compose-spec/compose-go/v2/types"
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	activityDTO "github.com/florianfinn/docklet-next/types/activity"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	"github.com/florianfinn/docklet-next/types/system"
@@ -422,4 +423,33 @@ func TestDeployPointFailureBeforeEffectNamesNoPoint(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, later.ImageLifecycle)
 	require.Empty(t, later.ImageLifecycle.RestorePointID)
+}
+
+func TestRedeployNeverKeepsReporterColumnsConstant(t *testing.T) {
+	f := newLifecycleFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(strings.Replace(lifecycleOriginal, "    image:", "    build: .\n    image:", 1)+"  image-only:\n    image: registry.example.com/app:1.0.0\n"), 0600))
+	f.normalDeploy = true
+	var mu sync.Mutex
+	var snapshots []map[string]any
+	reporter := projects.NewDeployReporter(func(string, bool) {}, func(p map[string]any) {
+		metadata, ok := p["deployServices"].(map[string]any)
+		if ok {
+			mu.Lock()
+			snapshots = append(snapshots, metadata)
+			mu.Unlock()
+		}
+	}, time.Now)
+	f.onPull = func() { reporter.Flush(true) }
+	ctx := projects.WithDeployReporter(t.Context(), reporter)
+	require.NoError(t, f.service.RedeployProject(ctx, f.project.ID, user.Actor{ID: "operator"}, &projectDTO.DeployOptions{PullPolicy: "never"}))
+	reporter.Flush(true)
+	mu.Lock()
+	defer mu.Unlock()
+	require.GreaterOrEqual(t, len(snapshots), 2, "observe the preliminary pull and deploy plans")
+	for _, metadata := range snapshots {
+		require.NotContains(t, metadata, "builds")
+		for _, row := range metadata["services"].([]map[string]any) {
+			require.NotContains(t, row, "planBuild", "policy never must retain four columns throughout the run")
+		}
+	}
 }
