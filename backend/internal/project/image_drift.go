@@ -167,19 +167,20 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 }
 
 func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id string, services []string, accepted []dto.ImageDriftAcceptance) error {
+	// Project and Compose errors keep their own classified meaning.
 	p, err := s.getMutableProject(ctx, id)
 	if err != nil {
-		return driftGuardFailure(err, "update.target-not-found", 404)
+		return err
 	}
 	model, _, err := s.loadComposeProjectForProject(ctx, p, nil)
 	if err != nil {
-		return driftGuardFailure(err, "update.invalid-target", 400)
+		return err
 	}
 	// A selection enables its profiles; those services join the full model for the check.
 	if len(services) > 0 {
 		selected, _, err := s.loadComposeProjectForProject(ctx, p, nil, services...)
 		if err != nil {
-			return driftGuardFailure(err, "update.invalid-target", 400)
+			return err
 		}
 		for name, svc := range selected.Services {
 			if _, ok := model.Services[name]; !ok {
@@ -326,7 +327,8 @@ func (s *ProjectService) requireLifecycleImageDrift(ctx context.Context, p *Proj
 	if err != nil {
 		return driftGuardFailure(err, "update.invalid-target", 400)
 	}
-	if err := lifecycleValidateServiceScope(snap, scope); err != nil {
+	// Restart dependents keep their images; only coupling matters for them.
+	if err := lifecycleServiceCoupling(snap, scope); err != nil {
 		return err
 	}
 	drift, err := s.imageDrift(ctx, p, snap.Model)

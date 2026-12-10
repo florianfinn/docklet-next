@@ -173,6 +173,15 @@ func lifecycleServiceSelected(services []string, key string) bool {
 }
 
 func lifecycleValidateServiceScope(snap *life.Snapshot, services []string) error {
+	if err := lifecycleServiceCoupling(snap, services); err != nil {
+		return err
+	}
+	return lifecycleSharedImageSource(snap, services)
+}
+
+// lifecycleServiceCoupling refuses a scope that names an unknown service or
+// splits a namespace (network, IPC, PID) or volumes_from link.
+func lifecycleServiceCoupling(snap *life.Snapshot, services []string) error {
 	for _, key := range services {
 		if _, ok := snap.Model.Services[key]; !ok {
 			return lifecycleFailure("update.invalid-target")
@@ -200,7 +209,7 @@ func lifecycleValidateServiceScope(snap *life.Snapshot, services []string) error
 			}
 		}
 	}
-	return lifecycleSharedImageSource(snap, services)
+	return nil
 }
 
 // The scoped view owns its image map; the complete snapshot remains the source

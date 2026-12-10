@@ -118,12 +118,16 @@ This removes the Compose default-name question (DR-1).
     and scheduled updates via `policy_execution.go`;
   - `UpdateProjectServices`, which covers the source-edit update path.
     `SaveProjectServiceImages` runs after the guard, so no tag is saved.
-  - **Scope rule** (one function, `imageDriftScope`): a selection counts with
-    its `depends_on` dependencies (Compose recreates diverged ones), every
-    service depending on a member with `restart: true`, and namespace
-    dependents, to a fixpoint; a selection still enables its profiles. An
-    empty selection, a whole-stack update and every deploy count the whole
-    stack, because they deploy the full model.
+  - **Scope rule** for deploy and source edits (`imageDriftScope`): a
+    selection counts with its `depends_on` dependencies (Compose recreates
+    diverged ones), every service depending on a member with `restart: true`,
+    and namespace dependents, to a fixpoint; a selection still enables its
+    profiles. An empty selection, a whole-stack update and every deploy count
+    the whole stack, because they deploy the full model.
+  - **Scope rule** for lifecycle updates: the selection and its `restart: true`
+    dependents, as the lifecycle deploys them (unselected dependencies are
+    pruned and never recreated); a namespace or `volumes_from` link across that
+    scope is refused as `update.service-coupled`.
   - Behaviour for deploy-type requests: admission answers 202. The runtime
     receipt settles failed with the code before any lease, lifecycle run row,
     point, pin or container change.

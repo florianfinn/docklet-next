@@ -87,3 +87,24 @@ func TestLifecycleDriftScope(t *testing.T) {
 		})
 	}
 }
+
+// A restart dependent joins the deployment with its current image: sharing a
+// YAML image anchor with an unselected service does not refuse the update.
+func TestLifecycleDriftScopeRestartDependentSharedAnchor(t *testing.T) {
+	f := newLifecycleFixture(t)
+	source := "x-img: &img registry.example.com/shared:1\nservices:\n  sibling:\n    image: registry.example.com/side:1\n  web:\n    image: *img\n    depends_on:\n      sibling:\n        condition: service_started\n        restart: true\n  worker:\n    image: *img\n"
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
+	delete(f.workloads, "app")
+	for i, name := range []string{"sibling", "web", "worker"} {
+		ref := "registry.example.com/shared:1"
+		if name == "sibling" {
+			ref = "registry.example.com/side:1"
+		}
+		f.tags[ref] = lifecycleOldID
+		f.workloads[name] = lifecycleWorkload{ID: strings.Repeat(string(rune('1'+i)), 64), Service: name, Project: "example-stack", Reference: ref, ImageID: lifecycleOldID, Running: true}
+	}
+	p, snap, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	require.NoError(t, lifecycleValidateServiceScope(snap, []string{"sibling"}))
+	require.NoError(t, f.service.requireLifecycleImageDrift(t.Context(), p, snap, []string{"sibling"}))
+}

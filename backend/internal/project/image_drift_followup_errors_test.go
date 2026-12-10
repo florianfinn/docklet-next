@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,28 +40,45 @@ func TestImageDriftCancellation(t *testing.T) {
 }
 
 func TestImageDriftTypedGuardErrors(t *testing.T) {
-	for _, name := range []string{"target", "model", "profile", "scope"} {
+	// The selection scope is the guard's own step: its raw error becomes a typed refusal.
+	f := driftFixture(t)
+	model, _, err := f.service.loadComposeProjectForProject(t.Context(), f.project, nil)
+	require.NoError(t, err)
+	_, err = f.service.imageDriftAcceptedScope(t.Context(), model, []string{"missing-service"})
+	require.Error(t, err)
+	lifecycleCode(t, err, "update.invalid-target")
+}
+
+// Project and Compose prerequisite errors reach Deploy, Redeploy and source
+// edits unchanged: a broken Compose file is not an update-support refusal.
+func TestImageDriftGuardKeepsPrerequisiteErrors(t *testing.T) {
+	for _, name := range []string{"missing", "archived", "model", "profile"} {
 		t.Run(name, func(t *testing.T) {
 			f := driftFixture(t)
-			id, code := f.project.ID, "update.invalid-target"
+			id := f.project.ID
 			var selection []string
+			var want error
 			switch name {
-			case "target":
-				id, code = "missing-project", "update.target-not-found"
+			case "missing":
+				id = "missing-project"
+				_, want = f.service.getMutableProject(t.Context(), id)
+			case "archived":
+				require.NoError(t, f.db.Model(&Project{}).Where("id = ?", id).Update("is_archived", true).Error)
+				_, want = f.service.getMutableProject(t.Context(), id)
 			case "model":
 				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte("services: [invalid"), 0600))
+				_, _, want = f.service.loadComposeProjectForProject(t.Context(), f.project, nil)
 			case "profile":
 				selection = []string{"missing-service"}
-			case "scope":
-				// SelectServices rejects a missing selection independently of Compose parsing.
-				model, _, err := f.service.loadComposeProjectForProject(t.Context(), f.project, nil)
-				require.NoError(t, err)
-				_, err = f.service.imageDriftAcceptedScope(t.Context(), model, []string{"missing-service"})
-				require.Error(t, err)
-				lifecycleCode(t, err, code)
-				return
+				_, _, want = f.service.loadComposeProjectForProject(t.Context(), f.project, nil, selection...)
 			}
-			lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), id, selection, nil), code)
+			require.Error(t, want)
+			got := f.service.requireImageDriftAccepted(t.Context(), id, selection, nil)
+			require.Error(t, got)
+			require.Equal(t, want.Error(), got.Error())
+			if name == "archived" {
+				require.ErrorIs(t, got, common.ErrProjectArchived)
+			}
 		})
 	}
 }
