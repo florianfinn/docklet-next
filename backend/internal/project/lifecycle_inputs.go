@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references. Files beside the stack inside the projects directory are captured by hash only.
+// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references. Files beside the stack inside the projects directory are captured by hash only. #833: subfolder Compose base in lifecycle capture.
 
 package project
 
@@ -68,9 +68,6 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
-	if nestedComposeBase(p.Path, path) {
-		return nil, bindingFailure("", "nested-compose-file")
-	}
 	primaryRel, relErr := filepath.Rel(p.Path, path)
 	if relErr != nil || primaryRel == ".." || strings.HasPrefix(primaryRel, "../") {
 		return nil, outsideFailure("")
@@ -103,7 +100,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if real, err := filepath.EvalSymlinks(root); err == nil && real != root {
 		roots = append(roots, real)
 	}
-	if outside, ok, err := outsideBindingInput(&sourceDocument, roots, p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
+	if outside, ok, err := outsideBindingInput(&sourceDocument, roots, filepath.Dir(path), p.Path, projects.ComposeProfilesFromEnv(input.Environment), narrow); err != nil {
 		return nil, err
 	} else if ok {
 		return nil, outsideFailure(outside)
@@ -123,14 +120,11 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
-	// Every selected Compose file must remain at the project root.
+	// Every selected Compose file must remain inside the stack root (#833: a subfolder is inside).
 	for _, selected := range model.ComposeFiles {
 		rel, e := filepath.Rel(p.Path, selected)
 		if e != nil || rel == ".." || strings.HasPrefix(rel, "../") {
 			return nil, outsideFailure("")
-		}
-		if filepath.Dir(rel) != "." {
-			return nil, bindingFailure("", "nested-compose-file")
 		}
 	}
 	// Unsupported include/multi-file compositions cannot claim complete capture.
@@ -365,7 +359,7 @@ func lifecycleVersionFiles(snapshot *life.Snapshot, selections []dto.ImageSelect
 			changes[sel.Service] = updatertypes.ServiceImageChange{ExpectedRef: sel.SourceReference, TargetRef: sel.Reference}
 		}
 	}
-	primary := filepath.Base(snapshot.Model.ComposeFiles[0])
+	primary := lifecyclePrimaryPath(snapshot)
 	found := false
 	for i, f := range desired.Files {
 		if f.Path == primary {
@@ -425,7 +419,7 @@ func lifecycleSharedImageSource(snapshot *life.Snapshot, services []string) erro
 	if len(services) == 0 {
 		return nil
 	}
-	primary := filepath.Base(snapshot.Model.ComposeFiles[0])
+	primary := lifecyclePrimaryPath(snapshot)
 	for _, file := range snapshot.Files {
 		if file.Path != primary {
 			continue
@@ -512,7 +506,7 @@ func writerBindingFailure(err error) *imageDTO.OperationError {
 // lifecycleWriterRefusals runs the admission writer's read-only check once for the
 // given services of the primary Compose file (each as a rebuild of its own image).
 func lifecycleWriterRefusals(snapshot *life.Snapshot, services []string) (map[string]*imageDTO.OperationError, *imageDTO.OperationError) {
-	primary := filepath.Base(snapshot.Model.ComposeFiles[0])
+	primary := lifecyclePrimaryPath(snapshot)
 	for _, f := range snapshot.Files {
 		if f.Path != primary {
 			continue

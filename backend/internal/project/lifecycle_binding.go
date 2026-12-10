@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture.
 
 package project
 
@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"go.yaml.in/yaml/v4"
@@ -80,7 +81,7 @@ func lifecyclePrimaryDocument(snapshot *life.Snapshot) (*yaml.Node, error) {
 	if len(snapshot.Model.ComposeFiles) != 1 {
 		return nil, bindingFailure("", "multiple-compose-files")
 	}
-	primary := filepath.Base(snapshot.Model.ComposeFiles[0])
+	primary := lifecyclePrimaryPath(snapshot)
 	for _, file := range snapshot.Files {
 		if file.Path != primary {
 			continue
@@ -92,6 +93,16 @@ func lifecyclePrimaryDocument(snapshot *life.Snapshot) (*yaml.Node, error) {
 		return &document, nil
 	}
 	return nil, bindingFailure("", "file-missing")
+}
+
+// lifecyclePrimaryPath is the primary Compose file's slash path below the stack
+// root, as captured in snapshot.Files; it may lie in a subfolder (#833).
+func lifecyclePrimaryPath(snapshot *life.Snapshot) string {
+	primary := snapshot.Model.ComposeFiles[0]
+	if rel, err := filepath.Rel(projects.ModelStackRoot(snapshot.Model), primary); err == nil && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.Base(primary)
 }
 
 // modelBindingFailureIn applies the per-service source predicates to an already parsed document.
@@ -246,7 +257,9 @@ func outsideMergeKey(key *yaml.Node) bool {
 // A literal env file outside the projects directory (as configured or resolved,
 // roots), or a config or secret outside the stack directory, counts. Env files
 // beside the stack are left to the capture, which resolves them as Compose does.
-func outsideBindingInput(document *yaml.Node, roots []string, projectPath string, profiles []string, narrow bool) (string, bool, error) {
+// Relative values resolve from base (the primary file's directory); stackPath is
+// the containment boundary (the stack root, which may hold base as a subfolder).
+func outsideBindingInput(document *yaml.Node, roots []string, base, stackPath string, profiles []string, narrow bool) (string, bool, error) {
 	if !narrow {
 		profiles = []string{"*"}
 	}
@@ -257,13 +270,13 @@ func outsideBindingInput(document *yaml.Node, roots []string, projectPath string
 		}
 		path := value
 		if !filepath.IsAbs(path) {
-			path = filepath.Join(projectPath, path)
+			path = filepath.Join(base, path)
 		}
 		// A link alias of the projects directory is decided by the capture.
 		inRoot := slices.ContainsFunc(roots, func(root string) bool {
 			return lifecyclePathWithin(root, path) || envFile && lifecycleResolvesInside(root, path)
 		})
-		if !inRoot || !envFile && !lifecyclePathWithin(projectPath, path) {
+		if !inRoot || !envFile && !lifecyclePathWithin(stackPath, path) {
 			found = value
 			return true
 		}
