@@ -119,8 +119,8 @@ func TestBindingInputAndWriterReasons(t *testing.T) {
 	}
 }
 
-// The refusal code appears only at reviewed sites: the two constructors that
-// attach a binding, the relay and sender comparisons, and the AUTO-8 deploy
+// The refusal code appears only at reviewed sites: the constructor that
+// attaches a binding, the relay of an older agent's layout refusal, the relay and sender comparisons, and the AUTO-8 deploy
 // point codes. Every bindingFailure call passes a declared literal reason.
 func TestBindingRefusalConstructionGuard(t *testing.T) {
 	const code = "update.image-binding-unsupported"
@@ -130,7 +130,6 @@ func TestBindingRefusalConstructionGuard(t *testing.T) {
 		"updater/check_relay.go:relayedCheckRefusal":                1,
 		"activity/runtime_layout_refusal.go:const":                  2,
 		"activity/runtime_layout_refusal.go:runtimeTargetFailure":   1,
-		"activity/runtime_layout_refusal.go:runtimeLayoutBinding":   1,
 		"activity/runtime_sender.go:metadata":                       1,
 	}
 	field, ok := reflect.TypeFor[imageDTO.Binding]().FieldByName("Reason")

@@ -65,12 +65,11 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
 	path, err := s.ResolveProjectComposeFile(ctx, p)
-	if refusal := UnsupportedUpdateLayout(err); refusal != nil {
-		// Loading from a subdirectory changes working directory and env semantics.
-		return nil, refusal
-	}
 	if err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
+	}
+	if nestedComposeBase(p.Path, path) {
+		return nil, bindingFailure("", "nested-compose-file")
 	}
 	primaryRel, relErr := filepath.Rel(p.Path, path)
 	if relErr != nil || primaryRel == ".." || strings.HasPrefix(primaryRel, "../") {

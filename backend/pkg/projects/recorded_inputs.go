@@ -2,7 +2,7 @@
 // Revision: be6efa6e1470df78a90c7d485bc781be1206737a
 // Retrieved: 2026-11-21
 // License: Apache-2.0
-// Deviations: Original shared resolved Compose inputs; M34 #548.
+// Deviations: Original shared resolved Compose inputs; M34 #548. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -47,6 +47,9 @@ type ResolvedInputs struct {
 	External       []ExternalInput
 	DependencyHash string
 	configFiles    []string
+	// workingDir is the recorded project directory: the stack root or, for a
+	// COMPOSE_FILE base in a subfolder, that subfolder.
+	workingDir string
 }
 
 type inputKey struct{}
@@ -113,7 +116,7 @@ func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*
 					continue
 				}
 				work, e := filepath.EvalSymlinks(labels["com.docker.compose.project.working_dir"])
-				if e != nil || work != realDir {
+				if e != nil || (work != realDir && !pathBelow(realDir, work)) {
 					continue
 				}
 				configs, valid := canonicalConfigFiles(realDir, labels["com.docker.compose.project.config_files"])
@@ -124,13 +127,14 @@ func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*
 				if len(paths) == 1 && (paths[0] == filepath.Join(dir, ".env") || paths[0] == filepath.Join(realDir, ".env")) {
 					paths = nil
 				}
-				if found && (!slices.Equal(selected, paths) || !slices.Equal(input.configFiles, configs)) {
+				if found && (!slices.Equal(selected, paths) || !slices.Equal(input.configFiles, configs) || input.workingDir != work) {
 					input.State = "conflict"
 					return input, inputProblem("compose.env-label-conflict")
 				}
 				found = true
 				selected = paths
 				input.configFiles = configs
+				input.workingDir = work
 			}
 			if len(selected) > 0 {
 				input.State = "recorded"
@@ -271,7 +275,8 @@ func (i *ResolvedInputs) confirm(model *compose.Project) error {
 	dir, err := filepath.EvalSymlinks(model.WorkingDir)
 	expected, e := filepath.EvalSymlinks(i.Directory)
 	files, valid := canonicalConfigFiles(expected, strings.Join(model.ComposeFiles, ","))
-	if err != nil || e != nil || dir != expected || !valid || !slices.Equal(files, i.configFiles) {
+	want, w := filepath.EvalSymlinks(i.workingDir)
+	if err != nil || e != nil || w != nil || dir != want || !valid || !slices.Equal(files, i.configFiles) {
 		return inputProblem("compose.env-label-conflict")
 	}
 	return nil
@@ -295,6 +300,11 @@ func RebaseComposeInputs(ctx context.Context, input *ResolvedInputs, dir string)
 	preview := *input
 	preview.Directory = dir
 	preview.configFiles = nil
+	if realDir, err := filepath.EvalSymlinks(input.Directory); err == nil {
+		if relative, err := filepath.Rel(realDir, input.workingDir); err == nil {
+			preview.workingDir = filepath.Join(dir, relative)
+		}
+	}
 	for _, path := range input.configFiles {
 		relative, err := filepath.Rel(input.Directory, path)
 		if err != nil {

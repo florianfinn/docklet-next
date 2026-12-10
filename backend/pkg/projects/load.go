@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories. M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs.
+// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories. M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -369,14 +369,17 @@ func LoadComposeProject(
 	defer func() { err = SafeError(err) }()
 	defer recoverComposeLoadPanicInternal(ctx, composeFile, &project, &err)
 
+	// The stack root supplies .env and COMPOSE_*; the project directory is the
+	// base file's directory, as with `docker compose` run in the root.
+	stackRoot := StackRootForComposeFile(ctx, projectsDirectory, composeFile)
 	workdir := filepath.Dir(composeFile)
 
-	input, err := ResolveComposeInputs(ctx, projectsDirectory, workdir, autoInjectEnv)
+	input, err := ResolveComposeInputs(ctx, projectsDirectory, stackRoot, autoInjectEnv)
 	if err != nil {
 		return nil, err
 	}
 	ctx = WithResolvedInputs(ctx, input)
-	envLoader := NewEnvLoader(projectsDirectory, workdir, autoInjectEnv)
+	envLoader := NewEnvLoader(projectsDirectory, stackRoot, autoInjectEnv)
 
 	// Load the allowlisted process environment and current project env for injection.
 	fullEnvMap, injectionVars, err := envLoader.LoadEnvironment(ctx)
@@ -388,15 +391,15 @@ func LoadComposeProject(
 	maps.Copy(fullEnvMap, envOverride)
 
 	// Set PWD
-	if absWorkdir, absErr := filepath.Abs(workdir); absErr == nil {
-		fullEnvMap["PWD"] = absWorkdir
+	if absRoot, absErr := filepath.Abs(stackRoot); absErr == nil {
+		fullEnvMap["PWD"] = absRoot
 	} else {
-		slog.WarnContext(ctx, "Failed to set PWD environment variable", "workdir", workdir, "error", absErr)
+		slog.WarnContext(ctx, "Failed to set PWD environment variable", "workdir", stackRoot, "error", absErr)
 	}
 
 	// Deployment-relevant COMPOSE_* variables (COMPOSE_FILE, COMPOSE_PROFILES,
 	// COMPOSE_PROJECT_NAME) come from the merged project environment.
-	envOpts, envOptsErr := ParseComposeEnvOptions(workdir, fullEnvMap)
+	envOpts, envOptsErr := ParseComposeEnvOptions(stackRoot, fullEnvMap)
 	if envOptsErr != nil {
 		return nil, envOptsErr
 	}
@@ -411,6 +414,7 @@ func LoadComposeProject(
 		for _, f := range envOpts.ConfigFiles {
 			configFiles = append(configFiles, composetypes.ConfigFile{Filename: f})
 		}
+		workdir = filepath.Dir(envOpts.ConfigFiles[0])
 		if !slices.Contains(envOpts.ConfigFiles, composeFile) {
 			slog.DebugContext(ctx, "COMPOSE_FILE selection supersedes resolved compose file", "resolved", composeFile, "selection", envOpts.ConfigFiles)
 		}
@@ -774,6 +778,7 @@ func ValidateComposeContentForUpdate(ctx context.Context,
 
 	validationProjectName := NormalizeProjectName(projectName)
 	var configFiles []composetypes.ConfigFile
+	workingDir := projectPath
 	switch {
 	case len(envOpts.ConfigFiles) > 0:
 		// The compose tab edits the base (first) file. Later entries are read
@@ -787,6 +792,8 @@ func ValidateComposeContentForUpdate(ctx context.Context,
 		if absProjectPath, absErr := filepath.Abs(filepath.Clean(projectPath)); absErr == nil {
 			overridePath = filepath.Join(absProjectPath, overrideName)
 		}
+		// The project directory is the base file's directory (it may sit in a subfolder).
+		workingDir = filepath.Dir(envOpts.ConfigFiles[0])
 		for i, f := range envOpts.ConfigFiles {
 			switch {
 			case i == 0:
@@ -815,7 +822,7 @@ func ValidateComposeContentForUpdate(ctx context.Context,
 
 	cfg := composetypes.ConfigDetails{
 		Version:     api.ComposeVersion,
-		WorkingDir:  projectPath,
+		WorkingDir:  workingDir,
 		ConfigFiles: configFiles,
 		Environment: composetypes.Mapping(fullEnvMap),
 	}

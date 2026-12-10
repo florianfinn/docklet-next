@@ -2,7 +2,7 @@
 // Revision: 6e3afa6a78f4f60ffd74858d9a1eaefbb1b73bda
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original hub-local, Direct and Edge proof of the nested COMPOSE_FILE update refusal.
+// Deviations: Original hub-local, Direct and Edge proof of the nested COMPOSE_FILE update refusal. #833: a subfolder base resolves on every transport.
 
 package activity_test
 
@@ -30,10 +30,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The stack update route answers the typed unsupported-layout refusal for a nested
-// COMPOSE_FILE base before admission, whether the target resolves on the hub or on
-// a Direct or Edge agent.
-func TestNestedComposeFileUpdateRefusedBeforeAdmission(t *testing.T) {
+// A stack whose COMPOSE_FILE base sits in a subfolder resolves as an update
+// target on the hub and on a Direct or Edge agent and reaches lifecycle
+// preparation (#833); the stubbed lifecycle answer proves the route got there.
+func TestNestedComposeFileUpdateTargetResolvesOnEveryTransport(t *testing.T) {
 	for _, mode := range []string{"local", "direct", "edge"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newRemoteIntegration(t, mode == "edge")
@@ -77,9 +77,8 @@ func TestNestedComposeFileUpdateRefusedBeforeAdmission(t *testing.T) {
 			require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 			var body imageDTO.OperationError
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-			require.Equal(t, "update.image-binding-unsupported", body.Problem.Code)
-			require.Equal(t, &imageDTO.Binding{Scope: "project", Reason: "nested-compose-file"}, body.Problem.Binding)
-			require.Zero(t, lifecycleCalls)
+			require.Equal(t, "update.snapshot-unavailable", body.Problem.Code)
+			require.Equal(t, 1, lifecycleCalls)
 			require.Zero(t, f.executeCalls.Load())
 			var count int64
 			require.NoError(t, f.db.Table("activities").Count(&count).Error)

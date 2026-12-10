@@ -8,8 +8,10 @@ package project
 
 import (
 	"context"
+	"errors"
 	"slices"
 
+	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
@@ -35,7 +37,7 @@ func (s *ProjectService) fillDefinitionServices(ctx context.Context, records []P
 				case file != "" && identityErr == nil:
 					rows[i].DefinitionReason = "compose.env-file-missing"
 					rows[i].DefinitionFile = runtimeIdentityDisplayFile(file)
-				case UnsupportedUpdateLayout(identityErr) != nil:
+				case errors.Is(identityErr, common.ErrComposeFileEnvInvalid):
 					rows[i].DefinitionReason = "compose.selection-unsupported"
 				case problem.Reason == "compose.env-label-invalid" || problem.Reason == "compose.env-label-conflict":
 					rows[i].DefinitionReason = problem.Reason

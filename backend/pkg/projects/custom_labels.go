@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed central variables and .env.global. M34 #548: recorded Compose environment inputs.
+// Deviations: Local module namespace; functional cut: removed central variables and .env.global. M34 #548: recorded Compose environment inputs. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -79,7 +79,8 @@ func ParseArcaneComposeMetadata(ctx context.Context, composeFilePath, projectsDi
 		return emptyArcaneComposeMetadataInternal(), nil
 	}
 
-	workdir := filepath.Dir(composeFilePath)
+	workdir := StackRootForComposeFile(ctx, projectsDirectory, composeFilePath)
+	ctx = WithStackRoot(ctx, composeFilePath, workdir)
 	input, inputErr := ResolveComposeInputs(ctx, projectsDirectory, workdir, autoInjectEnv)
 	if inputErr != nil {
 		return emptyArcaneComposeMetadataInternal(), inputErr
@@ -138,7 +139,8 @@ func parseArcaneComposeMetadataFromFileInternal(ctx context.Context, composeFile
 	}
 	visited[absPath] = struct{}{}
 
-	workdir := filepath.Dir(absPath)
+	// The stack root's .env applies to the base file; an included file reads its own sibling .env.
+	workdir := StackRootForComposeFile(ctx, "", absPath)
 	var mergedEnv, siblingEnv EnvMap
 	if input, ok := ctx.Value(inputKey{}).(*ResolvedInputs); ok && input.Recorded() {
 		mergedEnv = maps.Clone(envMap)

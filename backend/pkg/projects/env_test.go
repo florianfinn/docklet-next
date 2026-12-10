@@ -142,16 +142,13 @@ func TestParseComposeEnvOptions(t *testing.T) {
 		_, err := ParseComposeEnvOptions(dir, EnvMap{"COMPOSE_FILE": "../base.yml"})
 		require.Error(t, err)
 		assert.ErrorIs(t, err, common.ErrComposeFileEnvInvalid)
-		assert.NotErrorIs(t, err, ErrComposeFileNestedBase)
 	})
 
-	t.Run("non-root first entry rejected", func(t *testing.T) {
+	t.Run("subfolder first entry accepted", func(t *testing.T) {
 		t.Parallel()
-		_, err := ParseComposeEnvOptions(dir, EnvMap{"COMPOSE_FILE": "sub/extra.yml:base.yml"})
-		require.Error(t, err)
-		assert.ErrorIs(t, err, common.ErrComposeFileEnvInvalid)
-		assert.ErrorIs(t, err, ErrComposeFileNestedBase)
-		assert.Equal(t, `the first COMPOSE_FILE entry "sub/extra.yml" must be in the project directory`, err.Error())
+		opts, err := ParseComposeEnvOptions(dir, EnvMap{"COMPOSE_FILE": "sub/extra.yml:base.yml"})
+		require.NoError(t, err)
+		assert.Equal(t, []string{filepath.Join(dir, "sub", "extra.yml"), filepath.Join(dir, "base.yml")}, opts.ConfigFiles)
 	})
 
 	t.Run("missing entry rejected", func(t *testing.T) {

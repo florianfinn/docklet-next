@@ -7,14 +7,12 @@
 package project
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/florianfinn/docklet-next/backend/internal/database"
-	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/google/uuid"
@@ -78,9 +76,10 @@ func TestNestedComposeFileRefusalForChecksAndIdentity(t *testing.T) {
 	require.NoError(t, f.db.Create(peer).Error)
 
 	lifecycleCode(t, f.service.UpdateLayoutRefusal(t.Context(), peer.ID), "update.image-binding-unsupported")
-	_, _, err := f.service.ResolveRuntimeProjectIdentity(t.Context(), peer.ID, "")
-	require.True(t, errors.Is(err, projects.ErrComposeFileNestedBase), "%v", err)
-	_, found, err := f.service.ResolveRuntimeProjectIdentity(t.Context(), f.project.ID, "")
+	_, found, err := f.service.ResolveRuntimeProjectIdentity(t.Context(), peer.ID, "")
+	require.NoError(t, err, "a subfolder base loads from the stack root (#833)")
+	require.True(t, found)
+	_, found, err = f.service.ResolveRuntimeProjectIdentity(t.Context(), f.project.ID, "")
 	require.NoError(t, err, "a peer's layout must not block the target")
 	require.True(t, found)
 }
