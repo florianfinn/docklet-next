@@ -26,6 +26,7 @@ import (
 	"github.com/moby/moby/client"
 	"go.getarcane.app/acfs"
 	acfstypes "go.getarcane.app/acfs/types"
+	"go.getarcane.app/updater/refs"
 	"os"
 	"path/filepath"
 )
@@ -578,6 +579,10 @@ func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projec
 			if observed.Model != nil {
 				if svc, ok := observed.Model.Services[sel.Service]; ok {
 					image.PolicyKey = imageref.UpdatePolicyKey(svc.Image, svc.Labels)
+					// The stack check stores the same repository and tag form.
+					if parsed, err := refs.NormalizeReference(svc.Image); err == nil {
+						image.Repository, image.Tag = parsed.RegistryHost+"/"+parsed.Repository, parsed.Tag
+					}
 				}
 			}
 			installed[sel.Service] = image

@@ -54,9 +54,10 @@ func (s *ImageUpdateService) MarkImageRefUpToDateAfterPull(ctx context.Context, 
 }
 
 // InstalledImage is the verified image a stack service runs: its local image ID
-// and, on the containerd store, its platform manifest digest. PolicyKey is the
-// deployed definition's update policy key; an acknowledgement stores it.
-type InstalledImage struct{ ImageID, Digest, PolicyKey string }
+// and, on the containerd store, its platform manifest digest. PolicyKey,
+// Repository and Tag describe the deployed definition; an acknowledgement
+// stores them, so a version update reads as the new reference.
+type InstalledImage struct{ ImageID, Digest, PolicyKey, Repository, Tag string }
 
 // MarkProjectServicesInstalled stamps the images a verified stack lifecycle
 // observed running (running), then acknowledges the checks of the installed
@@ -104,6 +105,9 @@ func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, p
 			// A version update changed the definition's tag; the row now describes it.
 			if image.PolicyKey != "" {
 				acknowledged["policy_key"] = image.PolicyKey
+			}
+			if image.Repository != "" && image.Tag != "" {
+				acknowledged["repository"], acknowledged["tag"] = image.Repository, image.Tag
 			}
 			if err := tx.Model(&ImageUpdateRecord{}).Where("id = ? AND latest_digest = ?", record.ID, key).Updates(acknowledged).Error; err != nil {
 				return err

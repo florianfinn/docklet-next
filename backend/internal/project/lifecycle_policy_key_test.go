@@ -77,6 +77,8 @@ func TestLifecycleVersionUpdateAcknowledgesNewPolicyKey(t *testing.T) {
 			require.NotEqual(t, imageref.UpdatePolicyKey(oldRef, lbl), row.PolicyKey, "the case changes the key")
 			info := BuildConfiguredUpdateInfo(f.project.ID, []compose.ServiceConfig{{Name: "app", Image: newRef, Labels: lbl}}, nil, []imageupdate.ImageUpdateRecord{row})
 			require.NotNil(t, info.ServiceUpdates["app"].UpdateInfo, "the summary reads the acknowledged row, not unknown")
+			// The web matches the row by its reference; it names the installed tag.
+			require.Equal(t, newRef, info.ServiceUpdates["app"].UpdateInfo.ImageRef)
 			require.False(t, info.HasUpdate)
 		})
 	}
