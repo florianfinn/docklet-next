@@ -63,3 +63,11 @@ it.each(["en-US", "de"] as const)("%s decodes producer failure frames and falls 
   expect(outputText({ title: "Failure", output: failureFrames.map((text) => line(text)) }, locale)).toContain(reason);
   expect(outputText({ title: "Failure", output: failureFrames.map((text) => line(text)) }, locale)).not.toContain('{"error":');
 });
+
+it.each(["en-US", "de"] as const)("%s preserves parameterised errors and decodes nested error frames only once", locale => {
+  const error = 'blocked by service example';
+  for (const code of ["runtime.stack-blocker", "activity.message"]) expect(presentOutputText(JSON.stringify({error, code}), locale)).toBe(error);
+  const inner = JSON.stringify({log: "inner"});
+  expect(presentOutputText(JSON.stringify({error: inner}), locale)).toBe(inner);
+  expect(presentOutputText(JSON.stringify({error: inner, code: "future.code"}), locale)).toBe(inner);
+});

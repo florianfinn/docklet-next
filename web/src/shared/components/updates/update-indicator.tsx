@@ -38,7 +38,10 @@ export function StackUpdateIndicator({
 }) {
   const t = useTranslations("common.updates");
   const s = withProjectPending(summarizeUpdates(services), projectPending);
-  const state = useStackUpdateLabel()(s);
+  const driftText = useTranslations("stacks.imageDrift");
+  const updateState = useStackUpdateLabel()(s);
+  const drifted = services.some(service => service.update.runningImageRefs?.length);
+  const state = !drifted ? updateState : !s.pending && ["unchecked", "current"].includes(s.visual) ? driftText("title") : `${updateState}, ${driftText("title")}`;
   return (
     <InteractiveHoverCard label={t("triggerLabel", { name, state })} side={side} contentClassName="w-96 max-w-[calc(100vw-1rem)]" content={<StackUpdatePanel services={services} actions={actions} times={times} gaps={gaps} />}>
       <StackUpdateChip services={services} projectPending={projectPending} />

@@ -100,3 +100,28 @@ it("identity change detaches a pending refresh and ignores its late result",asyn
  await act(async()=>release(stack));expect(screen.getByRole("alertdialog").textContent?.includes(stack.services[0]!.name)).toBe(false);
  fireEvent.click(screen.getByRole("button",{name:"Cancel"}));expect(screen.queryByRole("alertdialog")===null).toBe(true);
 });
+
+it.each(["cancel", "confirm"])("replaces a queued stack intent and settles displaced bulk owners exactly once (%s)", async action => {
+ const {stack,deploy}=await setup();
+ const cancelled=vi.fn(), accepted=vi.fn(), latestCancelled=vi.fn(), latestAccepted=vi.fn();
+ act(()=>{requestImageDriftConfirmation({stack,command:"start",onAccepted:accepted,onCancelled:cancelled});requestImageDriftConfirmation({stack,command:"redeploy",onAccepted:latestAccepted,onCancelled:latestCancelled});});
+ await screen.findByRole("alertdialog");
+ expect(cancelled).toHaveBeenCalledTimes(1);expect(accepted).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("button",{name:action==="cancel"?"Cancel":"Deploy with definition images"}));
+ await waitFor(()=>expect(screen.queryByRole("alertdialog")===null).toBe(true));
+ expect(latestAccepted).toHaveBeenCalledTimes(action==="confirm"?1:0);
+ expect(latestCancelled).toHaveBeenCalledTimes(action==="cancel"?1:0);
+ expect(cancelled).toHaveBeenCalledTimes(1);expect(deploy).not.toHaveBeenCalled();
+});
+
+it("merges a refusal refresh with an already queued stack and cancels its displaced owner",async()=>{
+ const {adapter,stack,publish}=await setup();
+ vi.spyOn(adapter,"getStack").mockResolvedValue(stack);
+ const cancelled=vi.fn();
+ act(()=>requestImageDriftConfirmation({stack,command:"start",onCancelled:cancelled}));
+ rememberStackRequest(stack.id,"redeploy");
+ publish([{id:"refused",status:"failed",stackId:stack.id,lifecycleCode:"compose.image-drift",runtime:{currentIntent:true}}]);
+ await waitFor(()=>expect(cancelled).toHaveBeenCalledTimes(1));
+ fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
+ await waitFor(()=>expect(screen.queryByRole("alertdialog")===null).toBe(true));
+});

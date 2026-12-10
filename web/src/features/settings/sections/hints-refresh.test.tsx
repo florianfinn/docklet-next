@@ -136,3 +136,25 @@ it.each(["version-first", "settlement-first"])("deduplicates hints and restore-p
   await settle();
   await waitFor(() => { expect(read).toHaveBeenCalledTimes(3); expect(points).toHaveBeenCalledTimes(3); });
 });
+
+it("recovers each new operation even when two same-version settlements arrive consecutively", async () => {
+  const read = vi.fn(async () => hints("1.5.0")), points = vi.fn(async () => []);
+  const {client, view} = setup(read, points);
+  const host = {identity: "registration-1", agentVersion: "1.5.0"};
+  const rendered = render(view(host));
+  await waitFor(() => expect(points).toHaveBeenCalledTimes(1));
+  const key = selfUpdateQueryKey("example-host", host);
+  const publish = async (opId: string, phase: "helper-started" | "settled") => {
+    const data = check(phase); data.operation!.opId = opId;
+    await act(async () => { client.setQueryData(key, data); });
+    rendered.rerender(view(host));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+  };
+  await publish("op-a", "helper-started");
+  await publish("op-a", "settled");
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await publish("op-b", "settled");
+  expect(read).toHaveBeenCalledTimes(3); expect(points).toHaveBeenCalledTimes(3);
+  await publish("op-b", "settled");
+  expect(read).toHaveBeenCalledTimes(3); expect(points).toHaveBeenCalledTimes(3);
+});

@@ -43,9 +43,10 @@ export function HostUpdateSettings({ hostId, name, host }: { hostId: string; nam
   // version and settlement observations share one recovery read per observed operation.
   const hints = useQuery({ queryKey: ["schedule", hostId, "hints", host?.identity ?? ""], queryFn: () => adapter.getSystemImageHints!(hostId), enabled: hintRead.available && !!adapter.getSystemImageHints });
   const selfUpdate = useQuery<SelfUpdateCheck>({ queryKey: selfUpdateQueryKey(hostId, host), enabled: false });
+  const opId = selfUpdate.data?.operation?.opId;
   const phase = selfUpdate.data?.operation?.phase, refetchHints = hints.refetch;
   const scope = JSON.stringify([hostId, host?.identity ?? ""]), version = host?.agentVersion ?? "";
-  const recovery = useRef({ scope, version, phase, versionRead: false, settledRead: false });
+  const recovery = useRef({ scope, version, phase, opId, versionRead: false, settledRead: false });
   const [deleting, setDeleting] = useState<{ hostId: string; point: UpdatePoint }>();
   const orphanDelete = useCapability("deleteHostRestorePoint", { kind: "host", id: hostId });
   const orphanRead = useCapability("listHostRestorePoints", { kind: "host", id: hostId });
@@ -55,26 +56,29 @@ export function HostUpdateSettings({ hostId, name, host }: { hostId: string; nam
   useEffect(() => {
     const previous = recovery.current;
     if (previous.scope !== scope) {
-      recovery.current = { scope, version, phase, versionRead: false, settledRead: false };
+      recovery.current = { scope, version, phase, opId, versionRead: false, settledRead: false };
       return;
     }
+    const newOperation = !!opId && previous.opId !== opId;
+    if (newOperation) { previous.versionRead = false; previous.settledRead = false; }
     if (phase && phase !== "settled" && previous.phase === "settled") {
       previous.versionRead = false;
       previous.settledRead = false;
     }
     const versionChanged = previous.version !== version;
-    const settled = previous.phase && previous.phase !== "settled" && phase === "settled";
+    const settled = phase === "settled" && (newOperation || (previous.phase && previous.phase !== "settled"));
     // Either observation can arrive first. A same-version settlement still retries restart failures.
     const refresh = (versionChanged && !previous.settledRead) || (settled && !previous.versionRead);
     if (versionChanged) { previous.versionRead = true; previous.settledRead = false; }
     if (settled) previous.settledRead = !previous.versionRead;
     previous.version = version;
     previous.phase = phase;
+    previous.opId = opId;
     if (refresh) {
       if (hintRead.available && adapter.getSystemImageHints) void refetchHints();
       if (orphanRead.available && adapter.listHostRestorePoints) void refetchOrphans();
     }
-  }, [scope, version, phase, refetchHints, refetchOrphans, hintRead.available, orphanRead.available, adapter]);
+  }, [scope, version, phase, opId, refetchHints, refetchOrphans, hintRead.available, orphanRead.available, adapter]);
   const refreshPoints = async () => { const result = await orphans.refetch(); if (result.isError) throw result.error; return result.data!; };
   // The hub's own Docker runs no agent: its agent hint compares the hub image and can never be checked.
   const hintRows = hints.data?.images.filter((h) => hostId !== "0" || h.kind !== "agent") ?? [];
