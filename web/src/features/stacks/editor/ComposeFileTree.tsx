@@ -27,10 +27,12 @@ interface ComposeFileTreeProps {
   envDirty: boolean;
   model: ComposeModel | null;
   onOpen: (file: WorkspaceFile) => void;
+  /** Root-relative Compose base path; defaults to compose.yaml. */
+  composeFile?: string;
 }
 
 /** Compose adapter for the shared file tree: project files plus mounts linked to their file workspace. */
-export function ComposeFileTree({ projectName, projectDir, stackId, active, composeDirty, envDirty, model, onOpen, extraFiles = [], activeExtra, onOpenExtra }: ComposeFileTreeProps) {
+export function ComposeFileTree({ projectName, projectDir, stackId, active, composeDirty, envDirty, model, onOpen, extraFiles = [], activeExtra, onOpenExtra, composeFile = "compose.yaml" }: ComposeFileTreeProps) {
   const t = useTranslations("editor.files");
   const volumes = useVolumes();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(PROJECT_OPEN);
@@ -56,7 +58,7 @@ export function ComposeFileTree({ projectName, projectDir, stackId, active, comp
     name: projectName || t("project"),
     kind: "dir",
     children: [
-      { id: "compose", name: "compose.yaml", kind: "file", icon: <FileCode2 className="nudge size-4 shrink-0" aria-hidden />, dirty: composeDirty },
+      { id: "compose", name: composeFile, kind: "file", icon: <FileCode2 className="nudge size-4 shrink-0" aria-hidden />, dirty: composeDirty },
       { id: "env", name: ".env", kind: "file", icon: <KeyRound className="nudge size-4 shrink-0" aria-hidden />, dirty: envDirty },
       ...extraFiles,
     ],

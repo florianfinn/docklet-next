@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/florianfinn/docklet-next/types/project"
 )
 
 // nestedStack builds <projects>/example with a root .env selecting repo/docker-compose.yml.
@@ -187,4 +189,33 @@ func TestRecordedMetadataFollowsSubfolderInclude(t *testing.T) {
 	meta, err := ParseArcaneComposeMetadata(WithResolvedInputs(ctx, input), file, projectsDir, false)
 	require.NoError(t, err)
 	require.Contains(t, meta.ComposeFiles, filepath.Join(dir, "sub", "inc.yaml"))
+}
+
+// Workspace operations never overwrite, rename, move or delete a subfolder
+// Compose base, also not through its directory; other files there stay editable.
+func TestWorkspaceProtectsSubfolderComposeBase(t *testing.T) {
+	_, root, _ := nestedStack(t, nestedCompose)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "repo", "README.md"), []byte("x\n"), 0o600))
+	opts := ProjectWorkspaceApplyOptions{ComposeFileName: "repo/docker-compose.yml"}
+	for _, change := range []project.WorkspaceFileChange{
+		{Operation: project.FileOpUpdateFile, RelativePath: "repo/docker-compose.yml", UploadIndex: new(0)},
+		{Operation: project.FileOpRename, RelativePath: "repo/docker-compose.yml", NewName: "old.yml"},
+		{Operation: project.FileOpRename, RelativePath: "repo", NewName: "checkout"},
+		{Operation: project.FileOpMove, RelativePath: "repo", NewParentPath: "archive"},
+		{Operation: project.FileOpDelete, RelativePath: "repo", Recursive: true},
+	} {
+		var uploads map[int][]byte
+		if change.UploadIndex != nil {
+			uploads = map[int][]byte{0: []byte("services: {}\n")}
+		}
+		err := ApplyProjectWorkspaceChanges(t.Context(), root, []project.WorkspaceFileChange{change}, uploads, opts)
+		require.ErrorIs(t, err, ErrProjectWorkspaceProtectedPath, "%s %s", change.Operation, change.RelativePath)
+	}
+	require.FileExists(t, filepath.Join(root, "repo", "docker-compose.yml"))
+	require.NoError(t, ApplyProjectWorkspaceChanges(t.Context(), root, []project.WorkspaceFileChange{{Operation: project.FileOpDelete, RelativePath: "repo/README.md"}}, nil, opts))
+	entries, _, _, err := ReadProjectWorkspace(t.Context(), root, 5, "", opts.ComposeFileName, 0, 0)
+	require.NoError(t, err)
+	for _, entry := range entries {
+		require.NotEqual(t, "repo/docker-compose.yml", entry.RelativePath, "protected config stays out of the workspace")
+	}
 }

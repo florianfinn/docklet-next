@@ -204,6 +204,8 @@ export interface Stack {
   hasBuildDirective?: boolean;
   /** Build service names from the stack detail read; absent on list rows. */
   buildServices?: string[];
+  /** Root-relative Compose base path when the stack root selects it in a subfolder (#833). */
+  composeFile?: string;
   /** A running Compose project Docklet does not track, read only under Stacks → Updates; never selectable or editable. */
   runtimeOnly?: true;
   /** Runtime-only rows: the hub's count of images with updates for the whole project. */

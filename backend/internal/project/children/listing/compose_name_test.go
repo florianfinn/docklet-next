@@ -79,3 +79,16 @@ func TestComposeNameListingDiscoveryDoesNotHideReplacedDefault(t *testing.T) {
 	require.Equal(t, "compose:alpha", rows[0].ID)
 	require.Equal(t, "orphan", rows[0].RuntimeServices[0].ContainerID)
 }
+
+// Containers started from a stack root whose COMPOSE_FILE base sits in repo/
+// record working_dir = root/repo and still belong to the stack (#833).
+func TestProjectContainersSubfolderWorkingDirectory(t *testing.T) {
+	row := project.Record{ID: "owner", Name: "example", Path: "/srv/projects/example"}
+	groups := map[string][]container.Summary{
+		"edge": {{ID: "nested", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example/repo"}}, {ID: "root", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example"}}},
+	}
+	got := ProjectContainers(row, groups)
+	require.Len(t, got, 2)
+	groups["sibling"] = []container.Summary{{ID: "outside", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example-other"}}}
+	require.Len(t, ProjectContainers(row, groups), 2, "a sibling prefix is not a subfolder")
+}

@@ -2,7 +2,7 @@
 // Revision: 579ca3a12d93da7c7a6e68686d20425a642423fc
 // Retrieved: 2026-10-17
 // License: Apache-2.0
-// Deviations: Original multi-host inventory reader using existing agent forwarding. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. C1 #383: target container reads with exact ownership fallback. C2 #271: recover transient stale-success host batches without discarding snapshot rows. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M35 #556: results name the hosts that answered. M52 #724: runtime-only stacks read for Stacks → Updates.
+// Deviations: Original multi-host inventory reader using existing agent forwarding. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. C1 #383: target container reads with exact ownership fallback. C2 #271: recover transient stale-success host batches without discarding snapshot rows. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M35 #556: results name the hosts that answered. M52 #724: runtime-only stacks read for Stacks → Updates. #833: subfolder Compose base.
 
 import { mergeInventoryObservations } from "./inventory-observations";
 import { inventoryRecovery } from "../inventory-recovery";
@@ -147,7 +147,8 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
         // Plain detail omits stored checks; the already-read list owns service/update projections.
         // Build service names come only with the compose read; plain details omit them (#817).
         const buildServices = Array.isArray(loaded?.buildServices) ? loaded.buildServices.filter((name): name is string => typeof name === "string").slice(0, 64) : [];
-        return { ...mapStack(data, hostId, batch.containers, detail.observation), ...(buildServices.length ? { buildServices } : {}), services: listed.services, compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
+        const composeFile = typeof loaded?.composeFileName === "string" && loaded.composeFileName.includes("/") ? loaded.composeFileName : undefined;
+        return { ...mapStack(data, hostId, batch.containers, detail.observation), ...(buildServices.length ? { buildServices } : {}), ...(composeFile ? { composeFile } : {}), services: listed.services, compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
       } catch { return fail("get-project.unreadable"); }
     },
   };

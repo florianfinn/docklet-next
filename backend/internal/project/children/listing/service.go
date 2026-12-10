@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories.
+// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories. #833: working directories below the stack root match.
 
 // Package listing projects stored projects and live Compose containers into
 // paginated list rows, status counts and untracked-project update rows.
@@ -143,7 +143,7 @@ func ProjectContainers(p project.Record, containersByProject map[string][]contai
 		}
 		for _, c := range containers {
 			workingDir := c.Labels[api.WorkingDirLabel]
-			if workingDir != "" && filepath.Clean(workingDir) == projectPath {
+			if workingDir != "" && withinStack(projectPath, filepath.Clean(workingDir)) {
 				if matched != nil && matchedProjectName != projectName {
 					return nil
 				}
@@ -153,6 +153,13 @@ func ProjectContainers(p project.Record, containersByProject map[string][]contai
 		}
 	}
 	return matched
+}
+
+// withinStack accepts the stack root or a subfolder: a COMPOSE_FILE base in a
+// subfolder makes that subfolder the containers' working directory (#833).
+func withinStack(root, workingDir string) bool {
+	rel, err := filepath.Rel(root, workingDir)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // RuntimeServiceFromContainer derives service state from a labeled container.

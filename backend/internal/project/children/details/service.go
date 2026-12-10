@@ -227,7 +227,8 @@ func serviceContainerRetained(summaries []container.Summary, service string, com
 		if name == composeProject.Name || (storedName != "" && name == storedName) {
 			return true
 		}
-		if dir := c.Labels[composeWorkingDirLabel]; workingDir != "" && dir != "" && filepath.Clean(dir) == workingDir {
+		// The stack root also counts: containers created before its base moved to a subfolder keep it.
+		if dir := c.Labels[composeWorkingDirLabel]; workingDir != "" && dir != "" && (filepath.Clean(dir) == workingDir || filepath.Clean(dir) == filepath.Clean(projects.ModelStackRoot(composeProject))) {
 			return true
 		}
 	}

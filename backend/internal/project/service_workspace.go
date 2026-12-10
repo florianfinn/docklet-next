@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: SQLite service transaction policy; split the adopted service to keep files below 1,000 lines; local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; SQLite-only local persistence; Shared complete tools image reference for migration. Status counts skip Docklet's own projects. M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs.
+// Deviations: SQLite service transaction policy; split the adopted service to keep files below 1,000 lines; local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; SQLite-only local persistence; Shared complete tools image reference for migration. Status counts skip Docklet's own projects. M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs. #833: subfolder Compose base.
 
 package project
 
@@ -571,9 +571,18 @@ func (s *ProjectService) UpdateProjectWorkspace(
 
 func (s *ProjectService) workspaceComposeFileName(ctx context.Context, proj *Project) string {
 	if composeFile, err := s.ResolveProjectComposeFile(ctx, proj); err == nil {
-		return filepath.Base(composeFile)
+		return stackRelativeComposeFile(proj.Path, composeFile)
 	}
 	return projects.DefaultComposeFileName
+}
+
+// stackRelativeComposeFile is the base file's slash path below the stack root,
+// or its bare name when it lies elsewhere.
+func stackRelativeComposeFile(root, composeFile string) string {
+	if rel, err := filepath.Rel(root, composeFile); err == nil && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.Base(composeFile)
 }
 
 func (s *ProjectService) projectServices(ctx context.Context, projectID string) ([]projecttypes.RuntimeService, error) {
