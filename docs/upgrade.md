@@ -441,12 +441,15 @@ so a remote host gets it only with its 1.16.0 agent:
 - Image drift: a service whose `image:` uses a variable and whose containers
   run a reference that neither the definition resolves to nor Docklet last
   deployed is shown as drifted. Every Compose up except restore that would
-  recreate it refuses with `compose.image-drift`. Deploy, Redeploy and Start
-  started in the web then offer "Deploy with definition images", unless a
-  drifted service runs more than four references; then, and for a refusal of
-  a run the web did not start, only the remedy is shown. Manual
-  and scheduled image updates and the source-edit update take no consent:
-  resolve the drift (a `.env` beside the Compose file, or Shut down and deploy
+  recreate it refuses with `compose.image-drift` unless the request carries
+  consent matching the running references shown. When the web knows the
+  refused request, as for Deploy, Redeploy and Start, it offers "Deploy with
+  definition images" and retries with that consent, unless a drifted service
+  runs more than four references; otherwise, for example after **Save &
+  redeploy** in the editor or for a run the web did not start, it shows only
+  the remedy. Manual and scheduled image updates and the source-edit update
+  take no consent: when they would recreate a drifted service, resolve the
+  drift (a `.env` beside the Compose file, or Shut down and deploy
   again) before retrying them. Once the host that runs a stack is on 1.16.0,
   that stack can show drift right away. A host on an older agent shows no
   drift and does not guard its deploys.
