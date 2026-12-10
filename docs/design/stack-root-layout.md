@@ -52,8 +52,10 @@ Included files keep their own sibling `.env` semantics.
 
 Discovery treats a root whose selection resolves as a stack and does not descend further, so the
 subfolder is never registered separately. A registration of the covered subfolder that already exists
-leaves the inventory through discovery cleanup: only the record is removed; nothing is stopped and no file
-changes. Its restore points go with the record; the root starts a fresh one.
+leaves the inventory through discovery cleanup once the root was registered in the same pass, subject to
+the cleanup's mass-removal guard: only the record is removed; nothing is stopped and no file changes. Its
+restore points are not transferred; they remain as orphaned points an administrator can list and delete,
+and the root starts a fresh history.
 
 Containers match by their Compose project label (a top-level `name:` gives the same name to Docklet and
 to `docker compose`). The inventory's directory fallback stays an exact match on the stack root, so an

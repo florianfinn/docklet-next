@@ -503,16 +503,21 @@ it only with its 1.17.0 agent:
   from the Compose file's directory, and supports update checks, service
   updates and restore points for that file. A selection outside the stack root
   stays refused, and the stack view now says why. An agent before 1.17.0
-  keeps refusing image updates and restores of such a stack and asks for an
-  agent update.
+  keeps refusing such a stack: deploys and redeploys fail with
+  `runtime.target-unavailable`, and image updates and restores answer
+  `update.image-binding-unsupported` with the advice to update the agent.
 - Discovery registers such a root as one stack. If Docklet had registered the
-  subfolder itself (for example `<root>/repo`), the next sync on the host that
-  runs the stack removes that record together with its restore points and
-  lists the root as a new stack with fresh history. Nothing is stopped and no
-  file changes.
+  subfolder itself (for example `<root>/repo`), a sync on the host that runs
+  the stack that registers the root also removes that subfolder record, unless
+  the cleanup safety guard holds back the whole pass (more than one removal
+  and more than half of the candidates). Only the record goes: nothing is
+  stopped and no file changes. The root starts with fresh history. Restore
+  points of the removed record are not transferred to the root; they remain
+  as orphaned points that an administrator can list and delete.
 - Containers started by `docker compose` from the root are attributed by their
   Compose project name. When the Compose file sets no top-level `name:` and
-  Docklet's stored name differs, their attribution does not change.
+  Docklet's stored name differs, those containers remain unattributed to the
+  stack.
 
 The editor names the selected file, saves it in its subfolder, and the file
 browser refuses to rename, move or delete that file or a folder containing it.

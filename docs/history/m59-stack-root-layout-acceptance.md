@@ -45,7 +45,8 @@ Roles:
 
 Decisions:
 - Maintainer (2026-12-10): K-1 a covered subfolder registration leaves the inventory automatically
-  (record only; its restore points go with it); K-2 matrix with no exclusions; K-3 approvals; K-4
+  (record only; its restore points are not transferred to the root and remain as orphaned points, as
+  the 1.17.0 train review found); K-2 matrix with no exclusions; K-3 approvals; K-4
   release train 1.17.0 after acceptance, deployment only with separate approval.
 - Main thread: D-1 project-name precedence unchanged; D-2 bind-path protection also covers the root of a
   nested Docklet installation; D-3 the redeploy without a drift dialog is #834; D-4 no wire field,
