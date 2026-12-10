@@ -44,8 +44,12 @@ func normalizedDriftReference(value string) string {
 // live observations propagate to guards; inventory callers omit the projection.
 func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *compose.Project) (result map[string]serviceImageDrift, observationErr error) {
 	defer func() {
-		if observationErr != nil {
-			slog.ErrorContext(ctx, "image drift observation failed", "projectId", p.ID, "error", observationErr)
+		if observationErr != nil && !errors.Is(observationErr, context.Canceled) && !errors.Is(observationErr, context.DeadlineExceeded) {
+			level := slog.LevelWarn
+			if ctx.Value(driftInventoryKey{}) != nil {
+				level = slog.LevelDebug
+			}
+			slog.Log(ctx, level, "image drift observation failed", "projectId", p.ID, "error", observationErr)
 			observationErr = imageDTO.Failure("compose.env-attribution-unavailable", 503)
 		}
 	}()
@@ -105,11 +109,11 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 	if err != nil {
 		return nil, err
 	}
-	listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project")})
+	items, err := s.driftContainers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	members, err := s.projectContainers(ctx, *p, listed.Items)
+	members, err := s.projectContainers(ctx, *p, items)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +167,7 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 }
 
 func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id string, services []string, accepted []dto.ImageDriftAcceptance) error {
+	// Project and Compose errors keep their own classified meaning.
 	p, err := s.getMutableProject(ctx, id)
 	if err != nil {
 		return err
@@ -187,13 +192,17 @@ func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id strin
 	}
 	drift, err := s.imageDrift(ctx, p, model)
 	if err != nil {
-		return err
+		return driftGuardFailure(err, "update.invalid-target", 400)
 	}
 	if len(services) > 0 {
-		if services, err = s.imageDriftScope(ctx, model, services); err != nil {
+		if services, err = s.imageDriftAcceptedScope(ctx, model, services); err != nil {
 			return err
 		}
 	}
+	return requireDriftRows(drift, services, accepted)
+}
+
+func requireDriftRows(drift map[string]serviceImageDrift, services []string, accepted []dto.ImageDriftAcceptance) error {
 	for name, row := range drift {
 		if len(services) > 0 && !slices.Contains(services, name) {
 			continue
@@ -252,6 +261,7 @@ func (s *ProjectService) imageDriftScope(ctx context.Context, model *compose.Pro
 }
 
 func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model *compose.Project, summary **dto.UpdateInfo) {
+	ctx = context.WithValue(ctx, driftInventoryKey{}, true)
 	drift, err := s.imageDrift(ctx, p, model)
 	if err != nil || len(drift) == 0 || *summary == nil {
 		return
@@ -302,4 +312,20 @@ func projectImageRefs(services []compose.ServiceConfig) []string {
 	}
 	slices.Sort(values)
 	return slices.Compact(values)
+}
+
+// Cancellation remains distinguishable from a typed admission refusal.
+func driftGuardFailure(err error, code string, status int) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return imageDTO.Neutral(err, code, status)
+}
+
+func (s *ProjectService) imageDriftAcceptedScope(ctx context.Context, model *compose.Project, services []string) ([]string, error) {
+	scope, err := s.imageDriftScope(ctx, model, services)
+	if err != nil {
+		return nil, driftGuardFailure(err, "update.invalid-target", 400)
+	}
+	return scope, nil
 }

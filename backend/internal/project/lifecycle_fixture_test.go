@@ -33,6 +33,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	registryService "github.com/florianfinn/docklet-next/backend/internal/registry"
+	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/stability/stabilitytest"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/runs"
@@ -90,6 +91,16 @@ type lifecycleFixture struct {
 	containerd                bool
 	// listFails answers the container list with a daemon error.
 	listFails bool
+	// distribution answers the daemon's registry digest lookup when set.
+	distribution func(ref string) (string, bool)
+	// repoDigests are the registry digests an image ID was pulled under.
+	repoDigests map[string][]string
+	// Shared services, for tests that wire further real consumers.
+	settings   *settings.SettingsService
+	daemon     *docker.DockerClientService
+	events     *event.EventService
+	images     *image.ImageService
+	registries *registryService.ContainerRegistryService
 }
 
 func newLifecycleFixture(t *testing.T) *lifecycleFixture {
@@ -123,6 +134,7 @@ func newLifecycleFixture(t *testing.T) *lifecycleFixture {
 	images.SetImageAdmission(gate, nil)
 	cfg := config.Load()
 	f.service = NewProjectService(db, settingsService, events, images, daemon, nil, registries, cfg, nil, nil)
+	f.settings, f.daemon, f.events, f.images, f.registries = settingsService, daemon, events, images, registries
 	f.service.UseObservationClock(stabilitytest.NewClock())
 	path := filepath.Join(f.root, "example-stack")
 	require.NoError(t, os.Mkdir(path, 0700))
@@ -192,6 +204,18 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, "OK")
 	case path == "/info":
 		_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"x86_64"}`))
+	case strings.HasPrefix(path, "/distribution/") && f.distribution != nil:
+		ref, _ := url.PathUnescape(strings.TrimSuffix(strings.TrimPrefix(path, "/distribution/"), "/json"))
+		// The lookup may block (a held registry answer); it never holds the daemon state.
+		lookup := f.distribution
+		f.mu.Unlock()
+		digest, ok := lookup(ref)
+		f.mu.Lock()
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"Descriptor": map[string]any{"digest": digest}, "Platforms": []map[string]any{{"os": "linux", "architecture": "amd64"}}})
 	case path == "/containers/json":
 		if f.onList != nil {
 			hook := f.onList
@@ -260,7 +284,7 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		platform := f.manifestDescriptor(id)["platform"].(map[string]any)
-		row := map[string]any{"Id": id, "Os": "linux", "Architecture": platform["architecture"], "RepoTags": tags, "RepoDigests": []string{}}
+		row := map[string]any{"Id": id, "Os": "linux", "Architecture": platform["architecture"], "RepoTags": tags, "RepoDigests": append([]string{}, f.repoDigests[id]...)}
 		if variant, ok := platform["variant"]; ok {
 			row["Variant"] = variant
 		}

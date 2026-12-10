@@ -226,7 +226,12 @@ func TestRedeployPointPrecedesTagMovingPull(t *testing.T) {
 		}
 		observations = append(observations, observed)
 	}
-	out := runDeployPoint(t, f, activity.RuntimeRedeployProject)
+	f.normalDeploy = true
+	command := deployPointCommand(f, activity.RuntimeRedeployProject)
+	command.Options.Deploy = nil
+	admitted, err := f.runtime.Admit(t.Context(), command)
+	require.NoError(t, err)
+	out := f.wait(admitted)
 	require.Equal(t, activityDTO.StatusSuccess, out.Status)
 	f.mu.Lock()
 	observed := append([]observation(nil), observations...)
@@ -445,7 +450,7 @@ func TestRedeployNeverKeepsReporterColumnsConstant(t *testing.T) {
 	reporter.Flush(true)
 	mu.Lock()
 	defer mu.Unlock()
-	require.GreaterOrEqual(t, len(snapshots), 2, "observe the preliminary pull and deploy plans")
+	require.NotEmpty(t, snapshots, "observe the deploy plan")
 	for _, metadata := range snapshots {
 		require.NotContains(t, metadata, "builds")
 		for _, row := range metadata["services"].([]map[string]any) {

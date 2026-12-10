@@ -135,6 +135,7 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 		updaterDTO.RecordLifecycleResult(parent, result)
 	})
 	defer func() {
+		// A compose refusal after point creation must be recorded by the producer with its code.
 		if recorded {
 			return
 		}

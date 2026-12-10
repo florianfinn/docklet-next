@@ -212,7 +212,7 @@ func TestRuntimeDeployProgressFailureSemantics(t *testing.T) {
 		status activityDTO.Status
 	}{
 		{"fatal-pull", activity.RuntimeDeployProject, "always", []string{"pull"}, activityDTO.StatusFailed},
-		{"nonfatal-preliminary-pull", activity.RuntimeRedeployProject, "never", []string{"pull", "deploy"}, activityDTO.StatusSuccess},
+		{"nonfatal-preliminary-pull", activity.RuntimeRedeployProject, "missing", []string{"pull", "deploy"}, activityDTO.StatusSuccess},
 		{"fatal-prepare", activity.RuntimeDeployProject, "never", []string{"deploy"}, activityDTO.StatusFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

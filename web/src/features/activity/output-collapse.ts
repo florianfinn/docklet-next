@@ -1,4 +1,5 @@
-import { renderMessage } from "@/data/message-code";
+import { createTranslator } from "use-intl";
+import { catalogs } from "@/app/i18n/catalog";
 import { wireKey } from "@/data/wire-catalogue";
 import { MESSAGE_CODE_KEYS } from "@/data/wire-catalogue-messages";
 import { IMAGE_ERROR_KEYS } from "@/data/wire-catalogue-errors";
@@ -28,7 +29,12 @@ export function presentOutputText(text: string, locale: AppLocale = activeLocale
       const { error, code } = frame as { error?: unknown; code?: unknown };
       if (typeof error === "string" && keys.every((key) => key === "error" || key === "code") && (code === undefined || typeof code === "string")) {
         const key = typeof code === "string" ? wireKey(IMAGE_ERROR_KEYS, code) ?? wireKey(MESSAGE_CODE_KEYS, code) : undefined;
-        return key ? renderMessage({ code: key, params: {}, sourceText: error }, locale) : error;
+        if (!key) return error;
+        // Stored frames have no parameter envelope. Incomplete translations keep the producer's error.
+        try {
+          const translate = createTranslator({ locale, messages: catalogs[locale], onError: cause => { throw cause; } });
+          return translate(key as never);
+        } catch { return error; }
       }
       if (keys.length === 1 && keys[0] === "log" && typeof log === "string") return log.replace(/\r?\n$/, "");
     }

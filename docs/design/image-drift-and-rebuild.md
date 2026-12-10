@@ -123,7 +123,10 @@ This removes the Compose default-name question (DR-1).
     service depending on a member with `restart: true`, and namespace
     dependents, to a fixpoint; a selection still enables its profiles. An
     empty selection, a whole-stack update and every deploy count the whole
-    stack, because they deploy the full model.
+    stack, because they deploy the full model. Lifecycle updates keep this
+    rule although they prune unselected services: their baseline gate compares
+    every service's running image, so any drift refuses them anyway, and the
+    drift refusal names the reason more precisely (#825 item 1).
   - Behaviour for deploy-type requests: admission answers 202. The runtime
     receipt settles failed with the code before any lease, lifecycle run row,
     point, pin or container change.
