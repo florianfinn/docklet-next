@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/florianfinn/docklet-next/backend/internal/common"
+	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,4 +82,17 @@ func TestImageDriftGuardKeepsPrerequisiteErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A lifecycle update of a service whose ordinary dependency drifted is refused
+// with the drift code before the baseline gate, which would refuse it anyway
+// with a less specific code (#825 item 1, decision K-8).
+func TestLifecycleUpdateRefusesDriftedDependency(t *testing.T) {
+	f := driftFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource+"  sibling:\n    image: registry.example.com/side:1\n    depends_on: [app]\n"), 0600))
+	_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	_, err = f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision, Services: []string{"sibling"}})
+	lifecycleCode(t, err, "compose.image-drift")
+	require.Zero(t, f.deploys)
 }

@@ -103,7 +103,7 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			return nil, lifecycleFailure("update.config-drift")
 		}
 	}
-	p, current, err := s.lifecycleCurrent(ctx, id, registration)
+	_, current, err := s.lifecycleCurrent(ctx, id, registration)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	// A whole-stack update deploys the full model with forced recreation, so every drifted
 	// service counts (empty selection).
 	if request.PointID == "" {
-		if err := s.requireLifecycleImageDrift(ctx, p, current, services); err != nil {
+		if err := s.requireImageDriftAccepted(ctx, id, services, nil); err != nil {
 			return nil, err
 		}
 	}

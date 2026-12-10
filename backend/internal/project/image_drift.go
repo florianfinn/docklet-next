@@ -322,22 +322,6 @@ func driftGuardFailure(err error, code string, status int) error {
 	return imageDTO.Neutral(err, code, status)
 }
 
-func (s *ProjectService) requireLifecycleImageDrift(ctx context.Context, p *Project, snap *life.Snapshot, services []string) error {
-	scope, err := lifecycleWithRestartDependents(snap, services, false)
-	if err != nil {
-		return driftGuardFailure(err, "update.invalid-target", 400)
-	}
-	// Restart dependents keep their images; only coupling matters for them.
-	if err := lifecycleServiceCoupling(snap, scope); err != nil {
-		return err
-	}
-	drift, err := s.imageDrift(ctx, p, snap.Model)
-	if err != nil {
-		return err
-	}
-	return requireDriftRows(drift, scope, nil)
-}
-
 func (s *ProjectService) imageDriftAcceptedScope(ctx context.Context, model *compose.Project, services []string) ([]string, error) {
 	scope, err := s.imageDriftScope(ctx, model, services)
 	if err != nil {
