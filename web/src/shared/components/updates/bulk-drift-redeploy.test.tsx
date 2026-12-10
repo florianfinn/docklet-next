@@ -104,3 +104,21 @@ it("an identity change during the last pending admission publishes no result for
   settle("late-run");
   expect(await done).toBeUndefined();
 });
+
+it.each(["cancel", "confirm"])("replacing a real bulk request settles both owners exactly once (%s)", async action => {
+  setAppLocale("en-US");
+  const adapter = createDemoAdapter();
+  const stack = drifted(await adapter.getStack("media"), "shared", "example.com/app:2");
+  vi.spyOn(adapter, "getCapability").mockImplementation(async (operationId, resourceRef) => ({operationId, resourceRef: resourceRef!, available: true}));
+  const deploy = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("sent");
+  renderWithApp(<ImageDriftController/>, adapter);
+  const items = [{id: stack.id, name: stack.name, host: "Example", kind: "stack" as const}];
+  const first = confirmDriftedBulk(adapter, "start", [stack], items);
+  const second = confirmDriftedBulk(adapter, "redeploy", [stack], items);
+  expect((await first)?.map(row => [row.id, row.outcome])).toEqual([[stack.id, "skipped"]]);
+  await screen.findByRole("alertdialog");
+  fireEvent.click(screen.getByRole("button", {name: action === "cancel" ? "Cancel" : "Deploy with definition images"}));
+  expect((await second)?.map(row => [row.id, row.outcome])).toEqual([[stack.id, action === "confirm" ? "started" : "skipped"]]);
+  await waitFor(() => expect(screen.queryByRole("alertdialog") === null).toBe(true));
+  expect(deploy).toHaveBeenCalledTimes(action === "confirm" ? 1 : 0);
+});

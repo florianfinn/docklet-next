@@ -5,7 +5,7 @@
 // Deviations: Original reference-bound drift warning and confirmation.
 
 import { TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
 import type { Stack } from "@/domain/model";
@@ -25,17 +25,30 @@ export function ImageDriftNotice({ stack }: { stack: Stack }) {
 export function ImageDriftController() {
  const adapter=useAdapter(), client=useQueryClient(), t=useTranslations("stacks.imageDrift"), common=useTranslations("common.actions");
  const [requests,setRequests]=useState<ImageDriftRequest[]>([]);
+ const queueRef=useRef<ImageDriftRequest[]>([]);
  const request=requests[0];
  // The request the user confirmed; closing any other request reports its cancellation to the owner (bulk result).
  const confirmed=useRef<ImageDriftRequest|undefined>(undefined);
- const advance=()=>{ if(request && confirmed.current!==request) request.onCancelled?.(); confirmed.current=undefined; setRequests(queue=>queue.slice(1)); };
+ const advance=()=>{ if(request && confirmed.current!==request) request.onCancelled?.(); confirmed.current=undefined; queueRef.current=queueRef.current.filter(row=>row!==request); setRequests(queueRef.current); };
+ // Latest intent owns one dialog per stack; displaced owners receive exactly one cancellation.
+ const enqueue=useCallback((next:ImageDriftRequest)=>{
+  const queue=queueRef.current, index=queue.findIndex(row=>row.stack.id===next.stack.id);
+  if(index<0) queueRef.current=[...queue,next];
+  else {
+   const previous=queue[index]!;
+   if(previous===confirmed.current) { next.onCancelled?.(); return; }
+   previous.onCancelled?.();
+   queueRef.current=queue.map((row,i)=>i===index?next:row);
+  }
+  setRequests(queueRef.current);
+ },[]);
  const seen=useRef(new Map<string,string>());
  useEffect(()=> {
-  const receive=(event:Event)=>setRequests(queue=>[...queue,(event as CustomEvent<ImageDriftRequest>).detail]);
+  const receive=(event:Event)=>enqueue((event as CustomEvent<ImageDriftRequest>).detail);
   window.addEventListener("docklet:image-drift",receive);
   let current=true, epoch=0;
   let refresh=Promise.resolve();
-  const offIdentity=identityLifetime(adapter).listen(()=>{ epoch++; refresh=Promise.resolve(); setRequests([]); seen.current.clear(); imageDriftIntents.clear(); clearSentStackRequests(); });
+  const offIdentity=identityLifetime(adapter).listen(()=>{ epoch++; refresh=Promise.resolve(); queueRef.current=[]; setRequests([]); seen.current.clear(); imageDriftIntents.clear(); clearSentStackRequests(); });
   const timer=window.setInterval(()=>pruneImageDriftIntents(seen.current),30_000);
   const off=client.getQueryCache().subscribe(event=> {
    if (event.query.queryKey[0]!=="actions") return;
@@ -52,17 +65,17 @@ export function ImageDriftController() {
     const intent=imageDriftIntents.get(run.id); imageDriftIntents.delete(run.id);
     const observed=epoch;
     const stackId=run.stackId;
-    refresh=refresh.then(()=>adapter.getStack(stackId)).then(stack=>{if(!current || observed!==epoch)return;client.setQueryData(queryKeys.stack(stack.id),stack);if(!driftServices(stack).length)return;setRequests(queue=>[...queue,intent?{...intent,stack}:sent?{stack,...sent}:{stack,command:"redeploy",remedyOnly:true}]);}).catch(()=>undefined);
+    refresh=refresh.then(()=>adapter.getStack(stackId)).then(stack=>{if(!current || observed!==epoch)return;client.setQueryData(queryKeys.stack(stack.id),stack);if(!driftServices(stack).length)return;enqueue(intent?{...intent,stack}:sent?{stack,...sent}:{stack,command:"redeploy",remedyOnly:true});}).catch(()=>undefined);
    }
   });
   return ()=>{current=false;window.clearInterval(timer);off();offIdentity();window.removeEventListener("docklet:image-drift",receive);};
- },[adapter,client]);
+ },[adapter,client,enqueue]);
  if (!request) return null;
  const services=driftServices(request.stack);
  const rows=<ul className="space-y-3">{services.map(service=><li key={service.name}><strong>{service.name}</strong><p className="break-all">{t("running")}: {service.update.runningImageRefs!.join(", ")}{service.update.runningImageRefsTruncated && " …"}</p><p className="break-all">{t("definition")}: {service.update.definitionImage}</p></li>)}</ul>;
  // A refusal whose request this browser did not send cannot be confirmed safely: remedy only.
  if(request.remedyOnly || services.some(service=>service.update.runningImageRefsTruncated)) return <AlertDialog open onOpenChange={open=>{if(!open)advance();}}><AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"><AlertDialogHeader><AlertDialogTitle>{t("title")}</AlertDialogTitle><AlertDialogDescription asChild><div>{!request.remedyOnly && <p>{t("truncated")}</p>}<p>{t("remedy")}</p></div></AlertDialogDescription></AlertDialogHeader>{rows}<AlertDialogFooter><AlertDialogCancel>{common("cancel")}</AlertDialogCancel></AlertDialogFooter></AlertDialogContent></AlertDialog>;
- return <ConfirmDialog key={request.stack.id + ":" + request.command} open onOpenChange={open=>{if(!open)advance();}} title={t("title")} description={t("remedy")} confirmLabel={t("confirm")} onConfirm={()=>{ confirmed.current=request; const options={...request.options,imageDriftAccepted:services.map(service=>({service:service.name,runningImageRefs:service.update.runningImageRefs!}))}; return request.onAccepted ? request.onAccepted(options) : adapter.runStackCommand(request.stack.id,request.command,options); }}>
+ return <ConfirmDialog key={request.stack.id} open onOpenChange={open=>{if(!open)advance();}} title={t("title")} description={t("remedy")} confirmLabel={t("confirm")} onConfirm={()=>{ confirmed.current=request; const options={...request.options,imageDriftAccepted:services.map(service=>({service:service.name,runningImageRefs:service.update.runningImageRefs!}))}; return request.onAccepted ? request.onAccepted(options) : adapter.runStackCommand(request.stack.id,request.command,options); }}>
  {rows}
  </ConfirmDialog>;
 }

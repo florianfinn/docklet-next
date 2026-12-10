@@ -1,5 +1,5 @@
 import { useBulkRun, useBulkCapabilities } from "@/shared/hooks/use-bulk-run";
-import type { BulkAction, BulkItem } from "@/shared/hooks/bulk-run";
+import { runBulk, type BulkAction, type BulkItem } from "@/shared/hooks/bulk-run";
 import { HostCheckAction } from "@/shared/components/updates/host-check-action";
 import { partitionDriftedDeploy } from "@/shared/components/updates/image-drift-request";
 import { confirmDriftedBulk } from "@/shared/components/updates/bulk-drift";
@@ -148,10 +148,10 @@ export default function StacksPage() {
     if (action === "update") { setUpdateItems(captured); return; }
     clearSelection();
     const { run, drifted } = partitionDriftedDeploy(action, captured, rows);
-    if (run.length) void bulkRun.run(run, action);
-    if (!drifted.length) return;
-    // Drifted stacks are confirmed one after the other; each confirmed one starts at once, one summary follows.
-    void confirmDriftedBulk(adapter, action as "start" | "redeploy", drifted, captured).then((results) => { if (results) void bulkRun.run([], action, undefined, results); });
+    if (!drifted.length) { void bulkRun.run(run, action); return; }
+    // Plain stacks start immediately; confirmations admit each drifted stack before one combined summary.
+    void Promise.all([runBulk(adapter, run, action), confirmDriftedBulk(adapter, action as "start" | "redeploy", drifted, captured)])
+      .then(([plain, confirmed]) => { if (confirmed) void bulkRun.run([], action, undefined, [...plain, ...confirmed]); });
   };
 
   const scope = hosts.filtered ? t("scopeSome", { hosts: hosts.visible.map((h) => h.name).join(", ") }) : t("scopeAll");

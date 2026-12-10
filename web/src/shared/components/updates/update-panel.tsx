@@ -325,13 +325,15 @@ export function UpdateChip({ update }: { update: UpdateInfo }) {
 
 export function StackUpdateChip({ services, projectPending }: { services: Pick<Service, "name" | "update">[]; projectPending?: number }) {
   const label = useStackUpdateLabel();
+  const driftText = useTranslations("stacks.imageDrift");
+  const drifted = services.some(service => service.update.runningImageRefs?.length);
   const s = withProjectPending(summarizeUpdates(services), projectPending);
   const Icon = UPDATE_ICON[s.visual];
   const text = label(s);
   return (
-    <ToneBadge tone={UPDATE_TONE[s.visual]} className="cursor-pointer">
-      <Icon aria-hidden />
-      {text}
-    </ToneBadge>
+    <span className="inline-flex flex-wrap gap-1">
+      {(!drifted || !["unchecked", "current"].includes(s.visual) || s.pending > 0) && <ToneBadge tone={UPDATE_TONE[s.visual]} className="cursor-pointer"><Icon aria-hidden />{text}</ToneBadge>}
+      {drifted && <ToneBadge tone="warn" className="cursor-pointer"><TriangleAlert aria-hidden />{driftText("title")}</ToneBadge>}
+    </span>
   );
 }
