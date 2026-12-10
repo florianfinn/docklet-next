@@ -419,6 +419,66 @@ stack. The other changes are hub-side: the grouped update policies, the update
 confirmation and agent progress view, the install-app control in
 Settings › Appearance, and the chart and scan history fixes.
 
+Upgrading to 1.16.0: 1.16.0 adds no migration and no environment variable
+since 1.15.0, so hub and agent databases already on 1.15.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.15.0, the conservative path is to restore those copies with the 1.15.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract becomes 31 and the minimum stays 18;
+see [compatibility](compatibility.md). The release default tools helper stays
+`docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.16.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). A 1.16.0 web bundle needs a 1.16.0 hub.
+Agents with contract 18 to 30 and their expected schema fingerprint keep
+working, but the stack and image work below runs on the host that executes it,
+so a remote host gets it only with its 1.16.0 agent:
+
+- Image drift: a service whose `image:` uses a variable and whose containers
+  run a reference that neither the definition resolves to nor Docklet last
+  deployed is shown as drifted. Every Compose up except restore that would
+  recreate it refuses with `compose.image-drift` unless the request carries
+  consent matching the running references shown. When the web knows the
+  refused request, as for Deploy, Redeploy and Start, it offers "Deploy with
+  definition images" and retries with that consent, unless a drifted service
+  runs more than four references; otherwise, for example after **Save &
+  redeploy** in the editor or for a run the web did not start, it shows only
+  the remedy. Manual and scheduled image updates and the source-edit update
+  take no consent: when they would recreate a drifted service, resolve the
+  drift (a `.env` beside the Compose file, or Shut down and deploy
+  again) before retrying them. Once the host that runs a stack is on 1.16.0,
+  that stack can show drift right away. A host on an older agent shows no
+  drift and does not guard its deploys.
+- Rebuild and deploy, for stacks with Compose build services. For a remote
+  agent below contract 31 the hub refuses it with
+  `deploy.rebuild-unsupported-agent` before sending the execution request.
+- Stack update checks take the project's install fence, so a check that
+  observed the image from before a verified update no longer replaces the
+  acknowledged row of that service. When a stored check's candidate matches
+  the image a version update installed, the acknowledgement also stores the
+  deployed definition's repository and tag, so the service reads current
+  afterwards. A missing check, a legacy check without platform and a check
+  for a newer candidate keep their state until the next update check.
+- A failed image check no longer invalidates update results newer than it.
+- The runtime keeps the lifecycle record of the run it executed instead of
+  overwriting it with a generic one.
+- Deploy progress carries a `builds` flag, so the web keeps the build column
+  for services beyond the shown rows.
+- A Redeploy with explicit pull policy `never` uses local images only.
+- Recognised typed failures of a run carry a code, and the run dialog shows a
+  translated reason for it. Uncoded frames, unknown codes and translations
+  whose parameters are unavailable show the producer's text, as do frames
+  from older agents.
+
+The other changes are hub-side or web-only: the security overview and its
+links to stacks, containers and updates, the advisory status line, the split
+dashboard ring segments, and the rendering of the drift badge in the stack
+list, the merged drift confirmations and the build column.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
