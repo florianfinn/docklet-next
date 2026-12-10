@@ -440,25 +440,41 @@ so a remote host gets it only with its 1.16.0 agent:
 
 - Image drift: a service whose `image:` uses a variable and whose containers
   run a reference that neither the definition resolves to nor Docklet last
-  deployed is shown as drifted, and every Compose up except restore that would
-  recreate it asks for confirmation (`compose.image-drift`). Existing stacks
-  can show drift right after the upgrade; the stack detail names the remedy.
-  A host on an older agent shows no drift and does not guard its deploys.
-- Rebuild and deploy, for stacks with Compose build services. The hub refuses
-  it for a remote agent below contract 31 with
-  `deploy.rebuild-unsupported-agent` before sending anything.
+  deployed is shown as drifted. Every Compose up except restore that would
+  recreate it refuses with `compose.image-drift`. Deploy, Redeploy and Start
+  started in the web then offer "Deploy with definition images", unless a
+  drifted service runs more than four references; then, and for a refusal of
+  a run the web did not start, only the remedy is shown. Manual
+  and scheduled image updates and the source-edit update take no consent:
+  resolve the drift (a `.env` beside the Compose file, or Shut down and deploy
+  again) before retrying them. Once the host that runs a stack is on 1.16.0,
+  that stack can show drift right away. A host on an older agent shows no
+  drift and does not guard its deploys.
+- Rebuild and deploy, for stacks with Compose build services. For a remote
+  agent below contract 31 the hub refuses it with
+  `deploy.rebuild-unsupported-agent` before sending the execution request.
 - Stack update checks take the project's install fence, so a check that
-  overlaps a verified update no longer restores the installed update's badge,
-  and a version update stores the deployed definition's repository and tag, so
-  the service reads current afterwards.
+  observed the image from before a verified update no longer replaces the
+  acknowledged row of that service. When a stored check's candidate matches
+  the image a version update installed, the acknowledgement also stores the
+  deployed definition's repository and tag, so the service reads current
+  afterwards. A missing check, a legacy check without platform and a check
+  for a newer candidate keep their state until the next update check.
+- A failed image check no longer invalidates update results newer than it.
+- The runtime keeps the lifecycle record of the run it executed instead of
+  overwriting it with a generic one.
+- Deploy progress carries a `builds` flag, so the web keeps the build column
+  for services beyond the shown rows.
 - A Redeploy with explicit pull policy `never` uses local images only.
-- Failed runs carry a coded reason that the run dialog translates; frames from
-  older agents show their plain text.
+- Recognised typed failures of a run carry a code, and the run dialog shows a
+  translated reason for it. Uncoded frames, unknown codes and translations
+  whose parameters are unavailable show the producer's text, as do frames
+  from older agents.
 
 The other changes are hub-side or web-only: the security overview and its
 links to stacks, containers and updates, the advisory status line, the split
-dashboard ring segments, the drift badge in the stack list and the merged
-drift confirmations.
+dashboard ring segments, and the rendering of the drift badge in the stack
+list, the merged drift confirmations and the build column.
 
 ## Recover a failed in-app update
 

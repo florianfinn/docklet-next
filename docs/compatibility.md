@@ -171,10 +171,14 @@ the running image references of a service (`runningImageRefs`, with a
 truncation flag), deploy options accept the `build` pull policy and an
 `imageDriftAccepted` consent, and the stack compose read names its build
 services. New codes are `compose.image-drift` and
-`deploy.rebuild-unsupported-agent`. The hub sends Rebuild and deploy to a remote
-agent only when its admitted session reports contract 31; older agents are
-refused with `deploy.rebuild-unsupported-agent` before any traffic. Drift
+`deploy.rebuild-unsupported-agent`. Before it sends a Rebuild and deploy
+execution request to a remote agent, the hub checks that the admitted session
+reports contract 31; an older agent is refused with
+`deploy.rebuild-unsupported-agent` and never receives that request. Drift
 detection and the drift guard run on the host that runs the stack, so a host
 whose agent is on contract 30 shows no drift and does not guard its deploys
-until the agent is upgraded. Contract 30 agents with their expected fingerprint
-stay compatible, and the minimum agent contract remains 18.
+until the agent is upgraded. A contract-30 agent rejects a deploy request that
+carries `imageDriftAccepted` with HTTP 400; the web sends that consent only
+after a drift confirmation, which such a host never shows, and API callers must
+omit it for such hosts. Contract 30 agents with their expected fingerprint stay
+compatible, and the minimum agent contract remains 18.
