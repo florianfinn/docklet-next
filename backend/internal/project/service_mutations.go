@@ -339,13 +339,15 @@ func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, 
 		progressWriter = io.Discard
 	}
 
-	credentials, cerr := s.ResolveRegistryCredentials(ctx)
-	if cerr != nil {
-		slog.WarnContext(ctx, "failed to resolve registry credentials for redeploy pull", "error", cerr)
-	}
-	if pullProjectImagesErr := s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, options); pullProjectImagesErr != nil {
-		projects.DeployReporterFromContext(ctx).PullWarning()
-		slog.WarnContext(ctx, "failed to pull project images", "error", pullProjectImagesErr)
+	if options == nil || projects.NormalizeDeployPullPolicy(options.PullPolicy) != "never" {
+		credentials, cerr := s.ResolveRegistryCredentials(ctx)
+		if cerr != nil {
+			slog.WarnContext(ctx, "failed to resolve registry credentials for redeploy pull", "error", cerr)
+		}
+		if pullProjectImagesErr := s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, options); pullProjectImagesErr != nil {
+			projects.DeployReporterFromContext(ctx).PullWarning()
+			slog.WarnContext(ctx, "failed to pull project images", "error", pullProjectImagesErr)
+		}
 	}
 
 	return s.DeployProject(ctx, projectID, user, options)

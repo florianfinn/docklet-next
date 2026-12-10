@@ -303,7 +303,7 @@ func TestRuntimeExecutorProjectRedeployPreliminaryPull(t *testing.T) {
 	}
 	f.http.mu.Unlock()
 	command := f.command(activity.RuntimeRedeployProject, activity.RuntimeTarget{Kind: "stack", ID: "example-project"})
-	command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "never"}
+	command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "missing"}
 	f.run(command)
 	firstPull, firstCreate := -1, -1
 	for i, event := range f.http.snapshot() {
@@ -628,6 +628,9 @@ func TestRuntimeExecutorProjectSlotsAtLimitOne(t *testing.T) {
 			f.http.mu.Unlock()
 			command := f.command(operation, activity.RuntimeTarget{Kind: "stack", ID: "example-project"})
 			command.Options.Deploy = &projecttypes.DeployOptions{PullPolicy: "never", ForceRecreate: true, RemoveOrphans: true, RecreateVolumes: true}
+			if operation == activity.RuntimeRedeployProject {
+				command.Options.Deploy.PullPolicy = "missing"
+			}
 			admitted, err := f.runtime.Admit(t.Context(), command)
 			require.NoError(t, err)
 			// Any assertion failure must unblock handlers and join the accepted owner

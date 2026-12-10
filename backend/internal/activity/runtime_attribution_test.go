@@ -142,6 +142,7 @@ func TestRuntimeLifecycleExecuteAttributionKeepsProducerRecord(t *testing.T) {
 	f.project("example-project", "example-project", "name: example_stack\nservices:\n  app:\n    image: registry.example.com/app:1\n")
 	ctx := projects.WithComposeContainerLabels(t.Context(), func(context.Context) ([]map[string]string, error) { return nil, errors.New("raw-docker-sentinel") })
 	records := []dto.LifecycleResult{}
+	ctx = dto.WithObservedExecution(ctx, dto.ObservedExecution{Mode: "local"})
 	ctx = dto.WithResultSink(ctx, func(result dto.LifecycleResult) { records = append(records, result) })
 	command := f.command(activity.RuntimeUpdateProject, activity.RuntimeTarget{Kind: "stack", ID: "example-project", Name: new("example_stack")})
 	command.ProposedRunID = uuid.NewString()
@@ -151,6 +152,6 @@ func TestRuntimeLifecycleExecuteAttributionKeepsProducerRecord(t *testing.T) {
 	require.ErrorAs(t, err, &problem)
 	require.Equal(t, "compose.env-attribution-unavailable", problem.Problem.Code)
 	require.Len(t, records, 1, "the runtime must preserve the inner producer's record")
-	require.Equal(t, dto.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: 503}, records[0])
+	require.Equal(t, dto.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: 503, Recovery: &dto.RecoveryResult{Outcome: "not-needed"}}, records[0])
 	require.Empty(t, runtimeEffectEvents(f.http.snapshot()))
 }
