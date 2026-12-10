@@ -419,6 +419,47 @@ stack. The other changes are hub-side: the grouped update policies, the update
 confirmation and agent progress view, the install-app control in
 Settings › Appearance, and the chart and scan history fixes.
 
+Upgrading to 1.16.0: 1.16.0 adds no migration and no environment variable
+since 1.15.0, so hub and agent databases already on 1.15.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.15.0, the conservative path is to restore those copies with the 1.15.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract becomes 31 and the minimum stays 18;
+see [compatibility](compatibility.md). The release default tools helper stays
+`docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.16.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). A 1.16.0 web bundle needs a 1.16.0 hub.
+Agents with contract 18 to 30 and their expected schema fingerprint keep
+working, but the stack and image work below runs on the host that executes it,
+so a remote host gets it only with its 1.16.0 agent:
+
+- Image drift: a service whose `image:` uses a variable and whose containers
+  run a reference that neither the definition resolves to nor Docklet last
+  deployed is shown as drifted, and every Compose up except restore that would
+  recreate it asks for confirmation (`compose.image-drift`). Existing stacks
+  can show drift right after the upgrade; the stack detail names the remedy.
+  A host on an older agent shows no drift and does not guard its deploys.
+- Rebuild and deploy, for stacks with Compose build services. The hub refuses
+  it for a remote agent below contract 31 with
+  `deploy.rebuild-unsupported-agent` before sending anything.
+- Stack update checks take the project's install fence, so a check that
+  overlaps a verified update no longer restores the installed update's badge,
+  and a version update stores the deployed definition's repository and tag, so
+  the service reads current afterwards.
+- A Redeploy with explicit pull policy `never` uses local images only.
+- Failed runs carry a coded reason that the run dialog translates; frames from
+  older agents show their plain text.
+
+The other changes are hub-side or web-only: the security overview and its
+links to stacks, containers and updates, the advisory status line, the split
+dashboard ring segments, the drift badge in the stack list and the merged
+drift confirmations.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
