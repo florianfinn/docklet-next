@@ -18,6 +18,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
@@ -562,7 +563,7 @@ func (s *ProjectService) reconcileFailedRebuild(ctx context.Context, run string,
 // acknowledgeInstalledUpdates stamps the images every selected service runs after
 // the verified deploy, restores included, so an older stack check cannot replace
 // them; it clears the stored checks of the updated (non-restore) services whose
-// candidate is that image. The mutable tag is never resolved again.
+// candidate is that image and gives them the deployed definition's policy key. The mutable tag is never resolved again.
 func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projectID string, selections []dto.ImageSelection, observed *life.Snapshot) {
 	running := map[string]imageupdate.InstalledImage{}
 	installed := map[string]imageupdate.InstalledImage{}
@@ -573,7 +574,13 @@ func (s *ProjectService) acknowledgeInstalledUpdates(ctx context.Context, projec
 		}
 		running[sel.Service] = imageupdate.InstalledImage{ImageID: img.ImageID, Digest: img.Digest}
 		if sel.Kind != "restore" {
-			installed[sel.Service] = running[sel.Service]
+			image := running[sel.Service]
+			if observed.Model != nil {
+				if svc, ok := observed.Model.Services[sel.Service]; ok {
+					image.PolicyKey = imageref.UpdatePolicyKey(svc.Image, svc.Labels)
+				}
+			}
+			installed[sel.Service] = image
 		}
 	}
 	if err := s.imageService.AcknowledgeInstalledProjectServices(ctx, projectID, running, installed); err != nil {

@@ -54,8 +54,9 @@ func (s *ImageUpdateService) MarkImageRefUpToDateAfterPull(ctx context.Context, 
 }
 
 // InstalledImage is the verified image a stack service runs: its local image ID
-// and, on the containerd store, its platform manifest digest.
-type InstalledImage struct{ ImageID, Digest string }
+// and, on the containerd store, its platform manifest digest. PolicyKey is the
+// deployed definition's update policy key; an acknowledgement stores it.
+type InstalledImage struct{ ImageID, Digest, PolicyKey string }
 
 // MarkProjectServicesInstalled stamps the images a verified stack lifecycle
 // observed running (running), then acknowledges the checks of the installed
@@ -99,7 +100,12 @@ func (s *ImageUpdateService) MarkProjectServicesInstalled(ctx context.Context, p
 			if key == "" || key != *record.LatestDigest {
 				continue
 			}
-			if err := tx.Model(&ImageUpdateRecord{}).Where("id = ? AND latest_digest = ?", record.ID, key).Updates(map[string]any{"has_update": false, "latest_manifest": nil, "current_digest": key, "current_version": gorm.Expr("COALESCE(latest_version, current_version)"), "current_created": record.LatestCreated, "check_time": time.Now().UTC()}).Error; err != nil {
+			acknowledged := map[string]any{"has_update": false, "latest_manifest": nil, "current_digest": key, "current_version": gorm.Expr("COALESCE(latest_version, current_version)"), "current_created": record.LatestCreated, "check_time": time.Now().UTC()}
+			// A version update changed the definition's tag; the row now describes it.
+			if image.PolicyKey != "" {
+				acknowledged["policy_key"] = image.PolicyKey
+			}
+			if err := tx.Model(&ImageUpdateRecord{}).Where("id = ? AND latest_digest = ?", record.ID, key).Updates(acknowledged).Error; err != nil {
 				return err
 			}
 		}
