@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: SQLite service transaction policy; split the adopted service to keep files below 1,000 lines; local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; SQLite-only local persistence; M14 container and host operation contracts. Docklet's own projects excluded from update rows and counts. M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs.
+// Deviations: SQLite service transaction policy; split the adopted service to keep files below 1,000 lines; local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; SQLite-only local persistence; M14 container and host operation contracts. Docklet's own projects excluded from update rows and counts. M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs. #833: subfolder Compose base.
 
 package project
 
@@ -145,11 +145,11 @@ func (s *ProjectService) enrichComposeDetails(ctx context.Context, proj *Project
 			return ""
 		}
 		if identified != "" {
-			resp.ComposeFileName = filepath.Base(identified)
+			resp.ComposeFileName = stackRelativeComposeFile(proj.Path, identified)
 		}
 		return ""
 	}
-	resp.ComposeFileName = filepath.Base(composeFile)
+	resp.ComposeFileName = stackRelativeComposeFile(proj.Path, composeFile)
 	if opts.IncludeIncludeFiles {
 		resp.IncludeFiles = s.details.IncludeFiles(ctx, composeFile)
 	}
@@ -660,6 +660,10 @@ func (s *ProjectService) SyncProjectsFromFileSystem(ctx context.Context) error {
 			continue
 		}
 		candidates++
+		if decision, covered := s.coveredByStackRoot(ctx, p, projectsDir, seen).Get(); covered {
+			pendingDeletions = append(pendingDeletions, decision)
+			continue
+		}
 		if decision, remove := s.evaluateProjectCleanup(ctx, p, followProjectSymlinks, projectsDir, s.config.ProjectScanMaxDepth).Get(); remove {
 			pendingDeletions = append(pendingDeletions, decision)
 		}
@@ -795,6 +799,21 @@ func (s *ProjectService) warnDuplicateComposeName(ctx context.Context, name, pat
 	if duplicates > 0 {
 		slog.WarnContext(ctx, "multiple project directories resolve to the same compose project name", "composeProjectName", name, "path", path, "duplicates", duplicates)
 	}
+}
+
+// coveredByStackRoot prunes the record of a subfolder whose Compose file a stack
+// root selects (#833), once that root was registered in this pass. Only the
+// record goes: nothing is stopped and no file changes.
+func (s *ProjectService) coveredByStackRoot(ctx context.Context, p Project, projectsDir string, seen map[string]struct{}) mo.Option[projectCleanupDecision] {
+	file, err := s.ResolveProjectComposeFile(ctx, &p)
+	if err != nil {
+		return mo.None[projectCleanupDecision]()
+	}
+	root := projects.StackRootForComposeFile(ctx, projectsDir, file)
+	if _, registered := seen[root]; !registered || filepath.Clean(root) == filepath.Clean(p.Path) {
+		return mo.None[projectCleanupDecision]()
+	}
+	return mo.Some(projectCleanupDecision{project: p, reason: "removed project: its Compose file belongs to the stack root " + root})
 }
 
 // evaluateProjectCleanup decides whether a project missing from the current

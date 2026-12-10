@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; update joins match equivalent image reference spellings. M34 #548: recorded Compose environment inputs. #634: replica merges share build facts only within one platform. #647: descriptor carried for platform-proven update checks.
+// Deviations: Local module namespace; update joins match equivalent image reference spellings. M34 #548: recorded Compose environment inputs. #634: replica merges share build facts only within one platform. #647: descriptor carried for platform-proven update checks. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 // Package details derives project runtime state: service status from Compose
 // and containers, include files, logs and image update checks.
@@ -227,7 +227,8 @@ func serviceContainerRetained(summaries []container.Summary, service string, com
 		if name == composeProject.Name || (storedName != "" && name == storedName) {
 			return true
 		}
-		if dir := c.Labels[composeWorkingDirLabel]; workingDir != "" && dir != "" && filepath.Clean(dir) == workingDir {
+		// The stack root also counts: containers created before its base moved to a subfolder keep it.
+		if dir := c.Labels[composeWorkingDirLabel]; workingDir != "" && dir != "" && (filepath.Clean(dir) == workingDir || filepath.Clean(dir) == filepath.Clean(projects.ModelStackRoot(composeProject))) {
 			return true
 		}
 	}
@@ -247,7 +248,7 @@ func (s *Service) IncludeFiles(ctx context.Context, composeFile string) []projec
 	// Load environment variables so that include paths with ${VAR} references are expanded
 	cfg := s.settingsService.GetSettingsOrDefaults(ctx)
 	projectsDirectory, _ := projects.GetProjectsDirectory(ctx, strings.TrimSpace(cfg.ProjectsDirectory.Value))
-	envLoader := projects.NewEnvLoader(projectsDirectory, filepath.Dir(composeFile), kit.ParseOrDefault(cfg.AutoInjectEnv.Value, false, strconv.ParseBool))
+	envLoader := projects.NewEnvLoader(projectsDirectory, projects.StackRootForComposeFile(ctx, projectsDirectory, composeFile), kit.ParseOrDefault(cfg.AutoInjectEnv.Value, false, strconv.ParseBool))
 	envMap, _, _ := envLoader.LoadEnvironment(ctx)
 
 	includes, parseErr := projects.ParseIncludes(composeFile, envMap, false)

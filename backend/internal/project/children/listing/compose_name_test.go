@@ -79,3 +79,16 @@ func TestComposeNameListingDiscoveryDoesNotHideReplacedDefault(t *testing.T) {
 	require.Equal(t, "compose:alpha", rows[0].ID)
 	require.Equal(t, "orphan", rows[0].RuntimeServices[0].ContainerID)
 }
+
+// Containers started from a stack root whose COMPOSE_FILE base sits in repo/
+// match by their Compose project name; an unrelated stack in a subfolder never
+// joins the parent through the directory fallback (#833).
+func TestProjectContainersSubfolderWorkingDirectory(t *testing.T) {
+	row := project.Record{ID: "owner", Name: "example", ComposeProjectName: new("edge"), Path: "/srv/projects/example"}
+	groups := map[string][]container.Summary{
+		"edge": {{ID: "nested", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example/repo"}}, {ID: "root", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example"}}},
+	}
+	require.Len(t, ProjectContainers(row, groups), 2)
+	flat := project.Record{ID: "flat", Name: "missing", Path: "/srv/projects/example"}
+	require.Empty(t, ProjectContainers(flat, map[string][]container.Summary{"tools": {{ID: "tools", Labels: map[string]string{api.WorkingDirLabel: "/srv/projects/example/tools"}}}}))
+}

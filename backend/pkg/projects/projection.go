@@ -2,7 +2,7 @@
 // Revision: be6efa6e1470df78a90c7d485bc781be1206737a
 // Retrieved: 2026-11-21
 // License: Apache-2.0
-// Deviations: Uninterpolated project API service projections; M34 #548.
+// Deviations: Uninterpolated project API service projections; M34 #548. #833: inputs keyed by the stack root.
 
 package projects
 
@@ -17,7 +17,7 @@ import (
 // A raw load that cannot type a `${VAR}` field never makes the stack unreadable:
 // it falls back to a value-free service list.
 func ProjectServiceProjection(ctx context.Context, model *compose.Project, root string, mapper *PathMapper) (*compose.Project, error) {
-	input, err := ResolveComposeInputs(ctx, root, model.WorkingDir, false)
+	input, err := ResolveComposeInputs(ctx, root, ModelStackRoot(model), false)
 	if err != nil {
 		return nil, err
 	}

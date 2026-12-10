@@ -172,3 +172,17 @@ it("D6 merges address-family port duplicates while preserving protocol and port 
   const mapped = mapContainer({ ...container, ports }, "first", [project], { stale: false });
   expect(mapped.ports).toEqual([{ host: "8080", container: "80", protocol: "tcp" }, { host: "8080", container: "80", protocol: "udp" }, { host: "8081", container: "80", protocol: "tcp" }]);
 });
+
+it("#833 carries a subfolder Compose base path from the compose read, never a bare name", async () => {
+  const f = fixture();
+  const original = f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation(async (input: string | URL | Request) => {
+    const response = await original(input);
+    if (!String(input).endsWith("/projects/project/compose")) return response;
+    const body = await response.json();
+    return new Response(JSON.stringify({ ...body, data: { ...body.data, composeFileName: "repo/docker-compose.yml" } }), { headers: response.headers });
+  });
+  expect((await f.adapter.getStack("second~project")).composeFile).toBe("repo/docker-compose.yml");
+  f.fetcher.mockImplementation(original);
+  expect((await f.adapter.getStack("second~project")).composeFile).toBeUndefined();
+});

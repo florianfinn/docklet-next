@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories; log-only structured source delivery; M18 scoped orphan preservation.
+// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories; log-only structured source delivery; M18 scoped orphan preservation. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -122,7 +122,7 @@ func ComposeUp(ctx context.Context,
 
 	// COMPOSE_* deployment variables ride on the loaded project's environment.
 	// Selection errors were already surfaced at load, so parse best-effort here.
-	envOpts, _ := ParseComposeEnvOptions(proj.WorkingDir, EnvMap(proj.Environment))
+	envOpts, _ := ParseComposeEnvOptions(ModelStackRoot(proj), EnvMap(proj.Environment))
 
 	var clientOptions []composeClientOptionInternal
 	if envOpts.ParallelLimit > 0 {

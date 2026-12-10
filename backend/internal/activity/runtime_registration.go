@@ -183,9 +183,6 @@ func (r *RuntimeReceiver) Resolve(ctx context.Context, request activitytypes.Run
 	}
 	resolved, err := resolveRuntimeAcknowledged(ctx, r.prepare, request.Target, digest)
 	if err != nil {
-		if problem := runtimeLayoutProblem(request.Target.Kind, err); problem != nil {
-			return activitytypes.RuntimeTargetMetadata{}, problem
-		}
 		return activitytypes.RuntimeTargetMetadata{}, err
 	}
 	out := activitytypes.RuntimeTargetMetadata{PeerOverrides: resolved.PeerOverrides, Target: resolved.Target, ComposeManaged: resolved.ComposeManaged, Origin: resolved.Origin, ComposeProjectLabel: resolved.ComposeProjectLabel, Protected: resolved.Protected}

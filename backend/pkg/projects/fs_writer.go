@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed Swarm.
+// Deviations: Local module namespace; functional cut: removed Swarm. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -86,7 +86,11 @@ func WriteComposeFile(ctx context.Context, projectsRoot, dirPath, content string
 	composeFileName := DefaultComposeFileName
 	mode := utils.FilePerm
 	if existingFile := detectExistingComposeFileInternal(ctx, projectsRoot, dirPath); existingFile != "" {
+		// A COMPOSE_FILE base may sit in a subfolder of the stack root; write that file.
 		composeFileName = filepath.Base(existingFile)
+		if rel, relErr := filepath.Rel(dirPath, existingFile); relErr == nil && filepath.IsLocal(rel) {
+			composeFileName = filepath.ToSlash(rel)
+		}
 		if entry, statErr := (acfs.Root{Path: dirPath}).Stat(ctx, "/"+composeFileName, acfstypes.StatOptions{}); statErr == nil {
 			mode = os.FileMode(entry.UnixMode).Perm()
 		}

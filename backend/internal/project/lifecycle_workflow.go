@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files. Verified updates acknowledge the stored update checks they installed.
+// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files. Verified updates acknowledge the stored update checks they installed. #833: subfolder Compose base in lifecycle capture.
 
 package project
 
@@ -427,7 +427,7 @@ func (s *ProjectService) deployLifecycle(ctx context.Context, snap *life.Snapsho
 	}
 	slices.Sort(present)
 	if len(present) > 0 {
-		_, err := s.composeCoordinator.Deploy(ctx, projectDTO.ComposeDeployment{ProjectID: snap.TargetID, ProjectPath: model.WorkingDir, Options: &projectDTO.DeployOptions{PullPolicy: "never", ForceRecreate: true}, WaitTimeout: time.Minute, Load: func(context.Context) (*compose.Project, error) {
+		_, err := s.composeCoordinator.Deploy(ctx, projectDTO.ComposeDeployment{ProjectID: snap.TargetID, ProjectPath: projects.ModelStackRoot(model), Options: &projectDTO.DeployOptions{PullPolicy: "never", ForceRecreate: true}, WaitTimeout: time.Minute, Load: func(context.Context) (*compose.Project, error) {
 			if err := s.verifyLifecycleReferences(ctx, snap, services...); err != nil {
 				return nil, err
 			}

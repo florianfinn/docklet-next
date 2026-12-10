@@ -7,6 +7,8 @@
 package projects
 
 import (
+	"github.com/florianfinn/docklet-next/backend/internal/common"
+
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,7 +38,7 @@ func TestClassifyLoadErrorNamesTheVariableWithoutItsMessage(t *testing.T) {
 
 func TestClassifyLoadErrorClasses(t *testing.T) {
 	require.Equal(t, "compose.env-file-missing", ClassifyLoadError(fmt.Errorf("x: %w", os.ErrNotExist)).Reason)
-	require.Equal(t, "compose.selection-unsupported", ClassifyLoadError(fmt.Errorf("x: %w", ErrComposeFileNestedBase)).Reason)
+	require.Equal(t, "compose.selection-unsupported", ClassifyLoadError(fmt.Errorf("x: %w", common.ErrComposeFileEnvInvalid)).Reason)
 	require.Equal(t, "compose.identity-unreadable", ClassifyLoadError(fmt.Errorf("line 3: "+sentinel)).Reason)
 	require.Equal(t, LoadProblem{}, ClassifyLoadError(nil))
 }

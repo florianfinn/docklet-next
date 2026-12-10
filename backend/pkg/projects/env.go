@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; nested COMPOSE_FILE base classified (#406). M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs. #751: shared COMPOSE_PROFILES parsing.
+// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; nested COMPOSE_FILE base classified (#406), then allowed inside the stack root (#833). M34 #547: classified load problems instead of raw load errors. M34 #548: recorded Compose environment inputs. #751: shared COMPOSE_PROFILES parsing.
 
 package projects
 
@@ -435,7 +435,7 @@ func ComposeEnvFileEntriesFromEnv(env EnvMap) []string {
 // resolveComposeFileSelectionInternal parses COMPOSE_FILE from env into an
 // ordered list of absolute compose-file paths, or nil when COMPOSE_FILE is
 // unset. Every entry must be a relative path to an existing file within
-// workdir; the first entry (the base file) must sit directly in workdir.
+// workdir; the base file may sit in a subfolder (see StackRootForComposeFile).
 func resolveComposeFileSelectionInternal(workdir string, env EnvMap) ([]string, error) {
 	entries := ComposeFileEntriesFromEnv(env)
 	if len(entries) == 0 {
@@ -448,7 +448,7 @@ func resolveComposeFileSelectionInternal(workdir string, env EnvMap) ([]string, 
 	}
 
 	files := make([]string, 0, len(entries))
-	for i, entry := range entries {
+	for _, entry := range entries {
 		if filepath.IsAbs(entry) {
 			return nil, common.Classify(common.ErrComposeFileEnvInvalid, fmt.Errorf("COMPOSE_FILE entry %q must be relative to the project directory", entry))
 		}
@@ -456,10 +456,6 @@ func resolveComposeFileSelectionInternal(workdir string, env EnvMap) ([]string, 
 		resolved, resErr := ResolvePathWithinDir(absWorkdir, entry)
 		if resErr != nil {
 			return nil, common.Classify(common.ErrComposeFileEnvInvalid, fmt.Errorf("COMPOSE_FILE entry %q: %w", entry, resErr))
-		}
-
-		if i == 0 && filepath.Dir(resolved) != absWorkdir {
-			return nil, common.Classify(common.ErrComposeFileEnvInvalid, nestedComposeBaseError{entry: entry})
 		}
 
 		// os.Stat rather than acfs: compose files may be symlinks resolving

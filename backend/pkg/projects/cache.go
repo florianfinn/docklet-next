@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed central variables and .env.global. M34 #548: recorded Compose environment inputs.
+// Deviations: Local module namespace; functional cut: removed central variables and .env.global. M34 #548: recorded Compose environment inputs. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -162,7 +162,7 @@ func LoadCachedComposeProject(ctx context.Context,
 	if cache == nil {
 		return model, nil
 	}
-	if envOpts, parseErr := ParseComposeEnvOptions(model.WorkingDir, EnvMap(model.Environment)); parseErr == nil {
+	if envOpts, parseErr := ParseComposeEnvOptions(projectPath, EnvMap(model.Environment)); parseErr == nil {
 		dependencies.EnvFiles = append(dependencies.EnvFiles, envOpts.EnvFiles...)
 	}
 	// Metadata discovery already follows recursive includes and their interpolation env files.

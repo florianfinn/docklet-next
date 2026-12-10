@@ -2,7 +2,7 @@
 // Revision: 1d8ef389b0a40f3ba27fb09f8f59d8ac993180ff
 // Retrieved: 2026-11-21
 // License: Apache-2.0
-// Deviations: Original typed Compose load problem for issue 547. M34 #548: recorded Compose environment inputs.
+// Deviations: Original typed Compose load problem for issue 547. M34 #548: recorded Compose environment inputs. #833: stack root for a COMPOSE_FILE base in a subfolder.
 
 package projects
 
@@ -12,6 +12,8 @@ import (
 	"regexp"
 
 	"github.com/compose-spec/compose-go/v2/template"
+
+	"github.com/florianfinn/docklet-next/backend/internal/common"
 )
 
 // LoadProblem is the only printable form of a Compose load failure. Raw
@@ -45,7 +47,7 @@ func ClassifyLoadError(err error) LoadProblem {
 	if errors.As(err, &env) || errors.Is(err, fs.ErrNotExist) {
 		return LoadProblem{Reason: "compose.env-file-missing"}
 	}
-	if errors.Is(err, ErrComposeFileNestedBase) {
+	if errors.Is(err, common.ErrComposeFileEnvInvalid) {
 		return LoadProblem{Reason: "compose.selection-unsupported"}
 	}
 	return LoadProblem{Reason: "compose.identity-unreadable"}

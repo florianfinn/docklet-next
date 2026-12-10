@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories; M14 container and host operation contracts; M16 bind mounts and backup completion; M17 history and preference codes in the shared reason catalogue; M18 live scheduling, policy and contract foundation; M21 destroy flags keep files when omitted. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts. M34 #547: definition variable and Compose name peers.
+// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories; M14 container and host operation contracts; M16 bind mounts and backup completion; M17 history and preference codes in the shared reason catalogue; M18 live scheduling, policy and contract foundation; M21 destroy flags keep files when omitted. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts. M34 #547: definition variable and Compose name peers. #833: subfolder Compose base.
 
 package project
 
@@ -522,7 +522,8 @@ type Details struct {
 	// Required: false
 	ComposeContent string `json:"composeContent,omitempty"`
 
-	// ComposeFileName is the detected compose file name for the project.
+	// ComposeFileName is the base compose file's path relative to the stack
+	// root: a bare name, or a subfolder path when COMPOSE_FILE selects one.
 	//
 	// Required: false
 	ComposeFileName string `json:"composeFileName,omitempty"`

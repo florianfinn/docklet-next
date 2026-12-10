@@ -71,7 +71,7 @@ func TestS4UnreadablePeersNeverBlockAnotherStack(t *testing.T) {
 		{"literal-name-missing-variable", "name: edge\nservices:\n  app:\n    image: registry.example.com/app:${APP_TAG:?set in an env file}\n", "", ""},
 		{"yaml", "not: [valid", "", ""},
 		{"primary-env", identityServices, "VALUE=\"unterminated\n", ""},
-		{"selection", identityServices, "COMPOSE_FILE=nested/compose.yaml\n", "nested/compose.yaml"},
+		{"selection", identityServices, "COMPOSE_FILE=../outside/compose.yaml\n", ""},
 		{"mixed-env", "name: peer_stack\nservices:\n  app:\n    image: registry.example.com/app:1\n    env_file: [service.env, invalid.env]\n", "", "invalid.env"},
 		{"label-file", "name: peer_stack\nservices:\n  app:\n    image: registry.example.com/app:1\n    label_file: labels.env\n", "", ""},
 		{"include", "include: [missing.yaml]\n" + identityServices, "", ""},

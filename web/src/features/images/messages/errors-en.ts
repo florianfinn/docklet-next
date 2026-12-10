@@ -2,7 +2,7 @@
 // Revision: 4b115b750db13ed0934695adb071d6d4eb374310
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Original production image and registry UI implementation for issue #230; M17 shared history and preference reason catalogue keys. M24 recovery evidence, validation and reason contracts.
+// Deviations: Original production image and registry UI implementation for issue #230; M17 shared history and preference reason catalogue keys. M24 recovery evidence, validation and reason contracts. #833: older agents refuse a subfolder Compose base.
 
 import { enCommon } from "@/shared/messages/en";
 import { enBackend } from "@/data/messages/en";
@@ -174,7 +174,7 @@ export const enImageErrors = {
   "binding_outside-project": "The Compose file reads a file that Docklet cannot include in an update, for example a configs or secrets file outside the stack directory (the folder containing the Compose file) or an env file outside the projects directory. Move the file into the stack directory, update its path and deploy again.",
   "binding_outside-project-named": "The Compose file reads {path}, which Docklet cannot include in an update. Move the file into the stack directory (the folder containing the Compose file), update its path in the Compose file and deploy again.",
   "binding_shared-image-anchor": "{service}: the image comes from a YAML anchor shared with other services. Write it out per service, then deploy again.",
-  "binding_nested-compose-file": "COMPOSE_FILE selects a nested Compose file. Select a file at the root of the stack directory, then deploy again.",
+  "binding_nested-compose-file": "This host''s agent is too old for a Compose file in a subfolder. Update the agent.",
   "binding_unwritable-file": "The Compose file cannot be written: it is read-only, a link or not a regular file. Make it a writable regular file, then retry.",
   "binding_unparsable": "The Compose file could not be interpreted safely. Repair its syntax or write the image reference literally, then deploy again.",
   "binding_file-missing": "The Compose file was not found. Restore the file or correct its selection, then deploy again.",

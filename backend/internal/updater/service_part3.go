@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details.
+// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details. #833: subfolder Compose base in lifecycle capture.
 
 package updater
 
@@ -123,9 +123,6 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 	// stamped after it makes the save keep that service's stored row.
 	fence := s.deps.ImageUpdates.ProjectInstallFence(projectID)
 	ctx = s.beginLocalImageCheck(ctx)
-	if err := s.deps.Projects.UpdateLayoutRefusal(ctx, projectID); err != nil {
-		return nil, err
-	}
 	projectName, services, err := s.deps.Projects.ProjectUpdateServices(ctx, projectID)
 	if err != nil {
 		return nil, err
