@@ -190,7 +190,7 @@ func TestImageDriftRequestObservationShared(t *testing.T) {
 		}
 	}))
 	ctx := svc.composeInputContext(t.Context())
-	// The inventory projection and recorded-input reads share a fresh observation.
+	// Drift shares one fresh observation across the request, separate from attribution.
 	require.NoError(t, requireRecordedAttribution(ctx))
 	for _, item := range items {
 		p, err := svc.GetProjectFromDatabaseByID(ctx, item.ID)

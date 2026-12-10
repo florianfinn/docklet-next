@@ -28,10 +28,15 @@ func (s *ProjectService) composeInputContext(ctx context.Context) context.Contex
 	return projects.WithComposeContainerLabels(ctx, func(ctx context.Context) ([]map[string]string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		items, err := s.driftContainers(ctx)
+		c, err := s.dockerService.GetClient(ctx)
 		if err != nil {
 			return nil, err
 		}
+		listed, err := c.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", "com.docker.compose.project.working_dir")})
+		if err != nil {
+			return nil, err
+		}
+		items := listed.Items
 		labels := make([]map[string]string, 0, len(items))
 		for _, item := range items {
 			labels = append(labels, item.Labels)
