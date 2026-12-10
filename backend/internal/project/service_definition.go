@@ -2,7 +2,7 @@
 // Revision: 1e13c0e4d6fc576a464fa92b145063016c27a1c2
 // Retrieved: 2026-10-30
 // License: Apache-2.0
-// Deviations: Original bounded dependency-aware definition services for tracked stacks without containers. M34 #547: load problems for every stack and Compose name peers. M34 #548: recorded Compose environment inputs.
+// Deviations: Original bounded dependency-aware definition services for tracked stacks without containers. M34 #547: load problems for every stack and Compose name peers. M34 #548: recorded Compose environment inputs. #833: invalid COMPOSE_FILE selection named without runtime status.
 
 package project
 
@@ -22,7 +22,16 @@ func (s *ProjectService) fillDefinitionServices(ctx context.Context, records []P
 	var group errgroup.Group
 	group.SetLimit(4)
 	for i := range records {
-		if records[i].Path == "" || rows[i].Status == projecttypes.StatusUnknown {
+		if records[i].Path == "" {
+			continue
+		}
+		if rows[i].Status == projecttypes.StatusUnknown {
+			// Without a runtime status only the file-level selection is checked, so an
+			// invalid COMPOSE_FILE still explains itself (#833).
+			if _, err := s.resolveProjectComposeFile(ctx, &records[i], env); errors.Is(err, common.ErrComposeFileEnvInvalid) {
+				rows[i].DefinitionHint = "definition-invalid"
+				rows[i].DefinitionReason = "compose.selection-unsupported"
+			}
 			continue
 		}
 		group.Go(func() error {
