@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	compose "github.com/compose-spec/compose-go/v2/types"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -67,4 +68,11 @@ func (l *EnvLoader) mergeComposeEnvFilesInternal(ctx context.Context, envMap, in
 		}
 		return values, err
 	}, onMerged)
+}
+
+// ownedProjectEnv reports whether path is the stack's own .env: a regular, unlinked
+// file directly in the stack directory, however that directory itself is reached.
+func ownedProjectEnv(workdir, path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && filepath.Dir(path) == filepath.Clean(workdir)
 }

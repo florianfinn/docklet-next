@@ -19,7 +19,7 @@ Decision for M60 (#841, #840, #844, #834; closing issue #846). Contract 32, no m
   its shape. In `whole` shape one substitution is the entire value. In `tag` shape it is a literal
   repository followed by `:${VAR}`. Any other shape is refused with `variable-shape`.
   Docklet also records which loaded input supplied the effective value, following the M59 stack root
-  rules. A value from a recorded or outside env file is refused with `variable-external`.
+  rules. A value from any input other than the stack's own interpolation `.env` (the root `.env` per M59, or the `.env` beside the Compose file; regular file, no link) is refused with `variable-external`. Such inputs include recorded env files, `COMPOSE_ENV_FILES` overlays, process or override variables and a linked `.env`. A digest-pinned resolved image stays `digest-pinned`.
   When an update is available but cannot be applied, the stack shows it together with a manual hint
   that names the variable, the new value and the file.
 - **Opt-in rewrite (#844).** The Compose service label `docklet.update.env-write: "true"` lets Docklet

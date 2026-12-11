@@ -148,3 +148,15 @@ func TestImageVariableExternalBinding(t *testing.T) {
 	require.Empty(t, failure.Problem.Binding.Path)
 	require.Empty(t, failure.Problem.Binding.TargetValue)
 }
+
+// S2-R3: a digest pin resolved from the .env stays digest-pinned, so no rewrite can drop it.
+func TestImageVariableResolvedDigestStaysPinned(t *testing.T) {
+	f := newLifecycleFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte("IMG=registry.example.com/app:1@sha256:"+strings.Repeat("a", 64)+"\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte("services:\n  app:\n    image: ${IMG}\n"), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	var failure *imageDTO.OperationError
+	require.ErrorAs(t, modelBindingFailure(snapshot, "app"), &failure)
+	require.Equal(t, "digest-pinned", failure.Problem.Binding.Reason)
+}

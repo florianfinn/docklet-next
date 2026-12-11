@@ -30,3 +30,13 @@ it("preserves a v23 refusal binding and accepts a v22 refusal without one", asyn
   if (error.outcome.kind === "error") expect(error.outcome.binding).toEqual(detail);
  }
 });
+
+// M60 S2-R1: the decoder accepts the variable binding metadata the hub producer emits.
+it("accepts variable binding metadata from the producer and keeps the outside-project path rule", () => {
+  const owned = { scope: "service", service: "app", reason: "variable-reference", variable: "APP_TAG", path: ".env", shape: "tag", sharedWith: ["worker"] };
+  expect(updateEligibility({ services: [{ service: "app", eligible: false, binding: owned }] }).services[0]?.binding).toEqual(owned);
+  const external = { scope: "service", service: "app", reason: "variable-external", variable: "V", shape: "tag" };
+  expect(imageBinding(external)).toEqual(external);
+  expect(imageBinding({ scope: "service", service: "app", reason: "variable-reference", variable: "V", targetValue: "1.1.0" }).targetValue).toBe("1.1.0");
+  for (const value of [{ ...owned, path: "../.env" }, { ...owned, path: "/srv/.env" }, { ...owned, shape: "partial" }, { ...owned, sharedWith: Array.from({ length: 9 }, (_, i) => `s${i}`) }, { scope: "service", service: "app", reason: "build-service", shape: "tag" }, { ...external, targetValue: "1.1.0" }]) expect(() => imageBinding(value)).toThrow();
+});

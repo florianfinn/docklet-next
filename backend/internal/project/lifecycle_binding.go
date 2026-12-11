@@ -113,7 +113,10 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 	if svc.Build != nil {
 		return bindingFailure(service, "build-service")
 	}
-
+	// A resolved digest pin wins over the raw source shape, so a rewrite never drops it.
+	if strings.Contains(svc.Image, "@") {
+		return bindingFailure(service, "digest-pinned")
+	}
 	services := lifecycleYAMLField(document.Content[0], "services", 0)
 	node := lifecycleYAMLField(services, service, 0)
 	image := lifecycleYAMLField(node, "image", 0)

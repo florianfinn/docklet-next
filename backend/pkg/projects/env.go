@@ -138,9 +138,9 @@ func (l *EnvLoader) loadAndMergeProjectEnv(ctx context.Context, path string, env
 	}
 
 	for k, v := range values {
-		l.sources[k] = path
-		if real, err := filepath.EvalSymlinks(path); err != nil || !pathBelow(l.workdir, real) {
-			l.sources[k] = "external:" + path
+		l.sources[k] = "external:" + path
+		if ownedProjectEnv(l.workdir, path) {
+			l.sources[k] = path
 		}
 		envMap[k] = v
 		if l.autoInjectEnv {
