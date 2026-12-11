@@ -69,6 +69,7 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 		return result, nil
 	}
 	variables := map[string]bool{}
+	baselineInputs := map[string]bool{}
 	services := lifecycleYAMLField(document.Content[0], "services", 0)
 	for name := range model.Services {
 		node := lifecycleYAMLField(lifecycleYAMLField(services, name, 0), "image", 0)
@@ -78,6 +79,7 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 		if node != nil {
 			if imageUsesInterpolation(node.Value) {
 				variables[name] = true
+				baselineInputs[name] = imageInterpolationLoaded(model, node.Value)
 			}
 		}
 	}
@@ -139,7 +141,7 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 			continue
 		}
 		normalized := normalizedDriftReference(running)
-		if normalized != normalizedDriftReference(svc.Image) && normalized != baseline[name] {
+		if normalized != normalizedDriftReference(svc.Image) && (!baselineInputs[name] || normalized != baseline[name]) {
 			drifted[name] = true
 		}
 		if distinct[name] == nil {
@@ -163,6 +165,22 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 		result[name] = serviceImageDrift{refs, truncated}
 	}
 	return result, nil
+}
+
+// A baseline proves an intentional edit only while every substitution uses a
+// value from the model's loaded interpolation inputs, rather than a fallback.
+func imageInterpolationLoaded(model *compose.Project, expression string) bool {
+	tokens, valid := imageSubstitutions(expression)
+	if !valid || len(tokens) == 0 {
+		return false
+	}
+	for _, token := range tokens {
+		source := effectiveInterpolationSource(&life.Snapshot{Model: model}, expression, token.variable)
+		if source.External || source.Path == "" || source.State != "assigned" && source.State != "empty" || token.operator == "+" || token.operator == ":+" {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id string, services []string, accepted []dto.ImageDriftAcceptance) error {
