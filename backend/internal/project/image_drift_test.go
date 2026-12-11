@@ -59,7 +59,7 @@ func TestImageDriftProducer(t *testing.T) {
 		snapshot := f.establishBaseline()
 		require.Equal(t, "registry.example.com/external:2", snapshot.Services["app"].Reference)
 		require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource), 0600))
-		require.Empty(t, readDrift(t, f))
+		require.NotEmpty(t, readDrift(t, f), "a selected fallback does not inherit the baseline exemption")
 	})
 	t.Run("inspect ID summary", func(t *testing.T) {
 		f := driftFixture(t)
