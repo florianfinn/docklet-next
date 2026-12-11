@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 
+	compose "github.com/compose-spec/compose-go/v2/types"
 	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -57,6 +58,7 @@ func (s *ProjectService) fillDefinitionServices(ctx context.Context, records []P
 				return nil
 			}
 			if len(rows[i].RuntimeServices) != 0 {
+				markMissingServiceStatus(&rows[i], model)
 				return nil
 			}
 			services := make([]projecttypes.RuntimeService, 0, len(model.Services))
@@ -71,6 +73,40 @@ func (s *ProjectService) fillDefinitionServices(ctx context.Context, records []P
 	}
 	_ = group.Wait()
 	s.fillComposeNamePeers(ctx, rows, env)
+}
+
+// Status filters and sorting need the same absence check before pagination.
+func (s *ProjectService) fillMissingServiceStatus(ctx context.Context, records []Project, rows []projecttypes.Details, env *projectMetadataEnv) {
+	var group errgroup.Group
+	group.SetLimit(maxConcurrentComposeReads)
+	for i := range records {
+		if rows[i].Status != projecttypes.StatusRunning || records[i].Path == "" {
+			continue
+		}
+		group.Go(func() error {
+			if model, err := s.getCachedComposeProject(ctx, &records[i], env); err == nil {
+				markMissingServiceStatus(&rows[i], model)
+			}
+			return nil
+		})
+	}
+	_ = group.Wait()
+}
+
+func markMissingServiceStatus(row *projecttypes.Details, model *compose.Project) {
+	if row.Status != projecttypes.StatusRunning || len(row.RuntimeServices) == 0 {
+		return
+	}
+	seen := make(map[string]struct{}, len(row.RuntimeServices))
+	for _, service := range row.RuntimeServices {
+		seen[service.Name] = struct{}{}
+	}
+	for name := range model.Services {
+		if _, ok := seen[name]; !ok {
+			row.Status = projecttypes.StatusPartiallyRunning
+			return
+		}
+	}
 }
 
 // fillComposeNamePeers warns about stacks sharing an effective Compose name.

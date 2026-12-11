@@ -17,6 +17,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -175,6 +176,7 @@ func RuntimeServiceFromContainer(catalog string, c container.Summary, meta proje
 		Name:             svcName,
 		Image:            c.Image,
 		Status:           string(c.State),
+		ExitCode:         containerExitCode(c),
 		ContainerID:      c.ID,
 		ContainerName:    docker.ContainerNameFromNames(c.Names),
 		Ports:            projects.FormatDockerPorts(c.Ports),
@@ -189,6 +191,26 @@ func RuntimeServiceFromContainer(catalog string, c container.Summary, meta proje
 	}
 }
 
+// Moby formats exited list entries as "Exited (<code>) <duration> ago".
+func containerExitCode(c container.Summary) *int {
+	if c.State != container.StateExited {
+		return nil
+	}
+	tail, ok := strings.CutPrefix(c.Status, "Exited (")
+	if !ok {
+		return nil
+	}
+	value, _, ok := strings.Cut(tail, ")")
+	if !ok {
+		return nil
+	}
+	code, err := strconv.Atoi(value)
+	if err != nil {
+		return nil
+	}
+	return &code
+}
+
 // ServiceCounts returns the total and running service counts.
 func ServiceCounts(services []project.RuntimeService) (total, running int) {
 	total = len(services)
@@ -201,32 +223,34 @@ func ServiceCounts(services []project.RuntimeService) (total, running int) {
 	return total, running
 }
 
-// ProjectStatus derives a project status from its runtime services.
+// A running project is partial when another service is absent, unstarted, or failed.
+// Exit 0 and 143 (SIGTERM, a clean stop) are finished services, as in runtime history.
+// An unknown exit code does not prove failure.
 func ProjectStatus(services []project.RuntimeService) string {
-	if len(services) == 0 {
-		return project.StatusUnknown
-	}
-
-	runningCount := 0
-	stoppedCount := 0
-
+	var running, incomplete, stopped bool
 	for _, svc := range services {
-		state := strings.ToLower(strings.TrimSpace(svc.Status))
-		switch state {
+		switch strings.ToLower(strings.TrimSpace(svc.Status)) {
 		case "running", "up":
-			runningCount++
-		case "exited", "stopped", "dead", project.ServiceNotCreated:
-			stoppedCount++
+			running = true
+		case "created", "dead", project.ServiceNotCreated:
+			incomplete, stopped = true, true
+		case "exited":
+			incomplete = incomplete || (svc.ExitCode != nil && *svc.ExitCode != 0 && *svc.ExitCode != 143)
+			stopped = true
+		case "stopped":
+			stopped = true
 		}
 	}
-
-	if runningCount == len(services) {
-		return project.StatusRunning
-	}
-	if runningCount > 0 {
+	switch {
+	case running && incomplete:
 		return project.StatusPartiallyRunning
+	case running:
+		return project.StatusRunning
+	case stopped:
+		return project.StatusStopped
+	default:
+		return project.StatusUnknown
 	}
-	return kit.Ternary(stoppedCount > 0, project.StatusStopped, project.StatusUnknown)
 }
 
 // StatusCounts totals archived, running and stopped projects from live
@@ -254,7 +278,7 @@ func (s *Service) StatusCounts(ctx context.Context, records []project.Record) pr
 			projectContainers := ProjectContainers(p, containersByProject, owners)
 			services := make([]project.RuntimeService, 0, len(projectContainers))
 			for _, c := range projectContainers {
-				services = append(services, project.RuntimeService{Status: string(c.State)})
+				services = append(services, project.RuntimeService{Status: string(c.State), ExitCode: containerExitCode(c)})
 			}
 			status = kit.Ternary(len(services) > 0, ProjectStatus(services), project.StatusStopped)
 		}
@@ -329,13 +353,10 @@ func row(projectsDir, catalog string, p project.Record, snapshot Snapshot, owner
 		resp.ServiceCount = len(services)
 	}
 
-	// Status uses the live services, not the possibly stale stored ServiceCount.
-	switch {
-	case runningCount > 0 && runningCount >= len(services):
-		resp.Status = project.StatusRunning
-	case runningCount > 0:
-		resp.Status = project.StatusPartiallyRunning
-	default:
+	// The stored service count can be stale. Use observed states and check any
+	// missing services against the Compose definition when it is loaded.
+	resp.Status = ProjectStatus(services)
+	if resp.Status == project.StatusUnknown {
 		resp.Status = project.StatusStopped
 	}
 
@@ -450,12 +471,16 @@ func (s *Service) DiscoveredUpdateRows(
 		// One runtime service per distinct service name and image.
 		runtimeServices := make([]project.RuntimeService, 0, len(projectContainers))
 		seenServices := make(map[string]int, len(projectContainers))
+		runningGroups := make(map[string]struct{})
 		for _, c := range projectContainers {
 			imageRef := strings.TrimSpace(c.Image)
 			serviceName := cmp.Or(docker.ComposeServiceLabel(c.Labels), c.ID)
 			key := serviceName + "\x00" + imageRef
 			if imageRef == "" {
 				continue
+			}
+			if c.State == container.StateRunning {
+				runningGroups[key] = struct{}{}
 			}
 			if at, exists := seenServices[key]; exists {
 				// The collapsed entry stands for every replica: record when they disagree.
@@ -484,23 +509,22 @@ func (s *Service) DiscoveredUpdateRows(
 		imageRefs := projects.ImageRefsFromRuntimeServices(runtimeServices)
 		checkServices := make([]project.RuntimeService, 0, len(projectContainers))
 		for _, c := range projectContainers {
-			checkServices = append(checkServices, project.RuntimeService{Name: docker.ComposeServiceLabel(c.Labels), ContainerID: c.ID, Image: c.Image, ImageID: c.ImageID, ContainerLabels: c.Labels})
+			checkServices = append(checkServices, project.RuntimeService{
+				Name: docker.ComposeServiceLabel(c.Labels), ContainerID: c.ID, Image: c.Image, ImageID: c.ImageID, ContainerLabels: c.Labels,
+				Status: string(c.State), ExitCode: containerExitCode(c),
+			})
 		}
 		updateInfo := s.summarizeRuns(imageRefs, checkServices, scoped)
 		if updateInfo == nil || !updateInfo.HasUpdate {
 			continue
 		}
 
-		serviceCount, runningCount := ServiceCounts(runtimeServices)
-		// Unlike tracked rows, a discovered project without services is unknown.
-		status := project.StatusStopped
-		switch {
-		case serviceCount == 0:
+		serviceCount, runningCount := len(runtimeServices), len(runningGroups)
+		status := ProjectStatus(checkServices)
+		if serviceCount == 0 {
 			status = project.StatusUnknown
-		case runningCount >= serviceCount:
-			status = project.StatusRunning
-		case runningCount > 0:
-			status = project.StatusPartiallyRunning
+		} else if status == project.StatusUnknown {
+			status = project.StatusStopped
 		}
 
 		lastCheckedAt := ""

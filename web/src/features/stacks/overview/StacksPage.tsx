@@ -40,7 +40,7 @@ import { HostChip } from "@/shared/components/host-chip";
 import { splitHidden, useHiddenIds } from "@/shared/preferences/hidden-store";
 
 import { StackStatusBadge } from "../StackStatusBadge";
-import { allLabels, DEFAULT_STACK_SORT, filterStacks, sortStacks, stackSortDefaultDir, type StackSort, type StackSortKey, type StatusFilter } from "./stack-filters";
+import { allLabels, DEFAULT_STACK_SORT, filterStacks, isStackProblem, sortStacks, stackSortDefaultDir, type StackSort, type StackSortKey, type StatusFilter } from "./stack-filters";
 import { RuntimeOnlyStackRow } from "./RuntimeOnlyStackRow";
 import { StackRow } from "./StackRow";
 import { StacksToolbar } from "./StacksToolbar";
@@ -119,7 +119,7 @@ export default function StacksPage() {
     const st = stacks.visible.map((s) => stackStatus(s, hosts.byId.get(s.hostId)));
     return {
       running: st.filter((s) => s === "running").length,
-      problems: st.filter((s) => s === "down" || s === "unhealthy" || s === "unreachable").length,
+      problems: st.filter(isStackProblem).length,
       updates: stacks.visible.reduce((n, s) => n + summarizeUpdates(s.services).pending, 0),
     };
   }, [stacks.visible, hosts.byId]);

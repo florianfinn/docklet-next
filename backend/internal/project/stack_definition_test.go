@@ -94,6 +94,29 @@ func TestLiveStackListingShowsItsProblemAndKeepsRuntimeServices(t *testing.T) {
 	require.Equal(t, "running", rows[0].RuntimeServices[0].Status)
 }
 
+func TestTrackedStackListingDetectsMissingServices(t *testing.T) {
+	svc, root := runtimeIdentityFixture(t)
+	runtimeIdentityProject(t, svc, root, "example-project", "alpha", "services:\n  app:\n    image: registry.example.com/app:1\n  worker:\n    image: registry.example.com/worker:1\n")
+	server := newProjectRuntimeDockerServer(t, []container.Summary{{
+		ID: "example-container", Names: []string{"/alpha-app-1"}, Image: "registry.example.com/app:1",
+		State: container.StateRunning, Status: "Up 3 minutes",
+		Labels: map[string]string{"com.docker.compose.project": "alpha", "com.docker.compose.service": "app"},
+	}})
+	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
+	svc.initChildren(nil, nil)
+
+	for _, filter := range []string{"", dto.StatusPartiallyRunning} {
+		t.Run("filter="+filter, func(t *testing.T) {
+			rows, _, err := svc.ListProjects(t.Context(), pagination.QueryParams{
+				Limit: -1, Filters: map[string]string{"status": filter},
+			})
+			require.NoError(t, err)
+			require.Len(t, rows, 1)
+			require.Equal(t, dto.StatusPartiallyRunning, rows[0].Status)
+		})
+	}
+}
+
 // The cache probe holds the first four reads at the actual resolution seam.
 // Every page row has its own output slot; shared Compose caches remain isolated.
 type heldDefinitionCache struct {

@@ -69,6 +69,9 @@ its sample failed; its containers and stacks then have no data for that minute. 
 takes its worst container (down, then unhealthy, then running). It is **stopped** only
 when every container is stopped; a stack with running and stopped containers is
 running. A project without containers counts as stopped when Docklet stopped it.
+The live stack badge (#843) differs for mixed stacks: it shows **partially running**
+(yellow) when a service runs while another is absent, never started, dead or exited
+with a code other than 0 or 143; a proven failure stays **down** (red).
 
 The web maps the four conditions to the four colours of the fleet ring decision
 (#371): green running, yellow unhealthy, red down (an unreachable host is drawn pale and

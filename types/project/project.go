@@ -188,6 +188,9 @@ type RuntimeService struct {
 	// ContainerLabels carries runtime policy inputs for server-side update aggregation.
 	ContainerLabels map[string]string `json:"-"`
 
+	// ExitCode is server-side status evidence for a container known to have exited.
+	ExitCode *int `json:"-"`
+
 	// ImageID is the runtime image ID used to match image-level update checks.
 	ImageID string `json:"-"`
 

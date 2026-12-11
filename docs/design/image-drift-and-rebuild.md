@@ -150,11 +150,12 @@ This removes the Compose default-name question (DR-1).
   recreate the drifted service.
 - **Restore is not guarded.** A point pins references Docklet deployed itself.
   The existing identity, file, external-input and pin checks stay enforced.
-- **Remedy text** (catalogue): the service runs an image whose variable comes
-  from outside the project. Make the variable visible to Docklet: put a
-  `.env` beside the Compose file (a symlink is allowed). Or choose **Shut
-  down**, which removes the containers, and deploy again with the definition's
-  image (DR-7).
+- **Remedy text** (catalogue): the running containers use image values that
+  differ from the definition, for example after a deploy with another tool or
+  another `.env`. If the variable is set outside the project, make it visible
+  to Docklet with a `.env` in the stack root or beside the Compose file
+  (a symlink is allowed). Then deploy with definition images, or choose
+  **Shut down** and deploy again (DR-7).
 
 Rejected alternatives:
 - Treating every mismatch as drift (K-2). This would block every intentional

@@ -153,6 +153,7 @@ export const enCommon = {
     running: "Running",
     down: "Failed",
     stopped: "Stopped",
+    partial: "Partially running",
     busy: "In progress",
     unreachable: "Host disconnected",
     unhealthy: "Unhealthy",

@@ -163,10 +163,15 @@ func (s *Service) ComposeServices(
 		if refs.IsImageIDLikeReference(c.Image) && imageRefs[c.ID] != "" {
 			c.Image = imageRefs[c.ID]
 		}
+		var exitCode *int
+		if c.State == container.StateExited {
+			exitCode = new(c.ExitCode)
+		}
 		services = append(services, project.RuntimeService{
 			Name:             c.Service,
 			Image:            c.Image,
 			Status:           string(c.State),
+			ExitCode:         exitCode,
 			ContainerID:      c.ID,
 			ContainerName:    c.Name,
 			Ports:            projects.FormatPorts(c.Publishers),

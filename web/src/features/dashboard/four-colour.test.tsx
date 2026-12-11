@@ -4,7 +4,11 @@
 // License: Apache-2.0
 // Deviations: Original four-colour status, ring layout and ring rendering tests.
 
+import { render } from "@testing-library/react";
+import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
+
+import { catalogs } from "@/app/i18n/catalog";
 
 import { STANDALONE } from "@/data/demo/fixtures/containers";
 import { HOSTS } from "@/data/demo/fixtures/hosts";
@@ -16,6 +20,7 @@ import { renderWithApp } from "@/test/render";
 
 import { fleetBreakdown, fleetUnits, matchesFleetFilter, remainderStart, unitState } from "./fleet-status";
 import { FleetRing } from "./FleetRing";
+import { AppsWidget } from "./widgets/SmallWidgets";
 import { layoutRing, MIN_SEGMENT } from "./ring-geometry";
 
 const host = HOSTS.find((h) => h.status === "online")!;
@@ -63,14 +68,15 @@ describe("four-colour runtime mapping (FR1)", () => {
     expect([serviceRuntime(svc(cond("h~old", "down")), host), serviceRuntime(svc(cond("h~new", "down")), host)]).toEqual(["stopped", "down"]);
   });
 
-  it("stack status: worst service wins, grey only when all are stopped, partly stopped stays green", () => {
+  it("stack status uses service health and failure when the hub reports no incomplete start", () => {
     const service = (state: Service["state"], health: Service["health"] = "none", condition?: RuntimeCondition): Service => ({ name: "s", containerId: condition?.containerId, image: base.image, state, health, ports: [], networks: [], restartPolicy: "", memLimitMb: 0, restarts24h: 0, update: base.update, condition });
     const stack = (services: Service[], reportedStatus?: string): Stack => ({ id: "h~p", hostId: host.id, name: "p", services, labels: [], autoUpdate: { mode: "check" }, reportedStatus }) as Stack;
     const cases: [Stack, string][] = [
       [stack([service("running"), service("stopped")]), "running"],
       [stack([service("stopped"), service("stopped")]), "stopped"],
       [stack([service("running"), service("running", "unhealthy")]), "unhealthy"],
-      [stack([service("running", "unhealthy"), service("stopped", "none", cond("h~d", "down"))]), "down"],
+      [stack([service("running", "unhealthy"), service("stopped", "none", cond("h~d", "down"))], "partially running"), "down"],
+      [stack([service("running"), service("stopped")], "partially running"), "partial"],
       [stack([service("restarting")]), "unhealthy"],
       [stack([], "stopped"), "stopped"],
       [stack([], "running"), "running"],
@@ -78,6 +84,24 @@ describe("four-colour runtime mapping (FR1)", () => {
     for (const [s, expected] of cases) expect(stackStatus(s, host)).toBe(expected);
     expect(stackStatus(stack([service("running")]), offline)).toBe("unreachable");
     expect([STACK_STATUS_TONE.running, STACK_STATUS_TONE.unhealthy, STACK_STATUS_TONE.down, STACK_STATUS_TONE.stopped, STACK_STATUS_TONE.unreachable]).toEqual(["ok", "warn", "err", "gray", "err"]);
+  });
+
+  it.each([
+    ["en-US", "Partially running"],
+    ["de", "Teilweise aktiv"],
+  ] as const)("shows a labelled warning dot for a partially running app in %s", (locale, label) => {
+    const row: ProjectRow = {
+      id: "app", name: "App", path: "/srv/projects/app", status: "partially running",
+      serviceCount: 2, runningCount: 1, createdAt: "", updatedAt: "", isArchived: false, tags: [],
+      urls: ["https://app.example.com"], runtimeServices: [{ name: "web", image: "example.com/app:1", status: "running" }],
+    };
+    const stack = mapStack(row, host.id, [], { stale: false });
+    const view = render(
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
+        <AppsWidget stacks={[stack]} hosts={new Map([[host.id, host]])} />
+      </IntlProvider>,
+    );
+    expect(view.getByRole("img", { name: label }).getAttribute("data-tone")).toBe("warn");
   });
 
   it("ring units aggregate the same way and carry the grey remainder and the update flag", () => {
