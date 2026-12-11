@@ -204,7 +204,7 @@ func TestBindingCaptureMultipleAndOutsideFiles(t *testing.T) {
 func TestVersionReferenceRefusalNamesService(t *testing.T) {
 	for source, want := range map[string]imageDTO.Binding{
 		"registry.example.com/app:1.0.0@sha256:" + strings.Repeat("a", 64): {Scope: "service", Service: "app", Reason: "digest-pinned"},
-		"registry.example.com/app:${APP_TAG}":                              {Scope: "service", Service: "app", Reason: "variable-reference", Variable: "APP_TAG"},
+		"registry.example.com/app:${APP_TAG}":                              {Scope: "service", Service: "app", Reason: "variable-reference", Variable: "APP_TAG", Shape: "tag"},
 	} {
 		_, err := lifecycleVersionReference("app", source, "2.0.0")
 		var problem *imageDTO.OperationError

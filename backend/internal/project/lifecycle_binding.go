@@ -12,7 +12,6 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,18 +43,18 @@ func outsideFailure(path string) *imageDTO.OperationError {
 	return problem
 }
 
-var bindingVariable = regexp.MustCompile(`\$(?:\{)?([A-Za-z_][A-Za-z0-9_]{0,127})`)
-
 func referenceBindingFailure(service, source string) *imageDTO.OperationError {
-	if strings.Contains(source, "$") {
-		problem := bindingFailure(service, "variable-reference")
-		if match := bindingVariable.FindStringSubmatch(source); len(match) == 2 {
-			problem.Problem.Binding.Variable = match[1]
-		}
-		return problem
-	}
 	if strings.Contains(source, "@") {
 		return bindingFailure(service, "digest-pinned")
+	}
+	if strings.Contains(source, "$") {
+		shape, variable, ok := classifyImageVariable(source)
+		if !ok {
+			return bindingFailure(service, "variable-shape")
+		}
+		problem := bindingFailure(service, "variable-reference")
+		problem.Problem.Binding.Shape, problem.Problem.Binding.Variable = shape, variable
+		return problem
 	}
 	return nil
 }
@@ -114,9 +113,7 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 	if svc.Build != nil {
 		return bindingFailure(service, "build-service")
 	}
-	if failure := referenceBindingFailure(service, svc.Image); failure != nil {
-		return failure
-	}
+
 	services := lifecycleYAMLField(document.Content[0], "services", 0)
 	node := lifecycleYAMLField(services, service, 0)
 	image := lifecycleYAMLField(node, "image", 0)
@@ -127,6 +124,37 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 		image = image.Alias
 	}
 	if failure := referenceBindingFailure(service, image.Value); failure != nil {
+		binding := failure.Problem.Binding
+		if binding.Reason == "variable-reference" {
+			input := effectiveInterpolationSource(snapshot, image.Value, binding.Variable)
+			if input.External {
+				binding.Reason = "variable-external"
+			} else {
+				binding.Path = input.Path
+			}
+			for name := range snapshot.Model.Services {
+				if name == service {
+					continue
+				}
+				other := lifecycleYAMLField(lifecycleYAMLField(services, name, 0), "image", 0)
+				if other != nil && other.Kind == yaml.AliasNode {
+					other = other.Alias
+				}
+				if other != nil {
+					tokens, _ := imageSubstitutions(other.Value)
+					for _, token := range tokens {
+						if token.variable == binding.Variable {
+							binding.SharedWith = append(binding.SharedWith, name)
+							break
+						}
+					}
+				}
+			}
+			slices.Sort(binding.SharedWith)
+			if len(binding.SharedWith) > 8 {
+				binding.SharedWith = binding.SharedWith[:8]
+			}
+		}
 		return failure
 	}
 	return lifecycleSharedImageSourceIn(document, []string{service})

@@ -38,15 +38,16 @@ type RecordedFile struct {
 // ResolvedInputs binds selection, interpolation and dependency identity to the
 // same descriptor-read bytes. It is operation-local and never serialized to APIs.
 type ResolvedInputs struct {
-	State          string
-	Directory      string
-	Paths          []string
-	Files          []RecordedFile
-	Environment    EnvMap
-	Injection      EnvMap
-	External       []ExternalInput
-	DependencyHash string
-	configFiles    []string
+	State              string
+	Directory          string
+	Paths              []string
+	Files              []RecordedFile
+	Environment        EnvMap
+	EnvironmentSources map[string]string
+	Injection          EnvMap
+	External           []ExternalInput
+	DependencyHash     string
+	configFiles        []string
 	// workingDir is the recorded project directory: the stack root or, for a
 	// COMPOSE_FILE base in a subfolder, that subfolder.
 	workingDir string
@@ -150,7 +151,9 @@ func ResolveComposeInputs(ctx context.Context, root, dir string, inject bool) (*
 		}
 	}
 	if !input.Recorded() {
-		env, injected, err := NewEnvLoader(root, dir, inject).loadConventionalEnvironment(ctx)
+		envLoader := NewEnvLoader(root, dir, inject)
+		env, injected, err := envLoader.loadConventionalEnvironment(ctx)
+		input.EnvironmentSources = envLoader.sources
 		if err != nil {
 			return input, err
 		}
@@ -222,6 +225,7 @@ func (i *ResolvedInputs) readRecorded(configured string, inject bool) error {
 	}
 	defer root.Close()
 	i.Environment = allowedProcessEnvInternal()
+	i.EnvironmentSources = map[string]string{}
 	i.Injection = EnvMap{}
 	for _, path := range i.Paths {
 		content, err := readRecordedFile(root, path, configured, rootPath)
@@ -231,6 +235,9 @@ func (i *ResolvedInputs) readRecorded(configured string, inject bool) error {
 		values, err := ParseProjectEnvContent(string(content), i.Environment)
 		if err != nil {
 			return err
+		}
+		for key := range values {
+			i.EnvironmentSources[key] = "external:" + path
 		}
 		maps.Copy(i.Environment, values)
 		if inject {

@@ -76,8 +76,7 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 			node = node.Alias
 		}
 		if node != nil {
-			failure := referenceBindingFailure(name, node.Value)
-			if failure != nil && failure.Problem.Binding.Reason == "variable-reference" {
+			if imageUsesInterpolation(node.Value) {
 				variables[name] = true
 			}
 		}

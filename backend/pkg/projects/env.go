@@ -65,6 +65,7 @@ type EnvLoader struct {
 	projectsDirectory string
 	workdir           string
 	autoInjectEnv     bool
+	sources           map[string]string
 }
 
 func NewEnvLoader(projectsDirectory string, workdir string, autoInjectEnv bool) *EnvLoader {
@@ -92,6 +93,7 @@ func allowedProcessEnvInternal() EnvMap {
 
 func (l *EnvLoader) loadConventionalEnvironment(ctx context.Context) (envMap, injectionVars EnvMap, err error) {
 	envMap = allowedProcessEnvInternal()
+	l.sources = map[string]string{}
 	injectionVars = make(EnvMap)
 
 	// COMPOSE_DISABLE_ENV_FILE skips the project .env when supplied by an
@@ -129,15 +131,6 @@ func (l *EnvLoader) loadConventionalEnvironment(ctx context.Context) (envMap, in
 	return envMap, injectionVars, nil
 }
 
-func (l *EnvLoader) mergeComposeEnvFilesInternal(ctx context.Context, envMap, injectionVars EnvMap) {
-	onMerged := func(values EnvMap) {
-		if l.autoInjectEnv {
-			maps.Copy(injectionVars, values)
-		}
-	}
-	mergeComposeEnvFilesInternal(ctx, l.workdir, envMap, parseProjectEnvFileExistingInternal, onMerged)
-}
-
 func (l *EnvLoader) loadAndMergeProjectEnv(ctx context.Context, path string, envMap, injectionVars EnvMap) error {
 	values, err := parseProjectEnvFileExistingInternal(path, envMap)
 	if err != nil {
@@ -145,6 +138,10 @@ func (l *EnvLoader) loadAndMergeProjectEnv(ctx context.Context, path string, env
 	}
 
 	for k, v := range values {
+		l.sources[k] = path
+		if real, err := filepath.EvalSymlinks(path); err != nil || !pathBelow(l.workdir, real) {
+			l.sources[k] = "external:" + path
+		}
 		envMap[k] = v
 		if l.autoInjectEnv {
 			injectionVars[k] = v

@@ -37,7 +37,7 @@ func TestUnselectedInterpolatedImageDoesNotRefuseItsPeer(t *testing.T) {
 		image   func(ref string) string
 		refusal imageDTO.Binding
 	}{
-		"interpolated": {func(ref string) string { return "${SIDE_IMAGE:-" + ref + "} # stays unchanged" }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "variable-reference", Variable: "SIDE_IMAGE"}},
+		"interpolated": {func(ref string) string { return "${SIDE_IMAGE:-" + ref + "} # stays unchanged" }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "variable-reference", Variable: "SIDE_IMAGE", Shape: "whole"}},
 		"folded":       {func(ref string) string { return ">-\n      " + ref }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "unparsable"}},
 	}
 	for kind, sidecar := range sidecars {

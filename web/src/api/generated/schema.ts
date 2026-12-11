@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 35358e040fee56067da294a2db385369290282430bb00571eafcea4f93d257ff
+// Revision: 10262041f11ff07e47fb4d88db373495edeb5e0514919f5363718b59c07ae2d0
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -11100,10 +11100,14 @@ export interface components {
         ImageBinding: {
             path?: string;
             /** @enum {string} */
-            reason: "variable-reference" | "digest-pinned" | "build-service" | "include-extends" | "multiple-compose-files" | "outside-project" | "shared-image-anchor" | "nested-compose-file" | "unwritable-file" | "unparsable" | "file-missing";
+            reason: "variable-reference" | "variable-shape" | "variable-external" | "variable-shared" | "digest-pinned" | "build-service" | "include-extends" | "multiple-compose-files" | "outside-project" | "shared-image-anchor" | "nested-compose-file" | "unwritable-file" | "unparsable" | "file-missing";
             /** @enum {string} */
             scope: "project" | "service";
             service?: string;
+            /** @enum {string} */
+            shape?: "whole" | "tag";
+            sharedWith?: string[] | null;
+            targetValue?: string;
             variable?: string;
         };
         ImageDetailSummary: {

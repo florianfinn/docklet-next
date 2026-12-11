@@ -33,11 +33,14 @@ type Problem struct {
 type Binding struct {
 	Scope   string `json:"scope" enum:"project,service"`
 	Service string `json:"service,omitzero" maxLength:"128"`
-	Reason  string `json:"reason" enum:"variable-reference,digest-pinned,build-service,include-extends,multiple-compose-files,outside-project,shared-image-anchor,nested-compose-file,unwritable-file,unparsable,file-missing"`
+	Reason  string `json:"reason" enum:"variable-reference,variable-shape,variable-external,variable-shared,digest-pinned,build-service,include-extends,multiple-compose-files,outside-project,shared-image-anchor,nested-compose-file,unwritable-file,unparsable,file-missing"`
 	// Variable is the name of the variable an image is set through; never its value.
 	Variable string `json:"variable,omitzero" pattern:"^[A-Za-z_][A-Za-z0-9_]{0,127}$"`
-	// Path names an outside-project input as written in the Compose file; resolved inputs stay unnamed.
-	Path string `json:"path,omitzero" maxLength:"512"`
+	// Path names an input as written in Compose, or the stack-relative interpolation file.
+	Path        string   `json:"path,omitzero" maxLength:"512"`
+	Shape       string   `json:"shape,omitzero" enum:"whole,tag"`
+	TargetValue string   `json:"targetValue,omitzero" maxLength:"512"`
+	SharedWith  []string `json:"sharedWith,omitempty" maxItems:"8"`
 }
 
 // ValidProblemCode uses the wire schema's narrower set, rather than run reasons.

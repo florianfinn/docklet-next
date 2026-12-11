@@ -158,6 +158,9 @@ export const UPDATE_REASON_KEYS = {
 
 // Why an image reference cannot be rewritten safely (#594); rendered with the service and the variable name.
 export const IMAGE_BINDING_KEYS = {
+  "variable-shape": "images.errors.binding_variable-shape",
+  "variable-external": "images.errors.binding_variable-external",
+  "variable-shared": "images.errors.binding_variable-shared",
   "variable-reference": "images.errors.binding_variable-reference",
   "digest-pinned": "images.errors.binding_digest-pinned",
   "build-service": "images.errors.binding_build-service",
