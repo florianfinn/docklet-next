@@ -2,7 +2,7 @@
 // Revision: 119f68956cee6d5aba8a5463561aaf9be9943b65
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Default stable-version check coverage.  None M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package updater
 
@@ -243,7 +243,7 @@ func TestCheckImageAutomaticStrategy(t *testing.T) {
 			}
 		})
 	}
-	for _, tag := range []string{"3.1.9", "latest", "3", "3.1", "3.1.2-alpine", "3.1.2-rc.1"} {
+	for _, tag := range []string{"latest", "3", "3.1", "3.1.2-alpine", "3.1.2-rc.1"} {
 		t.Run(tag, func(t *testing.T) {
 			lister := &testTagLister{err: errors.New("unexpected tag lookup")}
 			digest := "sha256:" + strings.Repeat("a", 64)

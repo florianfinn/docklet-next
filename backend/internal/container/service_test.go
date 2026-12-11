@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; SQLite temp-file persistence fixture.
+// Deviations: Local module namespace; SQLite temp-file persistence fixture. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package container
 
@@ -655,7 +655,7 @@ func TestBuildSummariesUsesContainerTagPolicyUpdates(t *testing.T) {
 		"opted-out": {HasUpdate: true, UpdateType: "digest"},
 	}
 	items := service.BuildSummaries(t.Context(), containers, updates, "", nil)
-	require.Equal(t, "digest", items[0].UpdateStrategy, "an unlabeled container follows the digest")
+	require.Equal(t, "tag", items[0].UpdateStrategy, "an unlabeled stable SemVer container follows versions")
 	require.Equal(t, "tag", items[1].UpdateStrategy)
 	require.Equal(t, "digest", items[3].UpdateStrategy)
 	require.Equal(t, "digest", items[0].UpdateInfo.UpdateType)

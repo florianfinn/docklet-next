@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 10262041f11ff07e47fb4d88db373495edeb5e0514919f5363718b59c07ae2d0
+// Revision: 71324de84349eda9e6b9fe57c06e41c0fb28e6a9e5d7375d381b578445b91654
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -6226,6 +6226,7 @@ export interface components {
             acknowledgedUncertainty?: string;
             lifecycle?: components["schemas"]["UpdaterLifecycleRequest"];
             registration: components["schemas"]["ActivityRuntimeExecutorIdentity"];
+            scheduled?: boolean;
             target: components["schemas"]["ActivityRuntimeTarget"];
         };
         ActivityStartedBy: {
@@ -11171,7 +11172,7 @@ export interface components {
             binding?: components["schemas"]["ImageBinding"];
             blocker?: components["schemas"]["ImageRuntimeIdentityBlocker"];
             /** @enum {string} */
-            code: "compose.env-attribution-unavailable" | "agent.unavailable" | "container.origin-locked" | "container.recreate-ambiguous" | "container.recreate-recovered" | "deploy.point-unavailable" | "deploy.point-no-baseline" | "image.active-update-protected" | "image.busy" | "image.changed" | "image.in-use" | "image.invalid-archive" | "image.invalid-prune" | "image.invalid-reference" | "image.load-failed" | "image.not-found" | "image.prune-failed" | "image.pull-failed" | "image.remove-failed" | "image.reserved-reference" | "image.restore-point-protected" | "image.system-protected" | "image.tag-failed" | "image.usage-unavailable" | "registry.authentication-failed" | "registry.authentication-required" | "registry.credential-unavailable" | "registry.exists" | "registry.inline-credentials-not-allowed" | "registry.invalid-config" | "registry.not-found" | "registry.persistence-failed" | "registry.rate-limited" | "registry.sync-failed" | "registry.unavailable" | "runtime.target-unavailable" | "runtime.invalid-acknowledgement" | "restore.deploy-failed" | "restore.image-mismatch" | "restore.in-use" | "restore.not-found" | "restore.shared-reference" | "restore.unavailable" | "settings.invalid-time-zone" | "update.agent-local-job-disabled" | "update.auto-excluded" | "update.baseline-unavailable" | "update.check-unavailable" | "update.config-drift" | "update.deploy-failed" | "update.image-binding-unsupported" | "update.invalid-policy" | "update.invalid-target" | "update.path-retired" | "update.permission-denied" | "update.persistence-failed" | "update.policy-changed" | "update.requires-hub-update" | "update.schedule-hub-owned" | "update.schedule-owner-unset" | "update.service-coupled" | "update.snapshot-unavailable" | "update.system-version-unknown" | "update.candidate-changed" | "update.target-changed" | "update.target-not-found" | "update.unstable" | "update.auto-restored" | "update.auto-restore-failed" | "update.auto-restore-unavailable" | "update.interrupted" | "update.candidate-failed" | "update.minimum-age" | "restore.files-changed" | "container.auto-remove" | "compose.image-drift" | "deploy.rebuild-unsupported-agent";
+            code: "job.skipped" | "compose.env-attribution-unavailable" | "agent.unavailable" | "container.origin-locked" | "container.recreate-ambiguous" | "container.recreate-recovered" | "deploy.point-unavailable" | "deploy.point-no-baseline" | "image.active-update-protected" | "image.busy" | "image.changed" | "image.in-use" | "image.invalid-archive" | "image.invalid-prune" | "image.invalid-reference" | "image.load-failed" | "image.not-found" | "image.prune-failed" | "image.pull-failed" | "image.remove-failed" | "image.reserved-reference" | "image.restore-point-protected" | "image.system-protected" | "image.tag-failed" | "image.usage-unavailable" | "registry.authentication-failed" | "registry.authentication-required" | "registry.credential-unavailable" | "registry.exists" | "registry.inline-credentials-not-allowed" | "registry.invalid-config" | "registry.not-found" | "registry.persistence-failed" | "registry.rate-limited" | "registry.sync-failed" | "registry.unavailable" | "runtime.target-unavailable" | "runtime.invalid-acknowledgement" | "restore.deploy-failed" | "restore.image-mismatch" | "restore.in-use" | "restore.not-found" | "restore.shared-reference" | "restore.unavailable" | "settings.invalid-time-zone" | "update.agent-local-job-disabled" | "update.auto-excluded" | "update.baseline-unavailable" | "update.check-unavailable" | "update.config-drift" | "update.deploy-failed" | "update.image-binding-unsupported" | "update.invalid-policy" | "update.invalid-target" | "update.path-retired" | "update.permission-denied" | "update.persistence-failed" | "update.policy-changed" | "update.requires-hub-update" | "update.schedule-hub-owned" | "update.schedule-owner-unset" | "update.service-coupled" | "update.snapshot-unavailable" | "update.system-version-unknown" | "update.candidate-changed" | "update.target-changed" | "update.target-not-found" | "update.unstable" | "update.auto-restored" | "update.auto-restore-failed" | "update.auto-restore-unavailable" | "update.interrupted" | "update.candidate-failed" | "update.minimum-age" | "restore.files-changed" | "container.auto-remove" | "compose.image-drift" | "deploy.rebuild-unsupported-agent";
             message: string;
         };
         ImageProtection: {
@@ -14293,7 +14294,11 @@ export interface components {
         UpdaterServiceEligibility: {
             binding?: components["schemas"]["ImageBinding"];
             eligible: boolean;
+            /** @enum {string} */
+            policySource?: "default" | "label";
             service: string;
+            /** @enum {string} */
+            strategy?: "digest" | "tag";
         };
         UpdaterStatus: {
             containerIds: string[] | null;

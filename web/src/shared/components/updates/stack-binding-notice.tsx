@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions.
+// Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions. M60 #841: strategy details use only the current successful eligibility read.
 
 import { RebuildDeployButton } from "./rebuild-deploy";
 import { useTranslations } from "use-intl";
@@ -37,7 +37,7 @@ export function useStackEligibility(stackId: string, enabled = true) {
   // a version change to an agent without the read predicts nothing.
   const data = enabled && supported && read.available && query.status === "success" ? query.data : undefined;
   const bindings = data?.project ? [data.project] : (data?.services ?? []).flatMap((row) => row.binding ? [row.binding] : []);
-  return { ...query, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
+  return { ...query, data, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
 export function StackBindingNotice({ stackId, enabled = true }: { stackId: string; enabled?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);

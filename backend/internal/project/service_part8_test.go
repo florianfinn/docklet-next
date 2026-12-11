@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; SQLite temp-file persistence fixture.
+// Deviations: Local module namespace; functional cut: removed central variables and .env.global; functional cut: removed GitOps and saved Git repositories; SQLite temp-file persistence fixture. M60 #841: stable-default consumer policy fixtures.
 
 package project
 
@@ -770,10 +770,16 @@ func TestDiscoveredProjectTagUpdatesRemainScoped(t *testing.T) {
 	require.Equal(t, target, detail.UpdateInfo.UpdateInfoByRef["example:3.1.0"].LatestVersion)
 	delete(containers[1].Labels, labels.LabelUpdateStrategy)
 	rows = discoveryListingForTest(imageSvc).DiscoveredUpdateRows(t.Context(), containers, nil, "")
-	require.Empty(t, rows, "removing the strategy label falls back to digest checks")
+	require.Len(t, rows, 1, "removing the label retains the stable-version default")
 	detail.RuntimeServices[0].ContainerLabels = containers[1].Labels
 	service.enrichProjectUpdateInfo(t.Context(), &detail, detail.ComposeProjectName)
-	require.False(t, detail.UpdateInfo.HasUpdate, "an undeclared strategy no longer inherits a tag record")
+	require.True(t, detail.UpdateInfo.HasUpdate, "the implicit stable-version policy matches this tag record")
+	containers[1].Labels[labels.LabelUpdateStrategy] = "digest"
+	rows = discoveryListingForTest(imageSvc).DiscoveredUpdateRows(t.Context(), containers, nil, "")
+	require.Empty(t, rows, "explicit digest selection does not inherit a tag-policy record")
+	detail.RuntimeServices[0].ContainerLabels = containers[1].Labels
+	service.enrichProjectUpdateInfo(t.Context(), &detail, detail.ComposeProjectName)
+	require.False(t, detail.UpdateInfo.HasUpdate)
 	// Turning off automatic installation keeps the check current (#3532).
 	containers[1].Labels = map[string]string{labels.LabelUpdateStrategy: "tag", labels.LabelUpdater: "off", "com.docker.compose.project": "first-project", "com.docker.compose.service": "web"}
 	rows = discoveryListingForTest(imageSvc).DiscoveredUpdateRows(t.Context(), containers, nil, "")

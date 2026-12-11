@@ -66,3 +66,37 @@ the executor). It adds no route, so Direct and Edge use the existing lifecycle t
   writer contract.
 - **A tag pattern that keeps suffixes by default (`-alpine`).** Out of scope; it can be added later as
   an explicit pattern.
+
+## Operator update labels
+
+Put selection labels on the Compose service (not on the image):
+
+```yaml
+services:
+  app:
+    image: registry.example.com/app:1.2.3
+    labels:
+      com.getarcaneapp.arcane.updater.strategy: auto
+      com.getarcaneapp.arcane.updater.constraint: ">=1.2.3 <2.0.0"
+```
+
+`strategy: digest` checks only rebuilds of the same tag. `auto` selects complete stable
+versions and otherwise checks rebuilds; `tag` requires a version tag. A `constraint`
+opts into its SemVer range; `tag-pattern` selects matching tags, optionally extracting a
+named `version` capture, for example `(?P<version>\d+\.\d+\.\d+)-alpine`.
+An explicit digest strategy takes priority over both rules. With no labels, complete
+stable SemVer tags offer patch/minor updates, preserving `v` prefixes; 0.x minor,
+major and prerelease changes require explicit rules. Floating and variant tags check
+same-tag rebuilds. Tag discovery is coalesced per repository within each check.
+
+A scheduled policy needs a nonempty explicit strategy, constraint or tag-pattern to
+install versions. Without one it installs rebuilds only, even when manual version
+updates are available. Removing the label before admission removes that permission;
+Compose revision checks and the executor recheck protect admitted work too. Mixed
+stacks apply eligible rebuilds and leave implicit versions visible. The update dialog
+shows the effective strategy and whether it came from a label or the default. Older
+agents that omit that information show no strategy claim.
+
+After upgrading, the first fresh check can increase the update count once. Stored
+checks made under the old digest default are not evidence that a version is current;
+a fresh check replaces them under the new selection policy.

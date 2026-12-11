@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Legacy and stack image routes share durable admission and application-owned execution; a restarting host is refused before remote preparation. M19 #349 an unreachable agent is refused as agent.unavailable before admission.
+// Deviations: Legacy and stack image routes share durable admission and application-owned execution; a restarting host is refused before remote preparation. M19 #349 an unreachable agent is refused as agent.unavailable before admission. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package activity
 
@@ -196,10 +196,14 @@ func (h *RuntimeHTTPService) admit(ctx context.Context, environmentID, key strin
 				return empty, noRef, huma.Error503ServiceUnavailable("Image lifecycle unavailable")
 			}
 			policy := command.Options.Lifecycle.Policy
+			prepareCtx := ctx
+			if policy != nil {
+				prepareCtx = updaterDTO.WithObservedExecution(ctx, updaterDTO.ObservedExecution{Mode: "scheduled"})
+			}
 			if h.ports.PrepareAcknowledgedLifecycle != nil {
-				command.Options.Lifecycle, err = h.ports.PrepareAcknowledgedLifecycle(ctx, environmentID, command.Target, command.Store, command.Options.Lifecycle.Request, command.Options.AcknowledgedUncertainty)
+				command.Options.Lifecycle, err = h.ports.PrepareAcknowledgedLifecycle(prepareCtx, environmentID, command.Target, command.Store, command.Options.Lifecycle.Request, command.Options.AcknowledgedUncertainty)
 			} else {
-				command.Options.Lifecycle, err = h.ports.PrepareLifecycle(ctx, environmentID, command.Target, command.Store, command.Options.Lifecycle.Request)
+				command.Options.Lifecycle, err = h.ports.PrepareLifecycle(prepareCtx, environmentID, command.Target, command.Store, command.Options.Lifecycle.Request)
 			}
 			if err != nil {
 				return empty, noRef, err

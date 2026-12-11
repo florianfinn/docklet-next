@@ -47,6 +47,12 @@ export const deCommon: typeof enCommon = {
     loading: "Updates werden geprüft …", candidates: "{count, plural, one {# Update-Kandidat} other {# Update-Kandidaten}}", install: "Updates installieren",
   },
   stackUpdates: {
+    strategyTag: "Versionen und neue Builds",
+    strategyDigest: "Nur neue Builds",
+    strategyLabel: "Explizites Label",
+    strategyDefault: "Standard",
+    strategyManualVersions: "Automatische Richtlinien installieren nur neue Builds",
+
     waitsUntil: "Wartet bis {date}",
     ageUnknown: "Image-Alter unbekannt",
     recoveryStale: "Aktualisiere diesen Container vor der Wiederherstellung des vorherigen Images; seine Bestandsdaten sind veraltet.",

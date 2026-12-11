@@ -2,13 +2,14 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Durable trusted registration; binding changes never release held work.
+// Deviations: Durable trusted registration; binding changes never release held work. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package activity
 
 import (
 	"context"
 	"errors"
+	updaterDTO "github.com/florianfinn/docklet-next/types/updater"
 	"sync"
 	"time"
 
@@ -190,6 +191,9 @@ func (r *RuntimeReceiver) Resolve(ctx context.Context, request activitytypes.Run
 		adapter, ok := r.service.localExecution.Executor.(*RuntimeServiceAdapter)
 		if !ok || resolved.Target.Kind != "stack" {
 			return out, errRuntimeInvalidInternal
+		}
+		if request.Scheduled {
+			ctx = updaterDTO.WithObservedExecution(ctx, updaterDTO.ObservedExecution{Mode: "scheduled"})
 		}
 		out.Lifecycle, err = adapter.PrepareImageLifecycle(ctx, resolved.Target.ID, r.store.RegistrationID, *request.Lifecycle)
 	}

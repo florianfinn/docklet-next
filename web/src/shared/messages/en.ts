@@ -46,6 +46,12 @@ export const enCommon = {
     loading: "Checking updates …", candidates: "{count, plural, one {# update candidate} other {# update candidates}}", install: "Install updates",
   },
   stackUpdates: {
+    strategyTag: "Versions and rebuilds",
+    strategyDigest: "Rebuilds only",
+    strategyLabel: "Explicit label",
+    strategyDefault: "Default",
+    strategyManualVersions: "Automatic policies install rebuilds only",
+
     waitsUntil: "Waits until {date}",
     ageUnknown: "Image age unknown",
     recoveryStale: "Refresh this container before restoring its previous image; its inventory is stale.",

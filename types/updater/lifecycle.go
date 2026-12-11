@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Stack-only update and restore intent; snapshots never cross this boundary. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts.
+// Deviations: Stack-only update and restore intent; snapshots never cross this boundary. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package updater
 
@@ -83,6 +83,9 @@ type UpdateEligibility struct {
 	Services []ServiceEligibility `json:"services" maxItems:"256"`
 }
 type ServiceEligibility struct {
+	Strategy     string `json:"strategy,omitempty" enum:"digest,tag"`
+	PolicySource string `json:"policySource,omitempty" enum:"default,label"`
+
 	Service  string         `json:"service" maxLength:"128"`
 	Eligible bool           `json:"eligible"`
 	Binding  *image.Binding `json:"binding,omitempty"`

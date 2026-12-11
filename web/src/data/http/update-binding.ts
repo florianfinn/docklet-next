@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original typed binding and read-only eligibility decoders; #735 outside-project path.
+// Deviations: Original typed binding and read-only eligibility decoders; #735 outside-project path. M60 #841: optional effective strategy and source decoding.
 
 import type { components } from "@/api/generated/schema";
 import { IMAGE_BINDING_KEYS } from "../wire-catalogue-update";
@@ -28,7 +28,9 @@ export function updateEligibility(value: unknown): UpdateEligibility {
     if (service.length > 128 || names.has(service)) throw invalidUpdate(); names.add(service);
     const binding = row.binding === undefined ? undefined : imageBinding(row.binding);
     if (eligible && binding || !eligible && !binding || binding?.scope === "service" && binding.service !== service) throw invalidUpdate();
-    return { service, eligible, ...(binding ? { binding } : {}) };
+    const strategy = row.strategy === undefined ? undefined : choice(row.strategy, ["digest", "tag"]);
+    const policySource = row.policySource === undefined ? undefined : choice(row.policySource, ["default", "label"]);
+    return { service, eligible, ...(strategy ? { strategy } : {}), ...(policySource ? { policySource } : {}), ...(binding ? { binding } : {}) };
   });
   const project = o.project === undefined ? undefined : imageBinding(o.project);
   if (project && project.scope !== "project") throw invalidUpdate();

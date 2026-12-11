@@ -2,7 +2,7 @@
 // Revision: 92ca1a3ea43cfdc211ca561a968e09c8e8f747b1
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original stack observation adapter, effect accounting and scheduled candidate filtering.
+// Deviations: Original stack observation adapter, effect accounting and scheduled candidate filtering. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"slices"
 	"strings"
 	"time"
@@ -167,16 +168,21 @@ func appliedStackCandidates(ctx context.Context, selections []dto.ImageSelection
 }
 func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, intent *dto.LifecycleIntent) (*dto.LifecycleIntent, error) {
 	observed := dto.ObservedExecutionFromContext(ctx)
-	if observed.Mode != "scheduled" || len(observed.Suppressed) == 0 && len(observed.Expected) == 0 {
+	if observed.Mode != "scheduled" {
 		return intent, nil
 	}
 	filtered := *intent
 	filtered.Request = intent.Request.Clone()
 	filtered.Selections = []dto.ImageSelection{}
 	ageDropped := false
+	policyDropped := false
 	for _, sel := range intent.Selections {
 		if !lifecycleServiceSelected(intent.Request.SelectedServices(), sel.Service) {
 			return nil, lifecycleFailure("update.invalid-target")
+		}
+		if sel.Kind == "version" && !imageref.HasExplicitUpdatePolicy(current.Model.Services[sel.Service].Labels) {
+			policyDropped = true
+			continue
 		}
 		tuple, err := stackCandidate(sel)
 		if err != nil {
@@ -194,6 +200,9 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 		return intent, nil
 	}
 	if len(filtered.Selections) == 0 {
+		if policyDropped {
+			return nil, lifecycleFailure("job.skipped")
+		}
 		if ageDropped {
 			return nil, lifecycleFailure("update.minimum-age")
 		}

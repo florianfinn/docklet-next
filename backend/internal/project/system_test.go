@@ -2,11 +2,12 @@
 // Revision: 579ca3a12d93da7c7a6e68686d20425a642423fc
 // Retrieved: 2026-10-17
 // License: Apache-2.0
-// Deviations: Original fake Docker project-list regression test; hub role; pending updates and status counts skip Docklet projects.
+// Deviations: Original fake Docker project-list regression test; hub role; pending updates and status counts skip Docklet projects. M60 #841: stable-default consumer policy fixtures.
 
 package project
 
 import (
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,12 @@ func TestPendingUpdatesSkipDockletProjectsFakeDocker(t *testing.T) {
 					CurrentDigest: new("sha256:" + strings.Repeat("a", 64)), LatestDigest: new("sha256:" + strings.Repeat("b", 64)),
 					HasUpdate: true, UpdateType: imageupdate.UpdateTypeDigest, CurrentVersion: "1.0.0", CheckTime: time.Now().UTC(),
 				}).Error)
+				// The stable-version default reads consumer observations, not the digest-era shared row.
+				for _, id := range []string{"hub", "sidecar"} {
+					require.NoError(t, db.Create(&imageupdate.ImageUpdateRecord{
+						ID: "container::" + id, ContainerID: id, ImageID: "sha256:hub", PolicyKey: imageref.UpdatePolicyKey("example:1.0.0", nil), Repository: "docker.io/library/example", Tag: "1.0.0", Platform: new("native-v1:classic:linux/amd64"), CurrentDigest: new("sha256:" + strings.Repeat("a", 64)), LatestDigest: new("sha256:" + strings.Repeat("b", 64)), HasUpdate: true, UpdateType: imageupdate.UpdateTypeDigest, CurrentVersion: "1.0.0", CheckTime: time.Now().UTC(),
+					}).Error)
+				}
 				rows := []container.Summary{{ID: "hub", Names: []string{"/docklet-hub"}, Image: "example:1.0.0", ImageID: "sha256:hub", State: container.StateRunning,
 					Labels: map[string]string{"io.docklet.system": role, "com.docker.compose.project": "docklet", "com.docker.compose.service": "hub"}},
 					// An unlabelled sibling service with its own update belongs to the same hidden project.

@@ -2,7 +2,7 @@
 // Revision: 92ca1a3ea43cfdc211ca561a968e09c8e8f747b1
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original real lifecycle recovery guard, uncertain effect and cancellation fault vectors.
+// Deviations: Original real lifecycle recovery guard, uncertain effect and cancellation fault vectors. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -187,6 +187,7 @@ func TestObservedStackCancellationStopsBeforeNextEffect(t *testing.T) {
 				kind = "rebuild"
 			}
 			intent := observedStackIntent(t, f, "scheduled", kind)
+			expectedSource := lifecycleFile(t, f, "compose.yaml")
 			recoveryTags := 0
 			writesAfterCancel := 0
 			switch phase {
@@ -244,7 +245,7 @@ func TestObservedStackCancellationStopsBeforeNextEffect(t *testing.T) {
 					require.Equal(t, 2, recoveryTags)
 				}
 				if phase == "recovery-write" {
-					require.Equal(t, lifecycleOriginal, lifecycleFile(t, f, "compose.yaml"))
+					require.Equal(t, expectedSource, lifecycleFile(t, f, "compose.yaml"))
 				}
 				if phase == "recovery-first-file" {
 					require.Contains(t, lifecycleFile(t, f, "compose.yaml"), "app:1.1.0")

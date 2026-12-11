@@ -2,7 +2,7 @@
 // Revision: fcf8c8d3a079154c299912a7e22e0e903e5e4e38
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Review correction with real producer and behavioral guard proofs; consumer-scoped durable native evidence.
+// Deviations: Review correction with real producer and behavioral guard proofs; consumer-scoped durable native evidence. M60 #841: exercise the implicit stable-version policy.
 
 package imageupdate
 
@@ -49,7 +49,7 @@ func TestConsumerVersionNativeCandidateStores(t *testing.T) {
 			if store == "containerd" {
 				local = "sha256:" + strings.Repeat("d", 64)
 			}
-			labels := map[string]string{"com.getarcaneapp.arcane.updater.strategy": "tag", "com.getarcaneapp.arcane.updater.constraint": "~1.0"}
+			var labels map[string]string // Exercise the stable SemVer default through the real check producer.
 			daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if strings.HasSuffix(r.URL.Path, "/info") {
