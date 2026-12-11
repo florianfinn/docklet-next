@@ -46,6 +46,7 @@ GitHub issues and milestones hold implementation and acceptance evidence.
 | [Restore points before deploy](deploy-restore-points.md) | M18 decision: points before deploy and redeploy, durable point evidence, recovery offer and startup cleanup |
 | [Container and single service updates](container-service-updates.md) | M18 decision: standalone container update by recreate, previous-image restore and single-service updates |
 | [Wire codes in the web catalogue](wire-code-catalogue.md) | M19 decision: total compiler-checked maps from contract enums to EN/DE catalogue keys and the closed completeness criterion |
+| [Image versions and variable-bound updates](image-versions-and-variable-updates.md) | M60 decision: default version detection for stable SemVer tags, version policy boundary, manual hint and opt-in `.env` rewrite for variable-bound images, drift guard exemption rule (contract 32) |
 | [Stack root layout](stack-root-layout.md) | M59 decision: a stack root's `.env` may select a Compose file in a subfolder; root env, base-file project directory, discovery and restore rules |
 | [Stack import](stack-import.md) | M19 decision: one-time GitHub and Docker Hub import, content-only proposal pass, egress limits, mirror address and dialog fences |
 | [Bulk actions](bulk-actions.md) | M19 decision: client-side fan-out over single commands, per-action capability, admission outcomes and bulk update eligibility |

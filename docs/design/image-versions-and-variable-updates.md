@@ -1,0 +1,68 @@
+# Image versions and variable-bound updates
+
+Decision for M60 (#841, #840, #844, #834; closing issue #846). Contract 32, no migration.
+
+## Decisions
+
+- **Version detection (#841).** An image with no update labels is checked for newer versions only when
+  its tag is a complete stable SemVer tag (`1.2.3`, `v1.2.3`, CalVer such as `2026.8.6`). Newer patch and
+  minor releases are offered. A different major version, a prerelease, or a minor step below 1.0 needs an
+  explicit constraint or tag pattern (K-2). Every other tag (`latest`, `16-alpine`, `0.72.0-alpine`) is
+  checked for rebuilds of the same tag only. The tag prefix style is kept: `v1.2.3` is never followed by `1.3.0`.
+  The update labels (`com.getarcaneapp.arcane.updater.strategy`, `.constraint`, `.tag-pattern`) still take
+  precedence. The release note mentions that update counts rise once.
+- **Automatic policies (K-1).** Automatic and scheduled policies install a version step only for
+  services that have an explicit strategy, constraint or tag-pattern label. Under the default they install
+  rebuilds only. In a mixed stack the rebuilds apply and the version steps stay visible. The selection
+  boundary on the executor enforces this again before any effect.
+- **Variable-bound images (#840).** Docklet classifies an `image:` that uses Compose interpolation by
+  its shape. In `whole` shape one substitution is the entire value. In `tag` shape it is a literal
+  repository followed by `:${VAR}`. Any other shape is refused with `variable-shape`.
+  Docklet also records which loaded input supplied the effective value, following the M59 stack root
+  rules. A value from a recorded or outside env file is refused with `variable-external`.
+  When an update is available but cannot be applied, the stack shows it together with a manual hint
+  that names the variable, the new value and the file.
+- **Opt-in rewrite (#844).** The Compose service label `docklet.update.env-write: "true"` lets Docklet
+  apply the update by changing that one assignment in the stack's own interpolation `.env` (K-3). Docklet
+  offers a switch that sets or removes the label through the normal save path. Services that share the
+  variable are updated together when all of them are opted in, use the variable only in `image:` and
+  need the same value (K-4). A variable that has only a default gets a new assignment in the owned
+  `.env` (K-5).
+- **Drift guard (#834).** Any interpolated `image:` is drift-guarded, including shapes that cannot be
+  rewritten. A running reference that equals Docklet's latest baseline is exempt only when the image
+  expression used a value supplied by an input Docklet loaded. Unset, empty-with-fallback and
+  default-selected values give no exemption.
+
+## Contract
+
+`Binding` (types/image) gains optional `shape` (`whole`, `tag`), `targetValue` and `sharedWith` (at most
+8 services). It reuses `Path` for the stack-relative interpolation file and adds the reasons
+`variable-shape`, `variable-external` and `variable-shared`. Older agents omit the fields. The web renders
+the hint only when the fields are present. The agent contract moves from 31 to 32, and v31 agents stay
+compatible.
+
+## Writing the `.env`
+
+The rewrite extends the image lifecycle (`PrepareImageLifecycle` → desired snapshot → lifecycle write on
+the executor). It adds no route, so Direct and Edge use the existing lifecycle transport.
+- **Proof before effect.** Docklet renders the desired snapshot, with the proposed `.env` bytes, through
+  the executor's own loader without side effects. In the full effective configuration only the selected
+  services' `image` may change, and only to the candidate. Otherwise the request is refused. This also
+  covers the `.env` used as a service `env_file`, AutoInject and inactive profiles.
+- **Byte-exact edit.** Only the effective assignment line changes, or one line is appended (K-5).
+  Comments, order, quoting and line endings stay as they were.
+- **File safety.** The file must be a regular file inside the stack root, with no symbolic link in any
+  path component. The existing lifecycle writer writes it in place (K-7), so inode, mode and bind
+  mounts are preserved.
+- **Restore and recovery.** The `.env` is already a captured lifecycle input, so the restore point
+  brings back the old file and image. A crash after the write is not replayed: startup settles the run as
+  interrupted and keeps the point.
+
+## Rejected alternatives
+
+- **A Docklet setting as the opt-in carrier.** It would need a migration and a stable service identity;
+  the label lives with the operator's configuration.
+- **Atomic replacement of `.env`.** It would break bind-mounted files and change the shared lifecycle
+  writer contract.
+- **A tag pattern that keeps suffixes by default (`-alpine`).** Out of scope; it can be added later as
+  an explicit pattern.
