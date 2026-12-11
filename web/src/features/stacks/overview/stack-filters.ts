@@ -31,7 +31,11 @@ export interface StackFilterInput {
   labels: string[];
 }
 
-const STATUS_RANK: Record<StackStatus, number> = { down: 0, unreachable: 1, unhealthy: 2, busy: 3, running: 4, stopped: 5 };
+const STATUS_RANK: Record<StackStatus, number> = { down: 0, unreachable: 1, unhealthy: 2, partial: 3, busy: 4, running: 5, stopped: 6 };
+
+export function isStackProblem(status: StackStatus): boolean {
+  return status === "down" || status === "unhealthy" || status === "partial" || status === "unreachable";
+}
 
 export function filterStacks(stacks: Stack[], hosts: Map<string, Host>, f: StackFilterInput): Stack[] {
   const q = f.query.trim().toLowerCase();
@@ -46,7 +50,7 @@ export function filterStacks(stacks: Stack[], hosts: Map<string, Host>, f: Stack
       case "running":
         return st === "running";
       case "problem":
-        return st === "down" || st === "unhealthy" || st === "unreachable";
+        return isStackProblem(st);
       case "updates":
         return summarizeUpdates(s.services).pending > 0;
       case "stopped":

@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.getarcane.app/updater/labels"
 
+	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/iconcatalog"
 )
 
@@ -50,20 +51,43 @@ func TestCalculateProjectStatus(t *testing.T) {
 			},
 			want: project.StatusStopped,
 		},
-		{
-			name: "partial",
-			services: []project.RuntimeService{
-				{Status: "running"},
-				{Status: "exited"},
-			},
-			want: project.StatusPartiallyRunning,
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ProjectStatus(tt.services)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestProjectStatusFromContainerSummaries(t *testing.T) {
+	running := container.Summary{State: container.StateRunning, Status: "Up 3 minutes"}
+	created := container.Summary{State: container.StateCreated, Status: "Created"}
+	failed := container.Summary{State: container.StateExited, Status: "Exited (1) 2 minutes ago"}
+	finished := container.Summary{State: container.StateExited, Status: "Exited (0) 2 minutes ago"}
+	dead := container.Summary{State: container.StateDead, Status: "Dead"}
+	unresolved := container.Summary{State: container.StateExited}
+	tests := []struct {
+		name       string
+		containers []container.Summary
+		want       string
+	}{
+		{"running with created", []container.Summary{running, created}, project.StatusPartiallyRunning},
+		{"running with failed exit", []container.Summary{running, failed}, project.StatusPartiallyRunning},
+		{"running with successful exit", []container.Summary{running, finished}, project.StatusRunning},
+		{"all exited successfully", []container.Summary{finished, finished}, project.StatusStopped},
+		{"all created", []container.Summary{created}, project.StatusStopped},
+		{"running with dead", []container.Summary{running, dead}, project.StatusPartiallyRunning},
+		{"running with unknown exit code", []container.Summary{running, unresolved}, project.StatusRunning},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var services []project.RuntimeService
+			for _, c := range tt.containers {
+				services = append(services, RuntimeServiceFromContainer(iconcatalog.DefaultCatalog, c, projects.ArcaneComposeMetadata{}, "", nil))
+			}
+			assert.Equal(t, tt.want, ProjectStatus(services))
 		})
 	}
 }

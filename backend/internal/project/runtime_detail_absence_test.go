@@ -32,7 +32,7 @@ import (
 // the daemon does, so a list scoped to one Compose name cannot see another name's containers.
 // failGlobal fails only the unscoped Compose list (label key without value). A container labelled
 // example.hidden-from-ps appears only in the unscoped list, as one created between both reads would.
-func absenceDockerServer(t *testing.T, containers []container.Summary, failScoped, failGlobal bool) *httptest.Server {
+func absenceDockerServer(t *testing.T, containers []container.Summary, exitCodes map[string]int, failScoped, failGlobal bool) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -71,7 +71,7 @@ func absenceDockerServer(t *testing.T, containers []container.Summary, failScope
 			id := r.URL.Path[strings.LastIndex(r.URL.Path, "/containers/")+len("/containers/") : len(r.URL.Path)-len("/json")]
 			for _, c := range containers {
 				if c.ID == id {
-					_ = json.NewEncoder(w).Encode(container.InspectResponse{ID: c.ID, State: &container.State{Status: c.State, Running: c.State == container.StateRunning}, Config: &container.Config{Labels: c.Labels}})
+					_ = json.NewEncoder(w).Encode(container.InspectResponse{ID: c.ID, State: &container.State{Status: c.State, Running: c.State == container.StateRunning, ExitCode: exitCodes[c.ID]}, Config: &container.Config{Labels: c.Labels}})
 					return
 				}
 			}
@@ -93,6 +93,7 @@ type absenceCase struct {
 	compose    string
 	rename     string // compose name written after the stored name was observed
 	containers func(path string) []container.Summary
+	exitCodes  map[string]int
 	failScoped bool
 	failGlobal bool
 	want       map[string]string
@@ -111,7 +112,7 @@ func runAbsenceCase(t *testing.T, c absenceCase) dto.Details {
 	if c.containers != nil {
 		containers = c.containers(row.Path)
 	}
-	server := absenceDockerServer(t, containers, c.failScoped, c.failGlobal)
+	server := absenceDockerServer(t, containers, c.exitCodes, c.failScoped, c.failGlobal)
 	t.Setenv("DOCKER_HOST", dockerHostFromProjectRuntimeServerURL(t, server.URL))
 	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
 	svc.initChildren(nil, nil)
@@ -199,6 +200,32 @@ func TestRuntimeDetailConfirmedAbsence(t *testing.T) {
 			},
 			want: map[string]string{"app": "running", "db": "stopped"}})
 	})
+}
+
+func TestRuntimeDetailExitStatus(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		code int
+		want string
+	}{
+		{"successful exit", 0, dto.StatusRunning},
+		{"failed exit", 1, dto.StatusPartiallyRunning},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runAbsenceCase(t, absenceCase{
+				compose: absenceTwoServices,
+				containers: func(path string) []container.Summary {
+					return []container.Summary{
+						composeContainer("c-app", "alpha", "app", path, container.StateRunning),
+						composeContainer("c-db", "alpha", "db", path, container.StateExited),
+					}
+				},
+				exitCodes: map[string]int{"c-db": tt.code},
+				want:      map[string]string{"app": "running", "db": "exited"},
+				status:    tt.want,
+			})
+		})
+	}
 }
 
 func TestProjectStatusCountsRemovedServicesAsStopped(t *testing.T) {

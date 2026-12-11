@@ -154,6 +154,7 @@ export const deCommon: typeof enCommon = {
     running: "Läuft",
     down: "Ausgefallen",
     stopped: "Gestoppt",
+    partial: "Teilweise aktiv",
     busy: "In Arbeit",
     unreachable: "Host getrennt",
     unhealthy: "Ungesund",

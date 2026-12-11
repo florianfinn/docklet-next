@@ -180,6 +180,7 @@ export function SecurityWidget({ security, visibleHostIds }: { security: Securit
 
 export function AppsWidget({ stacks, hosts }: { stacks: Stack[]; hosts: Map<string, Host> }) {
   const t = useTranslations("dashboard.apps");
+  const ts = useTranslations("common.status");
   // Most stacks have no address; parsing only present ones keeps Dashboard renders free of thrown errors.
   const withUrl = stacks.filter((s) => {
     try { return !!s.url && ["https:", "http:"].includes(new URL(s.url).protocol); } catch { return false; }
@@ -189,6 +190,7 @@ export function AppsWidget({ stacks, hosts }: { stacks: Stack[]; hosts: Map<stri
     <div className="grid grid-cols-2 gap-2">
       {withUrl.map((s) => {
         const host = hosts.get(s.hostId);
+        const status = stackStatus(s, host);
         return (
           <a
             key={s.id}
@@ -203,7 +205,7 @@ export function AppsWidget({ stacks, hosts }: { stacks: Stack[]; hosts: Map<stri
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 text-sm font-medium">
                 {s.name}
-                <ToneDot tone={STACK_STATUS_TONE[stackStatus(s, host)]} />
+                <ToneDot tone={STACK_STATUS_TONE[status]} label={ts(status)} />
               </span>
               <span className="block truncate text-[11px] text-muted-foreground">{s.url?.replace(/^https?:\/\//, "")}</span>
             </span>

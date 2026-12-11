@@ -5,23 +5,31 @@ import type { ContainerInfo, ContainerState, Health, Host, RuntimeCondition, Ser
  * Four colours across the UI (#371): green running, yellow unhealthy, red down,
  * grey stopped; a disconnected host is red, drawn pale and dashed where shapes allow.
  */
-export type StackStatus = "running" | "unhealthy" | "down" | "stopped" | "busy" | "unreachable";
+export type StackStatus = "running" | "unhealthy" | "partial" | "down" | "stopped" | "busy" | "unreachable";
 
-/** Worst service wins (down, then unhealthy); grey only when every service is stopped. */
+/** The project status distinguishes incomplete starts from successful one-shot exits. */
 export function stackStatus(stack: Stack, host: Host | undefined): StackStatus {
   if (stack.busyActionId) return "busy";
   if (host && !isHostAvailable(host)) return "unreachable";
+  if (stack.reportedStatus === "partially running") {
+    // Live service states can already reflect a stop while the project status is retained.
+    const hasRunning = stack.services.some((service) => service.state === "running");
+    if (hasRunning || !stack.services.length || stack.runtimeOnly) return "partial";
+  }
   const states = stack.services.map((s) => serviceRuntime(s, host));
-  if (!states.length) return stack.reportedStatus === "running" ? "running" : "stopped";
   if (states.includes("down")) return "down";
   if (states.some((s) => s === "unhealthy" || s === "restarting")) return "unhealthy";
-  if (states.every((s) => s === "stopped" || s === "unknown")) return "stopped";
+  if (states.every((s) => s === "stopped" || s === "unknown")) {
+    // A runtime-only row can collapse a running replica into a stopped representative.
+    return (stack.runtimeOnly || !states.length) && stack.reportedStatus === "running" ? "running" : "stopped";
+  }
   return "running";
 }
 
 export const STACK_STATUS_TONE: Record<StackStatus, Tone> = {
   running: "ok",
   unhealthy: "warn",
+  partial: "warn",
   down: "err",
   stopped: "gray",
   busy: "accent",

@@ -309,6 +309,9 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	}
 	env := s.newProjectMetadataEnv(ctx, nil)
 	items := s.projectListRows(ctx, env.projectsDirectory, projectsArray, snapshot, owners)
+	if statusFilter != "" || strings.EqualFold(strings.TrimSpace(params.Sort), "status") {
+		s.fillMissingServiceStatus(ctx, projectsArray, items, env)
+	}
 	byID := make(map[string]Project, len(projectsArray))
 	for _, proj := range projectsArray {
 		byID[proj.ID] = proj

@@ -80,6 +80,31 @@ func TestComposeNameListingDiscoveryDoesNotHideReplacedDefault(t *testing.T) {
 	require.Equal(t, "orphan", rows[0].RuntimeServices[0].ContainerID)
 }
 
+func TestDiscoveredProjectStatusUsesAllReplicas(t *testing.T) {
+	svc := New(nil, nil, func([]string, []project.RuntimeService, map[string]*imagetypes.UpdateInfo) *project.UpdateInfo {
+		return &project.UpdateInfo{HasUpdate: true}
+	})
+	labels := map[string]string{api.ProjectLabel: "alpha", api.ServiceLabel: "app"}
+	for _, tt := range []struct {
+		name, status, want string
+	}{
+		{"successful exit", "Exited (0) 2 minutes ago", project.StatusRunning},
+		{"failed exit", "Exited (1) 2 minutes ago", project.StatusPartiallyRunning},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			containers := []container.Summary{
+				{ID: "finished", State: container.StateExited, Status: tt.status, Image: "example.com/app:1", Labels: labels},
+				{ID: "running", State: container.StateRunning, Status: "Up 3 minutes", Image: "example.com/app:1", Labels: labels},
+			}
+			rows := svc.DiscoveredUpdateRows(t.Context(), containers, nil, "")
+			require.Len(t, rows, 1)
+			require.Equal(t, tt.want, rows[0].Status)
+			require.Equal(t, 1, rows[0].ServiceCount)
+			require.Equal(t, 1, rows[0].RunningCount)
+		})
+	}
+}
+
 // Containers started from a stack root whose COMPOSE_FILE base sits in repo/
 // match by their Compose project name; an unrelated stack in a subfolder never
 // joins the parent through the directory fallback (#833).
