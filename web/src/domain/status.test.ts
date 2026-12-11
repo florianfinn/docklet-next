@@ -23,7 +23,7 @@ describe("stackStatus", () => {
   it.each([
     { name: "running with created", reportedStatus: "partially running", services: [running, stopped], expected: "partial" },
     { name: "running with no container for the other service", reportedStatus: "partially running", services: [running], expected: "partial" },
-    { name: "running with failed exit", reportedStatus: "partially running", services: [running, failed], expected: "partial" },
+    { name: "running with a proven failed exit", reportedStatus: "partially running", services: [running, failed], expected: "down" },
     { name: "running with successful exit", reportedStatus: "running", services: [running, stopped], expected: "running" },
     { name: "running replica omitted from the service projection", reportedStatus: "running", services: [stopped], runtimeOnly: true as const, expected: "running" },
     { name: "tracked stack with a retained pre-stop status", reportedStatus: "running", services: [stopped], expected: "stopped" },

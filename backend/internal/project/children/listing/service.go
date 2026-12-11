@@ -224,7 +224,8 @@ func ServiceCounts(services []project.RuntimeService) (total, running int) {
 }
 
 // A running project is partial when another service is absent, unstarted, or failed.
-// Successful exits are finished services. An unknown exit code does not prove failure.
+// Exit 0 and 143 (SIGTERM, a clean stop) are finished services, as in runtime history.
+// An unknown exit code does not prove failure.
 func ProjectStatus(services []project.RuntimeService) string {
 	var running, incomplete, stopped bool
 	for _, svc := range services {
@@ -234,7 +235,7 @@ func ProjectStatus(services []project.RuntimeService) string {
 		case "created", "dead", project.ServiceNotCreated:
 			incomplete, stopped = true, true
 		case "exited":
-			incomplete = incomplete || (svc.ExitCode != nil && *svc.ExitCode != 0)
+			incomplete = incomplete || (svc.ExitCode != nil && *svc.ExitCode != 0 && *svc.ExitCode != 143)
 			stopped = true
 		case "stopped":
 			stopped = true

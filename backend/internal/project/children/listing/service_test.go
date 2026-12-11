@@ -66,6 +66,8 @@ func TestProjectStatusFromContainerSummaries(t *testing.T) {
 	created := container.Summary{State: container.StateCreated, Status: "Created"}
 	failed := container.Summary{State: container.StateExited, Status: "Exited (1) 2 minutes ago"}
 	finished := container.Summary{State: container.StateExited, Status: "Exited (0) 2 minutes ago"}
+	terminated := container.Summary{State: container.StateExited, Status: "Exited (143) 2 minutes ago"}
+	killed := container.Summary{State: container.StateExited, Status: "Exited (137) 2 minutes ago"}
 	dead := container.Summary{State: container.StateDead, Status: "Dead"}
 	unresolved := container.Summary{State: container.StateExited}
 	tests := []struct {
@@ -76,6 +78,8 @@ func TestProjectStatusFromContainerSummaries(t *testing.T) {
 		{"running with created", []container.Summary{running, created}, project.StatusPartiallyRunning},
 		{"running with failed exit", []container.Summary{running, failed}, project.StatusPartiallyRunning},
 		{"running with successful exit", []container.Summary{running, finished}, project.StatusRunning},
+		{"running with clean SIGTERM stop", []container.Summary{running, terminated}, project.StatusRunning},
+		{"running with killed exit", []container.Summary{running, killed}, project.StatusPartiallyRunning},
 		{"all exited successfully", []container.Summary{finished, finished}, project.StatusStopped},
 		{"all created", []container.Summary{created}, project.StatusStopped},
 		{"running with dead", []container.Summary{running, dead}, project.StatusPartiallyRunning},

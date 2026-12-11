@@ -11,13 +11,14 @@ export type StackStatus = "running" | "unhealthy" | "partial" | "down" | "stoppe
 export function stackStatus(stack: Stack, host: Host | undefined): StackStatus {
   if (stack.busyActionId) return "busy";
   if (host && !isHostAvailable(host)) return "unreachable";
+  const states = stack.services.map((s) => serviceRuntime(s, host));
+  // A proven failure stays red; partial covers unstarted, absent and other incomplete services.
+  if (states.includes("down")) return "down";
   if (stack.reportedStatus === "partially running") {
     // Live service states can already reflect a stop while the project status is retained.
     const hasRunning = stack.services.some((service) => service.state === "running");
     if (hasRunning || !stack.services.length || stack.runtimeOnly) return "partial";
   }
-  const states = stack.services.map((s) => serviceRuntime(s, host));
-  if (states.includes("down")) return "down";
   if (states.some((s) => s === "unhealthy" || s === "restarting")) return "unhealthy";
   if (states.every((s) => s === "stopped" || s === "unknown")) {
     // A runtime-only row can collapse a running replica into a stopped representative.
