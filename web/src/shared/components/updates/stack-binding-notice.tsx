@@ -59,5 +59,11 @@ export function useStackUpdateBlock(stackId: string, enabled = true) {
     const blocking = blockingBindings(eligibility.bindings, selection, eligibility.updatable);
     return blocking.length > 0 ? blocking.map(b => text(b, stack.data?.services.find(s => s.name === b.service)?.update)).join(" ") : undefined;
   };
-  return { checking: eligibility.checking, reason };
+  const manual = (selection: string) => {
+    const bindings = blockingBindings(eligibility.bindings, selection, eligibility.updatable).filter(binding =>
+      binding.reason.startsWith("variable-") && eligibility.updatable?.has(binding.service ?? "") &&
+      (binding.reason !== "variable-reference" || binding.shape && binding.variable));
+    return bindings.length ? bindings.map(binding => text(binding, stack.data?.services.find(s => s.name === binding.service)?.update)).join(" ") : undefined;
+  };
+  return { checking: eligibility.checking, reason, manual };
 }

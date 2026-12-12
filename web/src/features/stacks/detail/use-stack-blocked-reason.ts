@@ -17,5 +17,5 @@ export function useStackBlockedReason(stack: StackDetail) {
   const adapter = useAdapter(), t = useTranslations("stacks.detail");
   const block = useStackUpdateBlock(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
   const reason = (selection = "*") => block.reason(selection) ?? (block.checking ? t("actions.checkingSupport") : undefined);
-  return Object.assign(reason, { refused: (selection = "*") => block.reason(selection) !== undefined });
+  return Object.assign(reason, { manual: (selection = "*") => block.manual(selection), refused: (selection = "*") => block.reason(selection) !== undefined });
 }

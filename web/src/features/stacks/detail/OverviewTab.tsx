@@ -41,11 +41,10 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
   const stacks = useStacks();
   const unhealthy = stack.services.filter((s) => s.health === "unhealthy").map((s) => s.name);
   const busy = !!stack.busyActionId;
-  // The header's binding notice explains a refusal on every tab; the panel withholds its
-  // button without repeating it and still names a pending support check. Until that
-  // check settles, the policy card holds back the generic binding refusal as well.
+  // Keep manual candidate instructions in the update panel. Other refusals are
+  // already explained by the header; pending support checks remain visible.
   const blocked = useStackBlockedReason(stack), refused = blocked.refused();
-  const blockedReason = refused ? undefined : blocked();
+  const blockedReason = refused ? blocked.manual() : blocked();
   const updateTimes = useStackUpdateTimes(stack);
   const autoRef = useRef<HTMLDivElement>(null);
   useHashFocus(AUTO_UPDATE_ANCHOR, autoRef);
