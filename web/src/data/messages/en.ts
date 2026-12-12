@@ -101,7 +101,7 @@ export const enBackend = {
       "schedule-owner-unset": "Save the host schedule with an authorised owner before enabling its jobs.",
 
       "agent-local-job-disabled": "Update jobs are owned by the hub and cannot run independently on an agent.",
-      "auto-excluded": "This stack contains a service excluded from automatic updates.",
+      "auto-excluded": "Automatic updates exclude this service or require an explicit update label for version updates.",
       "invalid-policy": "Choose a valid stack policy or six-field update schedule.",
       "policy-changed": "The update policy or schedule changed. Refresh before trying again.",
       "schedule-hub-owned": "Manage update polling and automatic update schedules on the hub.",
