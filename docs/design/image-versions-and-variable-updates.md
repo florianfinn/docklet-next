@@ -50,15 +50,21 @@ the executor). It adds no route, so Direct and Edge use the existing lifecycle t
 - **Proof before effect.** Docklet renders the desired snapshot, with the proposed `.env` bytes, through
   the executor's own loader without side effects. In the full effective configuration only the selected
   services' `image` may change, and only to the candidate. Otherwise the request is refused. This also
-  covers the `.env` used as a service `env_file`, AutoInject and inactive profiles.
+  covers the `.env` used as a service `env_file`, AutoInject and inactive profiles. The effective
+  environment is compared as well: apart from the rewritten keys nothing may change (derived values),
+  and no secret or config may read a rewritten key, because Compose reads those at deploy time.
+  When inactive-profile inputs cannot be loaded, only the rewrite is refused; other operations keep
+  working.
 - **Byte-exact edit.** Only the effective assignment line changes, or one line is appended (K-5).
   Comments, order, quoting and line endings stay as they were. The last assignment wins;
   its single/double/unquoted style, `export` prefix, inline comment and trailing newline remain.
   A quoted value spanning physical lines is refused. Appends use the existing line ending
   (LF for an empty file); an absent `.env` is created only beside the primary Compose file.
   A nested root without its selecting `.env` is refused. New unsafe unquoted values use double quotes.
+  YAML-style `KEY: value` assignments are not edited in place; the proof then refuses a mismatch.
 - **File safety.** The file must be a regular file inside the stack root, with no symbolic link in any
-  path component. The existing lifecycle writer writes it in place (K-7), so inode, mode and bind
+  path component of its host path (also above the projects directory; such hosts are refused with
+  `variable-external`). Stacks with hash-only inputs beside or outside the stack are refused. The existing lifecycle writer writes it in place (K-7), so inode, mode and bind
   mounts are preserved.
 - **Restore and recovery.** The `.env` is already a captured lifecycle input, so the restore point
   brings back the old file and image. A crash after the write is not replayed: startup settles the run as

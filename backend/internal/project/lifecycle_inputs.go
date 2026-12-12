@@ -120,9 +120,12 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 				if svc.Labels[envWriteLabel] != "true" {
 					continue
 				}
+				// A failing all-profiles load only leaves the rewrite unproven (its private
+				// render refuses); it never fails the capture for other operations.
 				var allDeps projectDTO.ComposeDependencies
-				_, err = lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, func(options *loader.Options) { options.Profiles = []string{"*"} }, false, &allDeps, nil, nil)
-				deps.EnvFiles = append(deps.EnvFiles, allDeps.EnvFiles...)
+				if _, allErr := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, func(options *loader.Options) { options.Profiles = []string{"*"} }, false, &allDeps, nil, nil); allErr == nil {
+					deps.EnvFiles = append(deps.EnvFiles, allDeps.EnvFiles...)
+				}
 				break
 			}
 		}

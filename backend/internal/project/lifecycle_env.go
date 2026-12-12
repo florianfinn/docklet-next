@@ -143,7 +143,7 @@ func lifecycleEnvVersionFiles(snapshot, desired *life.Snapshot, selections []dto
 		for name := range handled {
 			envSelected[name] = selected[name]
 		}
-		if err := proveEnvImages(snapshot, desired, envSelected, inject); err != nil {
+		if err := proveEnvImages(snapshot, desired, envSelected, values, inject); err != nil {
 			return nil, err
 		}
 	}
@@ -196,10 +196,16 @@ func renderEnvSnapshot(snapshot *life.Snapshot, inject bool) (*compose.Project, 
 	disabled = []byte(strings.ReplaceAll(string(disabled), root, projects.ModelStackRoot(snapshot.Model)))
 	_ = json.Unmarshal(disabled, &normalized.DisabledServices)
 	delete(normalized.Extensions, "x-docklet-interpolation-sources")
+	// Environment is not serialised, yet Compose reads it at deploy time (secrets and
+	// configs with an environment source), so the proof compares it explicitly.
+	normalized.Environment = map[string]string{}
+	for key, value := range model.Environment {
+		normalized.Environment[key] = strings.ReplaceAll(value, root, projects.ModelStackRoot(snapshot.Model))
+	}
 	return &normalized, nil
 }
 
-func proveEnvImages(before, after *life.Snapshot, selected map[string]dto.ImageSelection, inject bool) error {
+func proveEnvImages(before, after *life.Snapshot, selected map[string]dto.ImageSelection, rewritten map[string]string, inject bool) error {
 	original, err := renderEnvSnapshot(before, inject)
 	if err != nil {
 		return bindingFailure("", "variable-shared")
@@ -218,6 +224,24 @@ func proveEnvImages(before, after *life.Snapshot, selected map[string]dto.ImageS
 		desired.Services[name] = svc
 	}
 	if life.Hash(original) != life.Hash(desired) || life.Hash(original.DisabledServices) != life.Hash(desired.DisabledServices) {
+		return bindingFailure("", "variable-shared")
+	}
+	// Only the rewritten keys may change; a derived or deploy-time consumer refuses.
+	for key := range rewritten {
+		for _, secret := range desired.Secrets {
+			if secret.Environment == key {
+				return bindingFailure("", "variable-shared")
+			}
+		}
+		for _, config := range desired.Configs {
+			if config.Environment == key {
+				return bindingFailure("", "variable-shared")
+			}
+		}
+		delete(original.Environment, key)
+		delete(desired.Environment, key)
+	}
+	if life.Hash(original.Environment) != life.Hash(desired.Environment) {
 		return bindingFailure("", "variable-shared")
 	}
 	return nil
