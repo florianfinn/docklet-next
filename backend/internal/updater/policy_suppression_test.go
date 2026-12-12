@@ -236,7 +236,7 @@ func TestPolicyContainerSuppressionRecordThenSkip(t *testing.T) {
 	r := newSuppressionRuntime(t, f)
 	r.executor.applied[0].Service = ""
 	f.p.ports.targets = func(context.Context, string) ([]updateTarget, error) {
-		return []updateTarget{{Kind: "container", ID: "app", Name: "app", ContainerID: "docker-id", Eligible: true}}, nil
+		return []updateTarget{{Kind: "container", ID: "app", Name: "app", ContainerID: "docker-id", Eligible: true, ExplicitPolicy: true}}, nil
 	}
 	f.p.ports.checkContainer = func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error) { return f.check, nil }
 	f.p.ports.admitContainer = func(ctx context.Context, env, target, key string, b dto.PolicyBinding) (activity.RuntimeAdmissionResult, error) {
@@ -274,7 +274,7 @@ func TestPolicyContainerExecutorSkipSettlesEndToEnd(t *testing.T) {
 	r.executor.applied[0].Service = ""
 	r.executor.refuseSuppressed = true
 	f.p.ports.targets = func(context.Context, string) ([]updateTarget, error) {
-		return []updateTarget{{Kind: "container", ID: "app", Name: "app", ContainerID: "docker-id", Eligible: true}}, nil
+		return []updateTarget{{Kind: "container", ID: "app", Name: "app", ContainerID: "docker-id", Eligible: true, ExplicitPolicy: true}}, nil
 	}
 	f.p.ports.checkContainer = func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error) { return f.check, nil }
 	f.p.ports.admitContainer = func(ctx context.Context, env, target, key string, b dto.PolicyBinding) (activity.RuntimeAdmissionResult, error) {

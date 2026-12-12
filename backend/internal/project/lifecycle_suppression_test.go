@@ -2,7 +2,7 @@
 // Revision: 92ca1a3ea43cfdc211ca561a968e09c8e8f747b1
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original scheduled manifest suppression and manual path controls through real runtime dispatch.
+// Deviations: Original scheduled manifest suppression and manual path controls through real runtime dispatch. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -79,6 +79,11 @@ func TestObservedStackMixedSuppressionRetainsExistingGuards(t *testing.T) {
 			}
 			if shape == "rebuild-shared" {
 				source = strings.Replace(source, "registry.example.com/side:1.0.0", "registry.example.com/app:1.0.0", -1)
+			}
+			if strings.Contains(source, "    labels:\n") {
+				source = strings.Replace(source, "    labels:\n", "    labels:\n      com.getarcaneapp.arcane.updater.strategy: auto\n", 1)
+			} else {
+				source = strings.Replace(source, "  running:\n", "  running:\n    labels:\n      com.getarcaneapp.arcane.updater.strategy: auto\n", 1)
 			}
 			f := serviceScopeFixture(t, source)
 			if shape == "shared-source" || shape == "rebuild-shared" {

@@ -21,13 +21,13 @@ func TestImageDriftContractBoundaryV31(t *testing.T) {
 	require.NoError(t, err)
 	digest := sha256.Sum256(old)
 	require.Equal(t, AgentHubV30Fingerprint, hex.EncodeToString(digest[:]))
-	require.Equal(t, 31, AgentHubVersion)
+	require.Equal(t, 32, AgentHubVersion)
 	require.True(t, AgentCompatible(30, AgentHubV30Fingerprint))
 	require.True(t, ModuleCompatible(30, AgentHubV30Fingerprint))
 	require.False(t, AgentCompatible(30, AgentHubFingerprint))
 	require.False(t, ModuleCompatible(30, AgentHubFingerprint))
 
-	current, err := os.ReadFile("testdata/agent-hub-v31.json")
+	current, err := os.ReadFile("testdata/agent-hub-v32.json")
 	require.NoError(t, err)
 	for _, code := range []string{"compose.image-drift", "deploy.rebuild-unsupported-agent"} {
 		require.True(t, strings.Contains(string(current), `"`+code+`"`), code)

@@ -2,7 +2,7 @@
 // Revision: 119f68956cee6d5aba8a5463561aaf9be9943b65
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Stable complete SemVer defaults to tag updates; ordinary selection preserves the v prefix style. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 // Package tagpolicy selects newer image tags using semantic version policies.
 package tagpolicy
@@ -20,8 +20,8 @@ import (
 )
 
 // Resolve selects a strategy from the configured reference and validates tag policies.
-// An undeclared strategy follows the digest unless a constraint or tag pattern is set;
-// auto follows stable complete semantic versions and uses digests for other tags.
+// Undeclared and auto strategies follow stable complete semantic versions and
+// use digests for other tags. Explicit rules take precedence.
 func Resolve(imageRef string, policy types.Policy) (types.Policy, error) {
 	if refs.IsDigestPinnedReference(imageRef) || refs.IsImageIDLikeReference(imageRef) {
 		policy.Strategy = "digest"
@@ -41,11 +41,7 @@ func Resolve(imageRef string, policy types.Policy) (types.Policy, error) {
 		return policy, err
 	}
 	hasRules := policy.Constraint != "" || policy.TagPattern != ""
-	if strategy == "" && !hasRules {
-		policy.Strategy = "digest"
-		return policy, nil
-	}
-	if strategy == "auto" && !hasRules {
+	if (strategy == "" || strategy == "auto") && !hasRules {
 		version, parseErr := parseInternal(parsed.Tag, nil)
 		if parseErr != nil || version.Prerelease() != "" {
 			policy.Strategy = "digest"
@@ -77,6 +73,9 @@ func Select(current string, tags []string, policy types.Policy) (string, error) 
 	selected := current
 	best := currentVersion
 	for _, tag := range tags {
+		if pattern == nil && strings.HasPrefix(tag, "v") != strings.HasPrefix(current, "v") {
+			continue
+		}
 		version, parseErr := parseInternal(tag, pattern)
 		if parseErr != nil || !version.GreaterThan(currentVersion) {
 			continue

@@ -79,3 +79,12 @@ it("drift consent travels with exactly its own stack in a bulk deploy", async ()
   const sent = vi.mocked(adapter.admitRuntimeCommand!).mock.calls.map(([request]) => [request.id, request.deployOptions]);
   expect(sent).toEqual([["drifted", consent], ["plain", undefined]]);
 });
+it("old agents retain bulk preflight without an unsupported eligibility request", async () => {
+ const adapter = fixture(); Object.assign(adapter, { kind: "http" });
+ adapter.listHosts = vi.fn(async () => [{ id: "old", componentVersion: { agentContractVersion: 22 } }]) as unknown as DockletAdapter["listHosts"];
+ adapter.getUpdateEligibility = vi.fn();
+ adapter.getAutoUpdatePolicy = vi.fn(async () => ({ stale: false, candidates: [{}] })) as unknown as DockletAdapter["getAutoUpdatePolicy"];
+ adapter.getUpdateBaseline = vi.fn(async () => ({ available: true, savedRevision: "revision" })) as unknown as DockletAdapter["getUpdateBaseline"];
+ expect((await readBulkUpdates(adapter, [item("old~project")]))[0]?.revision).toBe("revision");
+ expect(adapter.getUpdateEligibility).not.toHaveBeenCalled();
+});

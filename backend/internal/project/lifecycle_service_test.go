@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original service-scope preflight, whole-stack recovery and exclusion proofs.
+// Deviations: Original service-scope preflight, whole-stack recovery and exclusion proofs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -209,6 +209,7 @@ func TestServiceScopeStackExclusion(t *testing.T) {
 	for _, activeScope := range []string{"service", "whole", "window"} {
 		t.Run(activeScope, func(t *testing.T) {
 			f := newLifecycleFixture(t)
+			enableFixtureVersionPolicy(t, f)
 			f.establishBaseline()
 			entered, release := make(chan struct{}), make(chan struct{})
 			defer func() {

@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original standalone image update and manual previous-image restore. M21 #438: candidate scans and verified manifest binding; allow owned same-image manual recovery. M24 #440 #441: observed updates and suppressed failed candidates.
+// Deviations: Original standalone image update and manual previous-image restore. M21 #438: candidate scans and verified manifest binding; allow owned same-image manual recovery. M24 #440 #441: observed updates and suppressed failed candidates. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package container
 
@@ -19,6 +19,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/image/guard"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/timeouts"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	dto "github.com/florianfinn/docklet-next/types/container"
 	"github.com/florianfinn/docklet-next/types/containerregistry"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -126,6 +127,9 @@ func (s *ContainerService) ExecuteContainerImage(ctx context.Context, id, name s
 		ref = old.Config.Image
 		// Only a tag-policy version moves the reference; a rebuild keeps it.
 		if checked.State == "version" && checked.LatestVersion != "" {
+			if observed.Mode == "scheduled" && !imageref.HasExplicitUpdatePolicy(old.Config.Labels) {
+				return imageDTO.Failure("job.skipped", 409)
+			}
 			named, err := reference.ParseNormalizedNamed(ref)
 			if err != nil {
 				return imageDTO.Failure("update.invalid-target", 400)

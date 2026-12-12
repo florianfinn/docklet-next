@@ -2,8 +2,9 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection.
+// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source.
 
+import { EnvWriteAction } from "./env-write-action";
 import { ImageDriftNotice, ImageDriftRows } from "./image-drift";
 
 import { COMMAND_DIALOG_CONTENT } from "@/shared/components/dialog-layout";
@@ -25,7 +26,7 @@ import { useLocation } from "react-router";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
 import { identityLifetime } from "@/data/identity-lifetime";
-import type { UpdatePoint } from "@/domain/stack-updates";
+import type { UpdateEligibility, UpdatePoint } from "@/domain/stack-updates";
 import { Loader2Icon } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -72,8 +73,10 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
       {point && <><p>{t("point", { at: formatDateTime(point.createdAt) })}</p><p>{t(point.sourceState === "partial-source" ? "partial" : "snapshot")}</p>{revisionReady ? <label className="flex min-w-0 items-start gap-2"><Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} /><span className="min-w-0 flex-1">{t("replace")}</span></label> : <p role="status">{t("restoreNeedsRevision")}</p>}</>}
     </>}
     {!point && !blocked && !projectRefused && <Select value={service} onValueChange={(v) => { setService(v); setWholeStackHint(false); action.reset(); }}><SelectTrigger aria-label={t("update")}><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="*">{t("update")}</SelectItem>{(stack.data?.services ?? []).map((s) => <SelectItem key={s.name} value={s.name}>{t("service", { name: s.name })}</SelectItem>)}</SelectGroup></SelectContent></Select>}
+    {!point && <ServiceUpdateStrategies services={eligibility.data?.services ?? []} selection={service} />}
+    {!point && stack.data && service !== "*" && <EnvWriteAction key={`${stackId}:${service}`} stack={stack.data} service={service} binding={eligibility.data?.services.find(row => row.service === service)?.binding} close={close} />}
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
-    {!point && <StackBindingNotice stackId={stackId} />}
+    {!point && <StackBindingNotice stackId={stackId} actions={false} />}
     {stack.data && <><ImageDriftNotice stack={stack.data} /><ImageDriftRows stack={stack.data} /></>}
     {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} />}
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}
@@ -86,4 +89,9 @@ export function StackUpdateDialogController() {
   useEffect(() => { const receive = (event: Event) => { const id = (event as CustomEvent<{ stackId?: unknown; services?: string[]; autoRestore?: boolean }>).detail?.stackId; if (typeof id === "string") setSelection({ stackId: id, services: (event as CustomEvent<{ services?: string[]; autoRestore?: boolean }>).detail.services, autoRestore: (event as CustomEvent<{ autoRestore?: boolean }>).detail.autoRestore === true, location: location.key }); }; window.addEventListener("docklet:stack-update", receive); const off = identityLifetime(adapter).listen(() => setSelection(undefined)); return () => { off(); window.removeEventListener("docklet:stack-update", receive); }; }, [adapter, location.key]);
   const stackId = selection?.location === location.key ? selection.stackId : undefined;
   return stackId ? <StackUpdateDialog key={`${stackId}:${selection?.services?.join(",") ?? "*"}:${selection?.autoRestore === true}`} stackId={stackId} services={selection?.services} autoRestore={selection?.autoRestore} onClose={() => setSelection(undefined)} /> : null;
+}
+
+export function ServiceUpdateStrategies({ services, selection }: { services: UpdateEligibility["services"]; selection: string }) {
+  const t = useTranslations("common.stackUpdates");
+  return <>{services.filter(row => selection === "*" || row.service === selection).map(row => row.strategy && row.policySource ? <p key={row.service}>{row.service}: {t(row.strategy === "tag" ? "strategyTag" : "strategyDigest")} · {t(row.policySource === "label" ? "strategyLabel" : "strategyDefault")}{row.strategy === "tag" && row.policySource === "default" && ` · ${t("strategyManualVersions")}`}</p> : null)}</>;
 }

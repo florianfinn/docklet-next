@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards.
 
 package project
 
@@ -12,15 +12,17 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
+	"go.getarcane.app/updater"
+	"go.getarcane.app/updater/pkg/utils/tagpolicy"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -44,18 +46,18 @@ func outsideFailure(path string) *imageDTO.OperationError {
 	return problem
 }
 
-var bindingVariable = regexp.MustCompile(`\$(?:\{)?([A-Za-z_][A-Za-z0-9_]{0,127})`)
-
 func referenceBindingFailure(service, source string) *imageDTO.OperationError {
-	if strings.Contains(source, "$") {
-		problem := bindingFailure(service, "variable-reference")
-		if match := bindingVariable.FindStringSubmatch(source); len(match) == 2 {
-			problem.Problem.Binding.Variable = match[1]
-		}
-		return problem
-	}
 	if strings.Contains(source, "@") {
 		return bindingFailure(service, "digest-pinned")
+	}
+	if strings.Contains(source, "$") {
+		shape, variable, ok := classifyImageVariable(source)
+		if !ok {
+			return bindingFailure(service, "variable-shape")
+		}
+		problem := bindingFailure(service, "variable-reference")
+		problem.Problem.Binding.Shape, problem.Problem.Binding.Variable = shape, variable
+		return problem
 	}
 	return nil
 }
@@ -114,8 +116,9 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 	if svc.Build != nil {
 		return bindingFailure(service, "build-service")
 	}
-	if failure := referenceBindingFailure(service, svc.Image); failure != nil {
-		return failure
+	// A resolved digest pin wins over the raw source shape, so a rewrite never drops it.
+	if strings.Contains(svc.Image, "@") {
+		return bindingFailure(service, "digest-pinned")
 	}
 	services := lifecycleYAMLField(document.Content[0], "services", 0)
 	node := lifecycleYAMLField(services, service, 0)
@@ -127,6 +130,37 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 		image = image.Alias
 	}
 	if failure := referenceBindingFailure(service, image.Value); failure != nil {
+		binding := failure.Problem.Binding
+		if binding.Reason == "variable-reference" {
+			input := effectiveInterpolationSource(snapshot, image.Value, binding.Variable)
+			if input.External {
+				binding.Reason = "variable-external"
+			} else {
+				binding.Path = input.Path
+			}
+			for name := range snapshot.Model.Services {
+				if name == service {
+					continue
+				}
+				other := lifecycleYAMLField(lifecycleYAMLField(services, name, 0), "image", 0)
+				if other != nil && other.Kind == yaml.AliasNode {
+					other = other.Alias
+				}
+				if other != nil {
+					tokens, _ := imageSubstitutions(other.Value)
+					for _, token := range tokens {
+						if token.variable == binding.Variable {
+							binding.SharedWith = append(binding.SharedWith, name)
+							break
+						}
+					}
+				}
+			}
+			slices.Sort(binding.SharedWith)
+			if len(binding.SharedWith) > 8 {
+				binding.SharedWith = binding.SharedWith[:8]
+			}
+		}
 		return failure
 	}
 	return lifecycleSharedImageSourceIn(document, []string{service})
@@ -178,14 +212,29 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 			return result, err
 		}
 		entry := dto.ServiceEligibility{Service: name, Eligible: true}
-		if err := modelBindingFailureIn(snapshot, document, name); err != nil {
+		svc := snapshot.Model.Services[name]
+		if policy, err := tagpolicy.Resolve(svc.Image, updater.DefaultLabelPolicy().TagPolicy(svc.Labels)); err == nil {
+			entry.Strategy, entry.PolicySource = policy.Strategy, "default"
+			if imageref.HasExplicitUpdatePolicy(svc.Labels) {
+				entry.PolicySource = "label"
+			}
+		}
+		bindingErr := modelBindingFailureIn(snapshot, document, name)
+		envEligible := false
+		if bindingErr != nil && svc.Labels[envWriteLabel] == "true" {
+			bindingErr = lifecycleEnvEligibility(snapshot, name, s.lifecycleEnvAutoInject(ctx))
+			envEligible = bindingErr == nil
+		}
+		if err := bindingErr; err != nil {
 			var problem *imageDTO.OperationError
 			if !errors.As(err, &problem) {
 				return result, err
 			}
 			entry.Eligible, entry.Binding = false, problem.Problem.Binding
 		} else {
-			candidates = append(candidates, name)
+			if !envEligible {
+				candidates = append(candidates, name)
+			}
 		}
 		entries = append(entries, entry)
 	}

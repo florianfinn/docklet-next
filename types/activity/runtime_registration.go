@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Manager-authenticated executor registration and fresh target metadata.
+// Deviations: Manager-authenticated executor registration and fresh target metadata. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package activity
 
@@ -20,6 +20,9 @@ type RuntimeRegistration struct {
 }
 
 type RuntimeTargetRequest struct {
+	// Scheduled requests filter default version changes on the executor at selection.
+	Scheduled bool `json:"scheduled,omitempty"`
+
 	AcknowledgedUncertainty string                    `json:"acknowledgedUncertainty,omitempty"`
 	Lifecycle               *updater.LifecycleRequest `json:"lifecycle,omitempty"`
 	Registration            RuntimeExecutorIdentity   `json:"registration"`

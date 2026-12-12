@@ -63,21 +63,33 @@ nonblocking N-1 to N-7).
 
 ### Decision
 
-Drift means the running image comes from somewhere Docklet cannot see. An
-image reference edited inside Docklet is never drift. A service is **in
+Drift means the running image comes from somewhere Docklet cannot see. Edits
+of literal references, and of assignments in the stack's owned `.env`, are never
+drift. Editing a Compose default (`${VAR:-default}`) counts as drift and needs an
+explicit acceptance or an assignment in the owned `.env`. A service is **in
 drift** when all of the following hold:
 
-1. its `image:` in the raw Compose source contains a variable (the existing
-   `variable-reference` predicate);
+1. its `image:` in the raw Compose source contains interpolation, including shapes
+   that cannot be rewritten;
 2. at least one of its containers, running or stopped, was created from a
    reference R that differs from the reference C the effective model resolves;
-3. R differs from the reference Docklet's latest deployed baseline recorded
-   for that service, or no baseline exists for the service.
+3. R differs from Docklet's latest deployed baseline for that service, no
+   baseline exists, or the image expression did not use only values supplied
+   by Docklet-loaded interpolation inputs.
 
 Condition 1 excludes literal references: Docklet reads those itself, so any
 difference is an intentional edit that is not deployed yet. Condition 3
-excludes edits of a variable inside Docklet's own `.env` after Docklet
-deployed the old value. Build-only services without `image:` can never drift.
+excludes edits to assigned or explicitly empty values in the owned `.env` after
+Docklet deployed the old value. The owned `.env` is the regular, unlinked
+`.env` directly in the stack directory: the root `.env` (M59) or the `.env`
+beside the Compose file in a single-folder stack. A linked `.env` counts as
+external. Source
+attribution comes from the effective model's loaded inputs, not a file search.
+Unset variables, selected defaults, empty values with `:-`, ignored sibling
+files and recorded or external env-file values give no baseline exemption.
+For multiple substitutions every value must come from a loaded owned input;
+unresolved expression shapes conservatively give no exemption. Build-only
+services without `image:` can never drift.
 This removes the Compose default-name question (DR-1).
 
 - **One producer.** `ProjectService.imageDrift(ctx, project, model)` returns

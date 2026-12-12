@@ -2,7 +2,7 @@
 // Revision: e683d402f358e87b8eef5b81a71b530fd70cc0fe
 // Retrieved: 2026-11-10
 // License: Apache-2.0
-// Deviations: Original system-protection refusal through the real runtime sender and receiver over Direct and Edge.
+// Deviations: Original system-protection refusal through the real runtime sender and receiver over Direct and Edge. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -11,6 +11,9 @@ import (
 	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,6 +128,49 @@ func TestSystemProtectionPreflightCodeDirectEdge(t *testing.T) {
 			require.Zero(t, f.deploys)
 			require.Equal(t, lifecycleContainerID, f.workloads["app"].ID)
 			require.True(t, f.workloads["app"].Running)
+		})
+	}
+}
+
+// Policy preflight runs on the agent for both transports; a hub-side candidate
+// cannot grant an unlabelled service automatic version installation.
+func TestDefaultPolicyVersionDirectEdgeSelection(t *testing.T) {
+	for _, isEdge := range []bool{false, true} {
+		t.Run(map[bool]string{false: "Direct", true: "Edge"}[isEdge], func(t *testing.T) {
+			f, _, _, source, _ := newPatternTagStack(t, patternTagCases(t)[3])
+			source = strings.Replace(source, "    labels:\n      com.getarcaneapp.arcane.updater.strategy: tag\n", "", 1)
+			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
+			current := f.establishBaseline()
+			adapter := activity.NewRuntimeServiceAdapter(f.service, nil)
+			receiver, err := activity.NewRuntimeReceiver(f.runtime, adapter)
+			require.NoError(t, err)
+			token := rand.Text()
+			handler, err := activity.NewRuntimeReceiverHTTP(receiver, &auth.AuthService{}, &config.Config{AgentMode: true, AgentToken: token}, time.Minute)
+			require.NoError(t, err)
+			server := httptest.NewServer(handler)
+			t.Cleanup(server.Close)
+			tunnels := edge.NewTunnelRegistry()
+			endpoint := server.URL
+			if isEdge {
+				tunnels.Register("remote", systemProtectionTunnel(t, handler, token))
+				endpoint = "edge://example"
+			}
+			sender, err := activity.NewRuntimeSender(activity.RuntimeRemoteTarget{EnvironmentID: "remote", Endpoint: endpoint, Token: token, Edge: isEdge, AgentContractVersion: contract.AgentHubVersion}, func(ctx context.Context, _ string, _ *string, _ string, _ string) (context.Context, context.CancelFunc, error) {
+				return ctx, func() {}, nil
+			}, server.Client(), tunnels)
+			require.NoError(t, err)
+			request := activityDTO.RuntimeTargetRequest{Scheduled: true, Registration: activityDTO.RuntimeExecutorIdentity{ManagerID: f.binding.ManagerID, RegistrationID: f.binding.RegistrationID, ExecutorGeneration: f.binding.ExecutorGeneration}, Target: activity.RuntimeTarget{Kind: "stack", ID: f.project.ID}, Lifecycle: &dto.LifecycleRequest{ExpectedRevision: current.SavedRevision}}
+			_, err = sender.Resolve(t.Context(), request)
+			var problem *imageDTO.OperationError
+			require.ErrorAs(t, err, &problem)
+			require.Equal(t, "update.auto-excluded", problem.Problem.Code)
+			request.Scheduled = false
+			meta, err := sender.Resolve(t.Context(), request)
+			require.NoError(t, err)
+			require.Len(t, meta.Lifecycle.Selections, 1)
+			require.Equal(t, "version", meta.Lifecycle.Selections[0].Kind)
+			require.Zero(t, f.pulls)
+			require.Zero(t, f.deploys)
 		})
 	}
 }

@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Read-only frozen lifecycle preflight for trusted runtime admission; M18 validated service selection; a partial rebuild of a shared reference is refused; M21 resolves the literal tag of a tag-policy version. M21 #438: candidate scans and verified manifest binding. M34 #548: recorded Compose environment inputs.
+// Deviations: Read-only frozen lifecycle preflight for trusted runtime admission; M18 validated service selection; a partial rebuild of a shared reference is refused; M21 resolves the literal tag of a tag-policy version. M21 #438: candidate scans and verified manifest binding. M34 #548: recorded Compose environment inputs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards.
 
 package project
 
@@ -16,6 +16,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/image/guard"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
 	dto "github.com/florianfinn/docklet-next/types/updater"
@@ -183,6 +184,7 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		return nil, lifecycleFailure("update.check-unavailable")
 	}
 	skipped := false
+	policySkipped := false
 	for _, key := range slices.Sorted(maps.Keys(current.Model.Services)) {
 		if !lifecycleServiceSelected(services, key) {
 			continue
@@ -207,6 +209,19 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		selected := img.Reference
 		kind := "rebuild"
 		if lifecycleTagPolicyVersion(info, img.Reference, current.Model.Services[key].Labels) {
+			if dto.ObservedExecutionFromContext(ctx).Mode == "scheduled" && !imageref.HasExplicitUpdatePolicy(current.Model.Services[key].Labels) {
+				skipped = true
+				policySkipped = true
+				continue
+			}
+			// Prove the source before registry reselection can hide a binding refusal.
+			if current.Model.Services[key].Labels[envWriteLabel] == "true" {
+				if err := lifecycleEnvEligibility(current, key, s.lifecycleEnvAutoInject(ctx)); err != nil {
+					return nil, err
+				}
+			} else if _, err := lifecycleVersionFiles(current, []dto.ImageSelection{{Service: key, SourceReference: img.Reference, Reference: img.Reference, Kind: "rebuild"}}); err != nil {
+				return nil, err
+			}
 			tag, err := s.lifecycleSelectedTag(ctx, key, img.Reference, current.Model.Services[key].Labels, info.LatestVersion)
 			if err != nil {
 				return nil, err
@@ -217,12 +232,8 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			}
 			kind = "version"
 		}
-		// A rebuild moves the shared tag; an unselected service on the same
-		// reference would run an image its reference no longer names.
-		for other, peer := range current.Services {
-			if kind == "rebuild" && other != key && equalLifecycleReference(peer.Reference, img.Reference) && !lifecycleServiceSelected(services, other) {
-				return nil, lifecycleFailure("update.service-coupled")
-			}
+		if err = lifecycleValidateRebuildSharing(current, []dto.ImageSelection{{Kind: kind, SourceReference: img.Reference}}, services); err != nil {
+			return nil, err
 		}
 		if err = guard.ValidateReference(selected); err != nil {
 			return nil, err
@@ -268,10 +279,26 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		}
 		intent.Selections = append(intent.Selections, selection)
 	}
+	if len(intent.Selections) == 0 && policySkipped {
+		return nil, lifecycleFailure("update.auto-excluded")
+	}
 	if len(intent.Selections) == 0 && skipped {
 		return nil, lifecycleFailure("job.skipped")
 	}
-	if _, err = lifecycleVersionFiles(current, intent.Selections); err != nil {
+	if policySkipped && len(intent.Selections) > 0 {
+		intent.Request.Service = ""
+		intent.Request.Services = nil
+		for _, selection := range intent.Selections {
+			intent.Request.Services = append(intent.Request.Services, selection.Service)
+		}
+		if err = lifecycleValidateServiceScope(current, intent.Request.Services); err != nil {
+			return nil, err
+		}
+	}
+	if err = lifecycleValidateRebuildSharing(current, intent.Selections, intent.Request.SelectedServices()); err != nil {
+		return nil, err
+	}
+	if _, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx)); err != nil {
 		return nil, err
 	}
 	return intent, nil

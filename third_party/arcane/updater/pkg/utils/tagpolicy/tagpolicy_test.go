@@ -2,7 +2,7 @@
 // Revision: 119f68956cee6d5aba8a5463561aaf9be9943b65
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Default stable-version detection and prefix preservation regression tables. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package tagpolicy_test
 
@@ -23,6 +23,9 @@ func TestSelect(t *testing.T) {
 		want      string
 		wantError bool
 	}{
+		{name: "other prefix", current: "v1.2.3", tags: []string{"1.9.0", "v1.3.0"}, want: "v1.3.0"},
+		{name: "unprefixed", current: "1.2.3", tags: []string{"v1.9.0", "1.3.0"}, want: "1.3.0"},
+		{name: "calver", current: "2026.8.6", tags: []string{"2026.11.0", "2027.1.0"}, want: "2026.11.0"},
 		{name: "numeric ordering", current: "3.1.9", tags: []string{"3.1.10", "3.1.8", "4.0.0"}, want: "3.1.10"},
 		{name: "major default", current: "3.1.9", tags: []string{"3.2.0", "4.0.0"}, want: "3.2.0"},
 		{name: "zero minor default", current: "0.1.9", tags: []string{"0.1.10", "0.2.0", "1.0.0"}, want: "0.1.10"},
@@ -91,7 +94,14 @@ func TestResolveAutomaticStrategy(t *testing.T) {
 		want      string
 		wantError bool
 	}{
-		{name: "undeclared stable", ref: "app:1.2.3", want: "digest"},
+		{name: "undeclared stable", ref: "app:1.2.3", want: "tag"},
+		{name: "default v", ref: "app:v3.7.19", want: "tag"},
+		{name: "default calver", ref: "app:2026.8.6", want: "tag"},
+		{name: "default variant", ref: "app:0.72.0-alpine", want: "digest"},
+		{name: "default channel variant", ref: "app:16-alpine", want: "digest"},
+		{name: "default major channel", ref: "app:7", want: "digest"},
+		{name: "default minor channel", ref: "app:1.2", want: "digest"},
+		{name: "digest rules priority", ref: "app:1.2.3", policy: types.Policy{Strategy: "digest", Constraint: "invalid", TagPattern: "["}, want: "digest"},
 		{name: "zero major", ref: "app:0.2.3", policy: types.Policy{Strategy: "auto"}, want: "tag"},
 		{name: "v prefix", ref: "app:v1.2.3", policy: types.Policy{Strategy: "auto"}, want: "tag"},
 		{name: "explicit auto", ref: "app:1.2.3", policy: types.Policy{Strategy: "auto"}, want: "tag"},
