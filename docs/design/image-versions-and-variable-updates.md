@@ -52,7 +52,11 @@ the executor). It adds no route, so Direct and Edge use the existing lifecycle t
   services' `image` may change, and only to the candidate. Otherwise the request is refused. This also
   covers the `.env` used as a service `env_file`, AutoInject and inactive profiles.
 - **Byte-exact edit.** Only the effective assignment line changes, or one line is appended (K-5).
-  Comments, order, quoting and line endings stay as they were.
+  Comments, order, quoting and line endings stay as they were. The last assignment wins;
+  its single/double/unquoted style, `export` prefix, inline comment and trailing newline remain.
+  A quoted value spanning physical lines is refused. Appends use the existing line ending
+  (LF for an empty file); an absent `.env` is created only beside the primary Compose file.
+  A nested root without its selecting `.env` is refused. New unsafe unquoted values use double quotes.
 - **File safety.** The file must be a regular file inside the stack root, with no symbolic link in any
   path component. The existing lifecycle writer writes it in place (K-7), so inode, mode and bind
   mounts are preserved.

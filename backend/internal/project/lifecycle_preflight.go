@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Read-only frozen lifecycle preflight for trusted runtime admission; M18 validated service selection; a partial rebuild of a shared reference is refused; M21 resolves the literal tag of a tag-policy version. M21 #438: candidate scans and verified manifest binding. M34 #548: recorded Compose environment inputs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
+// Deviations: Read-only frozen lifecycle preflight for trusted runtime admission; M18 validated service selection; a partial rebuild of a shared reference is refused; M21 resolves the literal tag of a tag-policy version. M21 #438: candidate scans and verified manifest binding. M34 #548: recorded Compose environment inputs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards.
 
 package project
 
@@ -214,8 +214,12 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 				policySkipped = true
 				continue
 			}
-			// Validate the real source before registry reselection can hide a binding refusal.
-			if _, err := lifecycleVersionFiles(current, []dto.ImageSelection{{Service: key, SourceReference: img.Reference, Reference: img.Reference, Kind: "rebuild"}}); err != nil {
+			// Prove the source before registry reselection can hide a binding refusal.
+			if current.Model.Services[key].Labels[envWriteLabel] == "true" {
+				if err := lifecycleEnvEligibility(current, key, s.lifecycleEnvAutoInject(ctx)); err != nil {
+					return nil, err
+				}
+			} else if _, err := lifecycleVersionFiles(current, []dto.ImageSelection{{Service: key, SourceReference: img.Reference, Reference: img.Reference, Kind: "rebuild"}}); err != nil {
 				return nil, err
 			}
 			tag, err := s.lifecycleSelectedTag(ctx, key, img.Reference, current.Model.Services[key].Labels, info.LatestVersion)
@@ -295,7 +299,7 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			return nil, err
 		}
 	}
-	if _, err = lifecycleVersionFiles(current, intent.Selections); err != nil {
+	if _, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx)); err != nil {
 		return nil, err
 	}
 	return intent, nil

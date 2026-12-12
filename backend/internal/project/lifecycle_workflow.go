@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files. Verified updates acknowledge the stored update checks they installed. #833: subfolder Compose base in lifecycle capture.
+// Deviations: Runtime-owned stack update/restore; mandatory points and exact local images; M18 service-scoped effects and verification. M21 #438: candidate scans and verified manifest binding. M24 observed own-point recovery and committed-effect point visibility. M34 #548: recorded Compose environment inputs. Restore point retention tags recheck the desired beside-stack env files. Verified updates acknowledge the stored update checks they installed. #833: subfolder Compose base in lifecycle capture. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards.
 
 package project
 
@@ -170,8 +170,20 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		if len(intent.Selections) == 0 {
 			return result, nil
 		}
+		for _, selection := range intent.Selections {
+			if current.Model.Services[selection.Service].Labels[envWriteLabel] != "true" {
+				continue
+			}
+			guard, e := openEnvPath(p.Path, true)
+			if e != nil {
+				return result, e
+			}
+			defer guard.close()
+			ctx = context.WithValue(ctx, envPathGuardKey{}, guard)
+			break
+		}
 		state = "settled"
-		desired, err = lifecycleVersionFiles(current, intent.Selections)
+		desired, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx))
 		if err != nil {
 			return result, err
 		}

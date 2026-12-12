@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards.
 
 package project
 
@@ -219,14 +219,22 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 				entry.PolicySource = "label"
 			}
 		}
-		if err := modelBindingFailureIn(snapshot, document, name); err != nil {
+		bindingErr := modelBindingFailureIn(snapshot, document, name)
+		envEligible := false
+		if bindingErr != nil && svc.Labels[envWriteLabel] == "true" {
+			bindingErr = lifecycleEnvEligibility(snapshot, name, s.lifecycleEnvAutoInject(ctx))
+			envEligible = bindingErr == nil
+		}
+		if err := bindingErr; err != nil {
 			var problem *imageDTO.OperationError
 			if !errors.As(err, &problem) {
 				return result, err
 			}
 			entry.Eligible, entry.Binding = false, problem.Problem.Binding
 		} else {
-			candidates = append(candidates, name)
+			if !envEligible {
+				candidates = append(candidates, name)
+			}
 		}
 		entries = append(entries, entry)
 	}
