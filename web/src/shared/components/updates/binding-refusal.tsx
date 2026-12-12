@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original bilingual concrete binding refusal consumer; #735 names the outside-project input; shared sentence for action surfaces, shown as a warning.
+// Deviations: Original bilingual concrete binding refusal consumer; #735 names the outside-project input; shared sentence for action surfaces, shown as a warning. M60 #840: variable-bound refusals show availability and the manual hint.
 
 import type { Stack, UpdateInfo } from "@/domain/model";
 import { RebuildDeployButton } from "./rebuild-deploy";

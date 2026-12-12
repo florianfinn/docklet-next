@@ -20,17 +20,22 @@ unavailable or non-ancestor push bases fall back to all history. Invalid event
 SHAs fail closed. Explicit CLI revisions take precedence; other events and local
 history scans retain their full-history default. A change to a publication rule
 in any incoming commit triggers a full-history rescan (a PR scans all history of
-its head, a push all refs), including changes reverted inside the range. The rule set in scripts/publication-history.mjs covers the
-scanner, repository reader, subject guard and all publication modules and JSON
-policies. The current working tree is always checked separately;
-it does not judge GitHub's synthetic merge message. Every selected commit's
-message and identities are checked. Within one run, raw per-file findings are
-memoized by path, mode, blob identity and that tree's allowlist identity. Scanner
-code and the local denylist are fixed for the run; raw findings read no other
-files. Allowlist validation, count matching and stale checks run for every tree.
-The check inspects filenames as well as contents. Findings contain only path and category, never
-the matching text; unsafe filenames are replaced by a fixed label. Read and
-configuration errors also fail without echoing untrusted content.
+its head, a push all refs), including changes reverted inside the range. The
+rule set in scripts/publication-history.mjs covers the scanner, repository
+reader, subject guard and all publication modules and JSON policies. Every
+selected commit's message and identities are checked; the check does not judge
+GitHub's synthetic merge message. The current working tree is always checked
+separately. Within one run, raw per-file findings are memoized by path, mode,
+blob identity and that tree's allowlist identity. Scanner code and the local
+denylist are fixed for the run; raw findings read no other files. Allowlist
+validation, count matching and stale checks run for every tree. The check
+inspects filenames as well as contents. Findings contain only path and category,
+never the matching text; unsafe filenames are replaced by a fixed label. Read
+and configuration errors also fail without echoing untrusted content.
+
+A failed or cancelled verify job on a main push must be rerun to completion.
+The rerun scans the original event's range; later main pushes scan their own
+ranges and do not cover the otherwise unscanned commits.
 
 Checks cover credential patterns and literal secret assignments, non-example
 email, non-example IPv4/IPv6 addresses, private host suffixes, personal absolute

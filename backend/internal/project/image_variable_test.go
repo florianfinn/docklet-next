@@ -9,6 +9,7 @@ package project
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -159,4 +160,19 @@ func TestImageVariableResolvedDigestStaysPinned(t *testing.T) {
 	var failure *imageDTO.OperationError
 	require.ErrorAs(t, modelBindingFailure(snapshot, "app"), &failure)
 	require.Equal(t, "digest-pinned", failure.Problem.Binding.Reason)
+}
+
+func TestImageVariableSharedWithBoundedPreview(t *testing.T) {
+	f := newLifecycleFixture(t)
+	source := "services:\n  app:\n    image: registry.example.com/app:${V}\n"
+	for i := 9; i >= 0; i-- {
+		source += fmt.Sprintf("  peer%d:\n    image: registry.example.com/peer:${V}\n", i)
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte("V=1\n"), 0600))
+	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+	require.NoError(t, err)
+	var problem *imageDTO.OperationError
+	require.ErrorAs(t, modelBindingFailure(snapshot, "app"), &problem)
+	require.Equal(t, []string{"peer0", "peer1", "peer2", "peer3", "peer4", "peer5", "peer6", "peer7"}, problem.Problem.Binding.SharedWith)
 }

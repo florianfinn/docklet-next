@@ -22,6 +22,7 @@ export function assertWorkflow(file, text) {
     const checks = jobBlock(text, "checks");
     assert.match(scope, /outputs:\n      value: \$\{\{ steps\.detect\.outputs\.scope \}\}/);
     assert.match(scope, /node scripts\/change-scope\.mjs --ci/);
+    assert.match(verify, /- uses: actions\/checkout@[a-f0-9]{40}[^\n]*\n        with:\n          fetch-depth: 0\n          persist-credentials: false/);
     assert.match(verify, /^    name: verify$/m);
     // verify runs parallel to the full checks; only the checks job waits for both.
     assert.match(verify, /^    needs: \[scope\]$/m);

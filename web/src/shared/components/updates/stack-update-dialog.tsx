@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source.
+// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service.
 
 import { EnvWriteAction } from "./env-write-action";
 import { ImageDriftNotice, ImageDriftRows } from "./image-drift";

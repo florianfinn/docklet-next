@@ -101,6 +101,9 @@ func rewriteEnvAssignment(content []byte, variable, value string) ([]byte, error
 // the path immediately before effects. The lifecycle writer itself stays in place.
 type envPathGuardKey struct{}
 
+// envPathBeforeVerify lets tests change the path between opening and the final check.
+var envPathBeforeVerify func(*envPathGuard)
+
 type envPathGuard struct {
 	missing string
 	files   []*os.File
@@ -137,6 +140,17 @@ func openEnvPath(root string, missing bool) (*envPathGuard, error) {
 	}
 	g := &envPathGuard{}
 	fail := func() (*envPathGuard, error) { g.close(); return nil, bindingFailure("", "variable-external") }
+	// A guard is returned only after its final identity check; a failed check closes what it opened.
+	done := func() (*envPathGuard, error) {
+		if envPathBeforeVerify != nil {
+			envPathBeforeVerify(g)
+		}
+		if err := g.verify(); err != nil {
+			g.close()
+			return nil, err
+		}
+		return g, nil
+	}
 	path := string(filepath.Separator)
 	parts := append(strings.Split(strings.TrimPrefix(absolute, path), path), ".env")
 	for i, part := range parts {
@@ -144,7 +158,7 @@ func openEnvPath(root string, missing bool) (*envPathGuard, error) {
 		info, err := os.Lstat(path)
 		if i == len(parts)-1 && missing && os.IsNotExist(err) {
 			g.missing = path
-			return g, g.verify()
+			return done()
 		}
 		if err != nil || info.Mode()&os.ModeSymlink != 0 || i < len(parts)-1 && !info.IsDir() || i == len(parts)-1 && !info.Mode().IsRegular() {
 			return fail()
@@ -160,7 +174,7 @@ func openEnvPath(root string, missing bool) (*envPathGuard, error) {
 			return fail()
 		}
 	}
-	return g, g.verify()
+	return done()
 }
 func checkEnvPath(root string, missing bool) error {
 	g, err := openEnvPath(root, missing)

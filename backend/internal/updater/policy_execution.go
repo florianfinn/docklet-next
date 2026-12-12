@@ -188,6 +188,13 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 		out.UpdateAvailable = true
 		return out, false
 	}
+	var eligibility dto.UpdateEligibility
+	if p.ports.eligibility != nil {
+		// Missing policy provenance cannot justify an exclusion claim.
+		if observed, err := p.ports.eligibility(ctx, one.EnvironmentID, one.TargetID); err == nil {
+			eligibility = observed
+		}
+	}
 	actorCtx, err = p.ports.actor(ctx, one.EnvironmentID, one.ActorID, one.ActorKeyID, true)
 	if err != nil {
 		return policyTarget(one.TargetID, st.Failed, "update.permission-denied"), false
@@ -260,18 +267,21 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 		return policyTargetWithActivity(one.TargetID, accepted.ActivityID, st.Failed, "runtime.outcome-unknown"), true
 	}
 	out, unknown := s.settleImagePolicySnapshot(ctx, p, one.TargetID, child, snapshot)
-	return pendingVersionTarget(out, check, candidates, binding, snapshot), unknown
+	return pendingVersionTarget(out, check, candidates, binding, snapshot, eligibility), unknown
 }
 
 // A successful automatic run leaves version candidates of services without an
 // explicit update label (K-1). They stay available and the target names why.
 // Age- and failure-suppressed candidates have their own codes; no applied
 // evidence means no claim.
-func pendingVersionTarget(out st.TargetOutcome, check *projectDTO.UpdateInfo, candidates []dto.UpdateCandidate, binding dto.PolicyBinding, snapshot activityDTO.RuntimeSnapshot) st.TargetOutcome {
+func pendingVersionTarget(out st.TargetOutcome, check *projectDTO.UpdateInfo, candidates []dto.UpdateCandidate, binding dto.PolicyBinding, snapshot activityDTO.RuntimeSnapshot, eligibility dto.UpdateEligibility) st.TargetOutcome {
 	if out.Status != st.Succeeded || snapshot.ImageLifecycle == nil || len(snapshot.ImageLifecycle.Applied) == 0 {
 		return out
 	}
 	for _, c := range candidates {
+		if !slices.ContainsFunc(eligibility.Services, func(e dto.ServiceEligibility) bool { return e.Service == c.Service && e.PolicySource == "default" }) {
+			continue
+		}
 		row, ok := check.ServiceUpdates[c.Service]
 		if !ok || row.UpdateInfo == nil || row.UpdateInfo.State != "version" {
 			continue

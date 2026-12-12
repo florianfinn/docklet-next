@@ -2,7 +2,7 @@
 // Revision: 5e9ccaf032b1101b949f0ccbcb9dfd73b9541f9d
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Binding refusal sentence moved out of binding-refusal.tsx so error texts and action surfaces share it.
+// Deviations: Binding refusal sentence moved out of binding-refusal.tsx so error texts and action surfaces share it. M60 #840: availability with manual variable hints.
 
 import { useCallback } from "react";
 import { useTranslations } from "use-intl";

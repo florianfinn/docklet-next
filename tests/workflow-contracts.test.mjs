@@ -144,6 +144,7 @@ for (const file of ["checks", "pr-text", "review-status"]) {
       ["shared main group", (text) => text.replace("github.ref == 'refs/heads/main' && github.run_id || ", "")],
       ["main runs cancelled", (text) => text.replace("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", "cancel-in-progress: true")],
       ["continue on error", (text) => text.replace("    strategy:", "    continue-on-error: true\n    strategy:")],
+      ["verify checkout depth removed", (text) => text.replace(/(  verify:[\s\S]*?)          fetch-depth: 0\n/, "$1")],
       ["publication history removed", (text) => text.replace("node scripts/check-publication.mjs --history", "true")],
       ["reduced text checks removed", (text) => text.replace("node scripts/change-scope.mjs --run-text-tests", "true")],
     );

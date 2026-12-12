@@ -10,8 +10,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -224,6 +226,13 @@ func proveEnvImages(before, after *life.Snapshot, selected map[string]dto.ImageS
 		svc.Image = old.Image
 		desired.Services[name] = svc
 	}
+	// Name a service whose non-image configuration would also change, including inactive profiles.
+	originalServices, desiredServices := original.AllServices(), desired.AllServices()
+	for _, name := range slices.Sorted(maps.Keys(originalServices)) {
+		if life.Hash(originalServices[name]) != life.Hash(desiredServices[name]) {
+			return bindingFailure(name, "variable-shared")
+		}
+	}
 	if life.Hash(original) != life.Hash(desired) || life.Hash(original.DisabledServices) != life.Hash(desired.DisabledServices) {
 		return bindingFailure("", "variable-shared")
 	}
@@ -231,7 +240,7 @@ func proveEnvImages(before, after *life.Snapshot, selected map[string]dto.ImageS
 	if mountsRewrittenFile(before, after, desired) {
 		return bindingFailure("", "variable-shared")
 	}
-	// Only the rewritten keys may change; a derived or deploy-time consumer refuses.
+	// Only the rewritten keys may change; a derived or deploy-time consumer causes refusal.
 	for key := range rewritten {
 		for _, secret := range desired.Secrets {
 			if secret.Environment == key {

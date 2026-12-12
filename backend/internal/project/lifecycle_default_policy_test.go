@@ -90,3 +90,24 @@ func TestDefaultPolicyVersionMinimumAgePrecedence(t *testing.T) {
 	lifecycleCode(t, err, "update.minimum-age")
 	require.Nil(t, filtered)
 }
+
+func TestPostNarrowingBoundaryBothEntrypoints(t *testing.T) {
+	for _, entry := range []string{"preflight", "observed"} {
+		t.Run(entry, func(t *testing.T) {
+			f, _, _, _, _ := newPatternTagStack(t, patternTagCases(t)[3])
+			current := f.establishBaseline()
+			request := dto.LifecycleRequest{ExpectedRevision: current.SavedRevision}
+			intent, err := f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, request)
+			require.NoError(t, err)
+			ctx := dto.WithObservedExecution(t.Context(), dto.ObservedExecution{Mode: "scheduled", Expected: []dto.ExpectedCandidate{{Service: "app", Manifest: "sha256:" + strings.Repeat("f", 64)}}})
+			if entry == "preflight" {
+				_, err = f.service.PrepareImageLifecycle(ctx, f.project.ID, f.registration, request)
+			} else {
+				_, err = filterLifecycleCandidates(ctx, current, intent)
+			}
+			lifecycleCode(t, err, "update.minimum-age")
+			require.Zero(t, f.pulls)
+			require.Zero(t, f.deploys)
+		})
+	}
+}

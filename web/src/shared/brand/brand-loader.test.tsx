@@ -2,12 +2,12 @@
 // Revision: 34fb271fc0cea26ae89b231dc8f4dbfbb3531376
 // Retrieved: 2026-11-23
 // License: Apache-2.0
-// Deviations: Original loader lifecycle proofs for M37 #580.
+// Deviations: Original loader lifecycle proofs for M37 #580; glint exit past the bowl end.
 
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { BrandLoader, LOADER_CYCLE_MS } from "./BrandLoader";
+import { BrandLoader, GLINT_DASH, GLINT_KEYFRAMES, LOADER_CYCLE_MS } from "./BrandLoader";
 
 interface FakeAnimation { cancelled: boolean; cancel(): void; finished: Promise<void> }
 let started: FakeAnimation[] = [];
@@ -70,4 +70,14 @@ it("stops when motion is switched off without unmounting", () => {
   const count = started.length;
   act(() => { vi.advanceTimersByTime(LOADER_CYCLE_MS * 2); });
   expect(started.length).toBe(count);
+});
+
+// Visible part of the glint on the bowl (pathLength 1) for a dash offset.
+const visible = (offset: number) => Math.max(0, Math.min(1, GLINT_DASH - offset) - Math.max(0, -offset));
+it("runs the glint out past the bowl end at full opacity, as it ran in", () => {
+  const first = GLINT_KEYFRAMES[0]!, last = GLINT_KEYFRAMES[GLINT_KEYFRAMES.length - 1]!;
+  expect(visible(Number(first.strokeDashoffset))).toBe(0);
+  expect(visible(Number(last.strokeDashoffset))).toBe(0);
+  // No fade while any part is still on the path: every keyframe after the fade-in stays opaque.
+  expect(GLINT_KEYFRAMES.slice(1).every((frame) => frame.opacity === undefined || frame.opacity === 1)).toBe(true);
 });

@@ -7,6 +7,7 @@
 package project
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	compose "github.com/compose-spec/compose-go/v2/types"
@@ -38,7 +39,15 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	ctx = context.WithValue(ctx, lifecycleExecutionKey{}, execution)
 	var rollbackSource, rollbackDesired *life.Snapshot
 	selectedImages := false
+	// The .env path guards stay open until recovery has written back through them
+	// and the run has settled; they close last.
+	var envGuards []*envPathGuard
 	defer func() {
+		defer func() {
+			for _, guard := range envGuards {
+				guard.close()
+			}
+		}()
 		var uncertain *dto.UncertainImageEffect
 		if resultErr != nil && execution.observed && execution.hadEffect && !errors.As(resultErr, &uncertain) {
 			if ctx.Err() != nil {
@@ -95,7 +104,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	if !intent.Request.VerifiedService() {
 		return result, lifecycleFailure("update.invalid-target")
 	}
-	intent, err = filterLifecycleCandidates(ctx, current, intent)
+	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error { return s.requireImageDriftAccepted(ctx, id, services, nil) })
 	if err != nil {
 		return result, err
 	}
@@ -170,22 +179,32 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 		if len(intent.Selections) == 0 {
 			return result, nil
 		}
-		for _, selection := range intent.Selections {
-			if current.Model.Services[selection.Service].Labels[envWriteLabel] != "true" {
+		state = "settled"
+		desired, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx))
+		if err != nil {
+			return result, err
+		}
+		// Only an env rewrite acquires the no-link descriptor guard. Captured restore
+		// inputs continue through the confined lifecycle writer without this opt-in rule.
+		for _, file := range desired.Files {
+			if file.Path != ".env" {
+				continue
+			}
+			unchanged := false
+			for _, old := range current.Files {
+				if old.Path == file.Path && old.Present == file.Present && bytes.Equal(old.Content, file.Content) {
+					unchanged = true
+				}
+			}
+			if unchanged {
 				continue
 			}
 			guard, e := openEnvPath(p.Path, true)
 			if e != nil {
 				return result, e
 			}
-			defer guard.close()
+			envGuards = append(envGuards, guard)
 			ctx = context.WithValue(ctx, envPathGuardKey{}, guard)
-			break
-		}
-		state = "settled"
-		desired, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx))
-		if err != nil {
-			return result, err
 		}
 		// Apply the active configuration even if an init service has exited or
 		// its container was removed. The pre-point retains actual source state.

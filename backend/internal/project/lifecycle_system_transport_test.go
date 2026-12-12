@@ -174,3 +174,58 @@ func TestDefaultPolicyVersionDirectEdgeSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestMixedSourceAndEmptyFallbackDriftAllPaths(t *testing.T) {
+	for _, mode := range []string{"hub", "Direct", "Edge"} {
+		for _, mixed := range []bool{false, true} {
+			t.Run(mode+map[bool]string{false: "/empty-fallback", true: "/mixed-sources"}[mixed], func(t *testing.T) {
+				expression, env := "${DIMG:-registry.example.com/app:2}", "DIMG=\n"
+				if mixed {
+					expression, env = "${REPO}:${TAG}", "REPO=registry.example.com/app\nCOMPOSE_ENV_FILES=external.env\n"
+				}
+				f := driftInputFixture(t, false, false, expression, env)
+				if mixed {
+					require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "external.env"), []byte("TAG=2\n"), 0600))
+				}
+				_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+				require.NoError(t, err)
+				if mixed {
+					require.Equal(t, ".env", effectiveInterpolationSource(current, expression, "REPO").Path)
+					require.False(t, effectiveInterpolationSource(current, expression, "REPO").External)
+					require.True(t, effectiveInterpolationSource(current, expression, "TAG").External)
+				}
+				if mode == "hub" {
+					_, err = f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision})
+				} else {
+					isEdge := mode == "Edge"
+					adapter := activity.NewRuntimeServiceAdapter(f.service, nil)
+					receiver, err := activity.NewRuntimeReceiver(f.runtime, adapter)
+					require.NoError(t, err)
+					token := rand.Text()
+					handler, err := activity.NewRuntimeReceiverHTTP(receiver, &auth.AuthService{}, &config.Config{AgentMode: true, AgentToken: token}, time.Minute)
+					require.NoError(t, err)
+					server := httptest.NewServer(handler)
+					t.Cleanup(server.Close)
+					tunnels := edge.NewTunnelRegistry()
+					endpoint := server.URL
+					if isEdge {
+						tunnels.Register("remote", systemProtectionTunnel(t, handler, token))
+						endpoint = "edge://example"
+					}
+					sender, err := activity.NewRuntimeSender(activity.RuntimeRemoteTarget{EnvironmentID: "remote", Endpoint: endpoint, Token: token, Edge: isEdge, AgentContractVersion: contract.AgentHubVersion}, func(ctx context.Context, _ string, _ *string, _ string, _ string) (context.Context, context.CancelFunc, error) {
+						return ctx, func() {}, nil
+					}, server.Client(), tunnels)
+					require.NoError(t, err)
+
+					_, err = sender.Resolve(t.Context(), activityDTO.RuntimeTargetRequest{Registration: activityDTO.RuntimeExecutorIdentity{ManagerID: f.binding.ManagerID, RegistrationID: f.binding.RegistrationID, ExecutorGeneration: f.binding.ExecutorGeneration}, Target: activity.RuntimeTarget{Kind: "stack", ID: f.project.ID}, Lifecycle: &dto.LifecycleRequest{ExpectedRevision: current.SavedRevision}})
+					lifecycleCode(t, err, "compose.image-drift")
+				}
+				if mode == "hub" {
+					lifecycleCode(t, err, "compose.image-drift")
+				}
+				require.Zero(t, f.pulls)
+				require.Zero(t, f.deploys)
+			})
+		}
+	}
+}

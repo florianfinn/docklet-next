@@ -56,7 +56,11 @@ it("shows the followed update full-screen with colour, truthful version evidence
 it("ends with the outcome, keeps the version evidence and a Done button", async () => {
   follow(); mount({ ...running, active: false, phase: "settled", outcome: "partial", agents: [{ environmentId: "alpha", opId: "a", state: "settled", outcome: "healthy" }] }, "en-US");
   expect(await screen.findByRole("heading", { name: catalogs["en-US"].runMessages.fleet.partial }) !== null).toBe(true);
-  expect(within(screen.getByRole("list")).getAllByRole("listitem")[1]!.textContent?.startsWith("Alpha1.1.0")).toBe(true);
+  const row = within(screen.getByRole("list")).getAllByRole("listitem")[1]!;
+  expect(row.textContent?.startsWith("Alpha1.1.0")).toBe(true);
+  // A long settled state wraps on its own line; the version badge stays on the host line.
+  const badge = within(row).getByText("1.1.0"), state = within(row).getByText(new RegExp(catalogs["en-US"].runMessages.selfUpdate.healthy));
+  expect([badge.parentElement === state.parentElement, state.parentElement === row, row.firstElementChild!.contains(badge)]).toEqual([false, true, true]);
   await userEvent.click(screen.getByRole("button", { name: catalogs["en-US"].settings.updates.fleet.finish }));
   expect(screen.queryByRole("dialog") !== null).toBe(false);
 });

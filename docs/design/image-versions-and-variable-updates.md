@@ -41,7 +41,10 @@ Decision for M60 (#841, #840, #844, #834; closing issue #846). Contract 32, no m
 ## Contract
 
 `Binding` (types/image) gains optional `shape` (`whole`, `tag`), `targetValue` and `sharedWith` (at most
-8 services). It reuses `Path` for the stack-relative interpolation file and adds the reasons
+8 services, sorted by service name; the first eight form a preview when more consumers exist).
+A saturated `sharedWith` list is not proof of exactly eight consumers and carries no total count.
+Non-image consumers are named by the refusal binding's `service` when the effective service
+configuration changes. The binding reuses `Path` for the stack-relative interpolation file and adds the reasons
 `variable-shape`, `variable-external` and `variable-shared`. Older agents omit the fields. The web renders
 the hint only when the fields are present. The agent contract moves from 31 to 32, and v31 agents stay
 compatible.
@@ -118,3 +121,19 @@ agents that omit that information show no strategy claim.
 After upgrading, the first fresh check can increase the update count once. Stored
 checks made under the old digest default are not evidence that a version is current;
 a fresh check replaces them under the new selection policy.
+
+## Selection boundary order
+
+Preflight checks requested service scope and drift before baseline selection, so drift keeps its
+existing precedence. After version selection and K-1 narrowing, both preflight and observed execution
+use `filterLifecycleCandidates`: validate each selection against the requested scope, apply minimum-age
+expected manifests, K-1 and failure suppression, then validate the remaining service scope, shared
+rebuild coupling and drift scope. An empty selection names minimum age before K-1 or suppression.
+The desired-file proof runs only after those guards.
+
+A successful mixed automatic outcome names `update.auto-excluded` only for an unapplied version
+candidate whose pre-admission eligibility reports `policySource: default`; absent or labelled provenance makes no
+claim. Contract 32 has no executor skip-reason field, so this is a conservative hub inference, not a
+per-service receipt: an unlabelled candidate that becomes current during execution can still match.
+Eligibility read failures omit the claim. The `.env` descriptor path guard belongs to opt-in rewrites;
+restore and recovery of other captured inputs retain the confined lifecycle writer.

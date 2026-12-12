@@ -28,6 +28,9 @@ func TestMixedAutomaticRunKeepsPendingVersionVisible(t *testing.T) {
 		t.Run(strings.Join(applied, "+"), func(t *testing.T) {
 			f := newPolicyFixture(t)
 			one := f.save(t, "example-stack", "scheduled")
+			f.p.ports.eligibility = func(context.Context, string, string) (dto.UpdateEligibility, error) {
+				return dto.UpdateEligibility{Services: []dto.ServiceEligibility{{Service: "app", PolicySource: "default"}}}, nil
+			}
 			f.check.ServiceUpdates["rebuild"] = projectDTO.ServiceUpdateInfo{ImageRef: "registry.example.com/rebuild:1.0.0", UpdateInfo: &imageDTO.UpdateInfo{HasUpdate: true, State: "rebuild", LatestDigest: "sha256:" + strings.Repeat("e", 64), Platform: "linux/amd64"}}
 			f.check.ImageCount = 2
 			f.afterAdmission = func(b dto.PolicyBinding) {
@@ -84,6 +87,18 @@ func TestUnlabelledContainerVersionStepIsNotAdmitted(t *testing.T) {
 				require.Equal(t, "update.auto-excluded", out.Code)
 				require.True(t, out.UpdateAvailable)
 			}
+		})
+	}
+}
+
+func TestPendingVersionRequiresDefaultPolicyEvidence(t *testing.T) {
+	for _, source := range []string{"label", "default", ""} {
+		t.Run(source, func(t *testing.T) {
+			check := &projectDTO.UpdateInfo{ServiceUpdates: map[string]projectDTO.ServiceUpdateInfo{"app": {UpdateInfo: &imageDTO.UpdateInfo{State: "version"}}}}
+			snapshot := a.RuntimeSnapshot{Activity: a.Activity{ImageLifecycle: &dto.LifecycleResult{Applied: []dto.AppliedCandidate{{Service: "rebuild"}}}}}
+			eligibility := dto.UpdateEligibility{Services: []dto.ServiceEligibility{{Service: "app", PolicySource: source}}}
+			out := pendingVersionTarget(st.TargetOutcome{Status: st.Succeeded}, check, []dto.UpdateCandidate{{Service: "app"}}, dto.PolicyBinding{}, snapshot, eligibility)
+			require.Equal(t, source == "default", out.Code == "update.auto-excluded")
 		})
 	}
 }

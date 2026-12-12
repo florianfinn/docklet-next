@@ -166,7 +166,33 @@ func appliedStackCandidates(ctx context.Context, selections []dto.ImageSelection
 	result.Applied = applied
 	return nil
 }
-func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, intent *dto.LifecycleIntent) (*dto.LifecycleIntent, error) {
+func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, intent *dto.LifecycleIntent, drift ...func([]string) error) (*dto.LifecycleIntent, error) {
+	filtered, err := narrowLifecycleCandidates(ctx, current, intent)
+	if err != nil {
+		return nil, err
+	}
+	return validateLifecycleCandidates(current, filtered, drift...)
+}
+
+// Both initial selection and observed reselection use this post-narrowing boundary.
+func validateLifecycleCandidates(current *life.Snapshot, intent *dto.LifecycleIntent, drift ...func([]string) error) (*dto.LifecycleIntent, error) {
+	if err := lifecycleValidateServiceScope(current, intent.Request.SelectedServices()); err != nil {
+		return nil, err
+	}
+	if err := lifecycleValidateRebuildSharing(current, intent.Selections, intent.Request.SelectedServices()); err != nil {
+		return nil, err
+	}
+	if intent.Request.PointID == "" {
+		for _, check := range drift {
+			if err := check(intent.Request.SelectedServices()); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return intent, nil
+}
+
+func narrowLifecycleCandidates(ctx context.Context, current *life.Snapshot, intent *dto.LifecycleIntent) (*dto.LifecycleIntent, error) {
 	observed := dto.ObservedExecutionFromContext(ctx)
 	if observed.Mode != "scheduled" {
 		return intent, nil
@@ -215,12 +241,6 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 	slices.Sort(services)
 	filtered.Request.Service = ""
 	filtered.Request.Services = slices.Compact(services)
-	if err := lifecycleValidateServiceScope(current, filtered.Request.Services); err != nil {
-		return nil, err
-	}
-	if err := lifecycleValidateRebuildSharing(current, filtered.Selections, services); err != nil {
-		return nil, err
-	}
 	return &filtered, nil
 }
 
