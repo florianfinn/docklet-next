@@ -103,7 +103,7 @@ export const deBackend: typeof enBackend = {
       "schedule-owner-unset": "Speichere den Host-Zeitplan mit einer berechtigten Identität, bevor du die Jobs aktivierst.",
 
       "agent-local-job-disabled": "Update-Jobs werden vom Hub verwaltet und können auf einem Agent nicht eigenständig laufen.",
-      "auto-excluded": "Dieser Stack enthält einen Dienst, der von automatischen Updates ausgeschlossen ist.",
+      "auto-excluded": "Automatische Updates schließen diesen Dienst aus oder benötigen für Versionsupdates ein explizites Update-Label.",
       "invalid-policy": "Eine gültige Stack-Richtlinie oder einen Update-Zeitplan mit sechs Feldern wählen.",
       "policy-changed": "Die Update-Richtlinie oder der Zeitplan wurde geändert. Vor einem neuen Versuch aktualisieren.",
       "schedule-hub-owned": "Update-Prüfungen und automatische Updates auf dem Hub planen.",

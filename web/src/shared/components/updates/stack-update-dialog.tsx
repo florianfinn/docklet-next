@@ -25,7 +25,7 @@ import { useLocation } from "react-router";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
 import { identityLifetime } from "@/data/identity-lifetime";
-import type { UpdatePoint } from "@/domain/stack-updates";
+import type { UpdateEligibility, UpdatePoint } from "@/domain/stack-updates";
 import { Loader2Icon } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -89,7 +89,7 @@ export function StackUpdateDialogController() {
   return stackId ? <StackUpdateDialog key={`${stackId}:${selection?.services?.join(",") ?? "*"}:${selection?.autoRestore === true}`} stackId={stackId} services={selection?.services} autoRestore={selection?.autoRestore} onClose={() => setSelection(undefined)} /> : null;
 }
 
-export function ServiceUpdateStrategies({ services, selection }: { services: import("@/domain/stack-updates").UpdateEligibility["services"]; selection: string }) {
- const t = useTranslations("common.stackUpdates");
- return <>{services.filter(row => selection === "*" || row.service === selection).map(row => row.strategy && row.policySource ? <p key={row.service}>{row.service}: {t(row.strategy === "tag" ? "strategyTag" : "strategyDigest")} · {t(row.policySource === "label" ? "strategyLabel" : "strategyDefault")}{row.strategy === "tag" && row.policySource === "default" && ` · ${t("strategyManualVersions")}`}</p> : null)}</>;
+export function ServiceUpdateStrategies({ services, selection }: { services: UpdateEligibility["services"]; selection: string }) {
+  const t = useTranslations("common.stackUpdates");
+  return <>{services.filter(row => selection === "*" || row.service === selection).map(row => row.strategy && row.policySource ? <p key={row.service}>{row.service}: {t(row.strategy === "tag" ? "strategyTag" : "strategyDigest")} · {t(row.policySource === "label" ? "strategyLabel" : "strategyDefault")}{row.strategy === "tag" && row.policySource === "default" && ` · ${t("strategyManualVersions")}`}</p> : null)}</>;
 }

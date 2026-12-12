@@ -218,14 +218,26 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 	if err := lifecycleValidateServiceScope(current, filtered.Request.Services); err != nil {
 		return nil, err
 	}
-	for _, sel := range filtered.Selections {
+	if err := lifecycleValidateRebuildSharing(current, filtered.Selections, services); err != nil {
+		return nil, err
+	}
+	return &filtered, nil
+}
+
+// A rebuild moves its source tag, so every service using it must remain selected
+// after policy, age or suppression filtering narrows the request.
+func lifecycleValidateRebuildSharing(current *life.Snapshot, selections []dto.ImageSelection, services []string) error {
+	for _, sel := range selections {
+		if sel.Kind != "rebuild" {
+			continue
+		}
 		for other, peer := range current.Services {
-			if sel.Kind == "rebuild" && !slices.Contains(services, other) && equalLifecycleReference(peer.Reference, sel.SourceReference) {
-				return nil, lifecycleFailure("update.service-coupled")
+			if !lifecycleServiceSelected(services, other) && equalLifecycleReference(peer.Reference, sel.SourceReference) {
+				return lifecycleFailure("update.service-coupled")
 			}
 		}
 	}
-	return &filtered, nil
+	return nil
 }
 
 func lifecycleUncertain(err error) bool {

@@ -8,7 +8,7 @@ Decision for M60 (#841, #840, #844, #834; closing issue #846). Contract 32, no m
   its tag is a complete stable SemVer tag (`1.2.3`, `v1.2.3`, CalVer such as `2026.8.6`). Newer patch and
   minor releases are offered. A different major version, a prerelease, or a minor step below 1.0 needs an
   explicit constraint or tag pattern (K-2). Every other tag (`latest`, `16-alpine`, `0.72.0-alpine`) is
-  checked for rebuilds of the same tag only. The tag prefix style is kept: `v1.2.3` is never followed by `1.3.0`.
+  checked for rebuilds of the same tag only. Every policy without a tag pattern keeps the tag prefix style: `v1.2.3` is never followed by `1.3.0`.
   The update labels (`com.getarcaneapp.arcane.updater.strategy`, `.constraint`, `.tag-pattern`) still take
   precedence. The release note mentions that update counts rise once.
 - **Automatic policies (K-1).** Automatic and scheduled policies install a version step only for
@@ -96,8 +96,10 @@ major and prerelease changes require explicit rules. Floating and variant tags c
 same-tag rebuilds. Tag discovery is coalesced per repository within each check.
 
 A scheduled policy needs a nonempty explicit strategy, constraint or tag-pattern to
-install versions. Without one it installs rebuilds only, even when manual version
-updates are available. Removing the label before admission removes that permission;
+install versions. Without one it installs same-tag rebuilds only when the check finds
+no newer allowed version. When a newer version exists, the check returns that tag
+candidate without checking the current tag digest; automatic execution skips it
+and does not fall back to a same-tag rebuild. Removing the label before admission removes that permission;
 Compose revision checks and the executor recheck protect admitted work too. Mixed
 stacks apply eligible rebuilds and leave implicit versions visible. The update dialog
 shows the effective strategy and whether it came from a label or the default. Older

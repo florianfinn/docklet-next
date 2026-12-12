@@ -232,12 +232,8 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			}
 			kind = "version"
 		}
-		// A rebuild moves the shared tag; an unselected service on the same
-		// reference would run an image its reference no longer names.
-		for other, peer := range current.Services {
-			if kind == "rebuild" && other != key && equalLifecycleReference(peer.Reference, img.Reference) && !lifecycleServiceSelected(services, other) {
-				return nil, lifecycleFailure("update.service-coupled")
-			}
+		if err = lifecycleValidateRebuildSharing(current, []dto.ImageSelection{{Kind: kind, SourceReference: img.Reference}}, services); err != nil {
+			return nil, err
 		}
 		if err = guard.ValidateReference(selected); err != nil {
 			return nil, err
@@ -298,6 +294,9 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		if err = lifecycleValidateServiceScope(current, intent.Request.Services); err != nil {
 			return nil, err
 		}
+	}
+	if err = lifecycleValidateRebuildSharing(current, intent.Selections, intent.Request.SelectedServices()); err != nil {
+		return nil, err
 	}
 	if _, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx)); err != nil {
 		return nil, err
