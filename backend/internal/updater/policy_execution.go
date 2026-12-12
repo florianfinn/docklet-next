@@ -178,6 +178,16 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 		out.UpdateAvailable = len(candidates) > 0
 		return out, false
 	}
+	// A container has one image: an unlabelled version step is never admitted (K-1),
+	// so the executor's own refusal stays a race backstop, not a failed run.
+	if one.TargetKind == "container" && !resolved.ExplicitPolicy && slices.ContainsFunc(candidates, func(c dto.UpdateCandidate) bool {
+		row, ok := check.ServiceUpdates[c.Service]
+		return ok && row.UpdateInfo != nil && row.UpdateInfo.State == "version"
+	}) {
+		out := policyTarget(one.TargetID, st.Skipped, "update.auto-excluded")
+		out.UpdateAvailable = true
+		return out, false
+	}
 	actorCtx, err = p.ports.actor(ctx, one.EnvironmentID, one.ActorID, one.ActorKeyID, true)
 	if err != nil {
 		return policyTarget(one.TargetID, st.Failed, "update.permission-denied"), false

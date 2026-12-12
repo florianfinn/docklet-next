@@ -31,7 +31,7 @@ export function EnvWriteAction({ stack, service, binding, close }: { binding?: I
   const match = typeof image === "string" ? image.match(/^(?:[^$@\s]+:)?\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-?][^}$]*)?\}|([A-Za-z_][A-Za-z0-9_]*))$/) : null;
   const allowed = Array.isArray(labels) ? labels.some(v => String(v) === `${ENV_WRITE_LABEL}=true`) : !!labels && typeof labels === "object" && ENV_WRITE_LABEL in labels && String((labels as Record<string, unknown>)[ENV_WRITE_LABEL]) === "true";
   // "Allow" needs the hub's rewritable-shape proof; "Stop" only needs the label that is present.
-  if (allowed ? !match && !binding?.variable : !(binding?.shape && binding.variable)) return null;
+  if (allowed ? !match && !binding?.variable : !(binding?.reason === "variable-reference" && binding.shape && binding.variable)) return null;
   const variable = binding?.variable ?? (match![1] ?? match![2])!;
   const allow = !allowed;
   const manual = allow ? ENV_WRITE_SNIPPET : `${ENV_WRITE_LABEL}`;

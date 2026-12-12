@@ -319,7 +319,6 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 	root, err := s.GetProjectsDirectory(ctx)
 	if err != nil {
 		return lifecycleFailure("update.target-changed")
-
 	}
 	for _, f := range desired.Files {
 		if !f.Present {

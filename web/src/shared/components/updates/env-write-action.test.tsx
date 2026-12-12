@@ -83,7 +83,8 @@ it("a changed source preserves the current draft and reports a conflict", async 
 it("offers Allow only for a proven shape and names no file without a path", async () => {
  setAppLocale("en-US"); const adapter = createDemoAdapter();
  const stack = { ...await adapter.getStack("media"), compose: "services:\n  app:\n    image: registry.example.com/app:${TAG}\n" };
- for (const binding of [undefined, { scope: "service", service: "app", reason: "variable-reference", variable: "TAG" } as const]) {
+ // variable-external keeps shape and variable from the producer, but the writer always refuses it.
+ for (const binding of [undefined, { scope: "service", service: "app", reason: "variable-reference", variable: "TAG" } as const, { scope: "service", service: "app", reason: "variable-external", variable: "TAG", shape: "tag", path: ".env" } as const]) {
   renderRoutes([{ path: "/", element: <EnvWriteAction binding={binding} stack={stack} service="app" close={() => {}} /> }], ["/"], adapter);
   await waitFor(() => expect(screen.queryByRole("button", { name: /Allow Docklet/ }) === null).toBe(true)); cleanup();
  }

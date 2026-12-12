@@ -7,9 +7,12 @@
 package updater
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	a "github.com/florianfinn/docklet-next/types/activity"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
@@ -43,6 +46,43 @@ func TestMixedAutomaticRunKeepsPendingVersionVisible(t *testing.T) {
 				require.Equal(t, "update.auto-excluded", out.Code)
 			} else {
 				require.Empty(t, out.Code)
+			}
+		})
+	}
+}
+
+// An unlabelled container's version step is never admitted to an automatic run
+// (K-1): no runtime child, no failure notice; the update stays available.
+func TestUnlabelledContainerVersionStepIsNotAdmitted(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		state           string
+		explicit, admit bool
+	}{{"unlabelled version", "version", false, false}, {"labelled version", "version", true, true}, {"unlabelled rebuild", "rebuild", false, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPolicyFixture(t)
+			one, err := f.p.store.Policy(t.Context(), "0", "example-registration", "app", "container")
+			require.NoError(t, err)
+			one.Mode, one.ActorID, one.TargetIdentity = "scheduled", "example-actor", "app"
+			one.SetWindow(&dto.UpdateWindow{Kind: "daily", Time: "04:00"})
+			require.NoError(t, f.p.store.SavePolicy(t.Context(), one, 0))
+			one.Revision = 1
+			f.check.ServiceUpdates["app"].UpdateInfo.State = tc.state
+			f.p.ports.targets = func(context.Context, string) ([]updateTarget, error) {
+				return []updateTarget{{Kind: "container", ID: "app", Name: "app", ContainerID: "docker-id", Eligible: true, ExplicitPolicy: tc.explicit}}, nil
+			}
+			f.p.ports.checkContainer = func(context.Context, string, updateTarget) (*projectDTO.UpdateInfo, error) { return f.check, nil }
+			admitted := 0
+			f.p.ports.admitContainer = func(context.Context, string, string, string, dto.PolicyBinding) (activity.RuntimeAdmissionResult, error) {
+				admitted++
+				return activity.RuntimeAdmissionResult{}, errors.New("synthetic stop after admission")
+			}
+			out, _ := f.s.executeImagePolicyTarget(t.Context(), f.p, one, "window", "auto-update")
+			require.Equal(t, tc.admit, admitted == 1)
+			if !tc.admit {
+				require.Equal(t, st.Skipped, out.Status)
+				require.Equal(t, "update.auto-excluded", out.Code)
+				require.True(t, out.UpdateAvailable)
 			}
 		})
 	}
