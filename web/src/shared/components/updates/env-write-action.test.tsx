@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original M60 manual update hints and unsaved Compose label proposal.
 
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useLocation } from "react-router";
 import { setAppLocale } from "@/app/i18n/locale-store";
@@ -56,7 +56,9 @@ it("mixed bulk keeps refused services manual and applies only the eligible stack
  const items = ["manual", "eligible"].map(id => ({ id, name: id, host: "Example", kind: "stack" as const }));
  renderRoutes([{ path: "/", element: <BulkUpdateDialog items={items} install={install} onClose={() => {}} /> }], ["/"], adapter);
  await waitFor(() => expect(screen.getByRole("button", { name: "Install updates" }).hasAttribute("disabled")).toBe(false));
- expect(document.body.textContent).toContain("Manual: Update available: 1.1.0. Set TAG to 1.1.0 in .env");
+ // One "Manual" badge per row; each hint is its own list item instead of a run-on sentence.
+ const manualRow = screen.getByText("manual · Example").closest("li")!;
+ expect([within(manualRow).getByText("Manual") !== null, within(manualRow).getAllByRole("listitem").map(li => li.textContent)]).toEqual([true, ["Update available: 1.1.0. Set TAG to 1.1.0 in .env, then redeploy."]]);
  fireEvent.click(screen.getByRole("button", { name: "Install updates" }));
  await waitFor(() => expect(install).toHaveBeenCalled());
  expect(install.mock.calls[0]![0]).toEqual([items[1]]);
