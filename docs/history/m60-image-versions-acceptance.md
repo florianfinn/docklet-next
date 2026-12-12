@@ -66,7 +66,7 @@ Chromium.
 | Baseline | previous main | Reference | #834 reproduced: a redeploy with an unset variable recreated containers with the fallback image on H, D and E. |
 | Candidate | `cc4c6509` | Not accepted | 27 of 30 passed. V3 on H and D failed: the mixed automatic outcome lacked the label explanation. SW on H failed: the opt-in action was missing in the service update detail. |
 | Delta 1 | `6b7086d4` | Accepted | V3 on H and D, SW, H1, H2 and REG on H passed. |
-| Exact main | `6c88ce62` | Accepted | U1 upgrade from v1.17.0, C1 on H and D, V1, E1 on H, D and E with restore witnesses, V3 on H and REG on H, D and E passed; served bundles matched the builds. |
+| Exact main | `6c88ce62` | Accepted | U1 upgrade from v1.17.0, C1 on H and D, V1 on H, E1 on H, D and E with restore witnesses, V3 on H and REG on H, D and E passed; served bundles matched the builds. |
 
 Matrix cells:
 - DG1 a redeploy with an unset image variable is refused with `compose.image-drift`, containers unchanged.
