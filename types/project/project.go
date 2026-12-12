@@ -266,6 +266,9 @@ type ServiceUpdateInfo struct {
 	RunningImageRefs []string `json:"runningImageRefs,omitempty" maxItems:"4"`
 	// RunningImageRefsTruncated reports more than 4 distinct running references.
 	RunningImageRefsTruncated bool `json:"runningImageRefsTruncated,omitzero"`
+	// DefinitionBuildHint reports, for a drifted service with a build section, that its
+	// definition image is missing on the host, so a deploy may build it from source (#855).
+	DefinitionBuildHint bool `json:"definitionBuildHint,omitzero"`
 }
 
 // ImageDriftAcceptance confirms deploying the definition image over the running references

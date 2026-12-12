@@ -200,6 +200,13 @@ Rejected alternatives:
   never`). A refusal this browser did not send offers the remedy only.
 - A drift with more than four running references cannot be confirmed
   (AUTO-2): the dialog shows the remedy only.
+- Build hint (#855, contract 33): a drifted service with a `build:` section
+  whose definition image is missing on the host carries
+  `definitionBuildHint`. The confirmation then says that the deploy may build
+  the image from source instead of using the running images. The inventory
+  producer inspects only the definition image of drifted build services; an
+  inspection error reports no hint. Agents before contract 33 omit the field,
+  so their hosts show no hint.
 
 ## Part B: Rebuild and deploy (#817)
 

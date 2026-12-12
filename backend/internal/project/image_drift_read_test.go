@@ -204,3 +204,47 @@ func TestImageDriftRequestObservationShared(t *testing.T) {
 	require.EqualValues(t, 1, calls.Load())
 	require.EqualValues(t, 1, ownerReads.Load())
 }
+
+// #855: the inventory says when a drifted service's definition image is missing and buildable.
+func TestImageDriftDefinitionBuildHint(t *testing.T) {
+	for _, tc := range []struct {
+		name, source  string
+		present, want bool
+	}{
+		{"missing with build", "services:\n  app:\n    image: ${DRIFT_IMAGE:-app:latest}\n    build: .\n", false, true},
+		{"present with build", "services:\n  app:\n    image: ${DRIFT_IMAGE:-app:latest}\n    build: .\n", true, false},
+		{"missing without build", "services:\n  app:\n    image: ${DRIFT_IMAGE:-app:latest}\n", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, root := runtimeIdentityFixture(t)
+			p := runtimeIdentityProject(t, svc, root, "build-id", "build", tc.source)
+			containers := []container.Summary{{ID: "build-container", Names: []string{"/build-app-1"}, Image: "registry.example.com/external:2", ImageID: lifecycleOldID, State: container.StateRunning, Labels: map[string]string{"com.docker.compose.project": "build", "com.docker.compose.service": "app", "com.docker.compose.oneoff": "False", "com.docker.compose.project.working_dir": p.Path, "com.docker.compose.project.config_files": filepath.Join(p.Path, "compose.yaml")}}}
+			var inspected atomic.Int32
+			next := labelFilteredContainersInternal(containers, newProjectRuntimeDockerServer(t, containers).Config.Handler)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Path, "/images/") && strings.HasSuffix(r.URL.Path, "/json") {
+					inspected.Add(1)
+					if tc.present {
+						w.Header().Set("Content-Type", "application/json")
+						_, _ = fmt.Fprint(w, `{"Id":"sha256:`+strings.Repeat("a", 64)+`"}`)
+						return
+					}
+				}
+				next.ServeHTTP(w, r)
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("DOCKER_HOST", dockerHostFromProjectRuntimeServerURL(t, server.URL))
+			svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
+			svc.initChildren(nil, nil)
+			detail, err := svc.GetProjectDetails(t.Context(), p.ID, dto.DetailsOptions{IncludeUpdateInfo: true, IncludeRuntimeServices: true, IncludeServiceConfigs: true})
+			require.NoError(t, err)
+			require.NotNil(t, detail.UpdateInfo)
+			entry := detail.UpdateInfo.ServiceUpdates["app"]
+			require.Equal(t, []string{"registry.example.com/external:2"}, entry.RunningImageRefs)
+			require.Equal(t, tc.want, entry.DefinitionBuildHint)
+			if strings.Contains(tc.source, "build:") {
+				require.Positive(t, inspected.Load(), "the producer inspects the definition image")
+			}
+		})
+	}
+}

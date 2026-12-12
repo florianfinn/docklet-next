@@ -51,8 +51,14 @@ const AgentHubV30Fingerprint = "d4df566212ccff376bd0d89ef76d41388178169a5cafd8fe
 // AgentHubV31Fingerprint preserves the surface before variable binding metadata (#840, #844).
 const AgentHubV31Fingerprint = "53ef36834e28629196b22e3a3dd9c6436d8415bf5aeec367c0e10f0b53d74ac0"
 
+// AgentHubV32Fingerprint preserves the surface before the definition image build hint (#855).
+const AgentHubV32Fingerprint = "13adcf541cbca7ec545716dbc693fb565dddcff20aa1560ac510fc4798c88721"
+
 // AgentCompatible rejects older contracts and a changed schema at the same version.
 func AgentCompatible(version int, fingerprint string) bool {
+	if version == 32 {
+		return fingerprint == AgentHubV32Fingerprint
+	}
 	if version == 31 {
 		return fingerprint == AgentHubV31Fingerprint
 	}
@@ -116,5 +122,5 @@ func AgentRecoveryRoute(method, path string) bool {
 func ModuleCompatible(version int, fingerprint string) bool {
 	// Proxy module requests changed in contract 20 (M28: resolvers, certificate check,
 	// operation kind), so v19 agents get update-required for every module request.
-	return (version == 20 && fingerprint == AgentHubV20Fingerprint) || (version == 21 && fingerprint == AgentHubV21Fingerprint) || (version == 22 && fingerprint == AgentHubV22Fingerprint) || (version == 23 && fingerprint == AgentHubV23Fingerprint) || (version == 24 && fingerprint == AgentHubV24Fingerprint) || (version == 25 && fingerprint == AgentHubV25Fingerprint) || (version == 26 && fingerprint == AgentHubV26Fingerprint) || (version == 27 && fingerprint == AgentHubV27Fingerprint) || (version == 28 && fingerprint == AgentHubV28Fingerprint) || (version == 29 && fingerprint == AgentHubV29Fingerprint) || (version == 30 && fingerprint == AgentHubV30Fingerprint) || (version == 31 && fingerprint == AgentHubV31Fingerprint) || (version >= 32 && fingerprint == AgentHubFingerprint)
+	return (version == 20 && fingerprint == AgentHubV20Fingerprint) || (version == 21 && fingerprint == AgentHubV21Fingerprint) || (version == 22 && fingerprint == AgentHubV22Fingerprint) || (version == 23 && fingerprint == AgentHubV23Fingerprint) || (version == 24 && fingerprint == AgentHubV24Fingerprint) || (version == 25 && fingerprint == AgentHubV25Fingerprint) || (version == 26 && fingerprint == AgentHubV26Fingerprint) || (version == 27 && fingerprint == AgentHubV27Fingerprint) || (version == 28 && fingerprint == AgentHubV28Fingerprint) || (version == 29 && fingerprint == AgentHubV29Fingerprint) || (version == 30 && fingerprint == AgentHubV30Fingerprint) || (version == 31 && fingerprint == AgentHubV31Fingerprint) || (version == 32 && fingerprint == AgentHubV32Fingerprint) || (version >= 33 && fingerprint == AgentHubFingerprint)
 }
