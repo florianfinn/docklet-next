@@ -13,7 +13,8 @@ Decision for M60 (#841, #840, #844, #834; closing issue #846). Contract 32, no m
   precedence. The release note mentions that update counts rise once.
 - **Automatic policies (K-1).** Automatic and scheduled policies install a version step only for
   services that have an explicit strategy, constraint or tag-pattern label. Under the default they install
-  rebuilds only. In a mixed stack the rebuilds apply and the version steps stay visible. The selection
+  rebuilds only. In a mixed stack the rebuilds apply and the version steps stay visible: the job target
+  succeeds, keeps the update available and names the label rule (`update.auto-excluded`). The selection
   boundary on the executor enforces this again before any effect.
 - **Variable-bound images (#840).** Docklet classifies an `image:` that uses Compose interpolation by
   its shape. In `whole` shape one substitution is the entire value. In `tag` shape it is a literal

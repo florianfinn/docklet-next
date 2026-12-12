@@ -24,6 +24,7 @@ import (
 	digest "github.com/opencontainers/go-digest"
 	"gorm.io/gorm"
 	"log/slog"
+	"slices"
 	"sort"
 )
 
@@ -248,7 +249,33 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 	if err != nil {
 		return policyTargetWithActivity(one.TargetID, accepted.ActivityID, st.Failed, "runtime.outcome-unknown"), true
 	}
-	return s.settleImagePolicySnapshot(ctx, p, one.TargetID, child, snapshot)
+	out, unknown := s.settleImagePolicySnapshot(ctx, p, one.TargetID, child, snapshot)
+	return pendingVersionTarget(out, check, candidates, binding, snapshot), unknown
+}
+
+// A successful automatic run leaves version candidates of services without an
+// explicit update label (K-1). They stay available and the target names why.
+// Age- and failure-suppressed candidates have their own codes; no applied
+// evidence means no claim.
+func pendingVersionTarget(out st.TargetOutcome, check *projectDTO.UpdateInfo, candidates []dto.UpdateCandidate, binding dto.PolicyBinding, snapshot activityDTO.RuntimeSnapshot) st.TargetOutcome {
+	if out.Status != st.Succeeded || snapshot.ImageLifecycle == nil || len(snapshot.ImageLifecycle.Applied) == 0 {
+		return out
+	}
+	for _, c := range candidates {
+		row, ok := check.ServiceUpdates[c.Service]
+		if !ok || row.UpdateInfo == nil || row.UpdateInfo.State != "version" {
+			continue
+		}
+		if len(binding.Expected) > 0 && !slices.Contains(binding.Expected, dto.ExpectedCandidate{Service: c.Service, Manifest: c.Manifest}) {
+			continue
+		}
+		same := func(v dto.AppliedCandidate) bool { return v.Service == c.Service }
+		if slices.ContainsFunc(snapshot.ImageLifecycle.Applied, same) || slices.ContainsFunc(binding.Suppressed, func(v dto.SuppressedCandidate) bool { return same(v) && v.Manifest == c.Manifest }) {
+			continue
+		}
+		out.UpdateAvailable, out.Code, out.Message = true, "update.auto-excluded", "update.auto-excluded"
+	}
+	return out
 }
 
 // A failed wrapper cannot release another runtime child's host-wide sequencing
