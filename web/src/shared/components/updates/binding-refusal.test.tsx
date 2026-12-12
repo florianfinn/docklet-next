@@ -34,6 +34,20 @@ it.each(["en-US", "de"] as const)("names the outside-project input in %s and kee
   plain.unmount();
 });
 
+// M60 S2-R1/R2: an owned interpolation file is not an outside input, and the variable
+// reasons name their service exactly once.
+it.each(["en-US", "de"] as const)("keeps owned .env bindings off the outside-project text and names the service once in %s", (locale) => {
+  const outside = (catalogs[locale].images.errors["binding_outside-project-named"] as string).split("{path}")[0]!;
+  for (const reason of ["variable-reference", "variable-shape", "variable-external", "variable-shared"] as const) {
+    const binding: ImageBinding = { scope: "service", service: "example-service", reason, variable: "APP_TAG", ...(reason === "variable-reference" ? { path: ".env", shape: "tag" } : {}) };
+    const view = render(<IntlProvider locale={locale} messages={catalogs[locale]}><BindingRefusal binding={binding} /></IntlProvider>);
+    const text = view.container.textContent ?? "";
+    expect(text.includes(outside)).toBe(false);
+    expect(text.split("example-service").length - 1).toBe(1);
+    view.unmount();
+  }
+});
+
 // A build service that can be rebuilt keeps its refusal reason next to the action (#817).
 it.each(["en-US", "de"] as const)("keeps the built-locally reason beside Rebuild and deploy in %s", async (locale) => {
   const { renderWithApp } = await import("@/test/render");
