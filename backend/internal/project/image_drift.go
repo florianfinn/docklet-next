@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"github.com/containerd/errdefs"
 	reference "github.com/distribution/reference"
 	projectdetails "github.com/florianfinn/docklet-next/backend/internal/project/children/details"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
@@ -292,6 +293,7 @@ func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model
 		entry.UpdateInfo = nil
 		entry.RunningImageRefs = row.References
 		entry.RunningImageRefsTruncated = row.Truncated
+		entry.DefinitionImageBuild = s.definitionImageBuild(ctx, model.Services[name])
 		value.ServiceUpdates[name] = entry
 	}
 	// Recompute aggregate checks from the remaining services so drift never counts.
@@ -320,6 +322,21 @@ func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model
 	fresh.PolicyCode = value.PolicyCode
 	fresh.ServiceUpdates = value.ServiceUpdates
 	*summary = fresh
+}
+
+// definitionImageBuild reports a definition image missing on this host for a service with a
+// build section: a deploy may then build it from source instead of reusing the running images.
+// Observation failures report false; the inventory stays best effort.
+func (s *ProjectService) definitionImageBuild(ctx context.Context, svc compose.ServiceConfig) bool {
+	if svc.Build == nil || svc.Image == "" || s.dockerService == nil {
+		return false
+	}
+	c, err := s.dockerService.GetClient(ctx)
+	if err != nil {
+		return false
+	}
+	_, err = c.ImageInspect(ctx, svc.Image)
+	return errdefs.IsNotFound(err)
 }
 
 func projectImageRefs(services []compose.ServiceConfig) []string {

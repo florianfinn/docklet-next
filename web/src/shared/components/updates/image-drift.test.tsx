@@ -28,6 +28,19 @@ it.each(["en-US","de"] as const)("%s confirmation binds consent to the displayed
  await waitFor(()=>expect(deploy).toHaveBeenCalledExactlyOnceWith(stack.id,"start",{pullPolicy:"never",imageDriftAccepted:[{service:stack.services[0]!.name,runningImageRefs:["example.com/external:2"]}]}));
 });
 
+it.each(["en-US","de"] as const)("%s confirmation says when the definition image may be built (#855)",async locale=>{
+ setAppLocale(locale);const adapter=createDemoAdapter();
+ const original=renderStackDetail(await adapter.getStack("media"),locale);
+ const drifted=(build:boolean)=>({...original,services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/external:2"],definitionImage:"app:latest",...(build?{definitionImageBuild:true}:{})}}))});
+ const hint=locale==="de"?"Der Deploy baut es dann womöglich aus dem Quellcode":"The deploy may build it from source";
+ renderWithApp(<ImageDriftController/>,adapter);
+ requestImageDriftConfirmation({stack:drifted(false),command:"redeploy"});
+ expect((await screen.findByRole("alertdialog")).textContent?.includes(hint)).toBe(false);
+ fireEvent.click(screen.getByRole("button",{name:locale==="de"?"Abbrechen":"Cancel"}));
+ await waitFor(()=>expect(screen.queryByRole("alertdialog")).toBeNull());
+ requestImageDriftConfirmation({stack:drifted(true),command:"redeploy"});
+ expect((await screen.findByRole("alertdialog")).textContent?.includes(hint)).toBe(true);
+});
 it("refreshes the stack after a failed drift receipt and confirms fresh refs with the sent command",async()=>{
  setAppLocale("en-US");const adapter=createDemoAdapter();
  const original=await adapter.getStack("media");
