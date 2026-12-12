@@ -6,7 +6,7 @@ import { historyRevisions, isPublicationRule } from "../scripts/publication-hist
 import { inspectRepository } from "../scripts/check-publication.mjs";
 import { ALLOWLIST_PATH, lineHash } from "../scripts/publication-allowlist-core.mjs";
 import { FIXTURES } from "../scripts/publication-fixtures.mjs";
-import { scratch, stage, writeJSON, rawCommit, git, ROOT } from "./helpers.mjs";
+import { scratch, stage, writeJSON, rawCommit, git, invoke, ok, ROOT } from "./helpers.mjs";
 
 function event(root, name, data, command) {
   writeJSON(root, ".git/event.json", data);
@@ -99,4 +99,44 @@ test("memoized history equals uncached history across policy, path and removed p
   assert.equal(findings.filter((f) => f.path === "other.txt" && f.category === "private-hostname").length, 1);
   // Policy suppression happens per tree even when the file blob is unchanged.
   assert.equal(git(root, "rev-list", "--count", `${first}..HEAD`), "3");
+});
+
+test("renaming a publication rule away selects full history", (t) => {
+  const root = scratch(t);
+  const base = rawCommit(root);
+  git(root, "mv", "scripts/publication-history.mjs", "scripts/history.mjs");
+  const head = rawCommit(root);
+  assert.deepEqual(event(root, "pull_request", { pull_request: { base: { sha: base }, head: { sha: head } } }), [head]);
+  assert.deepEqual(event(root, "push", { before: base, after: head }), ["--all"]);
+});
+test("a merge importing a second-parent rule change selects full history", (t) => {
+  const root = scratch(t);
+  const ancestor = rawCommit(root);
+  stage(root, "sample.txt", "safe\n");
+  const firstParent = rawCommit(root);
+  git(root, "reset", "--hard", ancestor);
+  stage(root, "scripts/publication-history.mjs", readFileSync(resolve(root, "scripts/publication-history.mjs"), "utf8") + "\n");
+  const secondParent = rawCommit(root);
+  // The second parent's rule change is already reachable from the range base.
+  // Only the merge's delta against its first parent exposes that rule path.
+  stage(root, "sample.txt", "safe\n");
+  const tree = git(root, "write-tree");
+  const head = ok(invoke(root, "git", ["commit-tree", tree, "-p", firstParent, "-p", secondParent], { input: "test: merge history\n" }));
+  git(root, "update-ref", "refs/heads/main", head);
+  assert.deepEqual(event(root, "pull_request", { pull_request: { base: { sha: secondParent }, head: { sha: head } } }), [head]);
+  assert.deepEqual(event(root, "push", { before: secondParent, after: head }), ["--all"]);
+});
+test("memoized history distinguishes the same blob with different Git modes", (t) => {
+  const root = scratch(t);
+  stage(root, "sample.txt", "safe-target");
+  const regular = rawCommit(root);
+  const blob = git(root, "rev-parse", regular + ":sample.txt");
+  git(root, "update-index", "--cacheinfo", "120000", blob, "sample.txt");
+  const link = rawCommit(root);
+  assert.equal(git(root, "rev-parse", link + ":sample.txt"), blob);
+  git(root, "update-index", "--cacheinfo", "100644", blob, "sample.txt");
+  rawCommit(root);
+  const cached = inspectRepository(root, { history: true });
+  assert.deepEqual(cached, inspectRepository(root, { history: true, memoize: false }));
+  assert.equal(cached.filter((f) => f.path === "sample.txt" && f.category === "unsupported-git-entry").length, 1);
 });
