@@ -25,6 +25,7 @@ import { useIsUser } from "@/data/use-principal";
 import { UserStack } from "./UserStack";
 import { NEW_STACK_DRAFT } from "../editor/new-stack-draft";
 import { StackWorkspace, type EditorMode } from "../editor/StackWorkspace";
+import { useEnvWriteDraft } from "../editor/use-env-write-draft";
 import { useComposeDraft } from "../editor/use-compose-draft";
 import { StackLogs } from "../logs/StackLogs";
 import { allLabels } from "../overview/stack-filters";
@@ -84,11 +85,14 @@ function ExistingStack({ stack, onRetry }: { stack: StackDetail; onRetry: () => 
   const [files, setFiles] = useState(stack.filesUnavailable ? undefined : { compose: stack.compose, env: stack.env });
   if (!stack.filesUnavailable && (files?.compose !== stack.compose || files?.env !== stack.env)) setFiles({ compose: stack.compose, env: stack.env });
   const draft = useComposeDraft({ compose: files?.compose ?? "", env: files?.env ?? "", hostId: stack.hostId, labels: stack.labels, existing: true });
+  const proposalConflict = useEnvWriteDraft(stack, draft);
+  const updateText = useTranslations("common.stackUpdates");
   const host = byId.get(stack.hostId);
 
   return (
     <>
       <InventoryNotice hosts={host ? [host] : []} items={[stack]} />
+      {proposalConflict && <p role="alert">{updateText("envWriteDraftConflict")}</p>}
       <StackHeader stack={stack} host={host} inline={tab === "deployments"} />
       <Tabs value={tab} onValueChange={(v) => setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true })}>
         <TabsList aria-label={t("tabsLabel")} className="mb-4 max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">

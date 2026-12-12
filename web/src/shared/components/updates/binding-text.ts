@@ -6,13 +6,23 @@
 
 import { useCallback } from "react";
 import { useTranslations } from "use-intl";
+import type { UpdateInfo } from "@/domain/model";
+import { imageRef } from "@/domain/updates";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { IMAGE_BINDING_KEYS } from "@/data/wire-catalogue-update";
 
 /** Formats a binding refusal as one sentence: "Update not offered: <reason>". */
 export function useBindingText() {
   const t = useTranslations(), check = useTranslations("containers.updateCheck");
-  return useCallback((binding?: ImageBinding) => {
+  return useCallback((binding?: ImageBinding, update?: UpdateInfo) => {
+    if (binding?.reason.startsWith("variable-") && update && (update.state === "version" || update.state === "rebuild")) {
+      if (binding.reason !== "variable-reference") return t("common.stackUpdates.manualImage", { version: update.latest.tag, service: binding.service ?? "" });
+      if (binding.shape && binding.variable) {
+        if (update.state === "rebuild") return t("common.stackUpdates.manualRebuild");
+        const value = binding.shape === "tag" ? update.latest.tag : imageRef({ ...update.current, tag: update.latest.tag });
+        return t(binding.path ? "common.stackUpdates.manualVariableFile" : "common.stackUpdates.manualVariable", { version: update.latest.tag, variable: binding.variable, value, file: binding.path ?? "" });
+      }
+    }
     let reason = binding?.reason === "outside-project" && binding.path ? t("images.errors.binding_outside-project-named", { path: binding.path })
       : binding ? t(IMAGE_BINDING_KEYS[binding.reason], { service: binding.service ?? "", variable: binding.variable ?? "—" }) : check("generic");
     if (binding?.scope === "service" && !["variable-reference", "variable-shape", "variable-external", "variable-shared", "digest-pinned", "build-service", "shared-image-anchor"].includes(binding.reason)) reason = check("serviceReason", { service: binding.service ?? "", reason });

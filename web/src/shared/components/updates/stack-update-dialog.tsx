@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source.
 
+import { EnvWriteAction } from "./env-write-action";
 import { ImageDriftNotice, ImageDriftRows } from "./image-drift";
 
 import { COMMAND_DIALOG_CONTENT } from "@/shared/components/dialog-layout";
@@ -73,8 +74,9 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     </>}
     {!point && !blocked && !projectRefused && <Select value={service} onValueChange={(v) => { setService(v); setWholeStackHint(false); action.reset(); }}><SelectTrigger aria-label={t("update")}><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="*">{t("update")}</SelectItem>{(stack.data?.services ?? []).map((s) => <SelectItem key={s.name} value={s.name}>{t("service", { name: s.name })}</SelectItem>)}</SelectGroup></SelectContent></Select>}
     {!point && <ServiceUpdateStrategies services={eligibility.data?.services ?? []} selection={service} />}
+    {!point && stack.data && service !== "*" && <EnvWriteAction key={`${stackId}:${service}`} stack={stack.data} service={service} binding={eligibility.data?.services.find(row => row.service === service)?.binding} close={close} />}
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
-    {!point && <StackBindingNotice stackId={stackId} />}
+    {!point && <StackBindingNotice stackId={stackId} actions={false} />}
     {stack.data && <><ImageDriftNotice stack={stack.data} /><ImageDriftRows stack={stack.data} /></>}
     {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} />}
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}

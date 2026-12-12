@@ -146,3 +146,11 @@ it("names a pending support check in the overview", async () => {
   renderWithApp(<OverviewTab stack={stack} host={undefined} />, f.adapter);
   expect((await screen.findAllByText(de.stacks.detail.actions.checkingSupport)).length).toBe(1);
 });
+
+it.each(["header", "dialog", "updates"] as const)("shows the manual candidate in the %s consumer (#840)", async placement => {
+ const binding: ImageBinding = { scope: "service", service: "db", reason: "variable-reference", shape: "tag", variable: "V", path: ".env" };
+ const f = await refusedStack({ db: binding });
+ renderWithApp(placement === "header" ? <StackHeader host={undefined} stack={renderStackDetail(await f.adapter.getStack("direct~project"), "de")} /> : placement === "dialog" ? <StackUpdateDialog stackId="direct~project" onClose={() => {}} /> : <OverviewTab host={undefined} stack={renderStackDetail(await f.adapter.getStack("direct~project"), "de")} />, f.adapter);
+ await waitFor(() => expect(document.body.textContent?.includes("Setze V in .env auf 1.1.0")).toBe(true));
+ expect(f.writes()).toHaveLength(0);
+});

@@ -13,6 +13,7 @@ import type { StackDetail } from "@/domain/model";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Card } from "@/shared/ui/card";
 import { StackWorkspace, type EditorMode } from "../editor/StackWorkspace";
+import { useEnvWriteDraft } from "../editor/use-env-write-draft";
 import { useComposeDraft } from "../editor/use-compose-draft";
 import { StackLogs } from "../logs/StackLogs";
 import { StackHeader } from "./StackHeader";
@@ -28,7 +29,10 @@ export function UserStack({ stack }: { stack: StackDetail }) {
   const hosts = useHostScope();
   const [mode, setMode] = useState<EditorMode>("advanced");
   const draft = useComposeDraft({ compose: stack.compose, env: stack.env, hostId: stack.hostId, labels: stack.labels, existing: true });
+  const proposalConflict = useEnvWriteDraft(stack, draft);
+  const updateText = useTranslations("common.stackUpdates");
   return <>
+    {proposalConflict && <p role="alert">{updateText("envWriteDraftConflict")}</p>}
     <StackHeader stack={stack} host={hosts.byId.get(stack.hostId)} />
     <Tabs value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
       <TabsList aria-label={t("tabsLabel")} className="mb-4 max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
