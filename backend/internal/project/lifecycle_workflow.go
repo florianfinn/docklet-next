@@ -39,8 +39,8 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	ctx = context.WithValue(ctx, lifecycleExecutionKey{}, execution)
 	var rollbackSource, rollbackDesired *life.Snapshot
 	selectedImages := false
-	// The .env path guards stay open until recovery and rebuild reconciliation have
-	// written back through them; they close last.
+	// The .env path guards stay open until recovery has written back through them
+	// and the run has settled; they close last.
 	var envGuards []*envPathGuard
 	defer func() {
 		defer func() {
