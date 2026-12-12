@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/stretchr/testify/require"
 )
@@ -83,34 +84,55 @@ func TestEnvNonImageConsumersRefused(t *testing.T) {
 		t.Run(strings.ReplaceAll(extra, "/", "_"), func(t *testing.T) {
 			_, snapshot := envSnapshot(t, extra, "TAG=1.0.0\n", "registry.example.com/app:${TAG}", "true")
 			_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()})
-			require.Error(t, err)
+			requireEnvRefusal(t, err, "variable-shared")
+			want := "app"
+			if strings.Contains(extra, "sleeping:") {
+				want = "sleeping"
+			}
+			require.Equal(t, want, err.(*imageDTO.OperationError).Problem.Binding.Service)
 		})
 	}
 	_, snapshot := envSnapshot(t, "", "TAG=1.0.0\n", "registry.example.com/app:${TAG}", "true")
 	_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()}, true)
-	require.Error(t, err)
+	requireEnvRefusal(t, err, "variable-shared")
 }
 func TestEnvOptInAndSharedSelection(t *testing.T) {
 	for _, opt := range []string{"", "yes", "false"} {
-		_, snapshot := envSnapshot(t, "", "TAG=1.0.0\n", "registry.example.com/app:${TAG}", opt)
-		_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()})
-		require.Error(t, err)
+		t.Run("opt-in/"+opt, func(t *testing.T) {
+			_, snapshot := envSnapshot(t, "", "TAG=1.0.0\n", "registry.example.com/app:${TAG}", opt)
+			_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()})
+			requireEnvRefusal(t, err, "variable-reference")
+		})
 	}
-	extra := "  peer:\n    image: registry.example.com/app:${TAG}\n    labels: {docklet.update.env-write: 'true'}\n"
-	_, snapshot := envSnapshot(t, extra, "TAG=1.0.0\n", "registry.example.com/app:${TAG}", "true")
-	_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()})
-	require.Error(t, err)
-	peer := envSelection()
-	peer.Service = "peer"
-	peerSvc := snapshot.Model.Services["peer"]
-	peerSvc.Labels[envWriteLabel] = "false"
-	snapshot.Model.Services["peer"] = peerSvc
-	_, err = lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection(), peer})
-	require.Error(t, err)
-	peerSvc.Labels[envWriteLabel] = "true"
-	snapshot.Model.Services["peer"] = peerSvc
-	_, err = lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection(), peer})
-	require.NoError(t, err)
+	for _, mode := range []string{"not-selected", "peer-not-opted", "together", "differing-value", "outside-root"} {
+		t.Run(mode, func(t *testing.T) {
+			extra := "  peer:\n    image: registry.example.com/app:${TAG}\n    labels: {docklet.update.env-write: 'true'}\n"
+			_, snapshot := envSnapshot(t, extra, "TAG=1.0.0\n", "registry.example.com/app:${TAG}", "true")
+			peer := envSelection()
+			peer.Service = "peer"
+			selections := []dto.ImageSelection{envSelection(), peer}
+			switch mode {
+			case "not-selected":
+				selections = selections[:1]
+			case "peer-not-opted":
+				svc := snapshot.Model.Services["peer"]
+				svc.Labels[envWriteLabel] = "false"
+				snapshot.Model.Services["peer"] = svc
+			case "differing-value":
+				selections[1].Reference = "registry.example.com/app:1.2.0"
+			case "outside-root":
+				snapshot.Outside = []life.ExternalInput{{Path: "external.env"}}
+			}
+			_, err := lifecycleVersionFiles(snapshot, selections)
+			if mode == "together" {
+				require.NoError(t, err)
+			} else if mode == "outside-root" {
+				requireEnvRefusal(t, err, "variable-external")
+			} else {
+				requireEnvRefusal(t, err, "variable-shared")
+			}
+		})
+	}
 }
 func TestEnvDefaultAppend(t *testing.T) {
 	_, snapshot := envSnapshot(t, "", "", "registry.example.com/app:${TAG:-1.0.0}", "true")
@@ -127,7 +149,7 @@ func TestEnvPathLinksAndParentSwap(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "actual"), []byte("TAG=1\n"), 0600))
 	require.NoError(t, os.Symlink("actual", filepath.Join(root, ".env")))
-	require.Error(t, checkEnvPath(root, false))
+	requireEnvRefusal(t, checkEnvPath(root, false), "variable-external")
 	require.NoError(t, os.Remove(filepath.Join(root, ".env")))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".env"), nil, 0600))
 	guard, err := openEnvPath(root, false)
@@ -138,10 +160,10 @@ func TestEnvPathLinksAndParentSwap(t *testing.T) {
 	defer os.RemoveAll(moved)
 	require.NoError(t, os.Mkdir(root, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".env"), nil, 0600))
-	require.Error(t, guard.verify())
+	requireEnvRefusal(t, guard.verify(), "variable-external")
 	link := filepath.Join(t.TempDir(), "linked")
 	require.NoError(t, os.Symlink(root, link))
-	require.Error(t, checkEnvPath(link, false))
+	requireEnvRefusal(t, checkEnvPath(link, false), "variable-external")
 }
 
 func TestEnvExternalAndDigestRefused(t *testing.T) {
@@ -168,7 +190,11 @@ func TestEnvExternalAndDigestRefused(t *testing.T) {
 			}
 			before := lifecycleFile(t, f, ".env")
 			_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()})
-			require.Error(t, err)
+			reason := "variable-external"
+			if mode == "digest" {
+				reason = "digest-pinned"
+			}
+			requireEnvRefusal(t, err, reason)
 			require.Equal(t, before, lifecycleFile(t, f, ".env"))
 			require.Zero(t, f.pulls)
 			require.Zero(t, f.deploys)

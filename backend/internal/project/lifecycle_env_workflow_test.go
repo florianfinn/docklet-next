@@ -101,3 +101,28 @@ func TestEnvCrashBoundaryStartupAndDeliberateRestore(t *testing.T) {
 	require.Equal(t, "TAG=1.0.0\n", lifecycleFile(t, f, ".env"))
 	require.Equal(t, "registry.example.com/app:1.0.0", f.workloads["app"].Reference)
 }
+
+// Restore and recovery retain the confined writer for stacks without env-write opt-in.
+func TestNonOptedRestoreLinkedProjectsPath(t *testing.T) {
+	f := newLifecycleFixture(t)
+	linked := filepath.Join(t.TempDir(), "projects")
+	require.NoError(t, os.Symlink(filepath.Dir(f.project.Path), linked))
+	require.NoError(t, f.settings.SetStringSetting(t.Context(), "projectsDirectory", linked))
+	f.root = linked
+	f.project.Path = filepath.Join(linked, filepath.Base(f.project.Path))
+	require.NoError(t, f.db.Model(f.project).Update("path", f.project.Path).Error)
+	requireEnvRefusal(t, checkEnvPath(f.project.Path, false), "variable-external")
+	f.establishBaseline()
+	result := f.wait(f.admit(f.intent("version")))
+	require.Equal(t, activityDTO.StatusSuccess, result.Status, "%+v", result.ImageLifecycle)
+	points := lifecyclePoints(t, f)
+	require.Len(t, points, 1)
+	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, ".env"), []byte("OTHER=changed\n"), 0600))
+	_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	intent, err := f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{PointID: points[0].ID, ExpectedRevision: current.SavedRevision, ReplaceConfiguration: true})
+	require.NoError(t, err)
+	restored := f.wait(f.admit(intent))
+	require.Equal(t, activityDTO.StatusSuccess, restored.Status, "%+v", restored.ImageLifecycle)
+	require.NotContains(t, lifecycleFile(t, f, ".env"), "OTHER=changed")
+}

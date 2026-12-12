@@ -158,6 +158,7 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 			}
 			slices.Sort(binding.SharedWith)
 			if len(binding.SharedWith) > 8 {
+				// A saturated list is a sorted preview, never an exhaustive consumer list.
 				binding.SharedWith = binding.SharedWith[:8]
 			}
 		}

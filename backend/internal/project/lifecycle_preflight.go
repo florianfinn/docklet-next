@@ -295,7 +295,8 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			return nil, err
 		}
 	}
-	if err = lifecycleValidateRebuildSharing(current, intent.Selections, intent.Request.SelectedServices()); err != nil {
+	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error { return s.requireImageDriftAccepted(ctx, id, services, nil) })
+	if err != nil {
 		return nil, err
 	}
 	if _, err = lifecycleVersionFiles(current, intent.Selections, s.lifecycleEnvAutoInject(ctx)); err != nil {

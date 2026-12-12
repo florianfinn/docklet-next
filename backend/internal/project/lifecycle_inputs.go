@@ -285,27 +285,8 @@ var lifecycleWriteFile = func(ctx context.Context, rootPath, logicalPath string,
 func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current, desired *life.Snapshot, actor user.Actor) error {
 	s.contentMu.Lock()
 	defer s.contentMu.Unlock()
-	var envGuard *envPathGuard
-	for _, file := range desired.Files {
-		if file.Path != ".env" {
-			continue
-		}
-		unchanged := false
-		for _, old := range current.Files {
-			if old.Path == file.Path && old.Present == file.Present && bytes.Equal(old.Content, file.Content) {
-				unchanged = true
-			}
-		}
-		if unchanged {
-			continue
-		}
-		var err error
-		envGuard, err = openEnvPath(p.Path, true)
-		if err != nil {
-			return err
-		}
-		defer envGuard.close()
-	}
+	// Env rewrites carry a descriptor guard from lifecycle execution. Restore and
+	// recovery otherwise use the established confined writer for captured inputs.
 	if err := s.checkLifecycleExternal(ctx, current, desired); err != nil {
 		return err
 	}
@@ -335,11 +316,6 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 				return err
 			}
 		}
-		if envGuard != nil {
-			if err := envGuard.verify(); err != nil {
-				return err
-			}
-		}
 		mode := os.FileMode(0600)
 		entry, statErr := (acfs.Root{Path: p.Path}).Stat(ctx, "/"+f.Path, acfstypes.StatOptions{})
 		if statErr == nil {
@@ -359,11 +335,6 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 				return err
 			}
 		}
-		if envGuard != nil {
-			if err := envGuard.verify(); err != nil {
-				return err
-			}
-		}
 		if err := lifecycleWriteFile(ctx, p.Path, "/"+f.Path, f.Content, acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
 			if lifecycleUncertain(err) {
 				return err
@@ -371,11 +342,6 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 			return lifecycleFailure("update.target-changed")
 		}
 		if f.Path == ".env" {
-			if envGuard != nil {
-				if err := envGuard.created(); err != nil {
-					return err
-				}
-			}
 			if guard, ok := ctx.Value(envPathGuardKey{}).(*envPathGuard); ok {
 				if err := guard.created(); err != nil {
 					return err

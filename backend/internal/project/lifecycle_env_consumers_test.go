@@ -21,6 +21,7 @@ func requireEnvRefusal(t *testing.T, err error, reason string) {
 	t.Helper()
 	var problem *imageDTO.OperationError
 	require.True(t, errors.As(err, &problem), "err=%v", err)
+	require.Equal(t, "update.image-binding-unsupported", problem.Problem.Code)
 	require.NotNil(t, problem.Problem.Binding)
 	require.Equal(t, reason, problem.Problem.Binding.Reason)
 }
@@ -53,5 +54,5 @@ func TestEnvInactiveMissingFileKeepsCapture(t *testing.T) {
 	snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
 	require.NoError(t, err)
 	_, err = lifecycleVersionFiles(snapshot, []dto.ImageSelection{envSelection()})
-	require.Error(t, err)
+	requireEnvRefusal(t, err, "variable-shared")
 }

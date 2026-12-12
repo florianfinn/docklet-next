@@ -30,6 +30,7 @@ import (
 )
 
 type imagePolicyPorts struct {
+	eligibility          func(context.Context, string, string) (dto.UpdateEligibility, error)
 	manualCheckContainer func(context.Context, string, updateTarget) (containerCheckResult, error)
 	contractVersion      func(context.Context, string) (int, error)
 	targets              func(context.Context, string) ([]updateTarget, error)
@@ -127,6 +128,14 @@ func (s *UpdaterService) ConfigureImagePolicies(envs *environment.EnvironmentSer
 	}
 	p.ports.actor = s.imagePolicyActor
 	p.ports.baseline = s.imagePolicyBaseline(envs)
+	p.ports.eligibility = func(ctx context.Context, env, target string) (dto.UpdateEligibility, error) {
+		if env == "0" {
+			return s.deps.Projects.ImageUpdateEligibility(ctx, target)
+		}
+		var out base.ApiResponse[dto.UpdateEligibility]
+		err := envs.ProxyJSONRequest(ctx, env, http.MethodGet, "/api/environments/0/updater/projects/"+url.PathEscape(target)+"/update-eligibility", nil, &out)
+		return out.Data, err
+	}
 	p.ports.check = func(ctx context.Context, env, target string) (*projectDTO.UpdateInfo, error) {
 		if env == "0" {
 			return s.CheckProjectUpdates(ctx, target)
