@@ -2,7 +2,7 @@
 // Revision: cdfe93c3dd2557cb21586ae542ebc05cae9bc0af
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Migrated hub store and synchronous effect/receipt ports prove policy boundaries. M24 recovery evidence, validation and reason contracts.
+// Deviations: Migrated hub store and synchronous effect/receipt ports prove policy boundaries. M24 recovery evidence, validation and reason contracts. M60 #841: default-policy skip outcome regression.
 
 package updater
 
@@ -459,4 +459,12 @@ func TestImagePolicyUnknownHostDoesNotBlockAnotherHost(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, st.Succeeded, remote.Status)
 	require.Equal(t, 2, f.admissions)
+}
+
+func TestPolicyDefaultVersionSkipOutcome(t *testing.T) {
+	snapshot := a.RuntimeSnapshot{Activity: a.Activity{Status: a.StatusFailed, ImageLifecycle: &dto.LifecycleResult{Code: "job.skipped"}}, RuntimeKnowledge: a.RuntimeKnowledge{OutcomeState: a.RuntimeOutcomeKnown}}
+	target, unknown := imagePolicySnapshotTarget("example-stack", "example-run", snapshot)
+	require.False(t, unknown)
+	require.Equal(t, st.Skipped, target.Status, "a trusted executor's default-policy skip is not a failed installation")
+	require.Equal(t, "job.skipped", target.Code)
 }

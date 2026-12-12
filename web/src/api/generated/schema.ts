@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 35358e040fee56067da294a2db385369290282430bb00571eafcea4f93d257ff
+// Revision: 5ef9e0201ecc52dbd97778ba266ab8ada65f2ec987b8cdd5d9ea3cb12bece76a
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -6226,6 +6226,7 @@ export interface components {
             acknowledgedUncertainty?: string;
             lifecycle?: components["schemas"]["UpdaterLifecycleRequest"];
             registration: components["schemas"]["ActivityRuntimeExecutorIdentity"];
+            scheduled?: boolean;
             target: components["schemas"]["ActivityRuntimeTarget"];
         };
         ActivityStartedBy: {
@@ -11100,10 +11101,14 @@ export interface components {
         ImageBinding: {
             path?: string;
             /** @enum {string} */
-            reason: "variable-reference" | "digest-pinned" | "build-service" | "include-extends" | "multiple-compose-files" | "outside-project" | "shared-image-anchor" | "nested-compose-file" | "unwritable-file" | "unparsable" | "file-missing";
+            reason: "variable-reference" | "variable-shape" | "variable-external" | "variable-shared" | "digest-pinned" | "build-service" | "include-extends" | "multiple-compose-files" | "outside-project" | "shared-image-anchor" | "nested-compose-file" | "unwritable-file" | "unparsable" | "file-missing";
             /** @enum {string} */
             scope: "project" | "service";
             service?: string;
+            /** @enum {string} */
+            shape?: "whole" | "tag";
+            sharedWith?: string[] | null;
+            targetValue?: string;
             variable?: string;
         };
         ImageDetailSummary: {
@@ -14289,7 +14294,11 @@ export interface components {
         UpdaterServiceEligibility: {
             binding?: components["schemas"]["ImageBinding"];
             eligible: boolean;
+            /** @enum {string} */
+            policySource?: "default" | "label";
             service: string;
+            /** @enum {string} */
+            strategy?: "digest" | "tag";
         };
         UpdaterStatus: {
             containerIds: string[] | null;

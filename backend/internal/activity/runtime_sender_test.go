@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation, active in production since #125.
+// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package activity
 
@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -177,6 +178,30 @@ func TestRuntimeSenderAccessAndOldContractRefuseBeforeTransport(t *testing.T) {
 				require.ErrorIs(t, err, ErrRuntimeTransport)
 				require.Zero(t, calls.Load(), "Edge-only has no direct fallback")
 			}
+		})
+	}
+}
+
+func TestRuntimeSenderScheduledSelectionCompatibility(t *testing.T) {
+	for _, version := range []int{31, 32} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			target := RuntimeTarget{Kind: "stack", ID: "example-stack"}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				var wire map[string]any
+				require.NoError(t, json.Unmarshal(body, &wire))
+				require.Equal(t, version >= 32, wire["scheduled"] == true, "v31 executors reject unknown metadata fields and retain the digest default")
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.MarshalWrite(w, activitytypes.RuntimeTargetMetadata{Target: target})
+			}))
+			t.Cleanup(server.Close)
+			sender, err := NewRuntimeSender(RuntimeRemoteTarget{EnvironmentID: "remote", Endpoint: server.URL, Token: uuid.NewString(), AgentContractVersion: version}, func(ctx context.Context, _ string, _ *string, _ string, _ string) (context.Context, context.CancelFunc, error) {
+				return ctx, func() {}, nil
+			}, server.Client(), nil)
+			require.NoError(t, err)
+			_, err = sender.Resolve(t.Context(), activitytypes.RuntimeTargetRequest{Target: target, Scheduled: true})
+			require.NoError(t, err)
 		})
 	}
 }

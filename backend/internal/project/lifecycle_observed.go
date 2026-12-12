@@ -2,7 +2,7 @@
 // Revision: 92ca1a3ea43cfdc211ca561a968e09c8e8f747b1
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original stack observation adapter, effect accounting and scheduled candidate filtering.
+// Deviations: Original stack observation adapter, effect accounting and scheduled candidate filtering. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	"slices"
 	"strings"
 	"time"
@@ -167,13 +168,14 @@ func appliedStackCandidates(ctx context.Context, selections []dto.ImageSelection
 }
 func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, intent *dto.LifecycleIntent) (*dto.LifecycleIntent, error) {
 	observed := dto.ObservedExecutionFromContext(ctx)
-	if observed.Mode != "scheduled" || len(observed.Suppressed) == 0 && len(observed.Expected) == 0 {
+	if observed.Mode != "scheduled" {
 		return intent, nil
 	}
 	filtered := *intent
 	filtered.Request = intent.Request.Clone()
 	filtered.Selections = []dto.ImageSelection{}
 	ageDropped := false
+	policyDropped := false
 	for _, sel := range intent.Selections {
 		if !lifecycleServiceSelected(intent.Request.SelectedServices(), sel.Service) {
 			return nil, lifecycleFailure("update.invalid-target")
@@ -184,6 +186,10 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 		}
 		if len(observed.Expected) > 0 && !slices.Contains(observed.Expected, dto.ExpectedCandidate{Service: tuple.Service, Manifest: tuple.Manifest}) {
 			ageDropped = true
+			continue
+		}
+		if sel.Kind == "version" && !imageref.HasExplicitUpdatePolicy(current.Model.Services[sel.Service].Labels) {
+			policyDropped = true
 			continue
 		}
 		if !slices.Contains(observed.Suppressed, tuple) {
@@ -197,6 +203,9 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 		if ageDropped {
 			return nil, lifecycleFailure("update.minimum-age")
 		}
+		if policyDropped {
+			return nil, lifecycleFailure("job.skipped")
+		}
 		return nil, lifecycleFailure("update.candidate-failed")
 	}
 	services := []string{}
@@ -209,14 +218,26 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 	if err := lifecycleValidateServiceScope(current, filtered.Request.Services); err != nil {
 		return nil, err
 	}
-	for _, sel := range filtered.Selections {
+	if err := lifecycleValidateRebuildSharing(current, filtered.Selections, services); err != nil {
+		return nil, err
+	}
+	return &filtered, nil
+}
+
+// A rebuild moves its source tag, so every service using it must remain selected
+// after policy, age or suppression filtering narrows the request.
+func lifecycleValidateRebuildSharing(current *life.Snapshot, selections []dto.ImageSelection, services []string) error {
+	for _, sel := range selections {
+		if sel.Kind != "rebuild" {
+			continue
+		}
 		for other, peer := range current.Services {
-			if sel.Kind == "rebuild" && !slices.Contains(services, other) && equalLifecycleReference(peer.Reference, sel.SourceReference) {
-				return nil, lifecycleFailure("update.service-coupled")
+			if !lifecycleServiceSelected(services, other) && equalLifecycleReference(peer.Reference, sel.SourceReference) {
+				return lifecycleFailure("update.service-coupled")
 			}
 		}
 	}
-	return &filtered, nil
+	return nil
 }
 
 func lifecycleUncertain(err error) bool {

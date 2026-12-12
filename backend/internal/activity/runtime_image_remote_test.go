@@ -266,9 +266,8 @@ func testRuntimeImagePlatform(t *testing.T, store string, isEdge bool, requested
 	}
 	target := activity.RuntimeTarget{Kind: "stack", ID: "example-project"}
 	source := "name: example_stack\nservices:\n  app:\n    platform: " + requested + "\n    image: " + oldRef + "\n"
-	if verified {
-		source += "    labels:\n      com.getarcaneapp.arcane.updater.strategy: tag\n      com.getarcaneapp.arcane.updater.tag-pattern: 'release-(?P<version>.*)'\n"
-	}
+	// Frozen version selections model the explicit pattern policy used by the producer.
+	source += "    labels:\n      com.getarcaneapp.arcane.updater.strategy: tag\n      com.getarcaneapp.arcane.updater.tag-pattern: 'release-(?P<version>.*)'\n"
 	path := f.agent.project(target.ID, target.ID, source)
 	if baselineOnly {
 		owner, e := updater.NewUpdaterService(f.db, f.agent.settings, f.agent.docker, f.agent.projects, nil, nil, nil, f.agent.images, nil, f.hubActivity, &config.Config{}, nil, nil, nil)

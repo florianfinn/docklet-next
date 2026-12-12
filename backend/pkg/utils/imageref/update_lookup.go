@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace
+// Deviations: Local module namespace; explicit automatic version policy boundary. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 // Package imageref contains shared image-reference parsing operations.
 package imageref
@@ -103,4 +103,11 @@ func UpdatePolicyKey(imageRef string, labels map[string]string) string {
 		policy = resolved
 	}
 	return fmt.Sprintf("%q:%q:%q:%q:%t", refs.NormalizeImageUpdateRef(imageRef), policy.Strategy, policy.Constraint, policy.TagPattern, IsUpdateCheckDisabled(labels))
+}
+
+// HasExplicitUpdatePolicy reports an operator-supplied selection rule. Empty labels
+// retain the default and do not opt scheduled execution into version changes.
+func HasExplicitUpdatePolicy(labels map[string]string) bool {
+	p := updater.DefaultLabelPolicy().TagPolicy(labels)
+	return p.Strategy != "" || p.Constraint != "" || p.TagPattern != ""
 }

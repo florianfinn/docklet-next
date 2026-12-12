@@ -2,7 +2,7 @@
 // Revision: f8eda509ac4ee01f09962b84a53fabbcfd8954381a94036c10f10ce141f3b6ad
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M18 #341 #343 #342 #344 #250 #346 #319: v14 policies, explicit update/recovery gestures and shared scheduling rule. M24 S6: optional observed service update. M42 #637: lazy admin health badge hint and link. Service update actions name the binding refusal.
+// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M18 #341 #343 #342 #344 #250 #346 #319: v14 policies, explicit update/recovery gestures and shared scheduling rule. M24 S6: optional observed service update. M42 #637: lazy admin health badge hint and link. Service update actions name the binding refusal. M60 #840: env-write opt-in draft in the service update detail.
 
 import { ServiceHealthBadge } from "@/shared/health/ServiceHealthHint";
 import { useIsUser } from "@/data/use-principal";
@@ -15,11 +15,14 @@ import { useTranslations } from "use-intl";
 import { formatPorts } from "@/domain/format";
 import type { Host, Service, StackDetail } from "@/domain/model";
 import { RUNTIME_TONE, serviceRuntime } from "@/domain/status";
-import { versionLabel } from "@/domain/updates";
+import { hasUpdate, versionLabel } from "@/domain/updates";
 import { ContainerLoad } from "@/shared/components/container-load";
 import { SimulationBadge } from "@/shared/components/simulation-badge";
 import { IconTile, ToneBadge, ToneDot } from "@/shared/components/tone";
 import { UpdateIndicator } from "@/shared/components/updates/update-indicator";
+import { EnvWriteAction } from "@/shared/components/updates/env-write-action";
+import { useStackEligibility } from "@/shared/components/updates/stack-binding-notice";
+import { useAdapter } from "@/data/use-adapter";
 import { Button } from "@/shared/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -39,6 +42,13 @@ export function ServicesCard({ stack, host }: { stack: StackDetail; host: Host |
   const user = useIsUser();
   const restart = useCapability("restartService", { kind: "stack", id: stack.id });
   const blockedReason = useStackBlockedReason(stack);
+  const adapter = useAdapter();
+  const eligibility = useStackEligibility(stack.id, adapter.kind === "http" && stack.services.some((service) => hasUpdate(service.update)));
+  // The refused service's own detail offers the same reviewable opt-in draft as the stack header.
+  const envWrite = (service: string) => {
+    const binding = eligibility.bindings.find((row) => row.service === service);
+    return binding?.shape && binding.variable ? <EnvWriteAction stack={stack} service={service} binding={binding} close={() => {}} /> : undefined;
+  };
   const rowFor = (svc: Service) => {
     const rt = serviceRuntime(svc, host);
     const tone = RUNTIME_TONE[rt];
@@ -69,7 +79,7 @@ export function ServicesCard({ stack, host }: { stack: StackDetail; host: Host |
           <UpdateIndicator
             name={svc.name}
             update={svc.update}
-            actions={{ resourceRef: user ? { kind: "stack", id: stack.id } : undefined, updateOperation: "installStackUpdates", onUpdate: () => void cmd.installUpdates(stack.id, [svc.name]), onUpdateChecked: () => void cmd.installUpdates(stack.id, [svc.name], true), onRecheck: () => void cmd.checkUpdates(stack.id), updateLabel: serviceText("service", { name: svc.name }), blockedReason: blockedReason(svc.name), busy: !!stack.busyActionId }}
+            actions={{ resourceRef: user ? { kind: "stack", id: stack.id } : undefined, updateOperation: "installStackUpdates", onUpdate: () => void cmd.installUpdates(stack.id, [svc.name]), onUpdateChecked: () => void cmd.installUpdates(stack.id, [svc.name], true), onRecheck: () => void cmd.checkUpdates(stack.id), updateLabel: serviceText("service", { name: svc.name }), blockedReason: blockedReason(svc.name), extra: envWrite(svc.name), busy: !!stack.busyActionId }}
           />
         </TableCell>
         <TableCell className="text-right">

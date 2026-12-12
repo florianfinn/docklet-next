@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original per-source update, failure, restore and instance regressions; compensated failure manual recovery.
+// Deviations: Original per-source update, failure, restore and instance regressions; compensated failure manual recovery. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package container
 
@@ -368,4 +368,15 @@ func TestFailedContainerUpdateManualRecoveryAfterRestart(t *testing.T) {
 			require.Equal(t, 1, d.counts["pull"], "manual recovery uses the retained image, never another pull")
 		})
 	}
+}
+
+func TestScheduledContainerDefaultVersionSkipped(t *testing.T) {
+	s, d, p, _ := updateFixture(t)
+	p.checked.State = "version"
+	p.checked.CurrentVersion = "1.0.0"
+	p.checked.LatestVersion = "1.1.0"
+	ctx := updaterDTO.WithObservedExecution(updateContext(t), updaterDTO.ObservedExecution{Mode: "scheduled"})
+	err := s.ExecuteContainerImage(ctx, updateOldID, "app", false, user.Actor{})
+	require.Equal(t, "job.skipped", imageDTO.Neutral(err, "unexpected", 500).Problem.Code)
+	require.Empty(t, d.counts)
 }

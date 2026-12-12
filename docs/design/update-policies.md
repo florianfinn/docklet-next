@@ -37,6 +37,10 @@ service with an update is bound. Agents without the eligibility read, unknown
 versions and failed reads predict nothing; an actual refusal shows its reason.
 A manual check with an unknown outcome stays repeatable.
 
+After admission, `job.skipped` settles the runtime and policy child as **Skipped**,
+including when all selected images are current at execution or a container has no
+update. It records no successful update and performs no update effect.
+
 ## Policy trigger state table
 
 | State / event | Admission and durable result |

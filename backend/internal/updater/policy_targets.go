@@ -36,6 +36,8 @@ import (
 type updateTarget struct {
 	Kind, ID, Name, ContainerID, ImageRef, Platform string
 	Eligible, AutoExcluded, ObserveLocal            bool
+	// ExplicitPolicy: the container carries an update label that permits automatic versions (K-1).
+	ExplicitPolicy bool
 }
 
 func (p *imagePolicyService) findContainerTarget(ctx context.Context, env, name string) (updateTarget, error) {
@@ -265,7 +267,7 @@ func projectUpdateTargets(stacks []projectDTO.Details, inventory []containerDTO.
 		name := strings.TrimPrefix(row.Names[0], "/")
 		composeName := projects.NormalizeProjectName(row.Labels["com.docker.compose.project"])
 		observeLocal := row.Origin == containerDTO.OriginCompose && composeName != "" && !tracked[composeName] && row.Image != row.ImageID && !imageref.IsUpdateCheckDisabled(row.Labels)
-		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled, ObserveLocal: observeLocal})
+		out = append(out, updateTarget{Kind: "container", ID: name, Name: name, ContainerID: row.ID, ImageRef: row.Image, Platform: row.ImagePlatform, Eligible: row.Origin == containerDTO.OriginStandalone && row.OriginSource != containerDTO.OriginUnconfirmed && !row.RedeployDisabled, AutoExcluded: !row.AutoUpdateEnabled, ObserveLocal: observeLocal, ExplicitPolicy: imageref.HasExplicitUpdatePolicy(row.Labels)})
 	}
 	return out, nil
 }

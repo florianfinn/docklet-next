@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references. Files beside the stack inside the projects directory are captured by hash only. #833: subfolder Compose base in lifecycle capture.
+// Deviations: M60 #844: capture inactive env_file consumers for opted-in snapshot proofs and guard owned env writes. Complete bounded Compose input capture and admitted revision-checked writes; M24 controlled writer seam and uncertain-effect propagation; M18 shared-image selection guard; #406 nested COMPOSE_FILE base refused as unsupported. M34 #548: recorded Compose environment inputs. #751: the outside-project pre-scan uses the loader's profiles; #757 its service references. Files beside the stack inside the projects directory are captured by hash only. #833: subfolder Compose base in lifecycle capture.
 
 package project
 
@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/compose-spec/compose-go/v2/loader"
 	compose "github.com/compose-spec/compose-go/v2/types"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	"github.com/florianfinn/docklet-next/backend/internal/event"
@@ -112,6 +113,22 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	load := func() (*compose.Project, []string, error) {
 		var deps projectDTO.ComposeDependencies
 		model, err := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, nil, false, &deps, nil, nil)
+		// An opted-in rewrite must also prove consumers behind inactive profiles.
+		// Capture their env_file inputs with the same loader before the private render.
+		if err == nil {
+			for _, svc := range model.AllServices() {
+				if svc.Labels[envWriteLabel] != "true" {
+					continue
+				}
+				// A failing all-profiles load only leaves the rewrite unproven (its private
+				// render refuses); it never fails the capture for other operations.
+				var allDeps projectDTO.ComposeDependencies
+				if _, allErr := lifecycleLoadCompose(ctx, path, projects.NormalizeProjectName(p.Name), root, inject, s.projectPathMapper(ctx), nil, func(options *loader.Options) { options.Profiles = []string{"*"} }, false, &allDeps, nil, nil); allErr == nil {
+					deps.EnvFiles = append(deps.EnvFiles, allDeps.EnvFiles...)
+				}
+				break
+			}
+		}
 		envFiles := slices.Clone(deps.EnvFiles)
 		slices.Sort(envFiles)
 		return model, slices.Compact(envFiles), err
@@ -268,6 +285,27 @@ var lifecycleWriteFile = func(ctx context.Context, rootPath, logicalPath string,
 func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current, desired *life.Snapshot, actor user.Actor) error {
 	s.contentMu.Lock()
 	defer s.contentMu.Unlock()
+	var envGuard *envPathGuard
+	for _, file := range desired.Files {
+		if file.Path != ".env" {
+			continue
+		}
+		unchanged := false
+		for _, old := range current.Files {
+			if old.Path == file.Path && old.Present == file.Present && bytes.Equal(old.Content, file.Content) {
+				unchanged = true
+			}
+		}
+		if unchanged {
+			continue
+		}
+		var err error
+		envGuard, err = openEnvPath(p.Path, true)
+		if err != nil {
+			return err
+		}
+		defer envGuard.close()
+	}
 	if err := s.checkLifecycleExternal(ctx, current, desired); err != nil {
 		return err
 	}
@@ -292,6 +330,16 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 		if err := s.checkLifecycleExternal(ctx, current, desired); err != nil {
 			return err
 		}
+		if guard, ok := ctx.Value(envPathGuardKey{}).(*envPathGuard); ok {
+			if err := guard.verify(); err != nil {
+				return err
+			}
+		}
+		if envGuard != nil {
+			if err := envGuard.verify(); err != nil {
+				return err
+			}
+		}
 		mode := os.FileMode(0600)
 		entry, statErr := (acfs.Root{Path: p.Path}).Stat(ctx, "/"+f.Path, acfstypes.StatOptions{})
 		if statErr == nil {
@@ -306,11 +354,33 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 			return err
 		}
 		lifecycleMarkRecoveryEffect(ctx)
+		if guard, ok := ctx.Value(envPathGuardKey{}).(*envPathGuard); ok {
+			if err := guard.verify(); err != nil {
+				return err
+			}
+		}
+		if envGuard != nil {
+			if err := envGuard.verify(); err != nil {
+				return err
+			}
+		}
 		if err := lifecycleWriteFile(ctx, p.Path, "/"+f.Path, f.Content, acfs.WriteOptions{Mode: mode, InPlace: true}); err != nil {
 			if lifecycleUncertain(err) {
 				return err
 			}
 			return lifecycleFailure("update.target-changed")
+		}
+		if f.Path == ".env" {
+			if envGuard != nil {
+				if err := envGuard.created(); err != nil {
+					return err
+				}
+			}
+			if guard, ok := ctx.Value(envPathGuardKey{}).(*envPathGuard); ok {
+				if err := guard.created(); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	for _, f := range desired.Files {
@@ -331,15 +401,22 @@ func (s *ProjectService) lifecycleWrite(ctx context.Context, p *Project, current
 	s.logProjectEvent(ctx, event.EventTypeProjectUpdate, p.ID, p.Name, actor, database.JSON{"action": "image_lifecycle_files", "expectedRevision": current.SavedRevision}, "could not record image lifecycle file write")
 	return nil
 }
-func lifecycleVersionFiles(snapshot *life.Snapshot, selections []dto.ImageSelection) (*life.Snapshot, error) {
+func lifecycleVersionFiles(snapshot *life.Snapshot, selections []dto.ImageSelection, inject ...bool) (*life.Snapshot, error) {
 	body, _ := json.Marshal(snapshot)
 	var desired life.Snapshot
 	if json.Unmarshal(body, &desired) != nil {
 		return nil, bindingFailure("", "unparsable")
 	}
+	envSelections, err := lifecycleEnvVersionFiles(snapshot, &desired, selections, len(inject) > 0 && inject[0])
+	if err != nil {
+		return nil, err
+	}
 	changes := map[string]updatertypes.ServiceImageChange{}
 	validations := map[string]updatertypes.ServiceImageChange{}
 	for _, sel := range selections {
+		if envSelections[sel.Service] {
+			continue
+		}
 		svc, ok := snapshot.Model.Services[sel.Service]
 		if !ok {
 			return nil, bindingFailure(sel.Service, "unparsable")

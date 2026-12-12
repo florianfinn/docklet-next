@@ -222,7 +222,7 @@ Reuse runtime unknown/interrupted/cancelled/target-removed/target-unavailable co
 for those outcomes. An upstream registry 401/403 becomes a typed 502 probe
 result; the public HTTP status never signals hub identity or permission loss. New codes require EN/DE mappings and catalogue/schema checks in the
 owning steps. The catalogue includes the non-HTTP skip code
-`update.auto-excluded`; `image.busy` and `update.config-drift` also serve as
+`update.auto-excluded` for excluded services or version candidates without an explicit update label; `image.busy` and `update.config-drift` also serve as
 scheduled skip reasons. Runtime outcome/conflict codes retain their existing
 catalogues. Implementation must give every code named in this contract, including
 stream/status/skip reasons, EN/DE text and a checked DTO/schema mapping; no raw
@@ -465,8 +465,8 @@ over `apply`: skip visibly with `update.auto-excluded`. For a managed stack,
 any affected excluded service prevents automatic apply of that stack; no partial
 policy bypass. Manual deliberate update may select excluded targets, but never
 bypasses system protection, drift, baseline, point or exact-image selection guards.
-Tag strategy/constraint/pattern labels still select the candidate channel;
-`apply` does not widen them. Preserve dependency ordering from updater depends-on
+Version installation also requires a nonempty explicit strategy, constraint or tag-pattern label. Implicit-default version candidates are skipped; eligible rebuilds on different references may still apply. If no eligible candidate remains, the outcome is `update.auto-excluded`. A narrowed rebuild selection still refuses `update.service-coupled` when an unselected service shares its source reference.
+Tag strategy/constraint/pattern labels still select the candidate channel; `apply` does not widen them. Preserve dependency ordering from updater depends-on
 labels and configured stop signals. Unknown/cyclic dependency ordering refuses
 before mutation with `update.invalid-target`, not an arbitrary execution order.
 

@@ -2,7 +2,7 @@
 // Revision: 13a7ac760fa7be93eef992a9af0160a821915fd9cb12f70aff53cdbc187fe339
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details. Refused updates show their reason as a warning.
+// Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details. Refused updates show their reason as a warning. M60 #840: refused footers keep extra actions.
 
 import { UpdateSplitButton } from "./update-split-button";
 import { useIsUser } from "@/data/use-principal";
@@ -167,7 +167,7 @@ function Footer({ actions, pending }: { actions: UpdateActions; pending: boolean
 function ActionFooter({ actions, pending }: { actions: UpdateActions; pending: boolean }) {
   const adapter = useAdapter(), t = useTranslations("common.updates");
   const user = useIsUser();
-  if (adapter.kind === "http" && !user && actions.blockedReason) return <div className="p-3"><BlockedReason reason={actions.blockedReason} /></div>;
+  if (adapter.kind === "http" && !user && actions.blockedReason) return <div className="flex flex-col gap-2 p-3"><BlockedReason reason={actions.blockedReason} />{actions.extra}</div>;
   if (adapter.kind === "http" && !user) return pending && actions.onUpdate ? <div className="p-3">{actions.onUpdateChecked ? <UpdateSplitButton label={actions.updateLabel ?? t("actionUpdateStack")} disabled={actions.busy} onUpdate={actions.onUpdate} onChecked={actions.onUpdateChecked} /> : <Button size="sm" onClick={actions.onUpdate}>{actions.updateLabel ?? t("actionUpdateStack")}</Button>}</div> : null;
   return <DemoActionFooter actions={actions} pending={pending} />;
 }

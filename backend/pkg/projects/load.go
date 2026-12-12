@@ -502,6 +502,7 @@ func LoadComposeProject(
 	if input.Recorded() {
 		recordedPaths = input.Paths
 	}
+	attachInterpolationSources(project, input, envOverride)
 	injectServiceConfigurationInternal(project, injectionVars, recordedPaths)
 	return project, nil
 }

@@ -2,7 +2,7 @@
 // Revision: cdfe93c3dd2557cb21586ae542ebc05cae9bc0af
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Serial policy children through runtime admission; receipt-only restart recovery. M24 recovery evidence, validation and reason contracts. M24 window suppression binding and all-caller transactional child settlement.
+// Deviations: Serial policy children through runtime admission; receipt-only restart recovery. M24 recovery evidence, validation and reason contracts. M24 window suppression binding and all-caller transactional child settlement. M60 #841: executor default-policy skips remain skipped outcomes.
 
 package updater
 
@@ -24,6 +24,7 @@ import (
 	digest "github.com/opencontainers/go-digest"
 	"gorm.io/gorm"
 	"log/slog"
+	"slices"
 	"sort"
 )
 
@@ -177,6 +178,16 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 		out.UpdateAvailable = len(candidates) > 0
 		return out, false
 	}
+	// A container has one image: an unlabelled version step is never admitted (K-1),
+	// so the executor's own refusal stays a race backstop, not a failed run.
+	if one.TargetKind == "container" && !resolved.ExplicitPolicy && slices.ContainsFunc(candidates, func(c dto.UpdateCandidate) bool {
+		row, ok := check.ServiceUpdates[c.Service]
+		return ok && row.UpdateInfo != nil && row.UpdateInfo.State == "version"
+	}) {
+		out := policyTarget(one.TargetID, st.Skipped, "update.auto-excluded")
+		out.UpdateAvailable = true
+		return out, false
+	}
 	actorCtx, err = p.ports.actor(ctx, one.EnvironmentID, one.ActorID, one.ActorKeyID, true)
 	if err != nil {
 		return policyTarget(one.TargetID, st.Failed, "update.permission-denied"), false
@@ -248,7 +259,33 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 	if err != nil {
 		return policyTargetWithActivity(one.TargetID, accepted.ActivityID, st.Failed, "runtime.outcome-unknown"), true
 	}
-	return s.settleImagePolicySnapshot(ctx, p, one.TargetID, child, snapshot)
+	out, unknown := s.settleImagePolicySnapshot(ctx, p, one.TargetID, child, snapshot)
+	return pendingVersionTarget(out, check, candidates, binding, snapshot), unknown
+}
+
+// A successful automatic run leaves version candidates of services without an
+// explicit update label (K-1). They stay available and the target names why.
+// Age- and failure-suppressed candidates have their own codes; no applied
+// evidence means no claim.
+func pendingVersionTarget(out st.TargetOutcome, check *projectDTO.UpdateInfo, candidates []dto.UpdateCandidate, binding dto.PolicyBinding, snapshot activityDTO.RuntimeSnapshot) st.TargetOutcome {
+	if out.Status != st.Succeeded || snapshot.ImageLifecycle == nil || len(snapshot.ImageLifecycle.Applied) == 0 {
+		return out
+	}
+	for _, c := range candidates {
+		row, ok := check.ServiceUpdates[c.Service]
+		if !ok || row.UpdateInfo == nil || row.UpdateInfo.State != "version" {
+			continue
+		}
+		if len(binding.Expected) > 0 && !slices.Contains(binding.Expected, dto.ExpectedCandidate{Service: c.Service, Manifest: c.Manifest}) {
+			continue
+		}
+		same := func(v dto.AppliedCandidate) bool { return v.Service == c.Service }
+		if slices.ContainsFunc(snapshot.ImageLifecycle.Applied, same) || slices.ContainsFunc(binding.Suppressed, func(v dto.SuppressedCandidate) bool { return same(v) && v.Manifest == c.Manifest }) {
+			continue
+		}
+		out.UpdateAvailable, out.Code, out.Message = true, "update.auto-excluded", "update.auto-excluded"
+	}
+	return out
 }
 
 // A failed wrapper cannot release another runtime child's host-wide sequencing
@@ -317,7 +354,7 @@ func imagePolicySnapshotTarget(target, id string, snapshot activityDTO.RuntimeSn
 			code = "update.auto-restore-unavailable"
 		}
 	}
-	if code == "image.busy" || code == "update.candidate-failed" || code == "update.minimum-age" {
+	if code == "job.skipped" || code == "image.busy" || code == "update.candidate-failed" || code == "update.minimum-age" {
 		status = st.Skipped
 	}
 
