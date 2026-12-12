@@ -39,7 +39,15 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	ctx = context.WithValue(ctx, lifecycleExecutionKey{}, execution)
 	var rollbackSource, rollbackDesired *life.Snapshot
 	selectedImages := false
+	// The .env path guards stay open until recovery and rebuild reconciliation have
+	// written back through them; they close last.
+	var envGuards []*envPathGuard
 	defer func() {
+		defer func() {
+			for _, guard := range envGuards {
+				guard.close()
+			}
+		}()
 		var uncertain *dto.UncertainImageEffect
 		if resultErr != nil && execution.observed && execution.hadEffect && !errors.As(resultErr, &uncertain) {
 			if ctx.Err() != nil {
@@ -195,7 +203,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 			if e != nil {
 				return result, e
 			}
-			defer guard.close()
+			envGuards = append(envGuards, guard)
 			ctx = context.WithValue(ctx, envPathGuardKey{}, guard)
 		}
 		// Apply the active configuration even if an init service has exited or
