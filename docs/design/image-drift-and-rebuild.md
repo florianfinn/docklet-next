@@ -202,7 +202,7 @@ Rejected alternatives:
   (AUTO-2): the dialog shows the remedy only.
 - Build hint (#855, contract 33): a drifted service with a `build:` section
   whose definition image is missing on the host carries
-  `definitionImageBuild`. The confirmation then says that the deploy may build
+  `definitionBuildHint`. The confirmation then says that the deploy may build
   the image from source instead of using the running images. The inventory
   producer inspects only the definition image of drifted build services; an
   inspection error reports no hint. Agents before contract 33 omit the field,

@@ -4,11 +4,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { assertNoDrift } from "../scripts/openapi-contract.mjs";
 import { reasonLiterals } from "../scripts/reason-literals.mjs";
-import { agentFixture } from "../scripts/agent-contract.mjs";
+import { agentFixture, agentFixturePath } from "../scripts/agent-contract.mjs";
 
 test("the v9 manifest records the merged activity discovery producer", () => {
   const spec = readFileSync(new URL("../api/openapi.json", import.meta.url));
-  const fixture = readFileSync(new URL("../types/contract/testdata/agent-hub-v32.json", import.meta.url));
+  const fixture = readFileSync(new URL(`../${agentFixturePath()}`, import.meta.url));
   assert.deepEqual(agentFixture(spec, fixture), fixture);
   const changed = JSON.parse(spec);
   const recoveryName = JSON.parse(fixture).activityDiscovery.recovery.$ref.split("/").at(-1);

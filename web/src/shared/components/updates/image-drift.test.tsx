@@ -31,7 +31,7 @@ it.each(["en-US","de"] as const)("%s confirmation binds consent to the displayed
 it.each(["en-US","de"] as const)("%s confirmation says when the definition image may be built (#855)",async locale=>{
  setAppLocale(locale);const adapter=createDemoAdapter();
  const original=renderStackDetail(await adapter.getStack("media"),locale);
- const drifted=(build:boolean)=>({...original,services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/external:2"],definitionImage:"app:latest",...(build?{definitionImageBuild:true}:{})}}))});
+ const drifted=(build:boolean)=>({...original,services:original.services.slice(0,1).map(service=>({...service,update:{state:"unchecked" as const,current:service.image,runningImageRefs:["example.com/external:2"],definitionImage:"app:latest",...(build?{definitionBuildHint:true}:{})}}))});
  const hint=locale==="de"?"Der Deploy baut es dann womöglich aus dem Quellcode":"The deploy may build it from source";
  renderWithApp(<ImageDriftController/>,adapter);
  requestImageDriftConfirmation({stack:drifted(false),command:"redeploy"});

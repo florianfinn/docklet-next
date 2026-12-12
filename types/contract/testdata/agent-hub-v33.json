@@ -185,7 +185,7 @@
     "ageObservationSchemas": {
       "ImageUpdateInfo": {"sha256":"66449b10b596176b9adb64a9043a258c8e3a2990e410ef796fb95678b5ff4329"},
       "ImageupdateResponse": {"sha256":"a13b29f47456441093001e1a8a49e4591ae0f212ea8df916bd828615184ec6c9"},
-      "ProjectServiceUpdateInfo": {"sha256":"f1e1fc11b2d30ee9df4c88dff14e3cb6cf44af99fc008ce8d40c7514dd5924f7"},
+      "ProjectServiceUpdateInfo": {"sha256":"28ec9de9521ce822288cafee4c8ba58c0beefb12831d63675efa069430c58e49"},
       "SettingsUpdate": {"sha256":"ba089ccf8904f6e4fdc210f564884c1280d65130e48c1fa33f1db47648022e65"}
     },
     "updateInfoGraph": {

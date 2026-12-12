@@ -206,7 +206,7 @@ func TestImageDriftRequestObservationShared(t *testing.T) {
 }
 
 // #855: the inventory says when a drifted service's definition image is missing and buildable.
-func TestImageDriftDefinitionImageBuild(t *testing.T) {
+func TestImageDriftDefinitionBuildHint(t *testing.T) {
 	for _, tc := range []struct {
 		name, source  string
 		present, want bool
@@ -241,7 +241,7 @@ func TestImageDriftDefinitionImageBuild(t *testing.T) {
 			require.NotNil(t, detail.UpdateInfo)
 			entry := detail.UpdateInfo.ServiceUpdates["app"]
 			require.Equal(t, []string{"registry.example.com/external:2"}, entry.RunningImageRefs)
-			require.Equal(t, tc.want, entry.DefinitionImageBuild)
+			require.Equal(t, tc.want, entry.DefinitionBuildHint)
 			if strings.Contains(tc.source, "build:") {
 				require.Positive(t, inspected.Load(), "the producer inspects the definition image")
 			}

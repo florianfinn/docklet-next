@@ -293,7 +293,7 @@ func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model
 		entry.UpdateInfo = nil
 		entry.RunningImageRefs = row.References
 		entry.RunningImageRefsTruncated = row.Truncated
-		entry.DefinitionImageBuild = s.definitionImageBuild(ctx, model.Services[name])
+		entry.DefinitionBuildHint = s.definitionBuildHint(ctx, model.Services[name])
 		value.ServiceUpdates[name] = entry
 	}
 	// Recompute aggregate checks from the remaining services so drift never counts.
@@ -324,10 +324,10 @@ func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model
 	*summary = fresh
 }
 
-// definitionImageBuild reports a definition image missing on this host for a service with a
+// definitionBuildHint reports a definition image missing on this host for a service with a
 // build section: a deploy may then build it from source instead of reusing the running images.
 // Observation failures report false; the inventory stays best effort.
-func (s *ProjectService) definitionImageBuild(ctx context.Context, svc compose.ServiceConfig) bool {
+func (s *ProjectService) definitionBuildHint(ctx context.Context, svc compose.ServiceConfig) bool {
 	if svc.Build == nil || svc.Image == "" || s.dockerService == nil {
 		return false
 	}

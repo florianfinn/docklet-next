@@ -117,10 +117,10 @@ it("maps running drift refs instead of a mismatched configured local check",()=>
  const stack=mapStack(row,"0",[],{stale:false});
  expect(stack.services[0]!.update).toMatchObject({state:"unchecked",runningImageRefs:["example.com/external:2"],runningImageRefsTruncated:true,definitionImage:"example.com/definition:1"});
  expect(hasUpdate(stack.services[0]!.update)).toBe(false);
- expect(stack.services[0]!.update.definitionImageBuild).toBeUndefined();
+ expect(stack.services[0]!.update.definitionBuildHint).toBeUndefined();
 });
 
 it("maps the definition image build hint of a drifted service (#855)",()=>{
- const row={id:"drift",name:"drift",status:"running",runtimeServices:[{name:"app",image:"example.com/external:2",status:"running",redeployDisabled:false}],updateInfo:{status:"unknown",hasUpdate:false,imageCount:0,checkedImageCount:0,imagesWithUpdates:0,imagesNotPulled:0,errorCount:0,serviceUpdates:{app:{imageRef:"app:latest",runningImageRefs:["example.com/external:2"],definitionImageBuild:true}}}} as unknown as ProjectRow;
- expect(mapStack(row,"0",[],{stale:false}).services[0]!.update).toMatchObject({runningImageRefs:["example.com/external:2"],definitionImage:"app:latest",definitionImageBuild:true});
+ const row={id:"drift",name:"drift",status:"running",runtimeServices:[{name:"app",image:"example.com/external:2",status:"running",redeployDisabled:false}],updateInfo:{status:"unknown",hasUpdate:false,imageCount:0,checkedImageCount:0,imagesWithUpdates:0,imagesNotPulled:0,errorCount:0,serviceUpdates:{app:{imageRef:"app:latest",runningImageRefs:["example.com/external:2"],definitionBuildHint:true}}}} as unknown as ProjectRow;
+ expect(mapStack(row,"0",[],{stale:false}).services[0]!.update).toMatchObject({runningImageRefs:["example.com/external:2"],definitionImage:"app:latest",definitionBuildHint:true});
 });

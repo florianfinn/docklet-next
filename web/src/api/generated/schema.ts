@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 33c76a72d32cb4e8991b6c8b10dea187121d12335d99b0e6da2cbd6f619f1eb6
+// Revision: 16347b4dc2693da4d978c8872651cde5372fe64a8c68733714d4d867394c1c73
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -12236,7 +12236,7 @@ export interface components {
             status: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead" | "stopped" | "unknown" | "not-created";
         };
         ProjectServiceUpdateInfo: {
-            definitionImageBuild?: boolean;
+            definitionBuildHint?: boolean;
             imageRef: string;
             runningImageRefs?: string[] | null;
             runningImageRefsTruncated?: boolean;
