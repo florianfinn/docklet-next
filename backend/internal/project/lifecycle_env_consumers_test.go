@@ -29,9 +29,12 @@ func requireEnvRefusal(t *testing.T, err error, reason string) {
 // project environment at deploy time; a rewrite that changes them is refused.
 func TestEnvDeployTimeEnvironmentConsumersRefused(t *testing.T) {
 	for name, tc := range map[string]struct{ extra, env string }{
-		"secret":  {"    secrets: [ver]\nsecrets:\n  ver:\n    environment: TAG\n", "TAG=1.0.0\n"},
-		"config":  {"    configs: [ver]\nconfigs:\n  ver:\n    environment: TAG\n", "TAG=1.0.0\n"},
-		"derived": {"    secrets: [ver]\nsecrets:\n  ver:\n    environment: DERIVED\n", "TAG=1.0.0\nDERIVED=v${TAG}\n"},
+		"secret":        {"    secrets: [ver]\nsecrets:\n  ver:\n    environment: TAG\n", "TAG=1.0.0\n"},
+		"config":        {"    configs: [ver]\nconfigs:\n  ver:\n    environment: TAG\n", "TAG=1.0.0\n"},
+		"derived":       {"    secrets: [ver]\nsecrets:\n  ver:\n    environment: DERIVED\n", "TAG=1.0.0\nDERIVED=v${TAG}\n"},
+		"secret-file":   {"    secrets: [ver]\nsecrets:\n  ver:\n    file: .env\n", "TAG=1.0.0\n"},
+		"config-file":   {"    configs: [ver]\nconfigs:\n  ver:\n    file: ./.env\n", "TAG=1.0.0\n"},
+		"inactive-file": {"  sleeping:\n    profiles: [sleep]\n    image: busybox:1\n    secrets: [ver]\nsecrets:\n  ver:\n    file: sub/../.env\n", "TAG=1.0.0\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, snapshot := envSnapshot(t, tc.extra, tc.env, "registry.example.com/app:${TAG}", "true")

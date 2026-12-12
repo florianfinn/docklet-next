@@ -7,6 +7,7 @@
 package project
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -226,6 +227,10 @@ func proveEnvImages(before, after *life.Snapshot, selected map[string]dto.ImageS
 	if life.Hash(original) != life.Hash(desired) || life.Hash(original.DisabledServices) != life.Hash(desired.DisabledServices) {
 		return bindingFailure("", "variable-shared")
 	}
+	// A secret or config that mounts a rewritten file would change its content too.
+	if mountsRewrittenFile(before, after, desired) {
+		return bindingFailure("", "variable-shared")
+	}
 	// Only the rewritten keys may change; a derived or deploy-time consumer refuses.
 	for key := range rewritten {
 		for _, secret := range desired.Secrets {
@@ -293,4 +298,41 @@ func lifecycleEnvEligibility(snapshot *life.Snapshot, service string, inject boo
 	}
 	_, err = lifecycleVersionFiles(snapshot, selections, inject)
 	return err
+}
+
+// mountsRewrittenFile reports whether any secret or config file source is a file whose
+// bytes the rewrite changes, by cleaned path or by host file identity (links included).
+func mountsRewrittenFile(before, after *life.Snapshot, desired *compose.Project) bool {
+	root := projects.ModelStackRoot(before.Model)
+	changed := []string{}
+	for _, file := range after.Files {
+		for _, old := range before.Files {
+			if old.Path == file.Path && (old.Present != file.Present || !bytes.Equal(old.Content, file.Content)) {
+				changed = append(changed, filepath.Join(root, file.Path))
+			}
+		}
+	}
+	sources := []string{}
+	for _, secret := range desired.Secrets {
+		sources = append(sources, secret.File)
+	}
+	for _, config := range desired.Configs {
+		sources = append(sources, config.File)
+	}
+	for _, source := range sources {
+		if source == "" {
+			continue
+		}
+		source = filepath.Clean(source)
+		info, statErr := os.Stat(source)
+		for _, path := range changed {
+			if source == filepath.Clean(path) {
+				return true
+			}
+			if other, err := os.Stat(path); statErr == nil && err == nil && os.SameFile(info, other) {
+				return true
+			}
+		}
+	}
+	return false
 }

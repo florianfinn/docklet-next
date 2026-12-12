@@ -52,7 +52,8 @@ the executor). It adds no route, so Direct and Edge use the existing lifecycle t
   services' `image` may change, and only to the candidate. Otherwise the request is refused. This also
   covers the `.env` used as a service `env_file`, AutoInject and inactive profiles. The effective
   environment is compared as well: apart from the rewritten keys nothing may change (derived values),
-  and no secret or config may read a rewritten key, because Compose reads those at deploy time.
+  and no secret or config may read a rewritten key or mount a rewritten file (by path or file
+  identity), because Compose reads those at deploy time.
   When inactive-profile inputs cannot be loaded, only the rewrite is refused; other operations keep
   working.
 - **Byte-exact edit.** Only the effective assignment line changes, or one line is appended (K-5).
