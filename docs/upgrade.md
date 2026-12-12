@@ -553,17 +553,27 @@ that executes the stack, so a remote host gets them only with its 1.18.0 agent:
   allowed version exists; a re-pushed current tag is not rebuilt automatically
   while a newer version is available. The job shows the pending version with
   the reason.
-- An `image:` that takes its value from a Compose variable shows an available
-  update with a manual hint naming the variable, the new value and the file.
-  With the service label `docklet.update.env-write: "true"` Docklet applies
-  such an update by changing only that assignment in the stack's own `.env`;
-  the restore point brings back the old file and image. An agent before 1.18.0
-  keeps the earlier refusal text for these services.
+- An `image:` that takes its value from one Compose variable, either the whole
+  reference (`${IMAGE}`) or the tag after a literal repository
+  (`registry.example.com/app:${TAG}`), shows an available update with a manual
+  hint naming the variable, the new value and the file. Other shapes and values
+  from other inputs (recorded env files, `COMPOSE_ENV_FILES`, process
+  variables, a linked `.env`) show the update with a hint to change the image
+  manually.
+- With the service label `docklet.update.env-write: "true"` Docklet applies
+  such an update itself by changing only that assignment in the stack's own
+  `.env` (a regular, unlinked file in the stack root), or by appending it when
+  the variable has only a default. It first proves that nothing else in the
+  effective configuration changes; services that share the variable must all
+  be opted in, selected together and need the same value. Otherwise the update
+  is refused and the hint stays. The restore point brings back the old file
+  and image. See [image versions and variable-bound updates](design/image-versions-and-variable-updates.md).
+  An agent before 1.18.0 keeps the earlier refusal text for these services.
 - Every interpolated `image:` is drift-guarded: a redeploy that would replace
   the running image with a different one (for example an unset variable with a
-  fallback) is refused with `compose.image-drift`. A running image that matches
-  Docklet's last deployment is accepted only when every value came from the
-  stack's own `.env`.
+  fallback) is refused with `compose.image-drift` unless the drift is
+  confirmed. A running image that matches Docklet's last deployment is exempt
+  only when every value came from the stack's own `.env`.
 
 ## Recover a failed in-app update
 
