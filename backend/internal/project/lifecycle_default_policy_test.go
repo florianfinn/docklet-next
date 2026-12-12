@@ -12,6 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	compose "github.com/compose-spec/compose-go/v2/types"
+	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
+
 	"github.com/florianfinn/docklet-next/backend/internal/stability/stabilitytest"
 	a "github.com/florianfinn/docklet-next/types/activity"
 	dto "github.com/florianfinn/docklet-next/types/updater"
@@ -65,7 +68,7 @@ func TestDefaultVersionPreflightUsesCurrentLabels(t *testing.T) {
 			}
 			intent, err := f.service.PrepareImageLifecycle(ctx, f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision})
 			if mode == "removed" {
-				lifecycleCode(t, err, "job.skipped")
+				lifecycleCode(t, err, "update.auto-excluded")
 				require.Nil(t, intent)
 			} else {
 				require.NoError(t, err)
@@ -76,4 +79,14 @@ func TestDefaultVersionPreflightUsesCurrentLabels(t *testing.T) {
 			require.Zero(t, f.deploys)
 		})
 	}
+}
+
+// Expected manifests are an established age gate even when K-1 also excludes a candidate.
+func TestDefaultPolicyVersionMinimumAgePrecedence(t *testing.T) {
+	current := &life.Snapshot{Model: &compose.Project{Services: compose.Services{"app": {}}}}
+	intent := &dto.LifecycleIntent{Request: dto.LifecycleRequest{Service: "app"}, Selections: []dto.ImageSelection{{Service: "app", Reference: "registry.example.com/app:1.1.0", Platform: "linux/amd64", Digest: lifecycleDigest, Kind: "version"}}}
+	ctx := dto.WithObservedExecution(t.Context(), dto.ObservedExecution{Mode: "scheduled", Expected: []dto.ExpectedCandidate{{Service: "app", Manifest: "sha256:" + strings.Repeat("a", 64)}}})
+	filtered, err := filterLifecycleCandidates(ctx, current, intent)
+	lifecycleCode(t, err, "update.minimum-age")
+	require.Nil(t, filtered)
 }

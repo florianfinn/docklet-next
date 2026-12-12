@@ -279,6 +279,9 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		}
 		intent.Selections = append(intent.Selections, selection)
 	}
+	if len(intent.Selections) == 0 && policySkipped {
+		return nil, lifecycleFailure("update.auto-excluded")
+	}
 	if len(intent.Selections) == 0 && skipped {
 		return nil, lifecycleFailure("job.skipped")
 	}

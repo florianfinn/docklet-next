@@ -163,7 +163,7 @@ func TestDefaultPolicyVersionDirectEdgeSelection(t *testing.T) {
 			_, err = sender.Resolve(t.Context(), request)
 			var problem *imageDTO.OperationError
 			require.ErrorAs(t, err, &problem)
-			require.Equal(t, "job.skipped", problem.Problem.Code)
+			require.Equal(t, "update.auto-excluded", problem.Problem.Code)
 			request.Scheduled = false
 			meta, err := sender.Resolve(t.Context(), request)
 			require.NoError(t, err)

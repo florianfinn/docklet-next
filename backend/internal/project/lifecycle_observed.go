@@ -180,16 +180,16 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 		if !lifecycleServiceSelected(intent.Request.SelectedServices(), sel.Service) {
 			return nil, lifecycleFailure("update.invalid-target")
 		}
-		if sel.Kind == "version" && !imageref.HasExplicitUpdatePolicy(current.Model.Services[sel.Service].Labels) {
-			policyDropped = true
-			continue
-		}
 		tuple, err := stackCandidate(sel)
 		if err != nil {
 			return nil, err
 		}
 		if len(observed.Expected) > 0 && !slices.Contains(observed.Expected, dto.ExpectedCandidate{Service: tuple.Service, Manifest: tuple.Manifest}) {
 			ageDropped = true
+			continue
+		}
+		if sel.Kind == "version" && !imageref.HasExplicitUpdatePolicy(current.Model.Services[sel.Service].Labels) {
+			policyDropped = true
 			continue
 		}
 		if !slices.Contains(observed.Suppressed, tuple) {
@@ -200,11 +200,11 @@ func filterLifecycleCandidates(ctx context.Context, current *life.Snapshot, inte
 		return intent, nil
 	}
 	if len(filtered.Selections) == 0 {
-		if policyDropped {
-			return nil, lifecycleFailure("job.skipped")
-		}
 		if ageDropped {
 			return nil, lifecycleFailure("update.minimum-age")
+		}
+		if policyDropped {
+			return nil, lifecycleFailure("job.skipped")
 		}
 		return nil, lifecycleFailure("update.candidate-failed")
 	}
