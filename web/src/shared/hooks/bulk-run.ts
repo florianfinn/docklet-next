@@ -4,6 +4,9 @@
 // License: Apache-2.0
 // Deviations: Original bounded bulk admission and captured result ownership. M19 web consumer integration.
 
+import type { ImageBinding } from "@/data/http/update-binding";
+import type { UpdateInfo } from "@/domain/model";
+import { hasUpdate } from "@/domain/updates";
 import type { DockletAdapter, RuntimeCommandRequest, StackDeployOptions } from "@/data/adapter";
 import { AdapterOutcomeError } from "@/data/capability";
 import { identityLifetime } from "@/data/identity-lifetime";
@@ -45,13 +48,23 @@ export async function runBulk(adapter: DockletAdapter, selection: readonly BulkI
     } catch (error) { return fail(ended() ? "session.ended" : bulkErrorCode(error), error); }
   });
 }
-export interface BulkUpdateItem { item: BulkItem; count: number; revision?: string; code?: string; error?: unknown }
+export interface BulkUpdateItem { item: BulkItem; count: number; manual?: { binding: ImageBinding; update: UpdateInfo }[]; revision?: string; code?: string; error?: unknown }
 export async function readBulkUpdates(adapter: DockletAdapter, items: readonly BulkItem[]): Promise<BulkUpdateItem[]> {
+  const hosts = adapter.kind === "http" && adapter.getUpdateEligibility ? await adapter.listHosts().catch(() => []) : undefined;
   return mapFour(items.map((item) => ({ ...item })), async (item) => {
     try {
       const capability = await adapter.getCapability("installStackUpdates", { kind: "stack", id: item.id });
       if (!capability.available || item.stale) return { item, count: 0, code: item.stale ? "inventory.stale" : capability.disabledReasonCode };
       if (!adapter.getAutoUpdatePolicy || !adapter.getUpdateBaseline) return { item, count: 0, code: "bulk.not-checked" };
+      const hostId = item.id.split("~")[0];
+      const supportsEligibility = !hosts || hostId === "0" || (hosts.find(host => host.id === hostId)?.componentVersion?.agentContractVersion ?? 0) >= 23;
+      const eligibility = supportsEligibility && adapter.getUpdateEligibility ? await adapter.getUpdateEligibility(item.id) : undefined;
+      const stack = eligibility ? await adapter.getStack(item.id) : undefined;
+      const manual = eligibility ? (eligibility.project ? [eligibility.project] : eligibility.services.flatMap(row => row.binding ? [row.binding] : [])).flatMap(binding => {
+        const update = stack?.services.find(s => s.name === binding.service)?.update;
+        return update && hasUpdate(update) ? [{ binding, update }] : [];
+      }) : [];
+      if (manual.length) return { item, count: manual.length, manual, code: "update.image-binding-unsupported" };
       const policy = await adapter.getAutoUpdatePolicy(item.id);
       if (policy.stale || policy.code) return { item, count: 0, code: policy.code ?? "bulk.not-checked" };
       if (!policy.candidates.length) return { item, count: 0, code: "bulk.up-to-date" };

@@ -18,7 +18,7 @@ import { renderWithApp } from "@/test/render";
 import { StackUpdateDialog } from "./stack-update-dialog";
 import { OverviewTab } from "@/features/stacks/detail/OverviewTab";
 import { StackHeader } from "@/features/stacks/detail/StackHeader";
-import { useStackUpdateBlock } from "./stack-binding-notice";
+import { useStackEligibility, useStackUpdateBlock } from "./stack-binding-notice";
 
 const de = catalogs.de;
 const outside: ImageBinding = { scope: "project", reason: "outside-project", path: "/srv/elsewhere/app.env" };
@@ -145,4 +145,18 @@ it("names a pending support check in the overview", async () => {
   const stack = renderStackDetail(await f.adapter.getStack("direct~project"), "de");
   renderWithApp(<OverviewTab stack={stack} host={undefined} />, f.adapter);
   expect((await screen.findAllByText(de.stacks.detail.actions.checkingSupport)).length).toBe(1);
+});
+
+function SupportReady() {
+ const eligibility = useStackEligibility("direct~project");
+ return <output>{eligibility.data && eligibility.updatable ? "support-ready" : "waiting"}</output>;
+}
+
+it.each(["header", "dialog", "updates"] as const)("shows the manual candidate in the %s consumer (#840)", async placement => {
+ const binding: ImageBinding = { scope: "service", service: "db", reason: "variable-reference", shape: "tag", variable: "V", path: ".env" };
+ const f = await refusedStack({ db: binding });
+ renderWithApp(<><SupportReady />{placement === "header" ? <StackHeader host={undefined} stack={renderStackDetail(await f.adapter.getStack("direct~project"), "de")} /> : placement === "dialog" ? <StackUpdateDialog stackId="direct~project" onClose={() => {}} /> : <OverviewTab host={undefined} stack={renderStackDetail(await f.adapter.getStack("direct~project"), "de")} />}</>, f.adapter);
+ await screen.findByText("support-ready");
+ expect(document.body.textContent).toContain("Setze V in .env auf 1.1.0");
+ expect(f.writes()).toHaveLength(0);
 });

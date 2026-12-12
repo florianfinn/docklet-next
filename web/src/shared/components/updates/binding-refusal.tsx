@@ -4,16 +4,16 @@
 // License: Apache-2.0
 // Deviations: Original bilingual concrete binding refusal consumer; #735 names the outside-project input; shared sentence for action surfaces, shown as a warning.
 
-import type { Stack } from "@/domain/model";
+import type { Stack, UpdateInfo } from "@/domain/model";
 import { RebuildDeployButton } from "./rebuild-deploy";
 import { TriangleAlert } from "lucide-react";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { useBindingText } from "./binding-text";
 
-export function BindingRefusal({ binding, stack }: { binding?: ImageBinding; stack?: Stack }) {
+export function BindingRefusal({ binding, stack, update }: { binding?: ImageBinding; stack?: Stack; update?: UpdateInfo }) {
   const text = useBindingText();
   // A build service keeps its refusal reason; the action follows it when the stack can rebuild.
   const rebuild = binding?.reason === "build-service" && stack?.hasBuildDirective;
-  return <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{text(binding)}</span>{rebuild && <RebuildDeployButton stack={stack} />}</AlertDescription></Alert>;
+  return <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{text(binding, update ?? stack?.services.find(s => s.name === binding?.service)?.update)}</span>{rebuild && <RebuildDeployButton stack={stack} />}</AlertDescription></Alert>;
 }
