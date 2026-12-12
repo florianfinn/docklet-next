@@ -522,6 +522,49 @@ it only with its 1.17.0 agent:
 The editor names the selected file, saves it in its subfolder, and the file
 browser refuses to rename, move or delete that file or a folder containing it.
 
+Upgrading to 1.18.0: 1.18.0 adds no migration and no environment variable
+since 1.17.0, so hub and agent databases already on 1.17.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.17.0, the conservative path is to restore those copies with the 1.17.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract moves from 31 to 32; contract-31 agents
+stay compatible and the minimum stays 18; see
+[compatibility](compatibility.md). The release default tools helper stays
+`docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.18.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). A 1.18.0 web bundle needs a 1.18.0 hub.
+Update checks, the image variable rules and the `.env` rewrite run on the host
+that executes the stack, so a remote host gets them only with its 1.18.0 agent:
+
+- An image without update labels on a complete stable version tag (`1.2.3`,
+  `v1.2.3`, `2026.8.6`) is now checked for newer patch and minor versions.
+  A different major version, a prerelease or a minor step below 1.0 still
+  needs an explicit constraint or tag pattern. After the upgrade the first fresh
+  check can raise the update count once; earlier checks under the old digest
+  default do not mean a version is current.
+- Automatic and scheduled policies install a version step only for services
+  and containers with an explicit strategy, constraint or tag-pattern label.
+  Without one they install same-tag rebuilds only, and only when no newer
+  allowed version exists; a re-pushed current tag is not rebuilt automatically
+  while a newer version is available. The job shows the pending version with
+  the reason.
+- An `image:` that takes its value from a Compose variable shows an available
+  update with a manual hint naming the variable, the new value and the file.
+  With the service label `docklet.update.env-write: "true"` Docklet applies
+  such an update by changing only that assignment in the stack's own `.env`;
+  the restore point brings back the old file and image. An agent before 1.18.0
+  keeps the earlier refusal text for these services.
+- Every interpolated `image:` is drift-guarded: a redeploy that would replace
+  the running image with a different one (for example an unset variable with a
+  fallback) is refused with `compose.image-drift`. A running image that matches
+  Docklet's last deployment is accepted only when every value came from the
+  stack's own `.env`.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
