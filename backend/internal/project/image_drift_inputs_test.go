@@ -120,6 +120,11 @@ func TestImageDriftLoadedInputAdmission(t *testing.T) {
 					f := driftInputFixture(t, nested, tc.created, tc.expression, tc.env)
 					if tc.name == "external-env-file" {
 						require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "external.env"), []byte("DIMG=registry.example.com/app:2\n"), 0600))
+						// The overlay must really supply the value, so this is not the "removed" case in disguise.
+						snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
+						require.NoError(t, err)
+						require.Equal(t, "registry.example.com/app:2", snapshot.Model.Services["app"].Image)
+						require.True(t, effectiveInterpolationSource(snapshot, tc.expression, "DIMG").External)
 					}
 					before := f.workloads["app"]
 					envBefore := lifecycleFile(t, f, ".env")

@@ -30,7 +30,8 @@ Decision for M60 (#841, #840, #844, #834; closing issue #846). Contract 32, no m
   `.env` (K-5).
 - **Drift guard (#834).** Any interpolated `image:` is drift-guarded, including shapes that cannot be
   rewritten. A running reference that equals Docklet's latest baseline is exempt only when the image
-  expression used only values supplied by the owned interpolation inputs Docklet loaded. Unset,
+  expression used only values supplied by the owned interpolation input Docklet loaded (the regular,
+  unlinked `.env` directly in the stack directory). Unset,
   empty-with-fallback, default-selected, ignored sibling and recorded/external env-file values give
   no exemption. Multiple substitutions require a loaded owned source for every value.
 

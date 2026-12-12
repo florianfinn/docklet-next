@@ -63,8 +63,10 @@ nonblocking N-1 to N-7).
 
 ### Decision
 
-Drift means the running image comes from somewhere Docklet cannot see. An
-image reference edited inside Docklet is never drift. A service is **in
+Drift means the running image comes from somewhere Docklet cannot see. Edits
+of literal references, and of assignments in the stack's owned `.env`, are never
+drift. Editing a Compose default (`${VAR:-default}`) counts as drift and needs an
+explicit acceptance or an assignment in the owned `.env`. A service is **in
 drift** when all of the following hold:
 
 1. its `image:` in the raw Compose source contains interpolation, including shapes
@@ -77,8 +79,11 @@ drift** when all of the following hold:
 
 Condition 1 excludes literal references: Docklet reads those itself, so any
 difference is an intentional edit that is not deployed yet. Condition 3
-excludes edits to assigned values in the loaded root `.env` (or the sibling
-`.env` in a single-folder stack) after Docklet deployed the old value. Source
+excludes edits to assigned or explicitly empty values in the owned `.env` after
+Docklet deployed the old value. The owned `.env` is the regular, unlinked
+`.env` directly in the stack directory: the root `.env` (M59) or the `.env`
+beside the Compose file in a single-folder stack. A linked `.env` counts as
+external. Source
 attribution comes from the effective model's loaded inputs, not a file search.
 Unset variables, selected defaults, empty values with `:-`, ignored sibling
 files and recorded or external env-file values give no baseline exemption.
