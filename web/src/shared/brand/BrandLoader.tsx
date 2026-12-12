@@ -2,7 +2,7 @@
 // Revision: 172bb611b7211c9f5dab552a4aac07c6ec638d425ac499ba4b4c107f190a7201
 // Retrieved: 2026-11-23
 // License: Apache-2.0
-// Deviations: Motion plan only (SHA-256 of the study file above); it runs on the app logo from the vendored renderer instead of the study markup, uses palette colours from brand-logo.css instead of hex values, and stops for reduced motion and on unmount.
+// Deviations: Motion plan only (SHA-256 of the study file above); it runs on the app logo from the vendored renderer instead of the study markup, uses palette colours from brand-logo.css instead of hex values, and stops for reduced motion and on unmount. The glint leaves past the bowl end instead of fading in place.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -14,6 +14,9 @@ import { FAVORITE_LOGO, renderLogoSVG } from "./vendor/logo-svg.js";
 /** One loop of the study loader: blocks flash, a head runs the bowl, the wordmark sweeps and NEXT answers. */
 export const LOADER_CYCLE_MS = 2600;
 const IO = "cubic-bezier(.65,0,.35,1)";
+/** The 0.3-long glint enters from before the bowl's start and leaves past its end (pathLength 1) at full opacity, so no stub lingers. */
+export const GLINT_DASH = 0.3;
+export const GLINT_KEYFRAMES: Keyframe[] = [{ strokeDashoffset: GLINT_DASH, opacity: 0 }, { opacity: 1, offset: 0.12 }, { strokeDashoffset: -1, opacity: 1 }];
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
 function useReducedMotion() {
@@ -40,7 +43,7 @@ function playCycle(svg: SVGSVGElement, glint: SVGPathElement | null, bar: HTMLEl
     const block = svg.querySelector(`[data-part="${part}"]`);
     if (block) run(block, [{ fill: primary }, { fill: accent, offset: 0.3 }, { fill: primary }], { duration: 520, delay: k * 110, easing: IO });
   });
-  if (glint) run(glint, [{ strokeDashoffset: 0.3, opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.8 }, { strokeDashoffset: -1, opacity: 0 }], { duration: 480, delay: 260, easing: "cubic-bezier(.45,0,.55,1)" });
+  if (glint) run(glint, GLINT_KEYFRAMES, { duration: 480, delay: 260, easing: "cubic-bezier(.45,0,.55,1)" });
   svg.querySelectorAll(".dln-word-main .dln-letter").forEach((letter, i) => run(letter, [{ stroke: primary }, { stroke: accent, offset: 0.4 }, { stroke: primary }], { duration: 420, delay: 560 + i * 110, easing: IO }));
   svg.querySelectorAll(".dln-word-next .dln-letter").forEach((letter, i) => run(letter, [{ stroke: accent }, { stroke: primary, offset: 0.4 }, { stroke: accent }], { duration: 360, delay: 1420 + i * 90, easing: IO }));
   if (bar) run(bar, [{ transform: "translateX(-100%)" }, { transform: "translateX(250%)" }], { duration: 2000, easing: "cubic-bezier(.45,0,.55,1)" });
@@ -76,8 +79,8 @@ export function BrandLoader({ size = 48, motion = true, label = "Docklet Next", 
     if (glint && bowl) {
       glint.removeAttribute("data-part");
       glint.setAttribute("data-loader-glint", "");
-      glint.setAttribute("stroke-dasharray", ".3 2");
-      glint.setAttribute("stroke-dashoffset", ".3");
+      glint.setAttribute("stroke-dasharray", `${GLINT_DASH} 2`);
+      glint.setAttribute("stroke-dashoffset", String(GLINT_DASH));
       glint.setAttribute("opacity", "0");
       glint.style.stroke = "var(--dln-c-next)";
       bowl.after(glint);

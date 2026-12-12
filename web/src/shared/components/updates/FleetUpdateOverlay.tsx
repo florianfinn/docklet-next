@@ -2,7 +2,7 @@
 // Revision: daa574018beaea5d453da1f4572ad473bf51ad59
 // Retrieved: 2026-12-06
 // License: Apache-2.0
-// Deviations: Original full-screen agent progress of the combined hub and agent update.
+// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line.
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
@@ -41,13 +41,12 @@ function TargetRow({ target, host, name, version }: { target: FleetTarget; host?
   // A skipped target carries the same outcome; the state already says so.
   const outcome = target.outcome && !(target.state === "skipped" && target.outcome === "skipped") ? target.outcome : undefined;
   return <li data-fleet-target={target.environmentId} data-state={target.state} className="flex flex-col gap-1 px-3 py-2 text-left">
-    <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    {/* The version stays on the host line; the state text gets its own line and wraps there. */}
+    <span className="flex items-center justify-between gap-3">
       <span className="flex min-w-0 items-center gap-2 text-sm font-medium">{host ? <HostChip host={host} className="text-sm text-foreground" /> : <span>{target.environmentId}</span>}{name && <span className="text-xs font-normal text-muted-foreground">{name}</span>}</span>
-      <span className="flex items-center gap-1.5 text-xs">
-        <VersionEvidence target={target} from={host?.agentVersion} version={version} />
-        <span className="text-muted-foreground">{all(FLEET_STATE_KEYS[target.state])}{outcome && <> · {all(FLEET_TARGET_OUTCOME_KEYS[outcome])}</>}</span>
-      </span>
+      <span className="flex shrink-0 items-center text-xs"><VersionEvidence target={target} from={host?.agentVersion} version={version} /></span>
     </span>
+    <span className="text-xs text-muted-foreground">{all(FLEET_STATE_KEYS[target.state])}{outcome && <> · {all(FLEET_TARGET_OUTCOME_KEYS[outcome])}</>}</span>
     {code && <span className="text-xs text-muted-foreground">{all(code)}</span>}
   </li>;
 }
