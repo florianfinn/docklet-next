@@ -2,7 +2,7 @@
 // Revision: 92ca1a3ea43cfdc211ca561a968e09c8e8f747b1
 // Retrieved: 2026-11-12
 // License: Apache-2.0
-// Deviations: Original observed stack runtime, recovery, selection and cancellation proofs.
+// Deviations: Original observed stack runtime, recovery, selection and cancellation proofs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -46,6 +46,9 @@ func observedStackFixture(t *testing.T) (*lifecycleFixture, *stackTestClock) {
 	return f, clock
 }
 func observedStackIntent(t *testing.T, f *lifecycleFixture, mode, kind string) *dto.LifecycleIntent {
+	if mode == "scheduled" && kind == "version" {
+		enableFixtureVersionPolicy(t, f)
+	}
 	intent := f.intent(kind)
 	if mode == "scheduled" {
 		serviceScopePolicy(t, f, intent)
@@ -68,6 +71,7 @@ func TestObservedStackDeployFailureRestoresOwnPoint(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f, clock := observedStackFixture(t)
 			intent := observedStackIntent(t, f, mode, "version")
+			expectedSource := lifecycleFile(t, f, "compose.yaml")
 			f.up = func(context.Context, *compose.Project) error {
 				if f.deploys == 1 {
 					return errors.New("synthetic deploy failure")
@@ -78,7 +82,7 @@ func TestObservedStackDeployFailureRestoresOwnPoint(t *testing.T) {
 			requireStackRecovery(t, out, "restored", "")
 			require.Equal(t, "update.deploy-failed", out.ImageLifecycle.Code)
 			require.Equal(t, 2, f.deploys)
-			require.Equal(t, lifecycleOriginal, lifecycleFile(t, f, "compose.yaml"))
+			require.Equal(t, expectedSource, lifecycleFile(t, f, "compose.yaml"))
 			require.Equal(t, lifecycleOldID, f.workloads["app"].ImageID)
 			require.Equal(t, stability.Window, clock.Elapsed())
 			require.Len(t, lifecyclePoints(t, f), 1, "automatic recovery never prepares another point")
@@ -189,6 +193,7 @@ func TestObservedStackFailureBeforeDeployRestoresWithoutDeploy(t *testing.T) {
 				kind = "rebuild"
 			}
 			intent := observedStackIntent(t, f, "scheduled", kind)
+			expectedSource := lifecycleFile(t, f, "compose.yaml")
 			if phase == "after-write" {
 				fired := false
 				f.onInspect = func(ref string) {
@@ -220,7 +225,7 @@ func TestObservedStackFailureBeforeDeployRestoresWithoutDeploy(t *testing.T) {
 			out := f.wait(f.admit(intent))
 			requireStackRecovery(t, out, "restored", "")
 			require.Zero(t, f.deploys)
-			require.Equal(t, lifecycleOriginal, lifecycleFile(t, f, "compose.yaml"))
+			require.Equal(t, expectedSource, lifecycleFile(t, f, "compose.yaml"))
 			require.Equal(t, lifecycleOldID, f.tags["registry.example.com/app:1.0.0"])
 			require.Len(t, lifecyclePoints(t, f), 1, "the committed selection effect retains its point after settlement")
 		})
@@ -271,4 +276,22 @@ func TestObservedStackTornWriterRefusesRecovery(t *testing.T) {
 			require.Zero(t, f.deploys)
 		})
 	}
+}
+
+// Existing scheduled-version recovery fixtures explicitly opt in to keep testing
+// recovery after a version effect; default-policy refusal has its own tests.
+func enableFixtureVersionPolicy(t *testing.T, f *lifecycleFixture) {
+	t.Helper()
+	path := filepath.Join(f.project.Path, "compose.yaml")
+	body, err := os.ReadFile(path)
+	require.NoError(t, err)
+	source := string(body)
+	_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	if current.Model.Services["app"].Labels["com.getarcaneapp.arcane.updater.strategy"] != "" {
+		return
+	}
+	source = strings.Replace(source, "  app:\n", "  app:\n    labels:\n      com.getarcaneapp.arcane.updater.strategy: auto\n", 1)
+	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+	f.establishBaseline()
 }

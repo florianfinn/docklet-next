@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-04
 // License: Apache-2.0
-// Deviations: Original real image producer, Direct sender/receiver and Edge command-path notification proofs; #634 build time relay; #647 platform-proven fallback.
+// Deviations: Original real image producer, Direct sender/receiver and Edge command-path notification proofs; #634 build time relay; #647 platform-proven fallback. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package updater
 
@@ -107,13 +107,13 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 						_, _ = w.Write([]byte(`{"OSType":"linux","Architecture":"amd64"}`))
 					}
 				case strings.HasSuffix(r.URL.Path, "/containers/json"):
-					_, _ = fmt.Fprintf(w, `[{"Id":"app-a","Names":["/app-a"],"Image":%q,"ImageID":%q,"State":"running","Labels":{}},{"Id":"app-b","Names":["/app-b"],"Image":%q,"ImageID":%q,"State":"running","Labels":{}}]`, ref, configID.String(), ref, configID.String())
+					_, _ = fmt.Fprintf(w, `[{"Id":"app-a","Names":["/app-a"],"Image":%q,"ImageID":%q,"State":"running","Labels":{"com.getarcaneapp.arcane.updater.strategy":"digest"}},{"Id":"app-b","Names":["/app-b"],"Image":%q,"ImageID":%q,"State":"running","Labels":{"com.getarcaneapp.arcane.updater.strategy":"digest"}}]`, ref, configID.String(), ref, configID.String())
 				case strings.Contains(r.URL.Path, "/images/"):
 					_, _ = fmt.Fprintf(w, `{"Id":%q,"Created":"2026-11-12T08:00:00Z","RepoDigests":[%q],"Os":"linux","Architecture":"amd64","Config":{"Labels":{"org.opencontainers.image.version":"1.0.0"}}}`, configID.String(), repository+"@"+manifestID.String())
 				case strings.Contains(r.URL.Path, "/containers/"):
 					parts := strings.Split(r.URL.Path, "/")
 					id := parts[len(parts)-2]
-					_, _ = fmt.Fprintf(w, `{"Id":%q,"Name":%q,"Image":%q,"Config":{"Image":%q,"Labels":{}}}`, id, "/"+id, configID.String(), ref)
+					_, _ = fmt.Fprintf(w, `{"Id":%q,"Name":%q,"Image":%q,"Config":{"Image":%q,"Labels":{"com.getarcaneapp.arcane.updater.strategy":"digest"}}}`, id, "/"+id, configID.String(), ref)
 				default:
 					http.NotFound(w, r)
 				}
@@ -138,11 +138,11 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 			agent.s.engine, e = engineAPI.New(engineAPI.Config{DockerClientProvider: fakeDockerClientProviderInternal{client: cli}, RegistryDigestResolver: reg})
 			require.NoError(t, e)
 			if loaded {
-				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "container::other-image", ContainerID: "other-image", ImageID: "sha256:" + strings.Repeat("b", 64), Repository: repository, Tag: "1.0.0", PolicyKey: imageref.UpdatePolicyKey(ref, nil), LastError: new("earlier error")}).Error)
+				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "container::other-image", ContainerID: "other-image", ImageID: "sha256:" + strings.Repeat("b", 64), Repository: repository, Tag: "1.0.0", PolicyKey: imageref.UpdatePolicyKey(ref, map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}), LastError: new("earlier error")}).Error)
 				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "project::stack::app", ProjectID: "stack", ServiceName: "app", Repository: repository, Tag: "1.0.0", LastError: new("earlier error")}).Error)
 				require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: configID.String(), ImageID: configID.String(), Repository: repository, Tag: "1.0.0", LastError: new("earlier error")}).Error)
 				for _, id := range []string{"app-a", "app-b"} {
-					require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "container::" + id, ContainerID: id, ImageID: configID.String(), Repository: repository, Tag: "1.0.0", PolicyKey: imageref.UpdatePolicyKey(ref, nil), LastError: new("earlier failure")}).Error)
+					require.NoError(t, agent.db.Create(&imageupdate.ImageUpdateRecord{ID: "container::" + id, ContainerID: id, ImageID: configID.String(), Repository: repository, Tag: "1.0.0", PolicyKey: imageref.UpdatePolicyKey(ref, map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}), LastError: new("earlier failure")}).Error)
 				}
 			}
 			inventory := containers.NewContainerService(nil, dock, nil, nil, nil)
@@ -167,9 +167,9 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 			})
 			router.POST("/api/environments/0/updater/projects/stack/check", func(c *echo.Context) error {
 				if loaded {
-					record := agent.s.checkProjectServiceInternal(c.Request().Context(), "stack", compose.ServiceConfig{Name: "app", Image: ref}, "stack")
+					record := agent.s.checkProjectServiceInternal(c.Request().Context(), "stack", compose.ServiceConfig{Name: "app", Image: ref, Labels: map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}}, "stack")
 					require.NoError(t, agent.db.Save(&record).Error)
-					projected := projectpkg.BuildConfiguredUpdateInfo("stack", []compose.ServiceConfig{{Name: "app", Image: ref}}, nil, []imageupdate.ImageUpdateRecord{record})
+					projected := projectpkg.BuildConfiguredUpdateInfo("stack", []compose.ServiceConfig{{Name: "app", Image: ref, Labels: map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}}}, nil, []imageupdate.ImageUpdateRecord{record})
 					return c.JSON(200, base.ApiResponse[*projectDTO.UpdateInfo]{Success: true, Data: projected})
 				}
 				result, e := checks.ReadUpdateInfo(c.Request().Context(), ref)
@@ -203,7 +203,7 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 			}
 			require.NoError(t, e)
 			require.Len(t, outcome.Targets, 3)
-			require.Equal(t, "succeeded", string(outcome.Status))
+			require.Equal(t, "succeeded", string(outcome.Status), "%+v", outcome)
 			require.Zero(t, hub.actors)
 			if loaded {
 				for _, target := range outcome.Targets {
@@ -222,7 +222,7 @@ func testPolicyTransport(t *testing.T, loaded bool) {
 					require.Nil(t, row.LastError)
 				}
 				reader := images.NewImageService(agent.db, dock, reg, checks, nil, nil, agent.s.deps.Settings, nil)
-				consumers := []dockerContainer.Summary{{ID: "other-image", ImageID: "sha256:" + strings.Repeat("b", 64), Image: ref}, {ID: "app-a", ImageID: configID.String(), Image: ref}, {ID: "app-b", ImageID: configID.String(), Image: ref}}
+				consumers := []dockerContainer.Summary{{ID: "other-image", ImageID: "sha256:" + strings.Repeat("b", 64), Image: ref, Labels: map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}}, {ID: "app-a", ImageID: configID.String(), Image: ref, Labels: map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}}, {ID: "app-b", ImageID: configID.String(), Image: ref, Labels: map[string]string{"com.getarcaneapp.arcane.updater.strategy": "digest"}}}
 				projected, e := reader.GetUpdateInfoByContainers(t.Context(), consumers)
 				require.NoError(t, e)
 				for _, consumer := range consumers {

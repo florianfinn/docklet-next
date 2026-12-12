@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation, active in production since #125.
+// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package activity
 
@@ -264,6 +264,10 @@ func (s *RuntimeSender) Register(ctx context.Context, registration activitytypes
 }
 func (s *RuntimeSender) Resolve(ctx context.Context, request activitytypes.RuntimeTargetRequest) (activitytypes.RuntimeTargetMetadata, error) {
 	var result activitytypes.RuntimeTargetMetadata
+	// Earlier executors keep digest defaults and reject unknown metadata fields.
+	if s.target.AgentContractVersion < 32 {
+		request.Scheduled = false
+	}
 	if request.AcknowledgedUncertainty != "" && s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion {
 		return result, remenv.ErrAgentUpdateRequired
 	}

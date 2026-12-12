@@ -2,7 +2,7 @@
 // Revision: cdfe93c3dd2557cb21586ae542ebc05cae9bc0af
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Serial policy children through runtime admission; receipt-only restart recovery. M24 recovery evidence, validation and reason contracts. M24 window suppression binding and all-caller transactional child settlement.
+// Deviations: Serial policy children through runtime admission; receipt-only restart recovery. M24 recovery evidence, validation and reason contracts. M24 window suppression binding and all-caller transactional child settlement. M60 #841: executor default-policy skips remain skipped outcomes.
 
 package updater
 
@@ -317,7 +317,7 @@ func imagePolicySnapshotTarget(target, id string, snapshot activityDTO.RuntimeSn
 			code = "update.auto-restore-unavailable"
 		}
 	}
-	if code == "image.busy" || code == "update.candidate-failed" || code == "update.minimum-age" {
+	if code == "job.skipped" || code == "image.busy" || code == "update.candidate-failed" || code == "update.minimum-age" {
 		status = st.Skipped
 	}
 

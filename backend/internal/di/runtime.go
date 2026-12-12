@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: One production runtime graph using existing Docker, registration and transport ports. M18 image lifecycle reconciliation after local startup settlement and before readiness.
+// Deviations: One production runtime graph using existing Docker, registration and transport ports. M18 image lifecycle reconciliation after local startup settlement and before readiness. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package di
 
@@ -125,7 +125,7 @@ func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activ
 		if err != nil {
 			return nil, err
 		}
-		metadata, err := sender.Resolve(ctx, activitytypes.RuntimeTargetRequest{Registration: identity, Target: target, Lifecycle: &request, AcknowledgedUncertainty: digest})
+		metadata, err := sender.Resolve(ctx, activitytypes.RuntimeTargetRequest{Registration: identity, Target: target, Lifecycle: &request, AcknowledgedUncertainty: digest, Scheduled: updaterDTO.ObservedExecutionFromContext(ctx).Mode == "scheduled"})
 		return metadata.Lifecycle, err
 	}
 	httpService, err := activity.NewRuntimeHTTPService(runtime, activity.RuntimeHTTPPorts{ApplicationContext: runtimeCtx, Agent: cfg.AgentMode, GuardContainer: containers.GuardRuntimeOrigin, InvalidateInventory: environments.ReadSnapshots().Forget,

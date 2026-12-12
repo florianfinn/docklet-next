@@ -2,7 +2,7 @@
 // Revision: 119f68956cee6d5aba8a5463561aaf9be9943b65
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Manual pending application follows default stable versions.  None M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package updater
 
@@ -454,9 +454,9 @@ func TestApplyPendingAutomaticTagPolicyInternal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strategy != "auto" {
+			if strategy == "digest" {
 				if result.Failed == 0 || len(puller.pulled) != 0 || len(pending) != 1 || fixture.mutations != 0 {
-					t.Fatalf("policy without tag opt-in was not respected: %+v", result)
+					t.Fatalf("explicit digest policy was not respected: %+v", result)
 				}
 				return
 			}

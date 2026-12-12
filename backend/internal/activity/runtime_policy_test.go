@@ -2,7 +2,7 @@
 // Revision: cdfe93c3dd2557cb21586ae542ebc05cae9bc0af
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Actual runtime receipt transaction freezes policy revision and child identity.
+// Deviations: Actual runtime receipt transaction freezes policy revision and child identity. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package activity
 
@@ -59,7 +59,8 @@ func TestRuntimePolicyBridgePreservesBindingAcrossPreflight(t *testing.T) {
 		PrepareTarget: func(_ context.Context, _ string, target RuntimeTarget) (RuntimeResolvedTarget, error) {
 			return RuntimeResolvedTarget{Target: target}, nil
 		},
-		PrepareLifecycle: func(context.Context, string, RuntimeTarget, RuntimeStoreBinding, dto.LifecycleRequest) (*dto.LifecycleIntent, error) {
+		PrepareLifecycle: func(ctx context.Context, _ string, _ RuntimeTarget, _ RuntimeStoreBinding, _ dto.LifecycleRequest) (*dto.LifecycleIntent, error) {
+			require.Equal(t, "scheduled", dto.ObservedExecutionFromContext(ctx).Mode, "policy preflight must use the scheduled selection boundary")
 			return prepared, nil
 		},
 	})

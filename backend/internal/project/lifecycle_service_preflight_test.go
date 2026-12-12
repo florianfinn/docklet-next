@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-05
 // License: Apache-2.0
-// Deviations: Original native-registry selected-service candidate and rewrite proof.
+// Deviations: Original native-registry selected-service candidate and rewrite proof. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -59,7 +59,7 @@ func serviceScopeNativeCandidate(t *testing.T, mode string) {
 		sideRef = host + "/app" // the same tag, spelled with the implied latest
 	}
 	if mode != "tag-policy" {
-		labels = ""
+		labels = "    labels:\n      com.getarcaneapp.arcane.updater.strategy: digest\n"
 		tag, err = name.NewTag(oldRef, name.Insecure)
 		require.NoError(t, err)
 		require.NoError(t, remote.Write(tag, image, remote.WithContext(t.Context())))

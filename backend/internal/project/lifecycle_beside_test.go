@@ -2,7 +2,7 @@
 // Revision: 5e9ccaf032b1101b949f0ccbcb9dfd73b9541f9d
 // Retrieved: 2026-12-02
 // License: Apache-2.0
-// Deviations: Original regressions for hash-only inputs beside the stack directory inside the projects directory; review R1 fixes; R9 regressions.
+// Deviations: Original regressions for hash-only inputs beside the stack directory inside the projects directory; review R1 fixes; R9 regressions. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -61,7 +61,7 @@ func TestBesideStackInputIsHashOnlyAndEligible(t *testing.T) {
 	eligibility, err := f.service.ImageUpdateEligibility(ctx, f.project.ID)
 	require.NoError(t, err)
 	require.Nil(t, eligibility.Project)
-	require.Equal(t, []dto.ServiceEligibility{{Service: "app", Eligible: true}}, eligibility.Services)
+	require.Equal(t, []dto.ServiceEligibility{{Service: "app", Eligible: true, Strategy: "tag", PolicySource: "default"}}, eligibility.Services)
 
 	require.NoError(t, os.WriteFile(path, []byte("SHARED_VALUE=changed\n"), 0600))
 	_, current, err := f.service.lifecycleCurrent(ctx, f.project.ID, f.registration)

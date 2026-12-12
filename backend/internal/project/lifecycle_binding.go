@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture.
+// Deviations: Original read-only image binding predicates and eligibility projection; #735 names the outside-project input; #745 counts only env_file inputs Compose applies to services; #751 only for services active under the loader's profiles; #757 configs and secrets only where an active service references them. Env files, not configs or secrets, may sit beside the stack inside the projects directory; the capture resolves them. #833: subfolder Compose base in lifecycle capture. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -18,8 +18,11 @@ import (
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/imageref"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
+	"go.getarcane.app/updater"
+	"go.getarcane.app/updater/pkg/utils/tagpolicy"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -209,6 +212,13 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 			return result, err
 		}
 		entry := dto.ServiceEligibility{Service: name, Eligible: true}
+		svc := snapshot.Model.Services[name]
+		if policy, err := tagpolicy.Resolve(svc.Image, updater.DefaultLabelPolicy().TagPolicy(svc.Labels)); err == nil {
+			entry.Strategy, entry.PolicySource = policy.Strategy, "default"
+			if imageref.HasExplicitUpdatePolicy(svc.Labels) {
+				entry.PolicySource = "label"
+			}
+		}
 		if err := modelBindingFailureIn(snapshot, document, name); err != nil {
 			var problem *imageDTO.OperationError
 			if !errors.As(err, &problem) {

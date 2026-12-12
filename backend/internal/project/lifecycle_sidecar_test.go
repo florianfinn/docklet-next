@@ -2,7 +2,7 @@
 // Revision: 275fa97a5a1ca374640db683cd6e1269e9b2e995
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original eligibility and admission agreement proof for an unselected interpolated image.
+// Deviations: Original eligibility and admission agreement proof for an unselected interpolated image. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
 
 package project
 
@@ -86,6 +86,7 @@ func TestUnselectedInterpolatedImageDoesNotRefuseItsPeer(t *testing.T) {
 				if selection != nil && selection[0] == "side" {
 					var refusal *imageDTO.OperationError
 					require.ErrorAs(t, err, &refusal)
+					require.NotNil(t, refusal.Problem.Binding, "binding refusal precedes candidate lookup")
 					require.Equal(t, sidecar.refusal, *refusal.Problem.Binding)
 					return
 				}
