@@ -16,9 +16,10 @@ export function useBindingText() {
   const t = useTranslations(), check = useTranslations("containers.updateCheck");
   return useCallback((binding?: ImageBinding, update?: UpdateInfo) => {
     if (binding?.reason.startsWith("variable-") && update && (update.state === "version" || update.state === "rebuild")) {
+      // A same-tag rebuild needs no variable change; Pull & Redeploy is the instruction for every variable reason.
+      if (update.state === "rebuild") return t("common.stackUpdates.manualRebuild");
       if (binding.reason !== "variable-reference") return t("common.stackUpdates.manualImage", { version: update.latest.tag, service: binding.service ?? "" });
       if (binding.shape && binding.variable) {
-        if (update.state === "rebuild") return t("common.stackUpdates.manualRebuild");
         const value = binding.shape === "tag" ? update.latest.tag : imageRef({ ...update.current, tag: update.latest.tag });
         return t(binding.path ? "common.stackUpdates.manualVariableFile" : "common.stackUpdates.manualVariable", { version: update.latest.tag, variable: binding.variable, value, file: binding.path ?? "" });
       }

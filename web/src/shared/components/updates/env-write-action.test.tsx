@@ -18,6 +18,7 @@ import { BulkUpdateDialog } from "./BulkUpdateDialog";
 import { ENV_WRITE_LABEL } from "@/domain/compose/env-write-label";
 
 afterEach(() => { cleanup(); setAppLocale("de"); });
+const bound = { scope: "service", service: "app", reason: "variable-reference", variable: "IMAGE", shape: "whole", path: ".env" } as const;
 function Editor({ stack }: { stack: Pick<StackDetail, "compose" | "env" | "hostId" | "id" | "filesUnavailable"> }) {
  const draft = useComposeDraft({ compose: stack.compose, env: stack.env, hostId: stack.hostId, labels: [], existing: true });
  const conflict = useEnvWriteDraft(stack, draft);
@@ -27,7 +28,7 @@ it.each(["en-US", "de"] as const)("opens an unsaved editor draft without a save 
  setAppLocale(locale); const adapter = createDemoAdapter();
  const stack = { ...await adapter.getStack("media"), compose: "services:\n  app:\n    image: ${IMAGE}\n" };
  const save = vi.spyOn(adapter, "saveStackFiles"), close = vi.fn();
- renderRoutes([{ path: "/", element: <EnvWriteAction stack={stack} service="app" close={close} /> }, { path: "/stacks/:id", element: <Editor stack={stack} /> }], ["/"], adapter);
+ renderRoutes([{ path: "/", element: <EnvWriteAction binding={bound} stack={stack} service="app" close={close} /> }, { path: "/stacks/:id", element: <Editor stack={stack} /> }], ["/"], adapter);
  fireEvent.click(await screen.findByRole("button", { name: locale === "de" ? /Docklet darf/ : /Allow Docklet/ }));
  expect((await screen.findByTestId("draft")).textContent).toContain(`${ENV_WRITE_LABEL}: "true"`);
  expect(screen.getByText("true") !== null).toBe(true); expect(screen.getByText("?tab=editor") !== null).toBe(true);
@@ -37,7 +38,7 @@ it("unsupported flow layout shows a copyable snippet without navigating or savin
  setAppLocale("en-US"); const adapter = createDemoAdapter(); const close = vi.fn();
  const stack = { ...await adapter.getStack("media"), compose: 'services: { app: { image: "${IMAGE}" } }' };
  const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
- renderRoutes([{ path: "/", element: <EnvWriteAction stack={stack} service="app" close={close} /> }], ["/"], adapter);
+ renderRoutes([{ path: "/", element: <EnvWriteAction binding={bound} stack={stack} service="app" close={close} /> }], ["/"], adapter);
  fireEvent.click(await screen.findByRole("button", { name: /Allow Docklet/ }));
  fireEvent.click(await screen.findByRole("button", { name: "Copy snippet" }));
  await screen.findByRole("button", { name: "Copied" }); expect(writeText).toHaveBeenCalledWith(`labels:\n  ${ENV_WRITE_LABEL}: "true"`); expect(close).not.toHaveBeenCalled();
@@ -64,7 +65,7 @@ it("mixed bulk keeps refused services manual and applies only the eligible stack
 it.each(["map", "list"] as const)("an opted-in %s label opens a removal draft", async syntax => {
  setAppLocale("en-US"); const adapter = createDemoAdapter();
  const stack = { ...await adapter.getStack("media"), compose: `services:\n  app:\n    image: $IMAGE\n    labels:\n      ${syntax === "list" ? `- ${ENV_WRITE_LABEL}=true` : `${ENV_WRITE_LABEL}: "true"`}\n` };
- renderRoutes([{ path: "/", element: <EnvWriteAction stack={stack} service="app" close={() => {}} /> }, { path: "/stacks/:id", element: <Editor stack={stack} /> }], ["/"], adapter);
+ renderRoutes([{ path: "/", element: <EnvWriteAction binding={bound} stack={stack} service="app" close={() => {}} /> }, { path: "/stacks/:id", element: <Editor stack={stack} /> }], ["/"], adapter);
  fireEvent.click(await screen.findByRole("button", { name: /Stop Docklet/ }));
  expect((await screen.findByTestId("draft")).textContent!.includes(ENV_WRITE_LABEL)).toBe(false);
 });
@@ -72,8 +73,21 @@ it("a changed source preserves the current draft and reports a conflict", async 
  setAppLocale("en-US"); const adapter = createDemoAdapter();
  const stack = { ...await adapter.getStack("media"), compose: "services:\n  app:\n    image: ${IMAGE}\n" };
  const changed = { ...stack, compose: stack.compose + "# concurrent edit\n" };
- renderRoutes([{ path: "/", element: <EnvWriteAction stack={stack} service="app" close={() => {}} /> }, { path: "/stacks/:id", element: <Editor stack={changed} /> }], ["/"], adapter);
+ renderRoutes([{ path: "/", element: <EnvWriteAction binding={bound} stack={stack} service="app" close={() => {}} /> }, { path: "/stacks/:id", element: <Editor stack={changed} /> }], ["/"], adapter);
  fireEvent.click(await screen.findByRole("button", { name: /Allow Docklet/ }));
  expect((await screen.findByTestId("draft")).textContent).toBe(changed.compose);
  expect(screen.getByTestId("conflict").textContent).toBe("true");
+});
+
+// S4 review R2: "Allow" only with the hub's shape proof, and never names a file the hub did not report.
+it("offers Allow only for a proven shape and names no file without a path", async () => {
+ setAppLocale("en-US"); const adapter = createDemoAdapter();
+ const stack = { ...await adapter.getStack("media"), compose: "services:\n  app:\n    image: registry.example.com/app:${TAG}\n" };
+ for (const binding of [undefined, { scope: "service", service: "app", reason: "variable-reference", variable: "TAG" } as const]) {
+  renderRoutes([{ path: "/", element: <EnvWriteAction binding={binding} stack={stack} service="app" close={() => {}} /> }], ["/"], adapter);
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Allow Docklet/ }) === null).toBe(true)); cleanup();
+ }
+ renderRoutes([{ path: "/", element: <EnvWriteAction binding={{ scope: "service", service: "app", reason: "variable-reference", variable: "TAG", shape: "tag" }} stack={stack} service="app" close={() => {}} /> }], ["/"], adapter);
+ const button = await screen.findByRole("button", { name: /Allow Docklet to update TAG/ });
+ expect(button.textContent!.includes(".env")).toBe(false);
 });

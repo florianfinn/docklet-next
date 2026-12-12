@@ -49,6 +49,8 @@ export function editEnvWriteLabel(text: string, service: string, allow: boolean)
         return splice(start(pair.key.range[0]), end(pair.value.range[1]), "");
       }
       if (pair.value.value === true || pair.value.value === "true") return text;
+      // An empty value has no range to replace in place; the snippet covers it.
+      if (pair.value.value === null || pair.value.range[0] === pair.value.range[1]) return;
       return splice(pair.value.range[0], pair.value.range[1], '"true"');
     }
   } else {

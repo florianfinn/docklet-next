@@ -25,6 +25,9 @@ it.each(["en-US", "de"] as const)("renders producer-shaped variable hints in %s"
  const rebuild = render(<IntlProvider locale={locale} messages={catalogs[locale]}><BindingRefusal binding={binding} update={{ ...version, state: "rebuild" }} /></IntlProvider>);
  expect(rebuild.container.textContent).toContain("Pull & Redeploy"); expect(rebuild.container.textContent!.includes("TAG")).toBe(false); rebuild.unmount();
  for (const reason of ["variable-shape", "variable-external", "variable-shared"] as const) {
+  // S4 review R1: a same-tag rebuild is Pull & Redeploy for every variable reason.
+  const same = render(<IntlProvider locale={locale} messages={catalogs[locale]}><BindingRefusal binding={imageBinding({ scope: "service", service: "app", reason, variable: "TAG" })} update={{ ...version, state: "rebuild" }} /></IntlProvider>);
+  expect(same.container.textContent).toContain("Pull & Redeploy"); same.unmount();
   const view = render(<IntlProvider locale={locale} messages={catalogs[locale]}><BindingRefusal binding={imageBinding({ scope: "service", service: "app", reason, variable: "TAG" })} update={version} /></IntlProvider>);
   expect(view.container.textContent).toContain("app"); expect(view.container.textContent).toContain("1.1.0"); expect(view.container.textContent!.includes("TAG")).toBe(false); view.unmount();
  }

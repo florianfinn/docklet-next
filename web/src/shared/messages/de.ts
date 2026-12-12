@@ -54,6 +54,7 @@ export const deCommon: typeof enCommon = {
     manualRebuild: "Ein neues Image für denselben Tag ist verfügbar. Verwende Pull & Redeploy.",
     manualImage: "Update verfügbar: {version}. Ändere das Image von {service} manuell und stelle den Stack erneut bereit.",
     envWriteAllow: "Docklet darf {variable} in {file} aktualisieren",
+    envWriteAllowAny: "Docklet darf {variable} aktualisieren",
     envWriteStop: "Aktualisierung von {variable} durch Docklet beenden",
     envWriteManual: "Dieses Compose-Layout muss manuell bearbeitet werden. Füge dieses Label unter Dienst {service} hinzu und speichere im Compose-Editor.",
     envWriteManualRemove: "Dieses Compose-Layout muss manuell bearbeitet werden. Entferne dieses Label aus Dienst {service} und speichere im Compose-Editor.",

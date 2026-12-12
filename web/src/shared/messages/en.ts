@@ -53,6 +53,7 @@ export const enCommon = {
     manualRebuild: "A new image is available for the same tag. Use Pull & Redeploy.",
     manualImage: "Update available: {version}. Change the image of {service} manually, then redeploy.",
     envWriteAllow: "Allow Docklet to update {variable} in {file}",
+    envWriteAllowAny: "Allow Docklet to update {variable}",
     envWriteStop: "Stop Docklet updating {variable}",
     envWriteManual: "This Compose layout requires a manual edit. Add this label under service {service}, then save in the Compose editor.",
     envWriteManualRemove: "This Compose layout requires a manual edit. Remove this label from service {service}, then save in the Compose editor.",

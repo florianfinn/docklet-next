@@ -36,3 +36,8 @@ it("replaces a false label value without reformatting the file", () => {
 it("refuses a multiline label value instead of deleting neighbouring fields", () => {
  expect(editEnvWriteLabel(`services:\n  app:\n    labels:\n      ${label}: |\n        true\n    image: example.com/app:1\n`, "app", false)).toBeUndefined();
 });
+
+// S4 review R3: an empty label value is not edited into invalid YAML; the snippet covers it.
+it("refuses an empty label value instead of producing an implicit-key error", () => {
+ expect(editEnvWriteLabel(`services:\n  app:\n    image: x\n    labels:\n      ${label}:\n`, "app", true)).toBeUndefined();
+});

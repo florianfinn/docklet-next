@@ -29,9 +29,10 @@ export function EnvWriteAction({ stack, service, binding, close }: { binding?: I
     }
   } catch { /* Invalid source falls back to the manual snippet when binding metadata exists. */ }
   const match = typeof image === "string" ? image.match(/^(?:[^$@\s]+:)?\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-?][^}$]*)?\}|([A-Za-z_][A-Za-z0-9_]*))$/) : null;
-  if (!match && !(binding?.shape && binding.variable)) return null;
-  const variable = binding?.variable ?? (match![1] ?? match![2])!;
   const allowed = Array.isArray(labels) ? labels.some(v => String(v) === `${ENV_WRITE_LABEL}=true`) : !!labels && typeof labels === "object" && ENV_WRITE_LABEL in labels && String((labels as Record<string, unknown>)[ENV_WRITE_LABEL]) === "true";
+  // "Allow" needs the hub's rewritable-shape proof; "Stop" only needs the label that is present.
+  if (allowed ? !match && !binding?.variable : !(binding?.shape && binding.variable)) return null;
+  const variable = binding?.variable ?? (match![1] ?? match![2])!;
   const allow = !allowed;
   const manual = allow ? ENV_WRITE_SNIPPET : `${ENV_WRITE_LABEL}`;
   return <div><Button variant="outline" disabled={!edit.available || stack.filesUnavailable} title={edit.reason} onClick={() => {
@@ -39,5 +40,5 @@ export function EnvWriteAction({ stack, service, binding, close }: { binding?: I
     if (compose === undefined) { setSnippet(true); return; }
     close();
     void navigate(`/stacks/${encodeURIComponent(stack.id)}?tab=editor`, { state: { envWriteDraft: { stackId: stack.id, base: stack.compose, compose } } });
-  }}>{t(allow ? "envWriteAllow" : "envWriteStop", { variable, file: binding?.path ?? ".env" })}</Button>{snippet && <div role="status"><p>{t(allow ? "envWriteManual" : "envWriteManualRemove", { service })}</p><pre>{manual}</pre><Button onClick={() => { void navigator.clipboard.writeText(manual).then(() => setCopied(true), () => setCopied(false)); }}>{t(copied ? "envWriteCopied" : "envWriteCopy")}</Button></div>}</div>;
+  }}>{t(allow ? (binding?.path ? "envWriteAllow" : "envWriteAllowAny") : "envWriteStop", { variable, file: binding?.path ?? "" })}</Button>{snippet && <div role="status"><p>{t(allow ? "envWriteManual" : "envWriteManualRemove", { service })}</p><pre>{manual}</pre><Button onClick={() => { void navigator.clipboard?.writeText(manual).then(() => setCopied(true), () => setCopied(false)); }}>{t(copied ? "envWriteCopied" : "envWriteCopy")}</Button></div>}</div>;
 }
