@@ -136,7 +136,7 @@ test("PR CI checks the incoming history instead of a synthetic merge subject", (
   const clean = rawCommit(root);
   rawCommit(root, "Synthetic platform merge subject");
   fails(node(root, "scripts/check-publication.mjs", "--history"), "commit-subject");
-  writeJSON(root, ".git/event.json", { pull_request: { head: { sha: clean } } });
+  writeJSON(root, ".git/event.json", { pull_request: { base: { sha: clean }, head: { sha: clean } } });
   ok(
     invoke(root, process.execPath, ["scripts/check-publication.mjs", "--history"], {
       env: {

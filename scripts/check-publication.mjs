@@ -2,12 +2,13 @@
 // Revision: a4484c910bb5d6a8f8df97b4f23f4ee5e6359081
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: Node-only staged/worktree/history scans, strict identities, local denylist, sanitized failures, exact commit-message exceptions and stale policy entries reported for the current tree only.
+// Deviations: Node-only staged/worktree/history scans, strict identities, local denylist, sanitized failures, exact commit-message exceptions and stale policy entries reported for the current tree only, incremental CI history and per-run file memoization.
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { files, git, main, run, finish } from "./repository.mjs";
 import { inspectText, inspectPath, safePath, publicIdentity } from "./publication-patterns.mjs";
 import { ALLOWLIST_PATH, reviewedFindings, parseAllowlist } from "./publication-allowlist-core.mjs";
+import { historyRevisions } from "./publication-history.mjs";
 import { subjectAccepted } from "./commit-subject.mjs";
 export { inspectText } from "./publication-patterns.mjs";
 
@@ -19,9 +20,15 @@ export function loadDenylist(root) {
     throw new Error("denylist-format");
   return list;
 }
-function inspectFiles(list, denylist, { reportStale = true } = {}) {
+function inspectFiles(list, denylist, { reportStale = true, memo, onFileInspection } = {}) {
   const allowlist = parseAllowlist(list.find((file) => file.path === ALLOWLIST_PATH)?.content.toString("utf8") ?? "[]");
-  const findings = list.flatMap(({ path, mode, content }) => {
+  // Raw file findings depend only on this file, the fixed scanner/denylist and
+  // policy identity. Allowlist counts and stale entries are evaluated per tree.
+  const policy = list.find((file) => file.path === ALLOWLIST_PATH)?.oid ?? "absent";
+  const findings = list.flatMap(({ path, mode, oid, content }) => {
+    const key = JSON.stringify([path, mode, oid, policy]);
+    if (memo?.has(key)) return memo.get(key);
+    onFileInspection?.(path);
     const findings = inspectPath(path, denylist);
     const label = safePath(path, denylist);
     if (!["100644", "100755"].includes(mode))
@@ -36,6 +43,7 @@ function inspectFiles(list, denylist, { reportStale = true } = {}) {
         ...inspectText(content.toString("utf8"), path, denylist, { detailed: true }),
       );
     }
+    memo?.set(key, findings);
     return findings;
   });
   return reviewedFindings(allowlist, findings, { reportStale }).map((f) => ({ ...f, path: safePath(f.path, denylist) }));
@@ -52,7 +60,7 @@ function commitExceptions(root, commits) {
   const scanned = new Set(commits.map((commit) => `commit/${commit}`));
   return list.filter((entry) => scanned.has(entry.path));
 }
-export function inspectRepository(root, { staged = false, history = false, revisions = [] } = {}) {
+export function inspectRepository(root, { staged = false, history = false, revisions = [], memoize = true, onFileInspection } = {}) {
   const denylist = loadDenylist(root);
   const findings = inspectFiles(files(root, { staged }), denylist);
   if (history) {
@@ -62,6 +70,7 @@ export function inspectRepository(root, { staged = false, history = false, revis
       .split("\n")
       .filter(Boolean);
     const messages = [];
+    const memo = memoize ? new Map() : undefined;
     for (const commit of commits) {
       const fields = git(["show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce%x00%P%x00%B", commit], root).split(
         "\0",
@@ -74,7 +83,7 @@ export function inspectRepository(root, { staged = false, history = false, revis
       messages.push(...inspectText(body, `commit/${commit}`, denylist, { detailed: true }));
       const list = files(root, { revision: commit });
       // Each historical tree applies its own policy; stale entries are reported for the current tree only.
-      findings.push(...inspectFiles(list, denylist, { reportStale: false }));
+      findings.push(...inspectFiles(list, denylist, { reportStale: false, memo, onFileInspection }));
     }
     for (const finding of reviewedFindings(commitExceptions(root, commits), messages))
       findings.push({ path: finding.path === ALLOWLIST_PATH ? COMMIT_ALLOWLIST_PATH : "commit-message", category: finding.category });
@@ -85,13 +94,7 @@ if (main(import.meta.url))
   run(() => {
     const args = process.argv.slice(2);
     const at = args.indexOf("--text");
-    const revisions = args.filter((v) => /^[a-f0-9]{40}(?:\.\.[a-f0-9]{40})?$/.test(v));
-    if (args.includes("--history") && !revisions.length && process.env.GITHUB_EVENT_NAME === "pull_request") {
-      const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
-      const head = event.pull_request?.head?.sha;
-      if (!/^[a-f0-9]{40}$/.test(head ?? "")) throw new Error("invalid-pull-request-head");
-      revisions.push(head);
-    }
+    const revisions = args.includes("--history") ? historyRevisions(process.cwd(), args) : [];
     if (at >= 0) finish(inspectText(readFileSync(args[at + 1], "utf8"), "text", loadDenylist(process.cwd())));
     else
       finish(

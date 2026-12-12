@@ -3,7 +3,7 @@ Source: docklet-hub/docs/design/publication-policy.md
 Revision: a4484c910bb5d6a8f8df97b4f23f4ee5e6359081
 Retrieved: 2026-10-13
 License: Apache-2.0
-Deviations: English rewrite; no inherited operational networks; exact fixtures, canonical IPv6, current-tree stale entries and local denylist.
+Deviations: English rewrite; no inherited operational networks; exact fixtures, canonical IPv6, current-tree stale entries, local denylist and incremental memoized CI history scans.
 -->
 
 # Publication policy
@@ -15,9 +15,20 @@ permitted; no test directory is exempt. No prior repository history is imported.
 
 The publication check reads staged blobs for pre-commit, tracked working files
 for local checks, and commit trees/messages/identities for history/pre-push. PR
-CI scans the actual incoming head history while checking the merged working tree
-separately; it does not judge GitHub's synthetic merge message. It checks
-filenames as well as contents. Findings contain only path and category, never
+CI scans base SHA..head SHA; main pushes scan before..after. Missing, zero,
+unavailable or non-ancestor push bases fall back to all history. Invalid event
+SHAs fail closed. Explicit CLI revisions take precedence; other events and local
+history scans retain their full-history default. A change to a publication rule
+in any incoming commit triggers a full-history rescan (a PR scans all history of
+its head, a push all refs), including changes reverted inside the range. The rule set in scripts/publication-history.mjs covers the
+scanner, repository reader, subject guard and all publication modules and JSON
+policies. The current working tree is always checked separately;
+it does not judge GitHub's synthetic merge message. Every selected commit's
+message and identities are checked. Within one run, raw per-file findings are
+memoized by path, mode, blob identity and that tree's allowlist identity. Scanner
+code and the local denylist are fixed for the run; raw findings read no other
+files. Allowlist validation, count matching and stale checks run for every tree.
+The check inspects filenames as well as contents. Findings contain only path and category, never
 the matching text; unsafe filenames are replaced by a fixed label. Read and
 configuration errors also fail without echoing untrusted content.
 
