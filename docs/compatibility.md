@@ -3,7 +3,7 @@ Source: docklet-next/issues/363
 Revision: b11b3e70e671dd3c862b966b1d279251842c7319
 Retrieved: 2026-11-09
 License: Apache-2.0
-Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (health-wait skip control, compact vulnerability list); agent contract 31 (image drift, Rebuild and deploy).
+Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (health-wait skip control, compact vulnerability list); agent contract 31 (image drift, Rebuild and deploy); agent contract 32 (image variable binding metadata, update strategy source).
 -->
 
 # Compatibility
@@ -31,14 +31,14 @@ that external Compose version. Updates require the supported layout described in
 
 | Boundary | This release |
 | --- | --- |
-| Agent contract advertised by hub and agent (`AgentHubVersion`) | `31` |
+| Agent contract advertised by hub and agent (`AgentHubVersion`) | `32` |
 | Minimum accepted agent contract (`MinimumAgentVersion`) | `18` |
 | Edge protocol marker | `edge-protocol/1` |
 | Minimum Edge marker value | `1` |
 
 Contract numbers are wire-contract versions, not product SemVer. Agents with
 contracts older than 18 cannot become compatible hosts; the hub reports
-`update-required` and `agent.update-required`. Contracts 18 to 31 must also have
+`update-required` and `agent.update-required`. Contracts 18 to 32 must also have
 their expected schema fingerprints. Health/version reads and the agent update
 recovery routes remain available with authentication. This is the first release
 compatibility boundary for both Direct and Edge agents.
@@ -182,3 +182,13 @@ carries `imageDriftAccepted` with HTTP 400; the web sends that consent only
 after a drift confirmation, which such a host never shows, and API callers must
 omit it for such hosts. Contract 30 agents with their expected fingerprint stay
 compatible, and the minimum agent contract remains 18.
+
+Contract 32 adds optional image variable binding metadata to update eligibility
+and refusals (`shape`, `targetValue`, `sharedWith` and the reasons
+`variable-shape`, `variable-external` and `variable-shared`) and the effective
+update strategy with its source. The stable version default, the automatic
+version rule, the drift exemption rule and the opt-in `.env` rewrite run on the
+host that runs the stack, so a host whose agent is on contract 31 keeps the
+earlier digest default and refusal text until the agent is upgraded. Contract 31
+agents omit the new fields and stay compatible; the minimum agent contract
+remains 18.
