@@ -19,8 +19,8 @@ CI scans base SHA..head SHA; main pushes scan before..after. Missing, zero,
 unavailable or non-ancestor push bases fall back to all history. Invalid event
 SHAs fail closed. Explicit CLI revisions take precedence; other events and local
 history scans retain their full-history default. A change to a publication rule
-in any incoming commit triggers a full-history rescan, including changes reverted
-inside the range. The rule set in scripts/publication-history.mjs covers the
+in any incoming commit triggers a full-history rescan (a PR scans all history of
+its head, a push all refs), including changes reverted inside the range. The rule set in scripts/publication-history.mjs covers the
 scanner, repository reader, subject guard and all publication modules and JSON
 policies. The current working tree is always checked separately;
 it does not judge GitHub's synthetic merge message. Every selected commit's

@@ -49,7 +49,7 @@ test("rule changes select full revision list, including an intermediate reverted
   const pr = { pull_request: { base: { sha: base }, head: { sha: head } } };
   for (const path of ["scripts/check-publication.mjs", "scripts/repository.mjs", "scripts/commit-subject.mjs",
     "scripts/publication-patterns.mjs", ALLOWLIST_PATH, "scripts/publication-commit-allowlist.json"]) {
-    assert.deepEqual(event(root, "pull_request", pr, () => path + "\0"), ["--all"], path);
+    assert.deepEqual(event(root, "pull_request", pr, () => path + "\0"), [head], path);
     assert.deepEqual(event(root, "push", { before: base, after: head }, (args) => args[0] === "log" ? path + "\0" : ""), ["--all"], path);
   }
   const original = readFileSync(resolve(root, ALLOWLIST_PATH), "utf8");
@@ -57,7 +57,7 @@ test("rule changes select full revision list, including an intermediate reverted
   rawCommit(root);
   stage(root, ALLOWLIST_PATH, original);
   const reverted = rawCommit(root);
-  assert.deepEqual(event(root, "pull_request", { pull_request: { base: { sha: head }, head: { sha: reverted } } }), ["--all"]);
+  assert.deepEqual(event(root, "pull_request", { pull_request: { base: { sha: head }, head: { sha: reverted } } }), [reverted]);
 });
 test("publication rule set closes over all transitive local scanner imports", () => {
   const seen = new Set();

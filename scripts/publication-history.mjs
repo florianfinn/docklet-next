@@ -38,6 +38,7 @@ export function historyRevisions(root, args, env = process.env, command = git) {
   // Inspect each commit's delta, not just the endpoints: a rule changed and
   // reverted within the range must still trigger a rescan.
   const changed = command(["log", "--format=", "--name-only", "-z", "--diff-merges=first-parent", range], root);
-  if (changed.split("\0").some((path) => isPublicationRule(path.replace(/^\n+/, "")))) return ["--all"];
+  // A full rescan of a PR covers the history it would merge, as before this rule.
+  if (changed.split("\0").some((path) => isPublicationRule(path.replace(/^\n+/, "")))) return env.GITHUB_EVENT_NAME === "pull_request" ? [head] : ["--all"];
   return [range];
 }
