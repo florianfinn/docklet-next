@@ -75,7 +75,8 @@ export const ContainerRow = memo(function ContainerRow({ container: c, host, mod
             {c.name}
           </button>
           {imageLine && (
-            <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            // Tables cap the line so long references (registry paths, sha tags) cannot widen the name column; cards wrap.
+            <span data-image-line title={view === "cards" ? undefined : `${c.image.repository} · ${versionLabel(c.image)}`} className={cn("block text-xs text-muted-foreground", view === "cards" ? "[overflow-wrap:anywhere]" : "max-w-64 truncate")}>
               {c.image.repository} · <span className="font-mono">{versionLabel(c.image)}</span>
             </span>
           )}

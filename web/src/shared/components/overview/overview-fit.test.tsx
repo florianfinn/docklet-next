@@ -52,6 +52,22 @@ describe("overview without horizontal scrolling", () => {
     expect(screen.queryByRole("radiogroup", { name: "Lastwert für Anzeige-Sortierung" }) !== null).toBe(true);
   });
 
+  it("caps the image line in tables so long references cannot widen the name column, and wraps it in cards", async () => {
+    preferencesStore.set((p) => ({ ...p, containersMode: "compact" }));
+    const { unmount } = renderWithApp(<ContainersPage />);
+    await screen.findByRole("table");
+    const tableLine = document.querySelector("table [data-image-line]") as HTMLElement;
+    expect(tableLine.classList.contains("truncate") && tableLine.classList.contains("max-w-64")).toBe(true);
+    expect(tableLine.title).toBe(tableLine.textContent);
+    unmount();
+    narrowLayout();
+    renderWithApp(<ContainersPage />);
+    await screen.findByRole("list", { name: "Container" });
+    const cardLine = document.querySelector("[data-overview-card] [data-image-line]") as HTMLElement;
+    expect(cardLine.classList.contains("truncate")).toBe(false);
+    expect(cardLine.hasAttribute("title")).toBe(false);
+  });
+
   it("gives volumes the same table/host-block toggle, sortable headers and host headings", async () => {
     renderRoutes([{ path: "/volumes", element: <VolumesPage /> }], ["/volumes"]);
     await screen.findByRole("link", { name: "cloud_data öffnen" });
