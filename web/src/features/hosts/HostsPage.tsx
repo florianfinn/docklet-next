@@ -40,7 +40,7 @@ export default function HostsPage() {
 
   return (
     <>
-      <PageHeader
+      <PageHeader info
         title={t("title")}
         description={t("description")}
         actions={<><TailnetHeaderChip />{create.available ? (

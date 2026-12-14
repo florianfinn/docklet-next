@@ -14,6 +14,7 @@ import { useTranslations } from "use-intl";
 import { useMetrics } from "@/data/live";
 import { formatPorts, formatRelative } from "@/domain/format";
 import type { Host, Stack } from "@/domain/model";
+import { stackStatus } from "@/domain/status";
 import type { Schedule } from "@/domain/schedule";
 import { LoadView } from "@/shared/components/container-load";
 import { HostChip } from "@/shared/components/host-chip";
@@ -21,6 +22,7 @@ import { LabelChips } from "@/shared/components/label-chips";
 import { OverviewRowView, type OverviewColumn } from "@/shared/components/overview/overview-table";
 import { useScheduleText } from "@/shared/components/schedule/use-schedule-text";
 import { ServicesHover } from "@/shared/components/services-hover";
+import { TruncatedList } from "@/shared/components/truncated-list";
 import { IconTile, ToneBadge } from "@/shared/components/tone";
 import { StackUpdateIndicator } from "@/shared/components/updates/update-indicator";
 import { useAdapterText } from "@/data/use-adapter-text";
@@ -97,7 +99,12 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
   const online = host?.status === "online";
   const status = <StackStatusBadge stack={stack} host={host} />;
   const services = <ServicesHover stackId={user ? undefined : stack.id} services={stack.services} host={host} name={stack.name} />;
-  const ports = <span className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{formatPorts(stack.services.flatMap((s) => s.ports)) || "–"}</span>;
+  const portItems = stack.services.flatMap((s) => s.ports.map((p, index) => ({
+    key: `${s.name}:${index}`, text: formatPorts([p]),
+  })));
+  const ports = portItems.length
+    ? <TruncatedList items={portItems} className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]" />
+    : <span className="text-xs text-muted-foreground">–</span>;
   const autoText = autoUpdate && t("auto.scheduled", { window: scheduleText.summary(autoUpdate) });
   const auto = autoText && (
     <ToneBadge tone="info" className="h-5 gap-1 px-1.5 text-[10.5px]" title={autoText} aria-label={autoText}>
@@ -156,7 +163,7 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
     ),
     updates: (
       <div className="flex flex-wrap items-center gap-1.5">
-        <StackUpdateIndicator name={stack.name} services={stack.services} gaps={stack.updateGaps} actions={updateActions} />
+        <StackUpdateIndicator name={stack.name} services={stack.services} gaps={stack.updateGaps} actions={updateActions} quietUnchecked={stackStatus(stack, host) === "stopped"} />
         {auto}
       </div>
     ),

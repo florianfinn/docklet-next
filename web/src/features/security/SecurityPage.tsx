@@ -25,7 +25,6 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
-import { HelpTap } from "./HelpTap";
 import { ScanScheduleLink, ScanToggle } from "./ScanControls";
 import { advisoryKey, decodeAdvisoryKey } from "@/data/vulnerability-advisory";
 import { AdvisorySheet } from "./AdvisorySheet";
@@ -112,31 +111,48 @@ export default function SecurityPage() {
   const scope = outside ? undefined : resolved;
   useEffect(() => { if (outside) clearScope(); });
 
+  const scopedUnavailable = security.data?.unavailable?.filter((h) => isHostVisible(hosts.selection, h.hostId)) ?? [];
+  const unavailableIds = new Set(scopedUnavailable.map((h) => h.hostId));
+  // Retained image rows can be present in a failed batch; fresh rows from a partial batch still count.
+  const allUnavailable = !security.isError && !hosts.isPending && !hosts.isError && security.data?.enabled
+    && hosts.visible.length > 0 && hosts.visible.every((host) => unavailableIds.has(host.id))
+    && !data?.images.some((image) => !image.unavailable) && !data?.findings.length && !data?.history.length;
+  const unavailable = scopedUnavailable.map(({ hostId, code }) => {
+    const reason = wireKey(IMAGE_ERROR_KEYS, code);
+    const host = hosts.byId.get(hostId)?.name ?? hostId;
+    const detail = reason ? errors(scopedKey(reason, "images.errors."))
+      : t(code === "vulnerability.read-timeout" ? "hostReadTimeout" : "hostReadFailed");
+    return { hostId, description: `${t("hostUnavailable", { host })} ${detail}` };
+  });
+  const scanButton = (
+    <HelpTarget topic="action.scan" side="bottom">
+      <Button disabled={action.busy || !!scan || !security.data?.enabled || !scanCapability.available} title={scanCapability.reason} onClick={() => void action.start({ hostIds: hosts.selection })} className="group">
+        {scan ? <Spinner data-icon="inline-start" /> : <ScanSearch data-icon="inline-start" className="tilt" />}
+        {scan ? t("scanning") : t("scan")}
+      </Button>
+    </HelpTarget>
+  );
+
   return (
     <>
       <PageHeader
+        info
         title={t("title")}
-        description={<>{t("description")} <HelpTap label={t("separateLabel")} help={t("separate")} /></>}
+        description={<>{t("description")} {t("separate")}</>}
         actions={
           <>
             {security.data && <ScanToggle enabled={security.data.enabled} />}
             {security.data?.enabled && <ScanScheduleLink schedule={security.data.schedule} enabled />}
-            <HelpTarget topic="action.scan" side="bottom">
-              <Button disabled={action.busy || !!scan || !security.data?.enabled || !scanCapability.available} title={scanCapability.reason} onClick={() => void action.start({ hostIds: hosts.selection })} className="group">
-                {scan ? <Spinner data-icon="inline-start" /> : <ScanSearch data-icon="inline-start" className="tilt" />}
-                {scan ? t("scanning") : t("scan")}
-              </Button>
-            </HelpTarget>
+            {!allUnavailable && scanButton}
           </>
         }
       />
       <ScanProgress selection={hosts.selection} />
       {action.note && <p role="status">{action.note}</p>}
       {action.error && <p role="alert" className="mb-3">{action.error}</p>}
-      {security.data?.unavailable?.filter((h) => isHostVisible(hosts.selection, h.hostId)).map((h) => {
-        const reason = wireKey(IMAGE_ERROR_KEYS, h.code);
-        return <Alert key={h.hostId} className="mb-3"><AlertDescription>{t("hostUnavailable", { host: hosts.byId.get(h.hostId)?.name ?? h.hostId })}{reason && ` ${errors(scopedKey(reason, "images.errors."))}`}</AlertDescription></Alert>;
-      })}
+      {!allUnavailable && unavailable.map(({ hostId, description }) => (
+        <Alert key={hostId} className="mb-3"><AlertDescription>{description}</AlertDescription></Alert>
+      ))}
       {security.isPending || hosts.isPending ? (
         <SecuritySkeleton />
       ) : security.isError ? (
@@ -148,6 +164,16 @@ export default function SecurityPage() {
           <p className="max-w-md text-sm text-muted-foreground">{t("off.body")}</p>
           <Button disabled={action.busy || !enableCapability.available || !scanCapability.available} title={enableCapability.reason ?? scanCapability.reason} onClick={() => void action.enable({ hostIds: hosts.selection }, true)}>{t("off.enable")}</Button>
         </Card>
+      ) : allUnavailable ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-card/40 p-4" aria-label={t("scanUnavailable")}>
+          <div className="min-w-0">
+            <h2 className="font-semibold">{t("scanUnavailable")}</h2>
+            <ul className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+              {unavailable.map(({ hostId, description }) => <li key={hostId}>{description}</li>)}
+            </ul>
+          </div>
+          {scanButton}
+        </section>
       ) : !data?.images.length ? (
         <EmptyState icon={<Shield />} title={t("empty.title")} description={t("empty.body")} />
       ) : (

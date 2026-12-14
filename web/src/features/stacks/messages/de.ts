@@ -15,7 +15,7 @@ export const deStacks: typeof enStacks = {
   serviceState: { "not-created": "Container entfernt" },
   definitionHint: { "definition-invalid": "Die Compose-Definition konnte nicht aufgelöst werden." },
   title: "Stacks",
-  description: "{scope} · nur Stacks. Run-, Unraid- und andere Container ohne Compose stehen unter Container.",
+  description: "Run-, Unraid- und andere Container ohne Compose stehen unter Container.",
   scopeAll: "Alle Hosts gemeinsam",
   scopeSome: "Gefiltert: {hosts}",
   newStack: "Neuer Stack",
@@ -51,7 +51,8 @@ export const deStacks: typeof enStacks = {
   empty: { title: "Keine Stacks für diese Filter", description: "Filter zurücksetzen oder einen neuen Stack anlegen.", reset: "Filter zurücksetzen" },
   emptyUnreadable: { title: "Stacks konnten nicht gelesen werden", description: "Der Hinweis oben nennt den Host und die Einträge, die Docklet nicht lesen konnte. Die anderen Hosts werden wie gewohnt angezeigt." },
   emptyAll: { title: "Noch keine Stacks", description: "Lege einen Stack aus Compose, docker run oder einem einmaligen Import an." },
-  footer: "{shown} von {total} Stacks{hidden, plural, =0 {} other { · # ausgeblendet}} · Die Zeile eines verwalteten Stacks öffnet ihn, Rechtsklick zeigt seine Aktionen, Hover oder Fokus auf Services und Updates zeigt Details.",
+  footer: "{shown} von {total} Stacks{hidden, plural, =0 {} other { · # ausgeblendet}}",
+  footerHelp: "Die Zeile eines verwalteten Stacks öffnet ihn, Rechtsklick zeigt seine Aktionen, Hover oder Fokus auf Services und Updates zeigt Details.",
   rowOpen: "Stack {name} öffnen",
   runtimeOnly: { badge: "Nur zur Laufzeit", hint: "Docklet verwaltet dieses Compose-Projekt nicht; es erscheint hier, weil Updates vorliegen.", service: "Container {container} des Dienstes {name} öffnen" },
   menu: {

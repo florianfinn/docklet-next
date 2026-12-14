@@ -50,6 +50,8 @@ interface HostBlocksProps<T, K extends string> {
   maxBlockWidth?: string;
   /** Mode and similar inputs; a change measures every block again. */
   fitKey: string;
+  /** Shared widths in rem for tables in this group; the name column fills the remainder. */
+  columnWidths?: Readonly<Record<string, number>>;
   columns: (view: TableView) => OverviewColumn<K>[];
   sort: SortState<K>;
   onSort: (key: K) => void;
@@ -161,6 +163,7 @@ function HostBlock<T, K extends string>({ host, rows, hiddenRows, onCards, ...p 
           <OverviewView
             view={view}
             columns={columns}
+            columnWidths={p.columnWidths}
             sort={p.sort}
             onSort={p.onSort}
             sortLabel={p.sortLabel}

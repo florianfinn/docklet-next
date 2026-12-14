@@ -13,7 +13,7 @@ export const deContainers: typeof enContainers = {
     signIn: "Melde dich erneut an, um ein Terminal zu öffnen.", permission: "Der Shell-Zugriff ist für diesen Benutzer oder Container nicht verfügbar.",
   },
   title: "Container",
-  description: "{scope} · alle Container inklusive Compose-Services, mit docker run erstellten Containern und Unraid-Vorlagen.",
+  description: "Alle Container inklusive Compose-Services, mit docker run erstellten Containern und Unraid-Vorlagen.",
   strip: { total: "Container", running: "Laufend", unhealthy: "Probleme", standalone: "Ohne Compose" },
   search: "Container, Image oder Stack suchen …",
   searchLabel: "Container durchsuchen",
@@ -22,6 +22,7 @@ export const deContainers: typeof enContainers = {
   columns: { name: "Container", status: "Zustand", host: "Host", origin: "Herkunft", version: "Version", update: "Update", load: "Last", ports: "Ports", networks: "Netzwerke", restart: "Neustart", uptime: "Läuft seit", actions: "Aktionen" },
   origin: {
     needsConfirmation: "Bestätigung erforderlich",
+    detectedSource: "Aus Docker-Metadaten erkannt.",
     manualSource: "Manuell für diese Docker-Identität zugewiesen.",
     compose: "Compose",
     standalone: "Run",

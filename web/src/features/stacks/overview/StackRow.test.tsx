@@ -109,3 +109,40 @@ describe("stack auto-update badge", () => {
     expect(screen.queryByLabelText(/^Automatisch · /) === null).toBe(true);
   });
 });
+
+describe("stack ports and unchecked updates", () => {
+  const updateColumns = [...columns, { id: "ports", label: "Ports" }];
+  function renderStopped(view: "table" | "cards", count: number) {
+    const stopped = {
+      ...stack!,
+      services: [{ ...stack!.services[0]!, state: "stopped" as const, condition: undefined,
+        update: { state: "unchecked" as const, current: stack!.services[0]!.image },
+        ports: Array.from({ length: count }, (_, i) => ({ container: String(8000 + i) })),
+      }],
+    };
+    const entry = <StackRow stack={stopped} host={host} mode="advanced" view={view} columns={updateColumns} selecting={false} selected={false} onSelect={vi.fn()} memLimitMb={0} />;
+    return renderWithApp(view === "cards" ? <ul>{entry}</ul> : <Table><TableBody>{entry}</TableBody></Table>);
+  }
+
+  it.each(["table", "cards"] as const)("lists two of four ports with the full list reachable in a %s", async (view) => {
+    const { container, router } = renderStopped(view, 4);
+    expect([...container.querySelectorAll("[data-slot=truncated-item]")].map((item) => item.textContent)).toEqual(["8000", "8001"]);
+    const trigger = container.querySelector<HTMLButtonElement>("[data-slot=truncated-more]")!;
+    expect(trigger.textContent).toBe("+2");
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["8000", "8001", "8002", "8003"]);
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("shows all three ports and keeps the stopped stack's check details on its dash", async () => {
+    const { container, router } = renderStopped("table", 3);
+    expect([...container.querySelectorAll("[data-slot=truncated-item]")].map((item) => item.textContent)).toEqual(["8000", "8001", "8002"]);
+    const trigger = screen.getByRole("button", { name: /Update-Status für Media/ });
+    expect(trigger.textContent).toBe("–");
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    expect((await screen.findByRole("dialog")).textContent).toContain("Noch nicht geprüft");
+    expect(router.state.location.pathname).toBe("/");
+  });
+});

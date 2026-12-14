@@ -2,6 +2,7 @@ import { Box, Layers } from "lucide-react";
 import { memo, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
+import { useAdapterText } from "@/data/use-adapter-text";
 import { formatPorts, formatRelative } from "@/domain/format";
 import type { ContainerInfo, Host } from "@/domain/model";
 import { containerRuntime, RUNTIME_TONE } from "@/domain/status";
@@ -9,6 +10,7 @@ import { versionLabel } from "@/domain/updates";
 import { ActionsMenu } from "@/shared/components/action-menu";
 import { ContainerLoad } from "@/shared/components/container-load";
 import { HostChip } from "@/shared/components/host-chip";
+import { InteractiveHoverCard } from "@/shared/components/interactive-hover-card";
 import { OverviewRowView, type OverviewColumn } from "@/shared/components/overview/overview-table";
 import { IconTile, ToneBadge, ToneDot } from "@/shared/components/tone";
 import { UpdateIndicator } from "@/shared/components/updates/update-indicator";
@@ -53,7 +55,9 @@ export const ContainerRow = memo(function ContainerRow({ container: c, host, mod
       {ts(rt)}
     </ToneBadge>
   );
-  const origin = <OriginBadge origin={c.origin} source={c.originSource} note={c.originNote} />;
+  const origin = c.origin === "compose" && c.originSource !== "unconfirmed"
+    ? <ComposeOrigin source={c.originSource} note={c.originNote} />
+    : <OriginBadge origin={c.origin} source={c.originSource} note={c.originNote} />;
   const muted = "text-xs text-muted-foreground [overflow-wrap:anywhere]";
   const ports = <span className={cn("font-mono", muted)}>{formatPorts(c.ports) || "–"}</span>;
   const networks = <span className={muted}>{c.networks.join(", ") || "–"}</span>;
@@ -134,3 +138,22 @@ export const ContainerRow = memo(function ContainerRow({ container: c, host, mod
     />
   );
 });
+
+function ComposeOrigin({ source, note }: { source?: ContainerInfo["originSource"]; note?: string }) {
+  const t = useTranslations("containers.origin");
+  const dt = useAdapterText();
+  return (
+    <InteractiveHoverCard
+      label={t("composeTitle")}
+      triggerClassName="text-xs text-muted-foreground hover:underline"
+      contentClassName="p-3 text-sm text-muted-foreground"
+      content={<div className="space-y-1">
+        <p>{t("composeBody")}</p>
+        <p>{t(source === "manual" ? "manualSource" : "detectedSource")}</p>
+        {note && <p>{dt(note)}</p>}
+      </div>}
+    >
+      {t("compose")}
+    </InteractiveHoverCard>
+  );
+}

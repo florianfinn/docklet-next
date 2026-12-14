@@ -12,6 +12,9 @@ export const enHosts = {
   showInFilter: "Show",
   onlyThis: "Show only this host",
   card: {
+    technical: "Technical details",
+    currentDigest: "Installed digest",
+    newestDigest: "Available digest",
     unavailable: "Not reported by the agent",
     addressNotConfigured: "Not configured",
     addressNotRequired: "Not required for Edge",
