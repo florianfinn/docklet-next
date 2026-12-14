@@ -4,9 +4,10 @@
 // License: Apache-2.0
 // Deviations: Original coverage: Stop names the hub stop mode with its alternative beside it, and pending updates lead the actions.
 
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderStackDetail } from "@/data/message-code";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import type { Service, StackDetail } from "@/domain/model";
@@ -77,3 +78,64 @@ it.each([
   await userEvent.click(shutDown);
   await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(stack.id, "down"));
 });
+
+// M61 #863: Pull & Redeploy recreates containers, so the header asks first and rechecks at confirm (B6.1).
+describe("Pull & Redeploy confirmation", () => {
+  const setStack: { current?: (next: StackDetail) => void } = {};
+  function Harness({ initial }: { initial: StackDetail }) {
+    const [stack, set] = useState(initial);
+    setStack.current = set;
+    return <StackHeader stack={stack} host={undefined} />;
+  }
+  async function open() {
+    const adapter = createDemoAdapter();
+    const raw = renderStackDetail(await adapter.getStack("media"), "de");
+    const stack = { ...raw, services: raw.services.map(current) } as StackDetail;
+    const run = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run");
+    renderWithApp(<Harness initial={stack} />, adapter);
+    await userEvent.click(await screen.findByRole("button", { name: /^Pull & Redeploy$/ }));
+    const dialog = await screen.findByRole("alertdialog");
+    return { adapter, stack, run, dialog };
+  }
+
+  it("cancel sends nothing, confirm sends one redeploy", async () => {
+    const { stack, run, dialog } = await open();
+    expect(dialog.textContent).toContain(stack.name);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(run).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(stack.id, "redeploy"));
+  });
+
+  it("a drifted stack opens only its drift path, not a second confirmation", async () => {
+    const adapter = createDemoAdapter();
+    const raw = renderStackDetail(await adapter.getStack("media"), "de");
+    const drifted = { ...raw, services: raw.services.map((s, i) => (i === 0 ? { ...current(s), update: { ...current(s).update, runningImageRefs: ["example/other:1"] } } : current(s))) } as StackDetail;
+    vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run");
+    renderWithApp(<StackHeader stack={drifted} host={undefined} />, adapter);
+    await userEvent.click(await screen.findByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("sends nothing when the stack became busy while it is open", async () => {
+    const { stack, run, dialog } = await open();
+    act(() => setStack.current!({ ...stack, busyActionId: "other-run" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when another stack is shown while it is open", async () => {
+    const { adapter, run, dialog } = await open();
+    const raw = renderStackDetail(await adapter.getStack("home"), "de");
+    act(() => setStack.current!({ ...raw, services: raw.services.map(current) } as StackDetail));
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick();
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 20));

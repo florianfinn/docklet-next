@@ -323,15 +323,15 @@ A7 (#862 part).
   the drift dialog, otherwise on any mismatch it closes without sending. Other redeploy entry points
   (list menu, bulk, recovery) keep their current behaviour.
 - "Check all hosts for updates" stays one click. After admission (the scheduler run id resolved to the
-  activity id) the button area shows "Check started" with "Show run", which opens the action center
-  focused on that run; the focus also applies when the run arrives in the list after the sheet opened.
-  Terminal counts and errors stay as today.
+  activity id) the button shows "Check started" with "Show run", which opens that run in the run window
+  (the same route the partial-result toast uses); the note leaves when the run settles. Terminal counts
+  and errors stay as today.
 
 ### Break map
 | # | Row kind | Case | Decision | Entry boundary | Test | Red mutation |
 |---|---|---|---|---|---|---|
 | B6.1 | identity change / late response | drift or stack identity changes while the confirmation is open | recheck at confirm | confirm handler | test changing query data while open | send without recheck |
-| B6.2 | late response | activity id resolves after the sheet is open; run row arrives later | row focused on arrival | action center focus effect | held-response UI test | remove arrival focus |
+| B6.2 | late response | admission held; run settles later | note only after admission, links the admitted id, leaves on settle | check action | held-admission UI test | show while busy before admission |
 | B6.3 | late response | admission refused | no "Check started"; existing error | check action | test | announce before admission |
 
 ### Acceptance cells

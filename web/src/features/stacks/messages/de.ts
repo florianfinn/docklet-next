@@ -5,7 +5,7 @@ export const deStacks: typeof enStacks = {
  rebuild: { servicesNamed: "Neu gebaute Services: {services}.", action: "Neu bauen und bereitstellen", services: "Alle Build-Services werden neu gebaut.", baseImages: "Basis-Images werden geladen; der Layer-Cache bleibt erhalten.", pointKept: "Ein Wiederherstellungspunkt bleibt erhalten.", noPoint: "Ein Wiederherstellungspunkt bleibt möglicherweise nicht erhalten: {reason}" },
  imageDrift: {"truncated": "Es gibt mehr als vier verwendete Image-Referenzen. Diese gekürzte Liste kann nicht bestätigt werden. Nutze die unten beschriebene Abhilfe.", "title": "Verwendet ein anderes Image", "remedy": "Die laufenden Container verwenden andere Image-Werte als die Definition, zum Beispiel weil ein anderes Werkzeug oder eine andere .env sie deployt hat. Ist die Variable außerhalb des Projekts gesetzt, mache sie Docklet über eine .env im Stack-Ordner oder neben der Compose-Datei zugänglich (ein Symlink ist erlaubt). Deploye dann mit den Images aus der Definition oder wähle Herunterfahren und deploye erneut.", "confirm": "Mit Images aus der Definition deployen", "running": "Verwendete Images", "definition": "Image aus der Definition", "definitionBuild": "Dieses Image fehlt auf dem Host, und der Service hat einen build-Abschnitt. Der Deploy baut es dann womöglich aus dem Quellcode, statt die laufenden Images zu verwenden."},
   hostCheck: {
-    partial: "Einige Ziele konnten nicht geprüft werden.", partialCount: "{count, plural, one {# Ziel konnte} other {# Ziele konnten}} nicht geprüft werden.", openRun: "Lauf öffnen",
+    partial: "Einige Ziele konnten nicht geprüft werden.", partialCount: "{count, plural, one {# Ziel konnte} other {# Ziele konnten}} nicht geprüft werden.", openRun: "Lauf öffnen", started: "Prüfung gestartet", showRun: "Lauf anzeigen",
     check: "Auf Updates prüfen", all: "Alle Hosts auf Updates prüfen", checking: "Prüfung läuft…",
     result: "{stacks, plural, one {# Stack} other {# Stacks}} und {containers, plural, one {# Container} other {# Container}} haben Updates",
   },
@@ -87,6 +87,7 @@ export const deStacks: typeof enStacks = {
     tabs: { overview: "Übersicht", editor: "Editor", logs: "Logs", health: "Health", deployments: "Deployments" },
     tabsLabel: "Bereiche des Stacks",
     redeployMenu: "Weitere Deploy-Optionen",
+    redeployConfirm: { title: "Pull & Redeploy für {name}?", description: "Docklet lädt die Images und erstellt die Container dieses Stacks neu. Laufende Services starten neu." },
     stopMenu: "Weitere Stopp-Optionen",
     actions: { shutDown: "Herunterfahren", installUpdates: "Updates installieren ({count})", checkingSupport: "Update-Unterstützung wird geprüft…", start: "Starten", stop: "Stoppen", restart: "Neustart", redeploy: "Pull & Redeploy", failDemo: (import.meta.env.DEV ? "Redeploy mit Fehler (Demo)" : ""), check: "Updates prüfen" },
   },

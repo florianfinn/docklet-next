@@ -4,7 +4,7 @@ export const enStacks = {
  rebuild: { servicesNamed: "Rebuilt services: {services}.", action: "Rebuild and deploy", services: "All build services will be rebuilt.", baseImages: "Base images are pulled; the layer cache is kept.", pointKept: "A restore point is kept.", noPoint: "A restore point may not be retained: {reason}" },
  imageDrift: {"truncated": "More than four running image references were found. This deployment cannot be confirmed from the truncated list. Use the remedy below.", "title": "Runs a different image", "remedy": "The running containers use other image values than the definition, for example because another tool or another .env deployed them. If the variable is set outside the project, make it visible to Docklet with a .env in the stack root or beside the Compose file (a symlink is allowed). Then deploy with definition images, or choose Shut down and deploy again.", "confirm": "Deploy with definition images", "running": "Running images", "definition": "Definition image", "definitionBuild": "This image is not on the host, and the service has a build section. The deploy may build it from source instead of using the running images."},
   hostCheck: {
-    partial: "Some targets could not be checked.", partialCount: "{count, plural, one {# target} other {# targets}} could not be checked.", openRun: "Open run",
+    partial: "Some targets could not be checked.", partialCount: "{count, plural, one {# target} other {# targets}} could not be checked.", openRun: "Open run", started: "Check started", showRun: "Show run",
     check: "Check for updates", all: "Check all hosts for updates", checking: "Checking…",
     result: "{stacks, plural, one {# stack} other {# stacks}} and {containers, plural, one {# container} other {# containers}} have updates",
   },
@@ -86,6 +86,7 @@ export const enStacks = {
     tabs: { overview: "Overview", editor: "Editor", logs: "Logs", health: "Health", deployments: "Deployments" },
     tabsLabel: "Stack sections",
     redeployMenu: "More deploy options",
+    redeployConfirm: { title: "Pull & redeploy {name}?", description: "Docklet pulls the images and recreates the containers of this stack. Running services restart." },
     stopMenu: "More stop options",
     actions: { shutDown: "Shut down", installUpdates: "Install updates ({count})", checkingSupport: "Checking update support…", start: "Start", stop: "Stop", restart: "Restart", redeploy: "Pull & redeploy", failDemo: (import.meta.env.DEV ? "Redeploy with error (demo)" : ""), check: "Check for updates" },
   },
