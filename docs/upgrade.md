@@ -594,22 +594,32 @@ agents" or **Update agent**; a manual or custom installation follows
 The following fixes run on the host that executes the stack, so a remote host
 gets them only with its 1.19.0 agent:
 
-- A failed deploy after an opted-in `.env` rewrite now restores the old `.env`
-  (or removes a created one) and redeploys. In 1.18.0 it settled as
-  `restore.unavailable` and left the new value; until all hosts run 1.19.0, keep
-  `docklet.update.env-write` unset on hosts still on 1.18.0.
+- When a scheduled update or **Update with check** fails after an opted-in
+  `.env` rewrite, automatic recovery can again restore the old `.env` (or
+  remove one the update created) and redeploy, as long as the restore point and
+  files still match. In 1.18.0 it settled as `restore.unavailable` and left the
+  new value. Until a host runs the 1.19.0 agent, do not opt a stack on it into
+  `docklet.update.env-write`; for a stack already opted in on a 1.18.0 host,
+  remove the label and save the Compose file until that host is upgraded.
 - A deliberate restore of a stack that never opted into the `.env` rewrite is no
   longer refused when the projects directory has a symlinked path component.
 - The drift confirmation says when "Deploy with definition images" may build
   the definition image from source (a `build:` section and a missing definition
   image).
+- A manual image update rechecks image drift on the executor for the selected
+  services before any effect, so it can now be refused with
+  `compose.image-drift` even after the preflight accepted it. Resolve the drift
+  (or confirm it) and retry.
 
 The web interface is calmer; no feature is removed. Secondary details move
-behind info icons, "+N" lists and collapsed sections, and a failed run's raw
-output starts collapsed when the run window names a specific reason. Pull &
-Redeploy in the stack header now asks for confirmation before it recreates the
-containers. A Compose container without its own update check shows its stack
-service's check, marked "Stack check". See [calm UI](design/calm-ui.md).
+behind info icons, "+N" lists and collapsed sections. In the Focus run window,
+the Deployments history and the action center, a failed run's raw output starts
+collapsed when a confirmed failure shows a specific reason there; Timeline and
+Console keep it open.
+Pull & Redeploy in the stack header now asks for confirmation before it
+recreates the containers. A Compose service container without its own update
+check can show a matching, current check of its stack service, marked "Stack
+check". See [calm UI](design/calm-ui.md).
 
 ## Recover a failed in-app update
 

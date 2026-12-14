@@ -79,7 +79,7 @@ Installation und weitere Dokumentation folgen unten auf Englisch.
 
 ## 📦 Status
 
-**Status: 1.19.0.** A fresh or upgraded hub opens first-run setup; complete it right after the first start. Release images target linux/amd64.
+**Status: 1.19.0.** A fresh hub opens first-run setup; complete it right after the first start. An upgraded hub keeps its completed setup; see the [upgrade guide](docs/upgrade.md) for older installations. Release images target linux/amd64.
 The hub uses SQLite on local persistent storage; no database service or import of
 earlier docklet-hub, Arcane or pre-release data is supported.
 
