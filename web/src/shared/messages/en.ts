@@ -440,6 +440,8 @@ export const enCommon = {
     unknown: "Version unknown",
     reasons: { "not-checked": "Update status not checked", checking: "Checking for updates", "check-failed": "Update check failed", "not-eligible": "No automatic update available" },
   },
+  info: { trigger: "More information: {title}", page: "About this page" },
+  truncated: { more: "+{count, number}", moreLabel: "{count, number} more: {items}" },
   services: {
     buildOnly: "Built locally · not created",
     count: "{running}/{total}",
