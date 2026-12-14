@@ -67,7 +67,7 @@ export const deCommon: typeof enCommon = {
     approvalSettings: "Variablenfreigaben",
     approvalSwitch: "Docklet darf diese Variable setzen",
     approvalAllowed: "Docklet darf die Variable setzen",
-    approvalConflict: "Diese Dienste benötigen unterschiedliche Werte für dieselbe Variable.",
+    approvalConflict: "Alle Services mit dieser Variable brauchen denselben neuen Wert. Setze ihn von Hand oder aktualisiere sie gemeinsam.",
     approvalFileUnknown: "Datei unbekannt",
     envWriteAllow: "Docklet darf {variable} in {file} aktualisieren",
     envWriteAllowAny: "Docklet darf {variable} aktualisieren",

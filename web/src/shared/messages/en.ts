@@ -66,7 +66,7 @@ export const enCommon = {
     approvalSettings: "Variable permissions",
     approvalSwitch: "Docklet may set this variable",
     approvalAllowed: "Docklet may set its variable",
-    approvalConflict: "These services need different values for the same variable.",
+    approvalConflict: "Every service using this variable must take the same new value. Set it by hand or update them together.",
     approvalFileUnknown: "File unknown",
     envWriteAllow: "Allow Docklet to update {variable} in {file}",
     envWriteAllowAny: "Allow Docklet to update {variable}",

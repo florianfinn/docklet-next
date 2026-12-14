@@ -196,7 +196,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           present(() => cmd.run(stack.id, "redeploy"));
         }} />
       <ImageDriftNotice stack={stack} />
-      {adapter.kind === "http" && <StackBindingNotice key={stack.id} stackId={stack.id} />}
+      {adapter.kind === "http" && <StackBindingNotice key={stack.id} stackId={stack.id} quietOnlyWithUpdates />}
       {adapter.kind !== "http" && !user && <RecordBaseline key={stack.id} stack={stack} host={host} inline={inline} disabled={busy || !command.available || !!stack.inventory?.stale} />}
       {stack.definitionHint === "definition-invalid" && <Alert><TriangleAlert /><AlertDescription>{definitionHint}</AlertDescription></Alert>}
       {namePeers && <Alert><Copy /><AlertDescription>{namePeers}</AlertDescription></Alert>}

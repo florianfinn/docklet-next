@@ -47,7 +47,7 @@ export function useStackEligibility(stackId: string, enabled = true) {
 }
 const listItem = (text: string) => ({ key: text, text });
 
-export function StackBindingNotice({ stackId, enabled = true, actions = true }: { stackId: string; enabled?: boolean; actions?: boolean }) {
+export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);
   const stack = useStack(stackId).data;
   const driftText = useTranslations("stacks.imageDrift"), bindingText = useBindingText(), t = useTranslations("common.stackUpdates");
@@ -69,6 +69,9 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true }: 
   }
   const groups = approvalGroups(eligibility.data, stack?.services ?? []);
   const groupedServices = new Set(groups.flatMap(group => group.services));
+  const pendingApprovals = groups.reduce((n, group) => n + group.pending.length, 0);
+  // Quiet explanations only while an update is pending (S1 review R2); nothing to explain otherwise.
+  const anyPending = !quietOnlyWithUpdates || !!stack?.services.some(service => hasUpdate(service.update));
   const removable = [...allowed];
   const variables = [...new Set(groups.map(group => group.variable))];
   const quiet = eligibility.bindings.filter(binding => !groupedServices.has(binding.service ?? ""));
@@ -79,14 +82,14 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true }: 
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Button size="sm" variant="ghost" className="h-auto min-h-8 whitespace-normal text-left" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
             <ChevronDown data-icon="inline-start" className={expanded ? "rotate-180" : undefined} />
-            {groups.length > 0 ? t("approvalCount", { count: groupedServices.size }) : t("approvalSettings")}
+            {groups.length > 0 ? t("approvalCount", { count: pendingApprovals }) : t("approvalSettings")}
           </Button>
           {variables.length > 0 && <><span aria-hidden className="text-muted-foreground">·</span><TruncatedList items={variables.map(variable => ({ ...listItem(variable), node: <Badge variant="secondary" className="whitespace-normal break-all font-mono">{variable}</Badge> }))} /></>}
         </div>
         <div id={id} hidden={!expanded}>
           {expanded && <ul className="flex flex-col gap-2">
             {groups.map(group => (
-              <EnvWriteSwitchRow key={group.key} stack={stack} conflict={group.targets.size > 1} services={group.services}>
+              <EnvWriteSwitchRow key={group.key} stack={stack} conflict={group.conflict} services={group.services}>
                 <span className="col-start-1 row-start-1 min-w-0 break-all font-mono">
                   {group.variable}<small className="block text-muted-foreground">{group.path ?? t("approvalFileUnknown")}</small>
                 </span>
@@ -104,7 +107,7 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true }: 
         </div>
       </div>
     )}
-    {quiet.length > 0 && <div className="flex flex-col items-start gap-1 text-sm text-muted-foreground">
+    {anyPending && quiet.length > 0 && <div className="flex flex-col items-start gap-1 text-sm text-muted-foreground">
       {quiet.map((binding, index) => (
         <p key={binding.service ?? index} role="status">{hasDrift(binding)
           ? <>{binding.service}: {driftText("title")}</>

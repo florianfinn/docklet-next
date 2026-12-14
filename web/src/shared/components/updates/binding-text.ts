@@ -22,31 +22,40 @@ interface ApprovalGroup {
   key: string;
   variable: string;
   path?: string;
+  /** Every refused user of the variable: the backend writes it only for all of them (lifecycle_env.go). */
   services: string[];
+  /** Members with a pending update that need this approval. */
+  pending: string[];
   targets: Set<string>;
+  /** Half a shared write is never offered: differing targets, a member without a pending target or in drift, or a user outside the rows. */
+  conflict: boolean;
 }
 
 /** The eligibility rows are the membership. Binding.sharedWith is a capped preview. */
 export function approvalGroups(eligibility: UpdateEligibility | undefined, services: readonly Pick<Service, "name" | "update">[]): ApprovalGroup[] {
   if (!eligibility || eligibility.project) return [];
   const observed = new Map(services.map(service => [service.name, service.update]));
-  const groups = new Map<string, ApprovalGroup>();
+  const groups = new Map<string, ApprovalGroup & { shared: Set<string>; incomplete: boolean }>();
   for (const { binding, eligible, service } of eligibility.services) {
+    if (eligible || !binding?.variable) continue;
     const update = observed.get(service);
-    if (eligible || !binding?.variable || update?.runningImageRefs?.length) continue;
-    const target = variableTarget(binding, update);
-    if (target === undefined) continue;
+    const target = update?.runningImageRefs?.length ? undefined : variableTarget(binding, update);
     const { variable, path, shape } = binding;
     const key = JSON.stringify([variable, path, shape]);
     let group = groups.get(key);
     if (!group) {
-      group = { key, variable, path, services: [], targets: new Set() };
+      group = { key, variable, path, services: [], pending: [], targets: new Set(), conflict: false, shared: new Set(), incomplete: false };
       groups.set(key, group);
     }
     group.services.push(service);
-    group.targets.add(target);
+    for (const peer of binding.sharedWith ?? []) group.shared.add(peer);
+    if (target === undefined) group.incomplete = true;
+    else { group.pending.push(service); group.targets.add(target); }
   }
-  return [...groups.values()];
+  return [...groups.values()].filter((group) => group.pending.length > 0).map(({ shared, incomplete, ...group }) => ({
+    ...group,
+    conflict: incomplete || group.targets.size > 1 || [...shared].some((peer) => !group.services.includes(peer)),
+  }));
 }
 
 /** Formats a binding refusal as one sentence: "Update not offered: <reason>". */

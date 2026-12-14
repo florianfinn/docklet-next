@@ -76,12 +76,13 @@ that finds it needs one stops and records a dependency gap.
   with a pending update is refused because of a variable binding. Expanding it shows one row per
   approval group with variable, file, the target value (derived as today in `binding-text.ts` from the
   pending update), affected services (TruncatedList) and a switch "Docklet may set this variable".
-- **Groups.** Members are the eligibility rows refused for a variable binding with a pending update,
-  grouped by variable, path and shape. The row set itself is the membership; `sharedWith` is only a
-  capped preview and never used for membership. When the members of one group would need different
-  target values, the row is a conflict row: switch disabled, affected services and the reason visible
-  (the backend proves a shared write over all users of the source, so half a shared write is never
-  offered).
+- **Groups.** Members are all eligibility rows refused for a variable binding, grouped by variable,
+  path and shape; a group appears while at least one member has a pending update. The row set itself is
+  the membership; `sharedWith` is only a capped preview and never used for membership. The backend
+  writes a shared variable only for all its users (`lifecycle_env.go`), so a group is a conflict row
+  (switch disabled, services and reason visible) when its members would need different target values,
+  a member has no pending target or is in drift, or a `sharedWith` preview names a service outside the
+  rows. "N updates need your approval" counts the members with a pending update.
 - **Switch.** There is no revision-checked Compose save (M60 AUTO-3), so the switch never writes in
   the background. Turning it on builds the label edit for every member in memory with the existing
   single-service splice (`env-write-label.ts`); only when every edit succeeds it hands one proposal
@@ -122,6 +123,7 @@ that finds it needs one stops and records a dependency gap.
 | B1.4 | external data entry | second member's layout unsupported | no handoff, snippets for all members | in-memory edit builder | test with a mixed layout | hand off the first edit |
 | B1.5 | consumer writes shared read result | grouping sorts or edits rows | inputs frozen; query data unchanged | grouping function | frozen reversed input | in-place sort |
 | B1.6 | new code (copy) | new en/de keys | catalogue completeness check | catalogues | remove one German key → check fails | — |
+| B1.7 | external data entry | shared variable whose other user is current, or a preview naming an outside user | conflict row, never half a write | grouping function | fixture | drop the incomplete / outsider rule |
 
 ### Acceptance cells
 A1, A2.

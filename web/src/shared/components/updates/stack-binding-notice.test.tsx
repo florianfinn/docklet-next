@@ -89,7 +89,8 @@ it("B1.1 groups decoded rows by variable, file and shape, exposing conflicting t
   services.find(s => s.name === "drift")!.update = { ...tagUpdate(), runningImageRefs: ["registry.example.com/app:1.0.1"] };
   const groups = approvalGroups(updateEligibility({ services: rows }), services);
   expect(groups.map(group => [group.variable, group.path, group.services, [...group.targets]])).toEqual([
-    ["TAG", ".env", ["api", "worker"], ["1.1.0", "1.2.0"]],
+    // Users without a pending target stay members (the backend writes for all of them) and make it a conflict (S1 review R1).
+    ["TAG", ".env", ["api", "worker", "current", "rebuild", "drift"], ["1.1.0", "1.2.0"]],
     ["TAG", "release.env", ["other-file"], ["1.1.0"]],
     ["TAG", ".env", ["other-shape"], ["registry.example.com/app:1.1.0"]],
     ["OTHER", ".env", ["other-variable"], ["1.1.0"]],
@@ -102,6 +103,16 @@ it("B1.2 includes all ten decoded members despite the capped previews", () => {
     refused(service, { sharedWith: all.filter(name => name !== service).slice(0, 8) })) });
   const groups = approvalGroups(eligibility, all.map(name => ({ name, update: tagUpdate() })));
   expect(groups.map(group => group.services)).toEqual([all]);
+});
+
+it("B1.7 a shared variable whose other user has no pending update is a conflict, never half a write", () => {
+  const current = { state: "current" as const, current: { repository: "app", tag: "1.0.0" }, checkedAt: "2026-12-01T00:00:00Z", registry: "docker.io" };
+  const shared = approvalGroups(updateEligibility({ services: [refused("api"), refused("worker")] }), [{ name: "api", update: tagUpdate() }, { name: "worker", update: current }]);
+  expect(shared.map(group => [group.services, group.pending, group.conflict])).toEqual([[["api", "worker"], ["api"], true]]);
+  const outsider = approvalGroups(updateEligibility({ services: [refused("api", { sharedWith: ["cron"] })] }), [{ name: "api", update: tagUpdate() }]);
+  expect(outsider.map(group => group.conflict)).toEqual([true]);
+  const clean = approvalGroups(updateEligibility({ services: [refused("api", { sharedWith: ["worker"] }), refused("worker", { sharedWith: ["api"] })] }), [{ name: "api", update: tagUpdate() }, { name: "worker", update: tagUpdate() }]);
+  expect(clean.map(group => [group.pending, group.conflict])).toEqual([[["api", "worker"], false]]);
 });
 
 it("B1.5 groups reversed, frozen query rows without sorting or changing their data", () => {
@@ -199,7 +210,7 @@ it("B1.1 disables a conflict switch and keeps the reason, targets, and both serv
   const { toggle, proposal } = await approvalFixture({ conflict: true });
   const row = within(toggle.closest("li")!);
   expect(toggle.hasAttribute("disabled")).toBe(true);
-  for (const text of ["api", "worker", "1.1.0", "1.2.0", ".env", "These services need different values for the same variable."]) {
+  for (const text of ["api", "worker", "1.1.0", "1.2.0", ".env", "Every service using this variable must take the same new value. Set it by hand or update them together."]) {
     expect(row.getByText(text) !== null).toBe(true);
   }
   await userEvent.click(toggle);
