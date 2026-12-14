@@ -211,10 +211,11 @@ export interface OverviewViewProps<K extends string> extends HeadProps<K> {
   sortExtra?: ReactNode;
   listLabel?: string;
   innerRef?: Ref<HTMLElement>;
+  columnWidths?: Readonly<Record<string, number>>;
 }
 
 /** Renders one view; the caller measured which one fits. */
-export function OverviewView<K extends string>({ view, dense, children, sortBar = true, sortExtra, listLabel, innerRef, ...head }: OverviewViewProps<K>) {
+export function OverviewView<K extends string>({ view, dense, children, sortBar = true, sortExtra, listLabel, innerRef, columnWidths, ...head }: OverviewViewProps<K>) {
   if (view === "cards") {
     return (
       <div ref={innerRef as Ref<HTMLDivElement>} data-view="cards" className="flex min-w-0 flex-col gap-2">
@@ -225,8 +226,22 @@ export function OverviewView<K extends string>({ view, dense, children, sortBar 
       </div>
     );
   }
+  const selectWidth = 2.5, actionsWidth = 3, minNameWidth = 11;
+  // The minimum is measured by useFitView just like an intrinsically wide table.
+  const minWidth = columnWidths && head.columns.reduce(
+    (total, col) => total + (columnWidths[col.id] ?? minNameWidth),
+    actionsWidth + (head.selecting ? selectWidth : 0),
+  );
   return (
-    <BareTable ref={innerRef as Ref<HTMLTableElement>} aria-label={listLabel} data-view={view} className={dense ? "border-separate border-spacing-y-1" : "border-separate border-spacing-y-1.5"}>
+    <BareTable ref={innerRef as Ref<HTMLTableElement>} aria-label={listLabel} data-view={view}
+      style={minWidth === undefined ? undefined : { minWidth: `${minWidth}rem` }}
+      className={cn("border-separate", dense ? "border-spacing-y-1" : "border-spacing-y-1.5",
+        columnWidths && "table-fixed [overflow-wrap:anywhere] [&_th]:whitespace-normal [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:whitespace-normal")}>
+      {columnWidths && <colgroup>
+        {head.selecting && <col style={{ width: `${selectWidth}rem` }} />}
+        {head.columns.map(({ id }) => <col key={id} style={columnWidths[id] === undefined ? undefined : { width: `${columnWidths[id]}rem` }} />)}
+        <col style={{ width: `${actionsWidth}rem` }} />
+      </colgroup>}
       <OverviewHead {...head} />
       <TableBody>{children}</TableBody>
     </BareTable>

@@ -61,6 +61,8 @@ export const enSecurity = {
   epss: "EPSS",
   riskSort: "Risk",
   hostUnavailable: "Scan data unavailable for {host}.",
+  hostReadTimeout: "The host did not respond in time.",
+  hostReadFailed: "Docklet could not read the scan results.",
   scannedPlatform: "Scanned platform: {platform}",
   platformHelp: "About the scanned platform",
   coverage: {

@@ -2,11 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { simulationStore } from "@/data/demo/simulation";
 import { ServiceRestartDialog } from "@/shared/components/service-restart";
-import { renderRoutes } from "@/test/render";
+import { renderRoutes, renderWithApp } from "@/test/render";
 
+import { ContainerRow } from "./ContainerRow";
 import ContainerPage from "./ContainerPage";
 import ContainersPage from "./ContainersPage";
 
@@ -110,4 +112,33 @@ describe("container inspector and page", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Neustart" }));
     expect(await screen.findByRole("alertdialog", { name: "Nur Service „webserver“ neu starten?" })).toBeTruthy();
   });
+});
+
+it("keeps origin explanations on plain Compose text and uses badges for uncertain origins", async () => {
+  const adapter = createDemoAdapter();
+  const containers = await adapter.listContainers();
+  const template = containers.find((c) => c.origin === "compose")!;
+  const rows = [
+    { ...template, id: "confirmed", name: "Confirmed", originSource: "manual" as const },
+    { ...template, id: "unconfirmed", name: "Unconfirmed", originSource: "unconfirmed" as const },
+    { ...template, id: "unknown", name: "Unknown", origin: "unknown" as const },
+  ];
+  const onOpen = () => { throw new Error("Opening origin details must not open the inspector"); };
+  const columns = [{ id: "name", label: "Name" }, { id: "origin", label: "Origin" }];
+  const { container } = renderWithApp(<ul>{rows.map((row) => (
+    <ContainerRow key={row.id} container={row} host={undefined} columns={columns} mode="compact" view="cards"
+      selecting={false} selected={false} onSelect={() => undefined} onOpen={onOpen} onEdit={() => undefined} />
+  ))}</ul>);
+  const copy = catalogs.de.containers.origin;
+  const trigger = await screen.findByRole("button", { name: copy.composeTitle });
+  expect(trigger.textContent).toBe(copy.compose);
+  expect(trigger.querySelector("[data-tone]") === null).toBe(true);
+  await userEvent.click(trigger);
+  const explanation = within(await screen.findByRole("dialog", { name: copy.composeTitle }));
+  expect(explanation.getByText(copy.composeBody) !== null).toBe(true);
+  expect(explanation.getByText(copy.manualSource) !== null).toBe(true);
+  for (const label of [copy.needsConfirmation, copy.unknown]) {
+    const badges = [...container.querySelectorAll("button [data-slot=badge]")];
+    expect(badges.some((badge) => badge.textContent?.includes(label))).toBe(true);
+  }
 });

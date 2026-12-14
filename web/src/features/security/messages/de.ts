@@ -62,6 +62,8 @@ export const deSecurity: typeof enSecurity = {
   epss: "EPSS",
   riskSort: "Risiko",
   hostUnavailable: "Scan-Daten für {host} nicht verfügbar.",
+  hostReadTimeout: "Der Host hat nicht rechtzeitig geantwortet.",
+  hostReadFailed: "Docklet konnte die Scan-Ergebnisse nicht lesen.",
   scannedPlatform: "Gescannte Plattform: {platform}",
   platformHelp: "Hinweis zur gescannten Plattform",
   coverage: {
