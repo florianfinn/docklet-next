@@ -48,16 +48,16 @@ function LineView({ row, timeZone }: { row: OutputRow; timeZone: string }) {
  * live while the action runs, error diagnosis highlighted, copy and download.
  * View state belongs to the run, so every run keeps its own.
  */
-export function RunOutput({ run, defaultOpen = false, fill = false, className }: { run: ActionRun; defaultOpen?: boolean; fill?: boolean; className?: string }) {
+export function RunOutput({ run, defaultOpen = false, fill = false, className, errorCode }: { run: ActionRun; defaultOpen?: boolean; fill?: boolean; className?: string; errorCode?: string }) {
   const t = useTranslations("activity.output");
   // The app's IntlProvider carries the effective hub zone, never the browser zone.
   const timeZone = useTimeZone() ?? "UTC";
   const adapter = useAdapter();
-  const [view, setView] = useOutputView(run.id, outputFallback(run, defaultOpen));
+  const locale = useLocale() as AppLocale;
+  const [view, setView] = useOutputView(run.id, outputFallback(run, defaultOpen, locale, errorCode));
   const listRef = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   // Folded rows keep their index, so it serves as a stable key.
-  const locale = useLocale() as AppLocale;
   const rows = useMemo(() => collapseOutput(run.output, locale).map((row, index) => ({ ...row, index })), [run.output, locale]);
   const shown = view.onlyStderr ? rows.filter((r) => r.line.stream === "stderr") : rows;
   const errors = run.output.filter((l) => l.level === "error").length;

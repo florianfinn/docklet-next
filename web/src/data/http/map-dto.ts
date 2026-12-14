@@ -303,6 +303,7 @@ export function mapActivityDetail(detail: Detail): CodedActionRun {
   const bulk = bulkCounts(run.bulk);
   return Object.assign({
     id: run.id,
+    ...(typeof run.batchId === "string" && run.batchId ? { batchId: run.batchId } : {}),
     ...(bulk ? { bulk } : {}),
     deployProgress: deployProgress(run),
     // Rows outlive the run so the settled state of every service stays readable.

@@ -24,6 +24,8 @@ export const TOAST_LIFETIME = { succeeded: 8000, failed: 20000, cancelled: 8000 
  */
 export const RUN_TONE = { queued: "gray", running: "run", succeeded: "ok", failed: "err", cancelled: "gray" } as const;
 
+export const isActiveRun = (run: Pick<ActionRun, "status">) => run.status === "running" || run.status === "queued";
+
 export const RUN_ICON = { queued: Clock3, running: Loader2, succeeded: CheckCircle2, failed: XCircle, cancelled: Ban } as const;
 
 /** Step colours: brand while the run is running, semantic once it has settled. */

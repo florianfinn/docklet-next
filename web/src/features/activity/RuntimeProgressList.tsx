@@ -4,20 +4,21 @@
 // License: Apache-2.0
 // Deviations: Original guarded command and notification consumer for issues #126 and #110.
 
-import type { ProgressItem } from "@/shared/component-set/types";
+import type { ActionStatus } from "@/domain/model";
 import { ProgressList } from "@/shared/component-set/progress-list";
-import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/shared/ui/item";
-import { cn } from "@/shared/lib/utils";
+import { StepTrack } from "./ActionSteps";
+import { RUN_TONE } from "./run-phase";
 
-/** Unknown executor knowledge has no measured progress; recorded output stays readable. */
-export function RuntimeProgressList({ items }: { items: (ProgressItem & { unknown: boolean })[] }) {
-  return <div className="flex flex-col gap-2">{items.map((item) => item.unknown ?
-    <ol key={item.id} data-slot="progress-list"><Item asChild variant="outline" size="sm" data-tone={item.tone}
-      className={cn("bg-card/60 transition-colors duration-(--dur-fast)", item.highlighted && "border-primary/60 ring-2 ring-primary/20")}>
-      <li id={`run-${item.id}`} aria-current={item.highlighted || undefined}>
-        {item.media && <ItemMedia>{item.media}</ItemMedia>}
-        <ItemContent className="min-w-0"><ItemTitle className="w-full">{item.title}</ItemTitle><ItemDescription className="line-clamp-none">{item.description}</ItemDescription></ItemContent>
-        {item.body && <div className="basis-full">{item.body}</div>}
-      </li>
-    </Item></ol> : <ProgressList key={item.id} items={[item]} />)}</div>;
+const METER_STYLE = "[&_[data-slot=item]]:gap-0 [&_[data-slot=item]]:border-0 [&_[data-slot=item]]:p-0 [&_[data-slot=item]]:bg-transparent [&_[data-slot=item-content]]:sr-only";
+
+/** An empty plan has no meter. Unknown totals use the same travelling segment as step tracks. */
+export function RuntimeProgressList({ id, label, progress, status }: { id: string; label: string; progress: number | null | undefined; status: ActionStatus }) {
+  if (progress === undefined) return null;
+  if (progress === null) return <div role="progressbar" aria-label={label} className="my-1.5 pl-7">
+    <StepTrack steps={[]} status="running" thin travelling />
+  </div>;
+  return <ProgressList
+    className={`pl-7 ${METER_STYLE}`}
+    items={[{ id: `${id}-progress`, title: label, description: null, tone: status === "running" ? "accent" : RUN_TONE[status], progress }]}
+  />;
 }

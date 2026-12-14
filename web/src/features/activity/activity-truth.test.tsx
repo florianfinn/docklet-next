@@ -89,7 +89,7 @@ it("shows a step-less terminal result in the centre without a zero-percent progr
   renderWithApp(<ActivityCenter />, adapter);
   await waitFor(() => expect(document.querySelector("#run-example-run") !== null).toBe(true));
   const row = document.querySelector("#run-example-run")!;
-  expect(row.textContent).toContain("Erfolgreich");
+  expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Erfolgreich");
   expect(row.querySelector('[role="progressbar"]') === null).toBe(true);
   expect(row.textContent).not.toMatch(/0\s*%/);
 });

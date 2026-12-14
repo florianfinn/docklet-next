@@ -14,7 +14,7 @@ import type { ActionRun, RestorePoint, StackDetail } from "@/domain/model";
 import { versionLabel } from "@/domain/updates";
 import { StepList } from "@/features/activity/ActionSteps";
 import { deployRuns, shownRun, type HistoryPick } from "@/features/activity/deploy-history";
-import { RUN_ICON, RUN_TONE, useNow } from "@/features/activity/run-phase";
+import { isActiveRun, RUN_ICON, RUN_TONE, useNow } from "@/features/activity/run-phase";
 import { startPresented, useInlineRunSurface } from "@/features/activity/run-presentation";
 import { RunFocusView } from "@/features/activity/RunFocus";
 import { EmptyState } from "@/shared/components/page";
@@ -33,21 +33,22 @@ const ICON = RUN_ICON;
 
 const durationOf = (run: ActionRun) => (run.finishedAt ? Math.round((new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime()) / 1000) : 0);
 
-/** The one run in the main view, in the same focus design as the action dialog, with its open raw output. */
+/** The one run in the main view, in the same focus design as the action dialog. */
 function RunCard({ run }: { run: ActionRun }) {
   const t = useTranslations("stacks.deployments");
-  const now = useNow(run.status === "running");
+  const now = useNow(isActiveRun(run));
   const errorText = useImageError();
   return (
     <article data-tone={RUN_TONE[run.status]} data-slot="deployment-current" data-run={run.id} className={cn("rounded-xl border bg-card/60 p-4", run.status === "running" && "border-(--tone-edge)/50 shadow-lg shadow-primary/10")}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="font-medium">{run.title}</span>
-        <ToneBadge tone="gray">{t(`trigger.${run.kind as "deploy"}`)}</ToneBadge>
-        <span className="ml-auto text-xs text-muted-foreground" title={formatDateTime(run.startedAt)}>
-          {run.status === "running" ? t("running") : `${formatRelative(run.startedAt)} · ${t("duration", { seconds: durationOf(run) })}`}
-        </span>
-      </div>
-      <RunFocusView run={run} now={now} outputOpen />
+      <RunFocusView run={run} now={now} outputOpen statusMeta={
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium">{run.title}</span>
+          <ToneBadge tone="gray">{t(`trigger.${run.kind as "deploy"}`)}</ToneBadge>
+          <time className="ml-auto text-muted-foreground" dateTime={run.startedAt} title={formatDateTime(run.startedAt)}>
+            {formatRelative(run.startedAt)}
+          </time>
+        </div>
+      } />
       {run.baselineCode && <p role="status">{errorText(run.baselineCode)}</p>}
       {run.lifecycleCode && <p role="status">{errorText(run.lifecycleCode)}</p>}
       {run.status === "failed" && run.restorePointId && <p className="mt-3 text-xs text-muted-foreground">{t("failedHint")}</p>}

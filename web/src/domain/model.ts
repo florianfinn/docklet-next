@@ -317,6 +317,8 @@ export interface BulkCheckCounts {
 }
 
 export interface ActionRun {
+  /** Activity batch linkage supplied by the hub. */
+  batchId?: string;
   /** Compact scheduler counts shared by list, detail and stream projections. */
   bulk?: BulkCheckCounts;
   recreateResult?: { oldId: string; newId: string; oldName: string; newName: string };

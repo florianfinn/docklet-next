@@ -18,6 +18,7 @@ import { queryKeys } from "@/data/query-keys";
 import { AdapterContext } from "@/data/use-adapter";
 import { setUiStyle } from "@/shared/preferences/ui-style-store";
 import { ActionToasts } from "./ActionToasts";
+import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActivityCenter } from "./ActivityCenter";
 import { AppToaster } from "./AppToaster";
 import { activityStore } from "./activity-store";
@@ -68,7 +69,7 @@ export function sourceFixture(reverse = false) {
     setUiStyle({ actionPresentationOverride: presentation });
     const off = f.adapter.subscribeActions(observed); const offHealth = f.adapter.subscribeActionReadHealth?.(health);
     const content = createElement(Fragment, null, createElement(ActionToasts), createElement(AppToaster), center && createElement(ActivityCenter));
-    const router = createElement(MemoryRouter, null, content);
+    const router = createElement(MemoryRouter, null, createElement(TooltipProvider, null, content));
     const intl = createElement(IntlProvider, { locale: "en-US", messages: catalogs["en-US"], timeZone: "UTC", children: router });
     const view = render(createElement(AdapterContext.Provider, { value: f.adapter }, createElement(QueryClientProvider, { client }, intl)));
     return { ...view, stop: () => { view.unmount(); off(); offHealth?.(); } };

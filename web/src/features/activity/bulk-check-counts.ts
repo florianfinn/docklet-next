@@ -10,10 +10,10 @@ import type { ActionRun, BulkCheckCounts } from "@/domain/model";
 type CountText = (key: "checked" | "soFar" | "checkedUnknown" | "updates" | "failed" | "skipped" | "separator", values?: { count: number; planned?: number }) => string;
 
 /** The checked part counts successes while running and at the end, so it never drops at settlement. */
-export function formatBulkCheckCounts(bulk: BulkCheckCounts, running: boolean, t: CountText): string {
+export function formatBulkCheckCounts(bulk: BulkCheckCounts, running: boolean, t: CountText, alwaysShowChecked = false): string {
   const count = bulk.succeeded;
   const parts: string[] = [];
-  if (running || count > 0 || bulk.failed + bulk.skipped + bulk.updates === 0) {
+  if (alwaysShowChecked || running || count > 0 || bulk.failed + bulk.skipped + bulk.updates === 0) {
     parts.push(t(bulk.plannedKnown ? "checked" : running ? "soFar" : "checkedUnknown", { count, planned: bulk.planned }));
   }
   if (!running && bulk.updates > 0) parts.push(t("updates", { count: bulk.updates }));
@@ -32,9 +32,15 @@ export function formatBulkPruneCounts(bulk: BulkCheckCounts, running: boolean, t
   return parts.join(t("separator"));
 }
 
-export function useBulkCheckCounts(run: ActionRun): string | undefined {
+export function useBulkCheckCounts(run: ActionRun, alwaysShowChecked = false): string | undefined {
   const t = useTranslations("activity.bulk");
   const running = run.status === "running" || run.status === "queued";
   if (!run.bulk) return undefined;
-  return run.kind === "prune" ? formatBulkPruneCounts(run.bulk, running, (key, values) => t(key === "processed" || key === "removed" ? `prune.${key}` : key, values)) : formatBulkCheckCounts(run.bulk, running, t);
+  return run.kind === "prune" ? formatBulkPruneCounts(run.bulk, running, (key, values) => t(key === "processed" || key === "removed" ? `prune.${key}` : key, values)) : formatBulkCheckCounts(run.bulk, running, t, alwaysShowChecked);
+}
+
+/** The bar measures processed targets. Missing totals stay indeterminate; an empty known plan has no bar. */
+export function bulkCheckProgress(bulk: BulkCheckCounts): number | null | undefined {
+  if (!bulk.plannedKnown) return null;
+  return bulk.planned > 0 ? 100 * bulk.completed / bulk.planned : undefined;
 }

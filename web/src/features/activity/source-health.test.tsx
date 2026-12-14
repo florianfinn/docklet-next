@@ -13,6 +13,7 @@ import { afterEach, expect, it } from "vitest";
 import { catalogs } from "@/app/i18n/catalog";
 import { AdapterContext } from "@/data/use-adapter";
 import { activityFixture } from "@/data/http/activity-reader.test-support";
+import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActivityCenter } from "./ActivityCenter";
 import { activityStore } from "./activity-store";
 
@@ -20,7 +21,7 @@ afterEach(() => act(() => activityStore.reset()));
 function mount(f: ReturnType<typeof activityFixture>, locale: "en-US" | "de") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   act(() => activityStore.set((s) => ({ ...s, open: true, tab: "actions" })));
-  return render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC"><MemoryRouter><ActivityCenter /></MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
+  return render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC"><MemoryRouter><TooltipProvider><ActivityCenter /></TooltipProvider></MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
 }
 for (const locale of ["en-US", "de"] as const) {
   it(`${locale}: shows healthy runs and source failure, survives hide/details gestures and clears after retry`, async () => {
@@ -35,7 +36,7 @@ for (const locale of ["en-US", "de"] as const) {
     expect(screen.queryByText(/Example good/) !== null).toBe(true);
     await user.click(screen.getByRole("button", { name: locale === "en-US" ? "Hide completed" : "Abgeschlossene ausblenden" }));
     expect(screen.queryByRole("alert") !== null).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Details" }));
+    await user.click(screen.getByRole("button", { name: /Example good/ }));
     expect(screen.queryByRole("button", { name: locale === "en-US" ? "Open in progress window" : "Im Ablauffenster öffnen" }) !== null).toBe(true);
     f.state.failure = "";
     await user.click(within(warning).getByRole("button", { name: locale === "en-US" ? "Retry activity reads" : "Aktivitäten erneut lesen" }));
