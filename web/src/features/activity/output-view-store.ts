@@ -52,8 +52,13 @@ function specificFailure(run: ActionRun, locale: AppLocale, errorCode?: string):
   return translate.has(key as never) && (!!errorCode || renderMessage({ code: key, params: {} }, locale) === run.error);
 }
 
-/** Failed or unverified receipts need the raw evidence unless a concrete reason is already visible. */
-export function outputFallback(run: ActionRun, defaultOpen: boolean, locale: AppLocale, errorCode?: string, collapseKnownFailure = false): OutputView {
+/**
+ * Failed or unverified receipts need the raw evidence unless a concrete reason is already visible:
+ * a mapped specific code, or (`serviceFailureShown`) a named service failure the surface renders.
+ */
+export function outputFallback(run: ActionRun, defaultOpen: boolean, locale: AppLocale, errorCode?: string, collapseKnownFailure = false, serviceFailureShown = false): OutputView {
   if (run.status !== "failed") return { open: defaultOpen, onlyStderr: false };
-  return { open: collapseKnownFailure ? !specificFailure(run, locale, errorCode) : true, onlyStderr: false };
+  if (!collapseKnownFailure) return { open: true, onlyStderr: false };
+  const named = serviceFailureShown && run.outcomeState !== "unknown";
+  return { open: !(named || specificFailure(run, locale, errorCode)), onlyStderr: false };
 }

@@ -3,6 +3,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { queueDemoFailure } from "@/data/demo/options";
 import { simulationStore } from "@/data/demo/simulation";
@@ -203,6 +204,8 @@ describe("deploy history", () => {
       await adapter.runStackCommand("craft", "redeploy");
       await vi.advanceTimersByTimeAsync(20000);
     });
+    // The demo redeploy fails with a named unhealthy service, so the history starts collapsed (K-1).
+    fireEvent.click(screen.getByRole("button", { name: catalogs.de.activity.output.show }));
     const list = screen.getByRole("list", { name: "Rohausgabe" });
     const layerRows = [...list.querySelectorAll("li")].filter((li) => /^\s*[0-9a-f]{12} /.test(li.lastElementChild?.textContent ?? ""));
     expect(layerRows.length).toBe(3);

@@ -148,8 +148,11 @@ A1, A2.
   as today.
 - **Below:** the Docker message box for failures (existing `RunErrorBox`; long warning sentence behind
   an InfoHint) and the raw output with its line and error-line counts. A failed run's output starts collapsed when
-  the Docker message shows a mapped specific reason, and open for generic or unconfirmed failures (as on
-  main). Explicit open/close toggles keep working across surfaces.
+  the Docker message shows a mapped specific reason or a named service failure from the run's service
+  projection (for example "app: Unhealthy" next to the generic `runtime.failed`), and open for generic or
+  unconfirmed failures (as on main). Only surfaces that render those names collapse for them; the action
+  center body does not render them and keeps the output open. Explicit open/close toggles keep working
+  across surfaces.
 - **Dialog chrome:** in the focus design the title is action + target (action word in its topic
   colour) and the header status badge goes (the status block carries it). Timeline and console designs
   keep their badge and bodies. `RuntimeControls` keeps every behaviour (cancel request, health wait,

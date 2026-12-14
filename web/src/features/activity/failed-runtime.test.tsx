@@ -153,3 +153,26 @@ it("an unconfirmed failed run opens raw output despite a specific code and prese
     expect(view.container.querySelector('[data-slot="run-output"]')?.getAttribute("data-state")).toBe("closed");
   } finally { view.unmount(); client.clear(); f.helper.reset(); }
 });
+
+it.each(["known", "unknown"] as const)("a %s generic redeploy failure with a named unhealthy service collapses raw output only where the name is shown (K-1, A3)", (outcomeState) => {
+  // Producer shape from the sandbox redeploy: generic runtime.failed next to the structured service failure.
+  const detail = runtimeDetail(snapshot("0", { type: "project_redeploy", resourceType: "stack", resourceId: "example-project", status: "failed", outcomeState, step: "deploy", messageCode: "runtime.failed", error: sourceReason, latestMessage: sourceReason, endedAt: at,
+    metadata: { deployServices: { v: 1, prepared: true, plan: true, services: [{ name: "app", check: true, image: "current", create: "done", start: "done", health: "error", failure: "unhealthy" }] } } } as Partial<ReturnType<typeof snapshot>>), {
+    output: [{ timestamp: at, text: " Container example-app-1 Error ", stream: "stderr", level: "error", outputSeq: 1 }],
+  });
+  const run = renderRun(mapActivityDetail(detail), "en-US");
+  const f = runtimeFixture();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><AdapterContext.Provider value={f.adapter}>
+    <IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><TooltipProvider><MemoryRouter>
+      <RunFocusBody run={run} now={Date.parse(at)} outputOpen />
+      <RunOutput run={{ ...run, id: `${run.id}-console` }} defaultOpen fill />
+    </MemoryRouter></TooltipProvider></IntlProvider>
+  </AdapterContext.Provider></QueryClientProvider>);
+  try {
+    // An unconfirmed run hides the service projection, so no name is shown and the output stays open.
+    expect(view.container.querySelector('[data-slot="dialog-error"]')?.textContent?.includes("app: Unhealthy")).toBe(outcomeState === "known");
+    const [focus, console] = [...view.container.querySelectorAll('[data-slot="run-output"]')].map((output) => output.getAttribute("data-state"));
+    expect([focus, console]).toEqual([outcomeState === "known" ? "closed" : "open", "open"]);
+  } finally { view.unmount(); client.clear(); f.helper.reset(); }
+});
