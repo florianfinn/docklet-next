@@ -70,6 +70,7 @@ export const enCommon = {
     approvalFileUnknown: "File unknown",
     envWriteAllow: "Allow Docklet to update {variable} in {file}",
     envWriteAllowAny: "Allow Docklet to update {variable}",
+    envWriteGroup: "Applies to every service that uses this variable: {services}.",
     envWriteStop: "Stop Docklet updating {variable}",
     envWriteManual: "This Compose layout requires a manual edit. Add this label under service {service}, then save in the Compose editor.",
     envWriteManualRemove: "This Compose layout requires a manual edit. Remove this label from service {service}, then save in the Compose editor.",

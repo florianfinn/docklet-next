@@ -56,6 +56,27 @@ export function EnvWriteAction({ stack, service, binding, close }: { binding?: I
 }
 
 
+/** Opens one draft that allows the variable for every service using it; the backend writes it only for all of them. */
+export function EnvWriteGroupAction({ stack, services, variable, path, close }: { stack: DraftStack; services: readonly string[]; variable: string; path?: string; close: () => void }) {
+  const t = useTranslations("common.stackUpdates"), openDraft = useOpenEnvWriteDraft(stack);
+  const edit = useCapability("saveStackFiles", { kind: "stack", id: stack.id });
+  const [manual, setManual] = useState(false), [copied, setCopied] = useState(false);
+  return <div className="flex flex-col items-start gap-2">
+    <Button variant="outline" className="h-auto whitespace-normal text-left" disabled={!edit.available || stack.filesUnavailable} title={edit.reason} onClick={() => {
+      const compose = editEnvWriteGroup(stack.compose, services, true);
+      if (compose === undefined) { setManual(true); return; }
+      close();
+      openDraft(compose);
+    }}>{t(path ? "envWriteAllow" : "envWriteAllowAny", { variable, file: path ?? "" })}</Button>
+    {services.length > 1 && <p className="text-muted-foreground">{t("envWriteGroup", { services: services.join(", ") })}</p>}
+    {manual && <div role="status" className="flex flex-col gap-2">
+      {services.map(service => <p key={service}>{t("envWriteManual", { service })}</p>)}
+      <pre className="whitespace-pre-wrap break-words">{ENV_WRITE_SNIPPET}</pre>
+      <Button size="sm" variant="outline" className="self-start" onClick={() => { void navigator.clipboard?.writeText(ENV_WRITE_SNIPPET).then(() => setCopied(true), () => setCopied(false)); }}>{t(copied ? "envWriteCopied" : "envWriteCopy")}</Button>
+    </div>}
+  </div>;
+}
+
 /** The switch reflects saved Compose. A gesture only opens a draft or reveals manual edits. */
 export function EnvWriteSwitchRow({ stack, services, allowed = false, conflict = false, children }: {
   stack: DraftStack; services: readonly string[]; allowed?: boolean; conflict?: boolean; children: ReactNode;

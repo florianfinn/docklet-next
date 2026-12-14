@@ -93,7 +93,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     {!point && <ServiceUpdateStrategies services={eligibility.data?.services ?? []} selection={service} stackId={stackId} />}
     {!point && stack.data && service !== "*" && <EnvWriteAction key={`${stackId}:${service}`} stack={stack.data} service={service} binding={eligibility.data?.services.find(row => row.service === service)?.binding} close={close} />}
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
-    {!point && <StackBindingNotice stackId={stackId} actions={false} onDraft={service === "*" ? close : undefined} />}
+    {!point && <StackBindingNotice stackId={stackId} actions={false} selection={service} onDraft={close} />}
     {stack.data && <><ImageDriftNotice stack={stack.data} /><ImageDriftRows stack={stack.data} /></>}
     {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} />}
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}
