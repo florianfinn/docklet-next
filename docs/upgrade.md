@@ -575,6 +575,42 @@ that executes the stack, so a remote host gets them only with its 1.18.0 agent:
   confirmed. A running image that matches Docklet's last deployment is exempt
   only when every value came from the stack's own `.env`.
 
+Upgrading to 1.19.0: 1.19.0 adds no migration and no environment variable
+since 1.18.0, so hub and agent databases already on 1.18.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.18.0, the conservative path is to restore those copies with the 1.18.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract moves from 32 to 33; contract-32 agents
+stay compatible and the minimum stays 18; see
+[compatibility](compatibility.md). The release default tools helper stays
+`docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.19.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). A 1.19.0 web bundle needs a 1.19.0 hub.
+The following fixes run on the host that executes the stack, so a remote host
+gets them only with its 1.19.0 agent:
+
+- A failed deploy after an opted-in `.env` rewrite now restores the old `.env`
+  (or removes a created one) and redeploys. In 1.18.0 it settled as
+  `restore.unavailable` and left the new value; until all hosts run 1.19.0, keep
+  `docklet.update.env-write` unset on hosts still on 1.18.0.
+- A deliberate restore of a stack that never opted into the `.env` rewrite is no
+  longer refused when the projects directory has a symlinked path component.
+- The drift confirmation says when "Deploy with definition images" may build
+  the definition image from source (a `build:` section and a missing definition
+  image).
+
+The web interface is calmer; no feature is removed. Secondary details move
+behind info icons, "+N" lists and collapsed sections, and a failed run's raw
+output starts collapsed when the run window names a specific reason. Pull &
+Redeploy in the stack header now asks for confirmation before it recreates the
+containers. A Compose container without its own update check shows its stack
+service's check, marked "Stack check". See [calm UI](design/calm-ui.md).
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
