@@ -72,7 +72,9 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
         if (hasDrift(binding)) return <p key={binding.service}>{binding.service}: {driftText("title")}</p>;
         if (!binding.reason.startsWith("variable-") || !binding.service) return <BindingRefusal key={binding.service ?? index} binding={binding} stack={stack} rebuild={false} />;
         // Shared users of a variable cannot be proven from here; the selected service's own action decides.
-        const draftable = selection === "*" && onSelectService && binding.reason === "variable-reference" && binding.shape && binding.variable;
+        // Only services the dialog's picker lists (from the same stack read) can be selected.
+        const draftable = selection === "*" && onSelectService && binding.reason === "variable-reference" && binding.shape && binding.variable
+          && !!stack?.services.some(service => service.name === binding.service);
         return <div key={binding.service} className="flex flex-col items-start gap-2 text-sm">
           <p role="status">{bindingText(binding, serviceUpdates.get(binding.service))}</p>
           {draftable && <Button size="sm" variant="link" className="h-auto p-0" onClick={() => onSelectService(binding.service!)}>{t("reviewService", { service: binding.service })}</Button>}

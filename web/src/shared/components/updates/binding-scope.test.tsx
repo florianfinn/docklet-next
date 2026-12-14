@@ -73,6 +73,22 @@ it("hides the service shortcut while the baseline blocks the service picker", as
   expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
 });
 
+it("offers the service shortcut only once the picker lists the service", async () => {
+  const f = await stackFixture("variable");
+  const read = f.adapter.getStack;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  f.adapter.getStack = async (id) => { await held; return read(id); };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const shortcut = de.common.stackUpdates.reviewService.replace("{service}", "db");
+  // Eligibility arrives first; with an unknown update set the db binding is explained without a shortcut.
+  await dialog.findByText((_, node) => node?.getAttribute("role") === "status" && node.textContent?.includes("db:") === true);
+  expect(dialog.queryByRole("button", { name: shortcut }) === null).toBe(true);
+  release();
+  await dialog.findByRole("button", { name: shortcut });
+});
+
 it("keeps the refusal of a selected service without an update next to one rebuild action", async () => {
   const f = await stackFixture("app");
   renderWithApp(<StackUpdateDialog stackId="direct~project" services={["app"]} onClose={() => {}} />, f.adapter);
