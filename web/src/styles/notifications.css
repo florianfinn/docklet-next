@@ -193,6 +193,10 @@ body:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [
     background-position: 17px 0;
   }
 }
+@keyframes run-travel {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
 @keyframes run-pulse {
   50% {
     opacity: 0.35;
@@ -201,6 +205,9 @@ body:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [
 [data-slot="step-motion"] {
   background: linear-gradient(90deg, transparent, var(--tone) 40%, var(--tone-edge) 60%, transparent);
   animation: sweep calc(1.6s * var(--speed)) linear infinite;
+}
+[data-slot="step-motion"][data-variant="travel"] {
+  animation: run-travel calc(1.6s * var(--speed)) linear infinite;
 }
 [data-slot="step-motion"][data-variant="stripes"] {
   transform: none;
@@ -233,7 +240,7 @@ body:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [
  * An open output shares the dialog with the service rows: the rows shrink to
  * about four lines and scroll, so the log keeps a readable height.
  */
-.action-dialog[data-expanded="true"] [data-slot="service-list"] {
+.action-dialog:has([data-slot="run-output"][data-state="open"]) [data-slot="service-list"] {
   max-height: min(9.5rem, 22dvh);
 }
 
@@ -243,7 +250,7 @@ body:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [
  * its own scrolling and the dialog body is the one scroll area.
  */
 @media (max-height: 36rem) {
-  .action-dialog[data-expanded="true"] {
+  .action-dialog:has([data-slot="run-output"][data-state="open"]) {
     height: calc(100dvh - 1rem);
   }
   .action-dialog [data-slot="run-output"],

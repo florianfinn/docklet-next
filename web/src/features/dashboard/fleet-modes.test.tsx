@@ -116,7 +116,7 @@ describe("fleet modes", () => {
 });
 
 describe("#596 hide stopped", () => {
-  it("leaves only units stopped on purpose out of the ring and its figure, names the count, keeps failed units and survives a reload", async () => {
+  it("leaves only units stopped on purpose out of the ring and its figure, keeps the count on the chip, keeps failed units and survives a reload", async () => {
     // One running container exits with an error: its unit is failed (down), not stopped on purpose.
     const adapter = createDemoAdapter();
     const listContainers = adapter.listContainers.bind(adapter);
@@ -134,16 +134,15 @@ describe("#596 hide stopped", () => {
     const first = renderWithApp(<DashboardPage />, adapter);
     const ring = await screen.findByRole("group", { name: /^Stackring:/ });
     const before = within(ring).getAllByRole("button").length;
-    // The hint keeps its space while hidden, so toggling does not shift the layout.
-    const hint = () => document.querySelector('[data-slot="stopped-hidden-hint"]');
-    expect(hint()?.classList.contains("invisible")).toBe(true);
+    // M61: the stopped chip names the count; no separate "N stopped hidden" sentence repeats it.
+    expect(document.querySelector('[data-slot="stopped-hidden-hint"]')).toBeNull();
     const chipLabels = () => [...document.querySelectorAll('[data-slot="fleet-chips"] button')].map((b) => b.textContent);
     const chipsBefore = chipLabels();
     fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
     const after = within(await screen.findByRole("group", { name: /^Stackring:/ })).getAllByRole("button").length;
     expect(before - after).toBe(stopped);
-    expect(screen.getByText(`${stopped} gestoppte ausgeblendet`) !== null).toBe(true);
-    expect(hint()?.classList.contains("invisible")).toBe(false);
+    expect(document.querySelector('[data-chip="stopped"]')?.textContent?.includes(String(stopped))).toBe(true);
+    expect(document.querySelector('[data-slot="stopped-hidden-hint"]')).toBeNull();
     // Chips count every unit, so their labels (and the row's width and wrapping) do not change with the toggle.
     expect(chipLabels()).toEqual(chipsBefore);
     // A chip without units left in the ring is disabled and never dims every visible segment.

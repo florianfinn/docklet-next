@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import type { DialogCommand } from "@/shared/components/use-dialog-command";
+import { InfoHint } from "@/shared/components/info-hint";
 import type { AppLocale } from "@/domain/locale";
 import { presentOutputText } from "./output-collapse";
 import { useBulkCheckCounts } from "./bulk-check-counts";
@@ -15,16 +18,17 @@ import { withPercent } from "@/domain/locale";
 import type { ActionRun } from "@/domain/model";
 import { cn } from "@/shared/lib/utils";
 
-import { RunIconTile, StepTrack } from "./ActionSteps";
-import { elapsedSeconds, RUN_ICON, RUN_TONE, runPhase } from "./run-phase";
+import { StepTrack } from "./ActionSteps";
+import { elapsedSeconds, RUN_TONE, runPhase } from "./run-phase";
 import { runtimeState } from "./runtime-presentation";
 import { ActionDetail } from "./ActionDetail";
 import { RunOutput } from "./RunOutput";
-import { deployServicesOf } from "./deploy-services";
+import { deployServicesOf, serviceSegments, serviceSummary } from "./deploy-services";
 import { RunHealthFailures } from "./RunHealthFailures";
+import { RuntimeControls } from "./RuntimeControls";
 import { ServiceProgress } from "./ServiceProgress";
 
-export function RunStatusLine({ run, className }: { run: ActionRun; className?: string }) {
+export function RunStatusLine({ run, className, focus = false }: { run: ActionRun; className?: string; focus?: boolean }) {
   const t = useTranslations("activity");
   const { index, step, phases, outcome } = runPhase(run);
   const state = runtimeState(run);
@@ -32,9 +36,11 @@ export function RunStatusLine({ run, className }: { run: ActionRun; className?: 
   // A running repository check without a reached stage names no step count either.
   const bulk = useBulkCheckCounts(run);
   const progress = bulk ?? deploy ?? check ?? (run.kind === "repository-check" && run.status === "running" ? t("status.running") : undefined);
-  const text = state ? t(`runtime.${state}`) : progress ?? ( run.status === "running" && step ? t("phase", { current: index + 1, total: phases.length, label: step.label }) : run.status === "failed" && step?.state === "error" && step.label.trim() ? t("failedAt", { label: step.label }) : outcome ? t(`jobStep.${outcome}`) : run.status === "succeeded" ? t("dialog.result.succeeded") : t(`status.${run.status}`));
+  const actionRunning = focus && run.status === "running" && (run.kind === "deploy" || run.kind === "redeploy")
+    ? t("dialog.actionRunning", { action: t(`runKind.${run.kind}`) }) : undefined;
+  const text = state ? t(`runtime.${state}`) : actionRunning ?? progress ?? ( run.status === "running" && step ? t("phase", { current: index + 1, total: phases.length, label: step.label }) : run.status === "failed" && step?.state === "error" && step.label.trim() ? t("failedAt", { label: step.label }) : outcome ? t(`jobStep.${outcome}`) : run.status === "succeeded" ? t("dialog.result.succeeded") : t(`status.${run.status}`));
   return (
-    <p role="status" aria-live="polite" data-tone={RUN_TONE[run.status]} className={cn("truncate font-medium text-(--tone)", className)}>
+    <p role="status" aria-live="polite" data-tone={RUN_TONE[run.status]} className={cn("font-medium text-(--tone)", !focus && "truncate", className)}>
       {text}
     </p>
   );
@@ -70,58 +76,79 @@ export function RunFacts({ run, now, className }: { run: ActionRun; now: number;
   );
 }
 
-export function RunErrorBox({ run }: { run: ActionRun }) {
+export function RunErrorBox({ run, focus = false }: { run: ActionRun; focus?: boolean }) {
   const locale = useLocale() as AppLocale;
   const t = useTranslations("activity");
   if (run.status !== "failed") return null;
   const diagnosis = run.output.filter((l) => l.level === "error").slice(-2);
   return (
     <div className="shrink-0 rounded-xl border border-destructive/35 bg-destructive/8 p-3 text-xs" data-slot="dialog-error">
-      <p className="font-medium text-destructive [overflow-wrap:anywhere]">{run.error ?? t("toast.unknownError")}</p>
+      <div className="flex items-start gap-1.5">
+        <p className="min-w-0 font-medium text-destructive [overflow-wrap:anywhere]">{run.error ?? t("toast.unknownError")}</p>
+        {focus && run.restorePointId && <InfoHint title={t("openRestore")}>{t("restoreHint")}</InfoHint>}
+      </div>
       <RunHealthFailures run={run} />
       {diagnosis.length > 0 && <pre className="mt-2 rounded-lg bg-code p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-destructive/90 [overflow-wrap:anywhere]">{diagnosis.map((l) => presentOutputText(l.text, locale)).join("\n")}</pre>}
-      {run.restorePointId && <p className="mt-1.5 text-muted-foreground">{t("restoreHint")}</p>}
+      {!focus && run.restorePointId && <p className="mt-1.5 text-muted-foreground">{t("restoreHint")}</p>}
     </div>
   );
 }
 
-/**
- * "Fokus": large status and phase, named segments, key figures and the error;
- * raw output below on demand. Used by the action dialog and, unchanged, by
- * the stack's Deployments tab. With `fill` the open output takes the remaining
- * height but keeps a usable minimum; below that the dialog body scrolls.
- */
-export function RunFocusBody({ run, now, fill = false, outputOpen = false, className }: { run: ActionRun; now: number; fill?: boolean; outputOpen?: boolean; className?: string }) {
-  const { step, phases } = runPhase(run);
-  const target = useRunTarget(run);
-  const Icon = RUN_ICON[run.status];
+const FINISHED_SERVICES = new Set(["healthy", "ready", "completed", "running", "healthSkipped"]);
+
+function RunStatusBlock({ run, now, cancel, meta }: { run: ActionRun; now: number; cancel?: ReactNode; meta?: ReactNode }) {
+  const t = useTranslations("activity.dialog");
+  const { step, index, phases } = runPhase(run);
+  const steps = run.outcomeState === "unknown" ? [] : phases;
+  const projection = deployServicesOf(run);
+  const services = projection?.services;
+  const deploy = useDeployProgress(run);
+  const finished = projection && services && !services.truncated
+    ? services.rows.filter((row) => FINISHED_SERVICES.has(serviceSummary(row, serviceSegments(row, run, projection.prepared, services.plan), run).kind)).length
+    : undefined;
+  const current = index >= 0 ? index + 1 : steps.findLastIndex((phase) => phase.state !== "pending") + 1;
+  return (
+    <section className="flex shrink-0 flex-col gap-2.5" data-slot="run-status-block">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-1">
+            <RunStatusLine run={run} focus className="text-base" />
+            {services && deploy && <InfoHint title={t("progress")}>{deploy}</InfoHint>}
+          </div>
+          <div className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums">
+            {steps.length > 0 && current > 0 && <span>{t("stepOf", { current, total: steps.length })}</span>}
+            {finished !== undefined && services && <span data-slot="service-fraction">{steps.length > 0 && current > 0 && <span aria-hidden>· </span>}{t("servicesFinished", { done: finished, total: services.rows.length })}</span>}
+            {services && <span>{(current > 0 && steps.length > 0 || finished !== undefined) && <span aria-hidden>· </span>}{t("durationSeconds", { seconds: elapsedSeconds(run, now) })}</span>}
+          </div>
+          {run.status === "running" && step?.detail && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{step.detail}</p>}
+        </div>
+        {cancel}
+      </div>
+      {meta}
+      <StepTrack steps={steps} status={run.status} labels travelling />
+      {!services && <RunFacts run={run} now={now} />}
+      <ServiceProgress run={run} flat />
+    </section>
+  );
+}
+
+export function RunFocusBody({ run, now, fill = false, outputOpen = false, className, feedback, errorCode, statusMeta }: {
+  run: ActionRun; now: number; fill?: boolean; outputOpen?: boolean; className?: string; feedback?: DialogCommand; errorCode?: string; statusMeta?: ReactNode;
+}) {
   return (
     <div className={cn("flex flex-col gap-4", fill && "min-h-0 flex-1", className)} data-slot="run-focus" data-run={run.id} data-status={run.status}>
-      <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
-        {/* In the dialog on phones the header icon suffices; the height goes to the output. */}
-        <RunIconTile status={run.status} size="lg" className={cn("size-12 [&_svg]:size-6", fill && "max-sm:hidden")}>
-          <Icon className={run.status === "running" ? "animate-spin" : "animate-pop-in"} />
-        </RunIconTile>
-        <RunStatusLine run={run} className="max-w-full text-base" />
-        <p className="h-4 max-w-full truncate text-xs text-muted-foreground" title={step?.detail}>
-          {/* The status line above already names the result. */}
-          {run.status === "running" ? (step?.detail ?? target) : target}
-        </p>
-      </div>
-      <div className="shrink-0">
-        <StepTrack steps={run.outcomeState === "unknown" ? [] : phases} status={run.status} labels />
-      </div>
-      <RunFacts run={run} now={now} className="shrink-0 rounded-xl border bg-background/40 p-3" />
-      <ServiceProgress run={run} />
-      <RunErrorBox run={run} />
+      {feedback
+        ? <RuntimeControls run={run} feedback={feedback} statusBlock={(cancel) => <RunStatusBlock run={run} now={now} cancel={cancel} meta={statusMeta} />} />
+        : <RunStatusBlock run={run} now={now} meta={statusMeta} />}
+      <RunErrorBox run={run} focus />
       <UpdateRecovery run={run} />
       <JobUpdateOutcomes run={run} />
       <DeployRecovery run={run} />
-      <RunOutput run={run} defaultOpen={outputOpen} fill={fill} />
+      <RunOutput run={run} defaultOpen={outputOpen} fill={fill} errorCode={errorCode} collapseKnownFailure serviceFailureShown={!!deployServicesOf(run)?.services.rows.some((row) => row.failure)} />
     </div>
   );
 }
 
 export function RunFocusView(props: Parameters<typeof RunFocusBody>[0]) {
-  return <ActionDetail run={props.run}>{(run) => <RunFocusBody {...props} run={run} />}</ActionDetail>;
+  return <ActionDetail run={props.run}>{(run, _, errorCode) => <RunFocusBody {...props} run={run} errorCode={errorCode} />}</ActionDetail>;
 }

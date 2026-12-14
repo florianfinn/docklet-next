@@ -157,3 +157,79 @@ describe("security page", () => {
     await waitFor(() => expect(new URLSearchParams(router.state.location.search).has("scope")).toBe(false));
   });
 });
+
+describe("security availability (B4.1)", () => {
+  const security = catalogs["en-US"].security;
+  const missing = [
+    { hostId: "example", code: "vulnerability.response-too-large" },
+    { hostId: "second", code: "vulnerability.storage-unavailable" },
+  ];
+  beforeEach(() => {
+    setAppLocale("en-US");
+    simulationStore.set((s) => ({ ...s, latency: "instant", live: false }));
+  });
+  afterEach(() => { setAppLocale("de"); simulationStore.reset(); });
+
+  function setup(state: "unavailable" | "disabled" | "never-scanned" | "error" | "partial") {
+    const adapter = createDemoAdapter();
+    adapter.listHosts = async () => [{ ...hosts.get("example")! }, { ...hosts.get("example")!, id: "second", name: "Second host" }];
+    adapter.getSecurity = async () => {
+      if (state === "error") throw new Error("Read failed");
+      return {
+        enabled: state !== "disabled",
+        schedule: { mode: "manual" },
+        findings: [], history: [],
+        unavailable: state === "unavailable" ? missing : state === "partial" ? missing.slice(1) : [],
+        images: state === "unavailable" ? [{ ...images[0]!, unavailable: true }] : state === "partial" ? images
+          : state === "never-scanned" ? [{ ...images[0]!, status: "pending", scannedAt: "", counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }] : [],
+      };
+    };
+    const runScan = vi.spyOn(adapter, "runScan").mockResolvedValue("example-scan");
+    renderWithApp(<SecurityPage />, adapter);
+    return runScan;
+  }
+
+  it("uses one named empty state only when every scoped host is unavailable", async () => {
+    const runScan = setup("unavailable");
+    const empty = await screen.findByRole("region", { name: security.scanUnavailable });
+    expect(within(empty).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      security.hostUnavailable.replace("{host}", "Example host") + " " + catalogs["en-US"].images.errors["vulnerability_response-too-large"],
+      security.hostUnavailable.replace("{host}", "Second host") + " " + catalogs["en-US"].images.errors["vulnerability_storage-unavailable"],
+    ]);
+    expect(screen.queryByRole("tablist") === null).toBe(true);
+    expect(screen.getAllByRole("button", { name: security.scan })).toHaveLength(1);
+    await userEvent.click(within(empty).getByRole("button", { name: security.scan }));
+    expect(runScan).toHaveBeenCalledWith({ hostIds: [] });
+    // The failed batch's retained image rows keep their diagnostics one disclosure away (closing review C1).
+    const retained = screen.queryByRole("button", { name: security.retainedImages.replace("{count, number}", "1") });
+    expect(retained !== null).toBe(true);
+    await userEvent.click(retained!);
+    const table = screen.getByRole("table");
+    expect([within(table).getAllByText(images[0]!.ref).length > 0, within(table).getAllByText(security.scanUnavailable).length > 0]).toEqual([true, true]);
+  });
+
+  it.each(["disabled", "never-scanned", "error", "partial"] as const)("preserves the %s state and its own actions", async (state) => {
+    setup(state);
+    if (state === "disabled") {
+      expect((await screen.findByRole("button", { name: security.off.enable })).hasAttribute("disabled")).toBe(false);
+    } else if (state === "error") {
+      expect(await screen.findAllByRole("button", { name: catalogs["en-US"].common.actions.retry })).toHaveLength(1);
+    } else {
+      await waitFor(() => {
+        const tabs = screen.queryByRole("tab", { name: security.tabs.overview });
+        const empty = screen.queryByRole("region", { name: security.scanUnavailable });
+        expect(!!tabs || !!empty).toBe(true);
+      });
+      expect(screen.queryByRole("region", { name: security.scanUnavailable }) === null).toBe(true);
+      const missingHost = catalogs["en-US"].images.errors["vulnerability_storage-unavailable"];
+      if (state === "partial") {
+        expect(screen.getByText((text) => text.endsWith(missingHost)) !== null).toBe(true);
+      } else {
+        expect(screen.queryByText((text) => text.endsWith(missingHost)) === null).toBe(true);
+        expect(screen.getByRole("status").textContent).toBe(security.notScanned);
+      }
+      expect(screen.getByRole("button", { name: security.scan }).hasAttribute("disabled")).toBe(false);
+    }
+    expect(screen.queryByRole("region", { name: security.scanUnavailable }) === null).toBe(true);
+  });
+});

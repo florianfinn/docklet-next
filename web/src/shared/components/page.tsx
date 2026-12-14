@@ -8,15 +8,30 @@ import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/shared/ui/empty";
 
-/** `compact` (resource lists): on phones the intro is hidden and the actions stay beside the title. */
-export function PageHeader({ title, description, actions, eyebrow, compact }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; compact?: boolean }) {
+import { InfoHint } from "./info-hint";
+
+/**
+ * `compact` (resource lists): on phones the intro is hidden and the actions stay beside the title.
+ * `info`: the description moves into a "?" beside the title; `scope` stays visible below it.
+ */
+export function PageHeader({ title, description, actions, eyebrow, compact, info, scope }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; compact?: boolean; info?: boolean; scope?: ReactNode }) {
+  const t = useTranslations("common.info");
+  const inline = info && description;
   return (
     <header className={cn("mb-6 flex flex-wrap items-end gap-3", compact && "max-md:mb-3 max-md:items-center")}>
       {/* The title keeps a readable width; actions wrap below it on narrow screens. */}
       <div className={cn("min-w-[min(100%,20rem)] flex-1", compact && "max-md:min-w-0")}>
         {eyebrow}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className={cn("mt-0.5 max-w-4xl text-sm text-muted-foreground", compact && "max-md:hidden")}>{description}</p>}
+        {inline ? (
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+            <InfoHint title={t("page")} side="bottom">{description}</InfoHint>
+          </div>
+        ) : (
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        )}
+        {scope && <p data-slot="page-scope" className="mt-0.5 text-sm text-muted-foreground">{scope}</p>}
+        {description && !inline && <p className={cn("mt-0.5 max-w-4xl text-sm text-muted-foreground", compact && "max-md:hidden")}>{description}</p>}
       </div>
       {actions && (
         <div data-page-actions className="flex flex-wrap items-center gap-2">

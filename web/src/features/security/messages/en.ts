@@ -61,6 +61,8 @@ export const enSecurity = {
   epss: "EPSS",
   riskSort: "Risk",
   hostUnavailable: "Scan data unavailable for {host}.",
+  hostReadTimeout: "The host did not respond in time.",
+  hostReadFailed: "Docklet could not read the scan results.",
   scannedPlatform: "Scanned platform: {platform}",
   platformHelp: "About the scanned platform",
   coverage: {
@@ -71,6 +73,7 @@ export const enSecurity = {
   },
   notCovered: "Only the daemon-default platform is scanned. Containers using another platform are not covered.",
   scanUnavailable: "Scan data unavailable",
+  retainedImages: "Known images ({count, number})",
   notScanned: "Not scanned",
   cancel: "Cancel scan",
   hostRefused: "{host}: scan refused ({code})",

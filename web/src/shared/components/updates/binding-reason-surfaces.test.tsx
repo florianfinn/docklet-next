@@ -152,11 +152,23 @@ function SupportReady() {
  return <output>{eligibility.data && eligibility.updatable ? "support-ready" : "waiting"}</output>;
 }
 
-it.each(["header", "dialog", "updates"] as const)("shows the manual candidate in the %s consumer (#840)", async placement => {
+it.each(["header", "dialog", "updates"] as const)("keeps the refused version visible through the %s consumer (#840, #858)", async placement => {
  const binding: ImageBinding = { scope: "service", service: "db", reason: "variable-reference", shape: "tag", variable: "V", path: ".env" };
  const f = await refusedStack({ db: binding });
  renderWithApp(<><SupportReady />{placement === "header" ? <StackHeader host={undefined} stack={renderStackDetail(await f.adapter.getStack("direct~project"), "de")} /> : placement === "dialog" ? <StackUpdateDialog stackId="direct~project" onClose={() => {}} /> : <OverviewTab host={undefined} stack={renderStackDetail(await f.adapter.getStack("direct~project"), "de")} />}</>, f.adapter);
  await screen.findByText("support-ready");
- expect(document.body.textContent).toContain("Setze V in .env auf 1.1.0");
+ if (placement === "header") {
+   const summary = await screen.findByRole("button", { name: "1 Update braucht deine Freigabe" });
+   await userEvent.click(summary);
+   const row = within(screen.getByRole("switch", { name: de.common.stackUpdates.approvalSwitch }).closest("li")!);
+   expect(row.getByText("1.1.0") !== null).toBe(true);
+   expect(row.getByText(".env") !== null).toBe(true);
+   expect(row.getByText("db") !== null).toBe(true);
+ } else if (placement === "dialog") {
+   expect(document.body.textContent).toContain("Setze V in .env auf 1.1.0");
+ } else {
+   expect(screen.queryByRole("button", { name: de.common.updates.actionUpdateStack }) === null).toBe(true);
+   expect(document.body.textContent).not.toContain("Setze V in .env auf 1.1.0");
+ }
  expect(f.writes()).toHaveLength(0);
 });

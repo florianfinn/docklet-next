@@ -3,6 +3,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { queueDemoFailure } from "@/data/demo/options";
 import { simulationStore } from "@/data/demo/simulation";
@@ -57,21 +58,26 @@ function renderNotifications(adapter = createDemoAdapter()) {
 describe("action dialog for major actions", () => {
   it("opens for a redeploy, keeps its run when a second one starts and switches only on request", async () => {
     const adapter = renderNotifications();
+    const [hosts, stacks] = await Promise.all([adapter.listHosts(), adapter.listStacks()]);
+    const heading = (id: string) => {
+      const stack = stacks.find((item) => item.id === id)!;
+      return `Pull & Redeploy · ${stack.name} · ${hosts.find((host) => host.id === stack.hostId)!.name}`;
+    };
     await act(async () => {
       await adapter.runStackCommand("cloud", "redeploy");
       await vi.advanceTimersByTimeAsync(50);
     });
-    expect(within(dialog()!).getByRole("heading").textContent).toBe("Pull & Redeploy · Cloud");
+    expect(within(dialog()!).getByRole("heading").textContent).toBe(heading("cloud"));
 
     await act(async () => {
       await adapter.runStackCommand("media", "redeploy");
       await vi.advanceTimersByTimeAsync(50);
     });
     const offer = dialog()!.querySelector('[data-slot="dialog-waiting"]');
-    expect([within(dialog()!).getByRole("heading").textContent, offer?.textContent?.includes("Pull & Redeploy · Media")]).toEqual(["Pull & Redeploy · Cloud", true]);
+    expect([within(dialog()!).getByRole("heading").textContent, offer?.textContent?.includes("Pull & Redeploy · Media")]).toEqual([heading("cloud"), true]);
 
     fireEvent.click(within(dialog()!).getByRole("button", { name: "Anzeigen" }));
-    expect([within(dialog()!).getByRole("heading").textContent, actionDialogStore.get().waiting.length]).toEqual(["Pull & Redeploy · Media", 0]);
+    expect([within(dialog()!).getByRole("heading").textContent, actionDialogStore.get().waiting.length]).toEqual([heading("media"), 0]);
   });
 
   it("stays open after success, closing never stops the action, and the toast reopens it", async () => {
@@ -198,6 +204,8 @@ describe("deploy history", () => {
       await adapter.runStackCommand("craft", "redeploy");
       await vi.advanceTimersByTimeAsync(20000);
     });
+    // The demo redeploy fails with a named unhealthy service, so the history starts collapsed (K-1).
+    fireEvent.click(screen.getByRole("button", { name: catalogs.de.activity.output.show }));
     const list = screen.getByRole("list", { name: "Rohausgabe" });
     const layerRows = [...list.querySelectorAll("li")].filter((li) => /^\s*[0-9a-f]{12} /.test(li.lastElementChild?.textContent ?? ""));
     expect(layerRows.length).toBe(3);

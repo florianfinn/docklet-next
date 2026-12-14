@@ -145,6 +145,16 @@ export default function DashboardPage() {
   };
   const onResizeHandle = useWidgetResize({ columns: columns, grid: gridEl, onPreview: (id, size) => setPreview(size ? { id, size } : null), onCommit: commitSize });
   const sizeOf = (id: WidgetId) => (preview?.id === id ? preview.size : widgetSize(layout, id));
+  // Empty or unconfigured widgets take one row in the view (calm-ui.md rule 4); edit mode keeps the saved sizes.
+  const emptyWidget = (id: WidgetId): boolean => {
+    if (isServiceWidget(id)) { const summary = summaries.get(id); return !!summary && !summary.configured; }
+    if (id === "attention") return attention.length === 0;
+    if (id === "apps") return !stacks.visible.some((s) => !!s.url);
+    if (id === "security") return !!overview?.enabled && !security.isError && !images.length;
+    return false;
+  };
+  const compact = (id: WidgetId) => !editing && emptyWidget(id);
+  const shownSize = (id: WidgetId) => (compact(id) ? { ...sizeOf(id), h: 1 } : sizeOf(id));
   const resize = (id: WidgetId, delta: { w?: number; h?: number } | "reset") => {
     const current = widgetSize(layout, id);
     const next = delta === "reset" ? DEFAULT_WIDGET_SIZE : clampSize(id, { w: Math.min(current.w, columns) + (delta.w ?? 0), h: current.h + (delta.h ?? 0) }, columns);
@@ -174,11 +184,11 @@ export default function DashboardPage() {
   const content = (id: WidgetId): ReactNode => {
     if (isServiceWidget(id)) {
       const summary = summaries.get(id);
-      return summary ? <ServiceWidgetBody kind={id} summary={summary} admin={admin} /> : <WidgetBodySkeleton />;
+      return summary ? <ServiceWidgetBody kind={id} summary={summary} admin={admin} compact={compact(id)} /> : <WidgetBodySkeleton />;
     }
     switch (id) {
       case "attention":
-        return <AttentionWidget items={attention} hosts={hosts.byId} />;
+        return <AttentionWidget items={attention} hosts={hosts.byId} compact={compact(id)} />;
       case "updates":
         return <UpdateRadarWidget stacks={stacks.visible} hosts={hosts.byId} />;
       case "timeline":
@@ -190,9 +200,9 @@ export default function DashboardPage() {
       case "schedule":
         return <ScheduleBody hosts={hosts.visible} byId={hosts.byId} now={now} />;
       case "security":
-        return security.isPending ? <WidgetBodySkeleton /> : security.isError ? <QueryError compact error={security.error} onRetry={() => void security.refetch()} /> : <SecurityWidget security={overview!} visibleHostIds={visibleIds} />;
+        return security.isPending ? <WidgetBodySkeleton /> : security.isError ? <QueryError compact error={security.error} onRetry={() => void security.refetch()} /> : <SecurityWidget security={overview!} visibleHostIds={visibleIds} compact={compact(id)} />;
       case "apps":
-        return <AppsWidget stacks={stacks.visible} hosts={hosts.byId} />;
+        return <AppsWidget stacks={stacks.visible} hosts={hosts.byId} compact={compact(id)} />;
       case "events":
         return events.isPending ? (
           <WidgetBodySkeleton />
@@ -209,6 +219,7 @@ export default function DashboardPage() {
     <ReadinessProvider report={readiness.report}>
       <PageHeader
         title={t("title")}
+        info
         description={t("description")}
         actions={
           <>
@@ -254,7 +265,7 @@ export default function DashboardPage() {
           {visible.length === 0 ? (
             <EmptyState icon={<LayoutGrid />} title={t("allHidden")} action={<Button onClick={() => setSheet(true)}>{t("chooseWidgets")}</Button>} />
           ) : (
-            <div ref={attachGrid} className="grid" style={gridStyle} data-slot="widget-grid" data-columns={columns} data-editing={editing || undefined}>
+            <div ref={attachGrid} className={editing ? "grid" : "grid grid-flow-row-dense"} style={gridStyle} data-slot="widget-grid" data-columns={columns} data-editing={editing || undefined}>
               {grid.order.map((id, i) => (
                 <WidgetFrame
                   key={id}
@@ -276,7 +287,8 @@ export default function DashboardPage() {
                     onMove: (delta) => move(id, delta),
                     onHide: () => apply(() => layoutStore.set((l) => toggleWidget(l, id))),
                     onConfigure: isServiceWidget(id) ? openWidgetSettings : undefined,
-                    size: sizeOf(id),
+                    size: shownSize(id),
+                    compact: compact(id),
                     columns: columns,
                     limits: { minW: WIDGET_MIN[id].w, maxW: Math.min(MAX_WIDGET_COLUMNS, columns), minH: WIDGET_MIN[id].h, maxH: MAX_WIDGET_ROWS },
                     resizing: preview?.id === id,

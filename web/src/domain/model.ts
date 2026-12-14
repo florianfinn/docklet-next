@@ -317,6 +317,8 @@ export interface BulkCheckCounts {
 }
 
 export interface ActionRun {
+  /** Activity batch linkage supplied by the hub. */
+  batchId?: string;
   /** Compact scheduler counts shared by list, detail and stream projections. */
   bulk?: BulkCheckCounts;
   recreateResult?: { oldId: string; newId: string; oldName: string; newName: string };
@@ -422,6 +424,8 @@ export interface ContainerInfo {
   memLimitMb: number;
   startedAt?: string;
   update: UpdateInfo;
+  /** Compose container without its own observation: its stack service's observation (calm-ui.md S5); list display only. */
+  serviceUpdate?: UpdateInfo;
   /** Standalone containers only; stack services follow their stack's policy. */
   autoUpdate?: AutoUpdatePolicy;
   /** Docker labels; the system label marks Docklet's own agent. */

@@ -1,15 +1,15 @@
 import { Info } from "lucide-react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
-import { useRef, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useRef, type ReactElement, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
-import { useExclusivePopup } from "@/shared/lib/popup-coordinator";
 import { cn } from "@/shared/lib/utils";
 import { FieldLabel, FieldLegend } from "@/shared/ui/field";
 import { Tooltip, TooltipTrigger } from "@/shared/ui/tooltip";
 
 import { useHelpMode, type HelpMode } from "@/shared/preferences/help-store";
 import type { deHelp } from "./messages/de";
+import { useHelpOpen } from "./use-help-open";
 
 type Topics = (typeof deHelp)["topics"];
 /** Catalog key "group.topic", e.g. "settingsGeneral.timeZone". */
@@ -19,30 +19,6 @@ export type HelpKey = { [G in keyof Topics]: `${G & string}.${keyof Topics[G] & 
 export const HELP_OPEN_DELAY = 450;
 
 type Side = "top" | "right" | "bottom" | "left";
-
-const matches = (el: Element, selector: string) => {
-  try {
-    return el.matches(selector);
-  } catch {
-    return true;
-  }
-};
-
-/**
- * Open state for a help popup. Focus opens it only when the focus is visible
- * (keyboard), so a dialog that focuses its first field's info button on open,
- * or focus returning after a click, shows nothing.
- */
-function useHelpOpen(): { open: boolean; request: (next: boolean) => void; setOpen: (next: boolean) => void; trigger: RefObject<HTMLButtonElement | null> } {
-  const [open, setOpen] = useExclusivePopup();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const request = (next: boolean) => {
-    const el = trigger.current;
-    if (next && el && el === document.activeElement && !matches(el, ":focus-visible") && !matches(el, ":hover")) return;
-    setOpen(next);
-  };
-  return { open, request, setOpen, trigger };
-}
 
 /** Explanation of one topic for a mode: title, text and impact in full, one sentence in compact. */
 export function HelpBody({ topic, mode }: { topic: HelpKey; mode: Exclude<HelpMode, "off"> }) {

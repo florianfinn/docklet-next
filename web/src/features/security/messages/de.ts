@@ -62,6 +62,8 @@ export const deSecurity: typeof enSecurity = {
   epss: "EPSS",
   riskSort: "Risiko",
   hostUnavailable: "Scan-Daten für {host} nicht verfügbar.",
+  hostReadTimeout: "Der Host hat nicht rechtzeitig geantwortet.",
+  hostReadFailed: "Docklet konnte die Scan-Ergebnisse nicht lesen.",
   scannedPlatform: "Gescannte Plattform: {platform}",
   platformHelp: "Hinweis zur gescannten Plattform",
   coverage: {
@@ -72,6 +74,7 @@ export const deSecurity: typeof enSecurity = {
   },
   notCovered: "Gescannt wird nur die Standardplattform des Docker-Daemons. Container mit anderer Plattform sind nicht abgedeckt.",
   scanUnavailable: "Scan-Daten nicht verfügbar",
+  retainedImages: "Bekannte Images ({count, number})",
   notScanned: "Noch nicht gescannt",
   cancel: "Scan abbrechen",
   hostRefused: "{host}: Scan abgelehnt ({code})",

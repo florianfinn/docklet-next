@@ -176,10 +176,10 @@ export function fleetBreakdown(hosts: Host[], units: readonly FleetUnit[]): Flee
 
 /**
  * Operational problems counted by the "Probleme" chip: one per disconnected
- * host (not per container on it), per unhealthy service, per failed deploy and
+ * host (not per container on it), per unhealthy service, per crashed container, per failed deploy and
  * per disk about to fill. Vulnerabilities have their own chip and are not added.
  */
-export const PROBLEM_KINDS: readonly AttentionKind[] = ["offline", "unhealthy", "failed", "disk"];
+export const PROBLEM_KINDS: readonly AttentionKind[] = ["offline", "unhealthy", "runtimeFailed", "failed", "disk"];
 
 export function problemItems(attention: AttentionItem[]): AttentionItem[] {
   return attention.filter((a) => PROBLEM_KINDS.includes(a.kind) && a.tone === "err");

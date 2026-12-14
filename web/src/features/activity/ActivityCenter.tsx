@@ -1,12 +1,12 @@
 import { DisruptionsLink } from "@/features/disruptions/DisruptionsLink";
-import { useBulkCheckCounts } from "./bulk-check-counts";
+import { bulkCheckProgress, useBulkCheckCounts } from "./bulk-check-counts";
 import { JobUpdateOutcomes } from "@/shared/components/updates/job-update-outcomes";
-import { useRunTarget } from "./use-run-target";
+import { runHeading, useRunTarget } from "./use-run-target";
 import { useDeployProgress } from "./deploy-progress";
 import { useConnectedSettings } from "@/data/queries";
 import { SegmentedToggle } from "@/shared/components/segmented-toggle";
-import { CheckCircle2, ChevronDown, History, ListChecks, Loader2, Maximize2, XCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, History, ListChecks, Maximize2 } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 
@@ -16,6 +16,7 @@ import { HISTORY_LIMITS } from "@/domain/activity-history";
 import { formatRelative, formatTime } from "@/domain/format";
 import type { ActionRun, EventLevel } from "@/domain/model";
 import { RuntimeProgressList } from "./RuntimeProgressList";
+import { InfoHint } from "@/shared/components/info-hint";
 import { HostChip } from "@/shared/components/host-chip";
 import { NAV_TAB, NAV_TABS_LIST } from "@/shared/components/nav-tabs";
 import { EmptyState, QueryError } from "@/shared/components/page";
@@ -32,8 +33,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
 import { openActionDialog } from "./action-dialog-store";
-import { activityStore } from "./activity-store";
-import { RunIconTile, StepList } from "./ActionSteps";
+import { activityStore, type ActivityUi } from "./activity-store";
+import { StepList } from "./ActionSteps";
 import { keepOpenForCoordinatedLayers } from "./layer-coordination";
 import { RuntimeControls } from "./RuntimeControls";
 import { runtimeState } from "./runtime-presentation";
@@ -42,21 +43,26 @@ import { useScanCounts, useScanResultLine } from "./scan-counts";
 import { useScanRunLookup } from "./scan-run-lookup";
 import type { ScanRunSummary } from "@/domain/security";
 import { RunOutput } from "./RunOutput";
+import { eventTopicColor, runTopicColor, TOPIC_COLOR } from "./activity-topic";
+import { groupActivityRuns } from "./activity-groups";
+import { isActiveRun, RUN_ICON, RUN_TONE } from "./run-phase";
 
-/** Shared list tones; notifications.css turns the running "accent" into the brand run tone inside the action centre. */
-const TONE = { queued: "gray", running: "accent", succeeded: "ok", failed: "err", cancelled: "gray" } as const;
 const LEVEL_TONE: Record<EventLevel, "err" | "warn" | "ok" | "info"> = { error: "err", warn: "warn", ok: "ok", info: "info" };
 
 function RunDescription({ run, summary }: { run: ActionRun; summary?: ScanRunSummary }) {
-  const t = useTranslations("activity"), target = useRunTarget(run);
+  const t = useTranslations("activity");
   const listed = useScanResultLine(summary), observed = useScanCounts(run);
-  const bulk = useBulkCheckCounts(run);
-  const result = bulk ?? listed ?? (run.status === "running" || run.status === "queued" ? undefined : observed);
-  return <span className={cn(run.status === "failed" && "text-destructive")}>
-    {runtimeState(run) ? t(`runtime.${runtimeState(run)!}`) : t(`status.${run.status}`)}{target ? ` · ${target}` : ""}
-    {run.error ? ` · ${run.error}` : ""}
+  const bulk = useBulkCheckCounts(run, run.kind === "check-updates");
+  const result = bulk ?? listed ?? (isActiveRun(run) ? undefined : observed);
+  const error = run.status === "failed" ? run.error : undefined;
+  const progress = useDeployProgress(run);
+  const state = runtimeState(run);
+  if (!error && !result && !progress && !state) return null;
+  return <span className="block w-full space-y-0.5 pl-7 text-xs [overflow-wrap:anywhere]">
+    {error && <span className="block text-destructive" data-slot="activity-run-error">{error}</span>}
+    {state && <span className="block text-muted-foreground">{t(`runtime.${state}`)}</span>}
     {result && <span className="block text-muted-foreground" data-slot="scan-result">{result}</span>}
-    <DeployProgressLine run={run} />
+    {progress && <span className="block" data-slot="deploy-progress">{progress}</span>}
   </span>;
 }
 
@@ -66,49 +72,80 @@ function ScanResult({ run }: { run: ActionRun }) {
   return line && run.status !== "running" && run.status !== "queued" ? <p className="text-sm font-medium" data-slot="scan-detail-result">{line}</p> : null;
 }
 
-function RunBody({ run, defaultOpen }: { run: ActionRun; defaultOpen: boolean }) {
+function RunBody({ run, outputOpen }: { run: ActionRun; outputOpen: boolean }) {
   const t = useTranslations("activity");
-  const [open, setOpen] = useState(defaultOpen);
+  return <ActionDetail run={run}>{(detail, _, errorCode) => <div className="mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-background/50 p-3">
+    {detail.status === "failed" && detail.error && (run.status !== "failed" || detail.error !== run.error) && <p className="text-sm text-destructive [overflow-wrap:anywhere]">{detail.error}</p>}
+    <ScanResult run={detail} />
+    <BulkCheckResult run={detail} />
+    {detail.kind === "check-updates" && <JobUpdateOutcomes run={detail} />}
+    <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row">
+      <div className="min-w-0 flex-1 max-sm:w-full">
+        <StepList run={detail.outcomeState === "unknown" ? { ...detail, steps: [] } : detail} />
+      </div>
+      <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={() => openActionDialog(detail.id)}>
+        <Maximize2 data-icon="inline-start" />
+        {t("openDialog")}
+      </Button>
+    </div>
+    {detail.services.length > 0 && <p className="text-xs text-muted-foreground">{t("services", { services: detail.services.join(", ") })}</p>}
+    {detail.status === "failed" && detail.restorePointId && (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2.5 text-xs text-warning">
+        <History className="size-3.5" />
+        <span className="min-w-0 flex-1">{t("restoreHint")}</span>
+        {detail.stackId && (
+          <Button asChild size="sm" variant="outline" className="h-7 text-xs">
+            <Link to={`/stacks/${detail.stackId}?tab=deployments`} onClick={() => activityStore.set((s) => ({ ...s, open: false }))}>
+              {t("openRestore")}
+            </Link>
+          </Button>
+        )}
+      </div>
+    )}
+    <RuntimeControls key={detail.id} run={detail} />
+    <RunOutput run={detail} defaultOpen={outputOpen} errorCode={errorCode} collapseKnownFailure />
+  </div>}</ActionDetail>;
+}
+
+function RunRow({ run, summary, children, focus, focused, hasActiveChild }: {
+  run: ActionRun; summary?: ScanRunSummary; children?: ReactNode; focus?: ActivityUi;
+  focused?: boolean; hasActiveChild?: boolean;
+}) {
+  const t = useTranslations("activity");
+  const { action, target } = runHeading(run.title, useRunTarget(run, true));
+  const [toggle, setToggle] = useState<{ focus?: ActivityUi; open: boolean }>();
+  const open = toggle && toggle.focus === focus ? toggle.open : !!(focus || hasActiveChild);
+  const status = runtimeState(run);
+  const Icon = RUN_ICON[run.status];
+  // A settled check with an unknown plan shows no bar: the indeterminate track means "still running" (S2 review R1).
+  const checkProgress = run.kind === "check-updates" && run.bulk ? bulkCheckProgress(run.bulk) : undefined;
+  const progress = run.kind === "check-updates" && run.bulk ? (checkProgress === null && !isActiveRun(run) ? undefined : checkProgress)
+    : isActiveRun(run) && run.outcomeState !== "unknown" ? run.progress : undefined;
+  const accessibleStatus = status ? t(`runtime.${status}`) : t(`status.${run.status}`);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mt-2">
-      <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground">
-          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-          {t("details")}
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="min-w-0 data-[state=open]:animate-in data-[state=open]:fade-in-0">
-        <ActionDetail run={run}>{(run) => <div className="mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-background/50 p-3">
-          <ScanResult run={run} />
-          <BulkCheckResult run={run} />
-          {run.kind === "check-updates" && <JobUpdateOutcomes run={run} />}
-          <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row">
-            <div className="min-w-0 flex-1 max-sm:w-full">
-              <StepList run={run.outcomeState === "unknown" ? { ...run, steps: [] } : run} />
-            </div>
-            <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={() => openActionDialog(run.id)}>
-              <Maximize2 data-icon="inline-start" />
-              {t("openDialog")}
-            </Button>
-          </div>
-          {run.services.length > 0 && <p className="text-xs text-muted-foreground">{t("services", { services: run.services.join(", ") })}</p>}
-          {run.status === "failed" && run.restorePointId && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2.5 text-xs text-warning">
-              <History className="size-3.5" />
-              <span className="min-w-0 flex-1">{t("restoreHint")}</span>
-              {run.stackId && (
-                <Button asChild size="sm" variant="outline" className="h-7 text-xs">
-                  <Link to={`/stacks/${run.stackId}?tab=deployments`} onClick={() => activityStore.set((s) => ({ ...s, open: false }))}>
-                    {t("openRestore")}
-                  </Link>
-                </Button>
-              )}
-            </div>
-          )}
-          <RuntimeControls key={run.id} run={run} />
-          <RunOutput run={run} defaultOpen={defaultOpen} />
-        </div>}</ActionDetail>
-      </CollapsibleContent>
+    <Collapsible asChild open={open} onOpenChange={(open) => setToggle({ focus, open })}>
+      <li id={`run-${run.id}`} aria-current={focused || undefined} data-slot="activity-run" data-run={run.id}
+        className={cn("min-w-0 border-b border-border/60 px-1 py-1.5 last:border-0", focused && "rounded-md ring-2 ring-primary/20")}
+      >
+        <CollapsibleTrigger
+          className="group/run flex min-w-0 w-full items-center gap-2 rounded-md p-1 text-left text-sm font-medium outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+          data-slot="activity-run-trigger"
+        >
+          <Icon aria-label={accessibleStatus} role="img" data-tone={RUN_TONE[run.status]} className={cn("size-4 shrink-0 text-(--tone)", run.status === "running" && "animate-spin")} />
+          <span className="min-w-0 flex-1 truncate" title={[action, target].filter(Boolean).join(" · ")}>
+            <span style={{ color: runTopicColor(run.kind, run.sourceOperation) }}>{action}</span>
+            {target && <span className="font-normal text-muted-foreground"> · {target}</span>}
+          </span>
+          <time dateTime={run.startedAt} className="shrink-0 text-[11px] font-normal text-muted-foreground">{formatTime(run.startedAt)}</time>
+          <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/run:rotate-180" />
+        </CollapsibleTrigger>
+        <RunDescription run={run} summary={summary} />
+        <RuntimeProgressList id={run.id} label={`${run.title} · ${t("dialog.progress")}`} progress={progress} status={run.status} />
+        <CollapsibleContent className="min-w-0">
+          {children}
+          <RunBody run={run} outputOpen={!!focused} />
+        </CollapsibleContent>
+      </li>
     </Collapsible>
   );
 }
@@ -118,24 +155,24 @@ function BulkCheckResult({ run }: { run: ActionRun }) {
   return text ? <p className="text-sm font-medium" data-slot="bulk-check-result">{text}</p> : null;
 }
 
-function DeployProgressLine({ run }: { run: ActionRun }) {
-  const progress = useDeployProgress(run);
-  return progress ? <span className="block" data-slot="deploy-progress">{progress}</span> : null;
-}
-
-function ActionsTab({ focusRunId }: { focusRunId?: string }) {
+function ActionsTab({ focus }: { focus?: ActivityUi }) {
+  const focusRunId = focus?.focusRunId;
   const t = useTranslations("activity");
   const runs = useActionRuns();
   const health = useActionReadHealth();
   const { byId } = useHostScope();
   const query = useActionsQuery();
   const [hideFinished, setHideFinished] = useState(false);
-  const shown = hideFinished ? runs.filter((r) => r.status === "running" || r.status === "queued") : runs;
-  const scanSummary = useScanRunLookup(shown);
+  const groups = useMemo(() => groupActivityRuns(runs), [runs]);
+  const scanSummary = useScanRunLookup(runs);
+  const focusGroup = groups.find(({ run, children }) => run.id === focusRunId || children.some((child) => child.id === focusRunId))?.run.id;
+  const show = (run: ActionRun) => !hideFinished || isActiveRun(run) || run.id === focusRunId;
 
   useEffect(() => {
-    if (focusRunId) requestAnimationFrame(() => document.getElementById(`run-${focusRunId}`)?.scrollIntoView({ block: "nearest" }));
-  }, [focusRunId]);
+    if (!focusRunId || !focusGroup) return;
+    const frame = requestAnimationFrame(() => document.getElementById(`run-${focusRunId}`)?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [focus, focusRunId, focusGroup]);
 
   if (query.isError && !runs.length && !health.failures.length) return <QueryError error={query.error} onRetry={() => void query.refetch()} compact />;
   if (query.isPending && !runs.length && !health.failures.length) return <Skeleton className="h-24 rounded-xl" />;
@@ -171,31 +208,22 @@ function ActionsTab({ focusRunId }: { focusRunId?: string }) {
           {t("clearFinished")}
         </Button>
       </div>
-      <RuntimeProgressList
-        items={shown.map((run) => {
-          const Icon = run.status === "queued" ? History : run.status === "running" ? Loader2 : run.status === "succeeded" ? CheckCircle2 : run.status === "cancelled" ? History : XCircle;
-          return {
-            id: run.id,
-            unknown: run.outcomeState === "unknown" || (run.status !== "running" && run.status !== "queued" && run.steps.length === 0),
-            tone: TONE[run.status],
-            progress: run.outcomeState === "unknown" ? 0 : run.status === "failed" ? Math.max(run.progress, 8) : run.progress,
-            highlighted: run.id === focusRunId,
-            media: (
-              <RunIconTile status={run.status} size="sm">
-                <Icon className={cn(run.status === "running" && "animate-spin")} />
-              </RunIconTile>
-            ),
-            title: (
-              <span className="flex w-full items-center justify-between gap-2">
-                <span className="truncate">{run.title}</span>
-                <span className="shrink-0 text-[11px] font-normal text-muted-foreground">{formatTime(run.startedAt)}</span>
-              </span>
-            ),
-            description: <RunDescription run={run} summary={scanSummary(run)} />,
-            body: <RunBody run={run} defaultOpen={run.id === focusRunId} />,
-          };
+      <ol>
+        {groups.map(({ run, children }) => {
+          const visibleChildren = children.filter(show);
+          if (!show(run) && !visibleChildren.length) return null;
+          return (
+            <RunRow key={run.id} run={run} summary={scanSummary(run)} focus={focusGroup === run.id ? focus : undefined}
+              focused={run.id === focusRunId} hasActiveChild={visibleChildren.some(isActiveRun)}
+            >
+              {visibleChildren.length > 0 && <ol className="ml-3 border-l pl-2">
+                {visibleChildren.map((child) => <RunRow key={child.id} run={child} summary={scanSummary(child)}
+                  focus={child.id === focusRunId ? focus : undefined} focused={child.id === focusRunId} />)}
+              </ol>}
+            </RunRow>
+          );
         })}
-      />
+      </ol>
     </div>
   );
 }
@@ -229,7 +257,7 @@ function EventsTab() {
             <li key={e.id} className="flex gap-3 border-b border-border/50 py-2.5 last:border-0">
               <ToneDot tone={LEVEL_TONE[e.level]} className="mt-1.5" />
               <div className="min-w-0 flex-1">
-                <div className="text-sm">{e.title}</div>
+                <div className="text-sm" style={{ color: eventTopicColor(e.kind) }}>{e.title}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span title={formatTime(e.at)}>{formatRelative(e.at)}</span>
                   <span>· {t(`kind.${e.kind}`)}</span>
@@ -254,9 +282,11 @@ function HistoryLimit({ kind }: { kind: "actions" | "events" }) {
   const settings = useConnectedSettings();
   const t = useTranslations("activity");
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground" data-slot="history-limit">
-      {kind === "actions" ? t("historyLimit", { count: settings.data?.activity.maxFinishedActions ?? HISTORY_LIMITS.actions.default }) : t("historyLimitEvents", { count: settings.data?.activity.maxEvents ?? HISTORY_LIMITS.events.default })}
-    </p>
+    <span data-slot="history-limit">
+      <InfoHint title={t("retention")}>
+        {kind === "actions" ? t("historyLimit", { count: settings.data?.activity.maxFinishedActions ?? HISTORY_LIMITS.actions.default }) : t("historyLimitEvents", { count: settings.data?.activity.maxEvents ?? HISTORY_LIMITS.events.default })}
+      </InfoHint>
+    </span>
   );
 }
 
@@ -272,9 +302,16 @@ export function ActivityCenter() {
     <Sheet modal={false} open={ui.open} onOpenChange={(open) => activityStore.set((s) => ({ ...s, open }))}>
       <SheetContent className="w-full gap-0 p-0 shadow-2xl sm:max-w-lg" data-layer="activity" onInteractOutside={keepOpenForCoordinatedLayers}>
         <SheetHeader className="border-b">
-          <SheetTitle>{t("title")}</SheetTitle>
+          <div className="flex items-center gap-1">
+            <SheetTitle>{t("title")}</SheetTitle>
+            <InfoHint title={t("about")}>{t("description")}</InfoHint>
+            <InfoHint title={t("topics")}>
+              <ul>{(Object.keys(TOPIC_COLOR) as (keyof typeof TOPIC_COLOR)[]).map((topic) =>
+                <li key={topic} className="flex items-center gap-2"><span className="size-2 rounded-full bg-background" aria-hidden style={{ outline: `2px solid ${TOPIC_COLOR[topic]}` }} />{t(`topicNames.${topic}`)}</li>)}</ul>
+            </InfoHint>
+          </div>
           <DisruptionsLink />
-          <SheetDescription>{t("description")}</SheetDescription>
+          <SheetDescription className="sr-only">{t("description")}</SheetDescription>
         </SheetHeader>
         <Tabs value={ui.tab} onValueChange={(tab) => activityStore.set((s) => ({ ...s, tab: tab as typeof s.tab }))} className="min-h-0 flex-1 gap-0">
           <TabsList aria-label={t("tabsLabel")} className={cn("mx-4 mt-3", NAV_TABS_LIST)}>
@@ -288,7 +325,7 @@ export function ActivityCenter() {
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-4">
               <TabsContent value="actions">
-                <ActionsTab focusRunId={ui.focusRunId} />
+                <ActionsTab focus={ui.focusRunId ? ui : undefined} />
               </TabsContent>
               <TabsContent value="events">
                 <EventsTab />

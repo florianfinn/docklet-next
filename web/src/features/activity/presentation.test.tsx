@@ -104,6 +104,9 @@ describe("start sites decide the presentation", () => {
     const view = renderWithApp(<StackSurface stack={stack} inline />, adapter);
     fireEvent.click(screen.getByRole("button", { name: /^Pull & Redeploy$/ }));
     await tick(50);
+    // Pull & Redeploy asks first (#863).
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick(50);
     expect([dialog(), toasts().length, document.querySelector('[data-slot="deployment-current"] [data-slot="run-focus"]')?.getAttribute("data-status")]).toEqual([null, 0, "running"]);
     await tick(20000);
     view.unmount();
@@ -111,6 +114,9 @@ describe("start sites decide the presentation", () => {
     const other = renderStackDetail(await adapter.getStack("cloud"), "de");
     renderWithApp(<StackSurface stack={other} inline={false} />, adapter);
     fireEvent.click(screen.getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick(50);
+    // Pull & Redeploy asks first (#863).
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Pull & Redeploy$/ }));
     await tick(50);
     expect([dialog()?.dataset.design, toasts().length]).toEqual(["focus", 0]);
   });

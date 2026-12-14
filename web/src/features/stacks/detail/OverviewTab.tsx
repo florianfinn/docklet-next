@@ -1,3 +1,6 @@
+import { useIsUser } from "@/data/use-principal";
+import { useStackCapability } from "@/shared/hooks/use-stack-capability";
+import { RecordBaseline } from "./RecordBaseline";
 import { useAdapter } from "@/data/use-adapter";
 import { LiveStackUpdates } from "@/shared/components/updates/live-stack-updates";
 import { CapabilityGate } from "@/shared/components/capability-gate";
@@ -39,12 +42,12 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
   const navigate = useNavigate();
   const cmd = useStackCommands();
   const stacks = useStacks();
+  const user = useIsUser(), command = useStackCapability(stack.id, stack.hostId);
   const unhealthy = stack.services.filter((s) => s.health === "unhealthy").map((s) => s.name);
   const busy = !!stack.busyActionId;
-  // Keep manual candidate instructions in the update panel. Other refusals are
-  // already explained by the header; pending support checks remain visible.
+  // The approval disclosure and quiet header rows explain current refusals.
   const blocked = useStackBlockedReason(stack), refused = blocked.refused();
-  const blockedReason = refused ? blocked.manual() : blocked();
+  const blockedReason = refused ? undefined : blocked();
   const updateTimes = useStackUpdateTimes(stack);
   const autoRef = useRef<HTMLDivElement>(null);
   useHashFocus(AUTO_UPDATE_ANCHOR, autoRef);
@@ -85,13 +88,14 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
         </Card>
 
         <Card className="gap-0 overflow-hidden py-0">
-          <StackUpdatePanel services={stack.services} times={updateTimes} actions={{ blockedReason, onUpdate: refused ? undefined : () => void cmd.installUpdates(stack.id), onUpdateChecked: refused ? undefined : () => void cmd.installUpdates(stack.id, undefined, true), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
+          <StackUpdatePanel detail services={stack.services} times={updateTimes} actions={{ blockedReason, onUpdate: refused ? undefined : () => void cmd.installUpdates(stack.id), onUpdateChecked: refused ? undefined : () => void cmd.installUpdates(stack.id, undefined, true), busy }} />
           <div ref={autoRef} id={AUTO_UPDATE_ANCHOR} tabIndex={-1} className="flex scroll-mt-24 flex-col gap-2 border-t p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
             <div className="flex items-center gap-2 text-sm font-medium">
               <CalendarClock className="size-4 text-muted-foreground" aria-hidden />
               {t("autoTitle")}
             </div>
-            {adapter.kind === "http" ? <LiveStackUpdates key={stack.id} stackId={stack.id} explained={refused || blockedReason !== undefined} /> : <CapabilityGate operation="setAutoUpdate">
+            {adapter.kind === "http" ? <LiveStackUpdates key={stack.id} stackId={stack.id} explained={refused || blockedReason !== undefined} recordBaseline={!user &&
+              <RecordBaseline stack={stack} host={host} disabled={busy || !command.available || !!stack.inventory?.stale} inline={false} actionOnly />} /> : <CapabilityGate operation="setAutoUpdate">
             <SegmentedToggle
               value={stack.autoUpdate.mode}
               onChange={(v) => void cmd.setAutoUpdate(stack.id, v === "check" ? { mode: "check" } : { mode: "scheduled", schedule: DEFAULT_UPDATE_SCHEDULE })}
@@ -156,7 +160,7 @@ export function OverviewTab({ stack, host }: { stack: StackDetail; host: Host | 
           </CardContent>
         </Card>
       </div>
-      <StorageCard stackId={stack.id} />
+      <StorageCard stackId={stack.id} hostId={stack.hostId} />
     </div>
   );
 }

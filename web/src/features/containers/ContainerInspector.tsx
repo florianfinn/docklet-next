@@ -13,6 +13,7 @@ import { ContainerMemory } from "@/shared/components/container-memory";
 import { Meter } from "@/shared/components/meter";
 import { SimulationBadge } from "@/shared/components/simulation-badge";
 import { IconTile, ToneBadge } from "@/shared/components/tone";
+import { UpdateIndicator } from "@/shared/components/updates/update-indicator";
 import { ContainerUpdatePanel } from "./ContainerUpdatePanel";
 import { Button } from "@/shared/ui/button";
 import { ScrollArea } from "@/shared/ui/scroll-area";
@@ -36,6 +37,7 @@ interface InspectorProps {
  */
 export function ContainerInspector({ container: c, host, onClose }: InspectorProps) {
   const t = useTranslations("containers.inspector");
+  const tu = useTranslations("containers.updateCheck");
   const ts = useTranslations("common.status");
   const m = useMetrics((s) => (c ? s?.containers[c.id] : undefined));
   const rt = c ? containerRuntime(c, host) : "unknown";
@@ -100,6 +102,12 @@ export function ContainerInspector({ container: c, host, onClose }: InspectorPro
                   </div>
                 </section>
                 <section className="overflow-hidden rounded-xl border">
+                  {c.serviceUpdate && (
+                    <p data-slot="update-via-stack" className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-xs text-muted-foreground">
+                      {tu("viaStackNote", { service: c.serviceName ?? "", stack: c.stackName ?? "" })}
+                      <UpdateIndicator name={c.name} update={c.serviceUpdate} />
+                    </p>
+                  )}
                   <ContainerUpdatePanel container={c} onNavigate={onClose} />
                 </section>
                 <Separator />

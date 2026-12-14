@@ -7,7 +7,7 @@ import { IconTile, ToneBadge } from "@/shared/components/tone";
 import { cn } from "@/shared/lib/utils";
 import { useUiStyle, type RunMotion } from "@/shared/preferences/ui-style-store";
 
-import { runPhase, stepTone } from "./run-phase";
+import { isActiveRun, runPhase, stepTone } from "./run-phase";
 
 /** Shared tone components know only semantic tones; a running run takes the brand primary. */
 const RUNNING_STYLE = { "--tone": "var(--primary-text)" } as CSSProperties;
@@ -41,13 +41,14 @@ function StepIcon({ state }: { state: StepState }) {
  * changes between phases. A running run without known steps (agent update,
  * unknown outcome) shows one indeterminate segment in the same motion.
  */
-export function StepTrack({ steps, status, labels = false, thin = false, motion }: { steps: ActionStep[]; status: ActionStatus; labels?: boolean; thin?: boolean; motion?: RunMotion }) {
+export function StepTrack({ steps, status, labels = false, thin = false, motion, travelling = false }: { steps: ActionStep[]; status: ActionStatus; labels?: boolean; thin?: boolean; motion?: RunMotion; travelling?: boolean }) {
   const chosen = useUiStyle("runMotion");
-  if (steps.length === 0 && status === "running") {
+  const variant = travelling ? "travel" : motion ?? chosen;
+  if (steps.length === 0 && (travelling ? isActiveRun({ status }) : status === "running")) {
     return (
       <div aria-hidden data-slot="step-track" data-indeterminate data-thin={thin || undefined} data-tone="run">
         <span data-slot="step-segment" className={cn("relative block overflow-hidden rounded-full bg-(--tone)/22", thin ? "h-1.5" : "h-2")}>
-          <span data-slot="step-motion" data-variant={motion ?? chosen} className="absolute inset-0" />
+          <span data-slot="step-motion" data-variant={variant} className="absolute inset-0" />
         </span>
       </div>
     );
@@ -57,7 +58,7 @@ export function StepTrack({ steps, status, labels = false, thin = false, motion 
       {steps.map((s, i) => (
         <li key={s.key + i} data-tone={stepTone(s.state, status)} data-state={s.state} className="flex min-w-0 flex-1 flex-col gap-1">
           <span data-slot="step-segment" className={cn("relative block overflow-hidden rounded-full bg-muted", thin ? "h-1.5" : "h-2", (s.state === "done" || s.state === "error") && "bg-(--tone)", s.state === "running" && "bg-(--tone)/22")}>
-            {s.state === "running" && <span data-slot="step-motion" data-variant={motion ?? chosen} className="absolute inset-0" />}
+            {s.state === "running" && <span data-slot="step-motion" data-variant={variant} className="absolute inset-0" />}
           </span>
           {labels && <span className={cn("truncate text-[10.5px] leading-tight", s.state === "running" || s.state === "error" ? "font-medium text-(--tone)" : "text-muted-foreground")}>{s.label}</span>}
         </li>

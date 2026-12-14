@@ -3,7 +3,9 @@ import type { HostCapacity } from "@/domain/history";
 import { hasUpdate } from "@/domain/updates";
 import type { ActionRun, ContainerInfo, Host, HostMetrics, ScannedImage, Stack, Tone } from "@/domain/model";
 
-export type AttentionKind = "unhealthy" | "offline" | "failed" | "critical" | "major" | "disk" | "unknownOrigin";
+import { fleetState } from "./fleet-status";
+
+export type AttentionKind = "unhealthy" | "offline" | "runtimeFailed" | "failed" | "critical" | "major" | "disk" | "unknownOrigin";
 
 export interface AttentionItem {
   id: string;
@@ -89,6 +91,13 @@ export function attentionItems({ hosts, stacks, containers, runs, images, metric
   }
   for (const [key, { ref, count, image }] of byRef) {
     out.push({ id: `c-${key}`, kind: "critical", tone: "err", weight: 60, hostId: image.hostId, stackId: image.stackId, values: { image: ref.split("/").pop() ?? ref, count } });
+  }
+  // A crashed container is a problem of its own, read exactly as the ring reads it (current incarnation, reachable host; #860).
+  const hostById = new Map(hosts.map((h) => [h.id, h]));
+  for (const c of containers) {
+    const host = hostById.get(c.hostId);
+    // Only containers the ring draws: stack members and the origin groups outside Compose (AUTO-4).
+    if (host && (c.stackId || c.origin !== "compose") && fleetState(c, host) === "down") out.push({ id: `r-${c.id}`, kind: "runtimeFailed", tone: "err", weight: 85, hostId: c.hostId, stackId: c.stackId, containerId: c.id, values: { name: c.name, host: host.name } });
   }
   for (const c of containers) {
     if (c.origin === "unknown" && !offline.has(c.hostId)) out.push({ id: `x-${c.id}`, kind: "unknownOrigin", tone: "info", weight: 20, hostId: c.hostId, containerId: c.id, values: { name: c.name } });

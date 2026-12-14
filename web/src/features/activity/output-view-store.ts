@@ -1,4 +1,11 @@
 import type { ActionRun } from "@/domain/model";
+import { renderMessage } from "@/data/message-code";
+import { wireKey } from "@/data/wire-catalogue";
+import { UPDATE_REASON_KEYS } from "@/data/wire-catalogue-update";
+import { MESSAGE_CODE_KEYS } from "@/data/wire-catalogue-messages";
+import type { AppLocale } from "@/domain/locale";
+import { createTranslator } from "use-intl";
+import { catalogs } from "@/app/i18n/catalog";
 import { createStore, useStore } from "@/shared/lib/store";
 
 export interface OutputView {
@@ -16,12 +23,42 @@ export function useOutputView(runId: string, fallback: OutputView): [OutputView,
   return [view, update];
 }
 
-/** View before anyone toggled it: open when the surface asks for it or the run failed. */
-export function outputFallback(run: Pick<ActionRun, "status">, defaultOpen: boolean): OutputView {
-  return { open: defaultOpen || run.status === "failed", onlyStderr: false };
+// These catalogue entries announce an outcome without diagnosing its cause.
+const GENERIC_FAILURE_KEYS = new Set([
+  "images.errors.update_self-failed",
+  "images.errors.update_deploy-failed",
+  "images.errors.restore_deploy-failed",
+  "images.errors.runtime_interrupted",
+  "images.errors.container_recreate-ambiguous",
+  "images.errors.autoheal_interrupted",
+  "images.errors.autoheal_restart-failed",
+  "volumes.backupCodes.runtime_interrupted",
+  "volumes.backupCodes.volume_operation-failed",
+]);
+
+function specificFailure(run: ActionRun, locale: AppLocale, errorCode?: string): boolean {
+  if (!run.error || run.outcomeState === "unknown") return false;
+  const code = errorCode ?? wireKey(UPDATE_REASON_KEYS, run.lifecycleCode);
+  if (!code) return false;
+  const key = wireKey(MESSAGE_CODE_KEYS, code) ?? code;
+  if (GENERIC_FAILURE_KEYS.has(key) || key.endsWith("-unknown")) return false;
+  const reason = key.startsWith("images.errors.") ||
+    key.startsWith("containers.operationReasons.") ||
+    key.startsWith("volumes.backupCodes.") ||
+    key.startsWith("runMessages.codes.") ||
+    key === "activity.runtime.busy" || key === "activity.runtime.cancellingConflict";
+  if (!reason) return false;
+  const translate = createTranslator({ locale, messages: catalogs[locale] });
+  return translate.has(key as never) && (!!errorCode || renderMessage({ code: key, params: {} }, locale) === run.error);
 }
 
-/** Whether a run's raw output is open; surfaces that size themselves around it read this. */
-export function useOutputOpen(run: Pick<ActionRun, "id" | "status">, defaultOpen: boolean): boolean {
-  return useStore(outputViewStore, (s) => s[run.id]?.open) ?? outputFallback(run, defaultOpen).open;
+/**
+ * Failed or unverified receipts need the raw evidence unless a concrete reason is already visible:
+ * a mapped specific code, or (`serviceFailureShown`) a named service failure the surface renders.
+ */
+export function outputFallback(run: ActionRun, defaultOpen: boolean, locale: AppLocale, errorCode?: string, collapseKnownFailure = false, serviceFailureShown = false): OutputView {
+  if (run.status !== "failed") return { open: defaultOpen, onlyStderr: false };
+  if (!collapseKnownFailure) return { open: true, onlyStderr: false };
+  const named = serviceFailureShown && run.outcomeState !== "unknown";
+  return { open: !(named || specificFailure(run, locale, errorCode)), onlyStderr: false };
 }

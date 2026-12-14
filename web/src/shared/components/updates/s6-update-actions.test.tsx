@@ -45,7 +45,21 @@ for (const locale of ["en-US", "de"] as const) for (const kind of ["container", 
       expect([...menuRole.querySelectorAll("*")].every((node) => node.closest("[role=menuitem],[role=group]") !== null || node.getAttribute("role") === "group")).toBe(true);
       expect(menuRole.textContent?.includes(t.updateWithCheckHelp)).toBe(false);
       item.focus(); await userEvent.keyboard("{Enter}");
-      expect((await screen.findByRole("dialog")).textContent?.includes(t.updateWithCheckHelp)).toBe(true);
+      const dialog = await screen.findByRole("dialog");
+      if (kind === "container") {
+        expect(dialog.textContent?.includes(t.updateWithCheckHelp)).toBe(true);
+      } else {
+        expect(dialog.textContent?.includes(t.updateWithCheckHelp)).toBe(false);
+        const info = catalogs[locale].common.info.trigger.replace("{title}", t.restoreHelpLabel);
+        const infoTrigger = within(dialog).getByRole("button", { name: info });
+        const title = within(dialog).getByRole("heading", { name: t.update });
+        await waitFor(() => expect(document.activeElement === title).toBe(true));
+        await userEvent.tab();
+        expect(document.activeElement === infoTrigger).toBe(true);
+        expect((await screen.findByRole("tooltip")).textContent).toBe(t.updateWithCheckHelp);
+        await userEvent.keyboard("{Escape}");
+        expect(screen.queryByRole("dialog") !== null).toBe(true);
+      }
     } else {
       const button = await screen.findByRole("button", { name: label });
       await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false)); await userEvent.click(button);

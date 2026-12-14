@@ -4,7 +4,12 @@
 // License: Apache-2.0
 // Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. Acceptance #85: preserve live inventory state, names, host isolation and accurate resource presentation. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: preserve progress text, scoped controls and localized timestamps. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M48 #703: Stop for a failed stack. M53 #743: run-aware lifecycle lock.
 
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+
 import { useRebuildDeploy } from "@/shared/components/updates/use-rebuild-deploy";
+import { driftServices } from "@/shared/components/updates/image-drift-request";
+import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { ImageDriftNotice } from "@/shared/components/updates/image-drift";
 
 import { useStackDefinitionHint, useStackNamePeers } from "@/shared/hooks/use-stack-definition-hint";
@@ -15,14 +20,15 @@ import { hasUpdate } from "@/domain/updates";
 import { CheckUpdatesButton } from "@/shared/components/updates/check-updates-button";
 import { useIsUser } from "@/data/use-principal";
 import { useStackCapability } from "@/shared/hooks/use-stack-capability";
-import { useCapability } from "@/data/use-capability";
+import { capabilityQueryKey, useCapability } from "@/data/use-capability";
 import { ChevronDown, Copy, FlaskConical, Globe, Layers, Play, RefreshCw, RotateCw, Square, TriangleAlert } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { useStackStopMode } from "../stop-mode";
 import { useStackRunLock } from "../run-lock";
 
 import { formatRelative } from "@/domain/format";
-import type { Host, StackDetail } from "@/domain/model";
+import { queryKeys } from "@/data/query-keys";
+import type { Host, Stack, StackDetail } from "@/domain/model";
 import { HiddenBadge } from "@/shared/components/hidden-badge";
 import { HostChip } from "@/shared/components/host-chip";
 import { LabelChips } from "@/shared/components/label-chips";
@@ -62,6 +68,14 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const stopText = useTranslations("stacks.stopMode");
   const rebuild = useRebuildDeploy(stack, "stack", options => inline ? startPresented({ stackId: stack.id }, "inline", () => cmd.run(stack.id, "redeploy", undefined, options)) : cmd.run(stack.id, "redeploy", undefined, options));
   const busy = !!stack.busyActionId;
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  const redeployButton = useRef<HTMLButtonElement>(null);
+  // Focus fallback when the opener became disabled while its confirmation was open.
+  const headerRef = useRef<HTMLElement>(null);
+  const client = useQueryClient();
+  const redeployBlocked = busy || !redeploy.available || !!stack.inventory?.stale;
+  // A drifted stack goes straight to its drift dialog; otherwise the operator confirms the recreate (#863).
+  const requestRedeploy = () => (driftServices(stack).length ? present(() => cmd.run(stack.id, "redeploy")) : setConfirmFor(stack.id));
   // Start, Stop and Restart wait for a fresh stack read after each settled run (#743).
   const lock = useStackRunLock(stack.id);
   const locked = busy || lock.locked;
@@ -103,7 +117,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   // `not-created` (confirmed absence); an unresolved service keeps the offer.
   const retained = stack.services.some((s) => !s.containersRemoved);
   return (
-    <header className="mb-5 flex flex-col gap-3">
+    <header ref={headerRef} tabIndex={-1} className="mb-5 flex flex-col gap-3 outline-none">
       <div className="flex flex-wrap items-start gap-4">
         <IconTile color={host?.color} size="lg">
           <Layers />
@@ -159,7 +173,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           {offerInstall && <UpdateSplitButton size="sm" label={t("actions.installUpdates", { count: updateCount })} disabled={busy || !install.available} title={install.reason} onUpdate={() => present(() => cmd.installUpdates(stack.id))} onChecked={() => present(() => cmd.installUpdates(stack.id, undefined, true))} />}
           <div className="flex">
             <HelpTarget topic="action.redeploy">
-              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", (import.meta.env.DEV || rebuild.visible) && "rounded-r-none")} disabled={busy || !redeploy.available || !!stack.inventory?.stale} title={redeploy.reason} onClick={() => present(() => cmd.run(stack.id, "redeploy"))}>
+              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", (import.meta.env.DEV || rebuild.visible) && "rounded-r-none")} ref={redeployButton} disabled={redeployBlocked} title={redeploy.reason} onClick={requestRedeploy}>
                 <RefreshCw data-icon="inline-start" className={busy ? "animate-spin" : "spin-on-hover"} /> {t("actions.redeploy")}
               </Button>
             </HelpTarget>
@@ -181,9 +195,19 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           </div>
         </div>
       </div>
+      <ConfirmDialog open={confirmFor !== null} onOpenChange={(open) => { if (!open) setConfirmFor(null); }} title={t("redeployConfirm.title", { name: stack.name })} description={t("redeployConfirm.description")} confirmLabel={t("actions.redeploy")}
+        returnFocus={() => (redeployButton.current?.disabled ? headerRef.current : redeployButton.current)}
+        onConfirm={() => {
+          // The closure sees the newest render, the cache may hold a newer read: a stack that became busy, stale, refused or
+          // drifted while open is rechecked here (drift by the command's own cache read).
+          const cached = client.getQueryData<Stack>(queryKeys.stack(stack.id));
+          const refused = client.getQueryData<{ available?: boolean }>(capabilityQueryKey("redeployStack", { kind: "stack", id: stack.id }))?.available === false;
+          if (confirmFor !== stack.id || redeployBlocked || refused || (cached && cached.id !== stack.id) || cached?.busyActionId || cached?.inventory?.stale) return;
+          present(() => cmd.run(stack.id, "redeploy"));
+        }} />
       <ImageDriftNotice stack={stack} />
-      {adapter.kind === "http" && <StackBindingNotice key={stack.id} stackId={stack.id} enabled={stack.services.some((service) => hasUpdate(service.update))} />}
-      {!user && <RecordBaseline key={stack.id} stack={stack} host={host} inline={inline} disabled={busy || !command.available || !!stack.inventory?.stale} />}
+      {adapter.kind === "http" && <StackBindingNotice key={stack.id} stackId={stack.id} quietOnlyWithUpdates />}
+      {adapter.kind !== "http" && !user && <RecordBaseline key={stack.id} stack={stack} host={host} inline={inline} disabled={busy || !command.available || !!stack.inventory?.stale} />}
       {stack.definitionHint === "definition-invalid" && <Alert><TriangleAlert /><AlertDescription>{definitionHint}</AlertDescription></Alert>}
       {namePeers && <Alert><Copy /><AlertDescription>{namePeers}</AlertDescription></Alert>}
       {host?.status === "offline" && (

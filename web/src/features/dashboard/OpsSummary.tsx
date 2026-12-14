@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl";
 
 import { openActivity } from "@/features/activity/activity-store";
 import type { ContainerInfo, Host, Stack, Tone } from "@/domain/model";
+import { InfoHint } from "@/shared/components/info-hint";
 import { InteractiveHoverCard } from "@/shared/components/interactive-hover-card";
 import { SimulationBadge } from "@/shared/components/simulation-badge";
 import { LuminousIcon, ToneDot } from "@/shared/components/tone";
@@ -46,32 +47,18 @@ function PulseChip({ tone, icon, children, to, onClick }: { tone: Tone; icon: Re
   );
 }
 
-/** Segment colours with counts; the same states the ring and its popups use. */
-function RingLegend({ b }: { b: FleetBreakdown }) {
-  const t = useTranslations("dashboard.summary.legend");
-  const rows: [keyof FleetBreakdown, Tone, boolean][] = [
-    ["running", "ok", true],
-    ["unhealthy", "warn", b.unhealthy > 0],
-    ["down", "err", b.down > 0],
-    ["unreachable", "err", b.unreachable > 0],
-    ["stopped", "gray", b.stopped + b.unknown > 0],
-    ["updates", "orange", b.updates > 0],
-  ];
+/** Fleet totals the chips do not carry, one "?" away (calm-ui.md rule 1): units, containers, red units by cause, hidden stopped, updates. */
+function FleetFacts({ b, hidden, updates }: { b: FleetBreakdown; hidden: number; updates: boolean }) {
+  const t = useTranslations("dashboard.summary.facts");
   return (
-    <ul aria-label={t("label")} className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" data-slot="ring-legend">
-      {rows
-        .filter(([, , show]) => show)
-        .map(([key, tone]) => (
-          <li key={key} className="inline-flex items-center gap-1.5">
-            {key === "unreachable" ? (
-              <span data-tone={tone} className="inline-block h-2 w-3.5 rounded-[2px] border-2 border-dashed border-(--tone)" aria-hidden />
-            ) : (
-              <ToneDot tone={tone} />
-            )}
-            {t(key as "running", { count: key === "stopped" ? b.stopped + b.unknown : b[key] })}
-          </li>
-        ))}
-    </ul>
+    <InfoHint title={t("title")}>
+      <span data-slot="fleet-facts" className="flex flex-col gap-0.5 tabular-nums">
+        <span>{t("counts", { units: b.units, running: b.containersRunning, containers: b.containers })}</span>
+        {b.down + b.unreachable > 0 && <span>{t("failed", { down: b.down, unreachable: b.unreachable })}</span>}
+        {hidden > 0 && <span>{t("hidden", { count: hidden })}</span>}
+        {updates && <span>{t("updates", { count: b.updates })}</span>}
+      </span>
+    </InfoHint>
   );
 }
 
@@ -106,11 +93,15 @@ function ProblemsChip({ attention, breakdown }: { attention: AttentionItem[]; br
                 </span>
               </li>
             ) : null}
-            {(["unhealthy", "failed", "disk"] as const).map((k) =>
+            {(["unhealthy", "runtimeFailed", "failed", "disk"] as const).map((k) =>
               counts[k] ? (
-                <li key={k} className="flex items-center gap-2">
-                  <ToneDot tone="err" />
-                  <span className="font-medium">{tb(k, { count: counts[k] ?? 0 })}</span>
+                <li key={k} className="flex gap-2">
+                  <ToneDot tone="err" className="mt-1" />
+                  <span>
+                    <span className="font-medium">{tb(k, { count: counts[k] ?? 0 })}</span>
+                    {/* The ring counts stacks and groups, so its red number can differ (calm-ui.md S3). */}
+                    {k === "runtimeFailed" && <span className="block text-muted-foreground">{tb("runtimeFailedSub", { units: breakdown.down })}</span>}
+                  </span>
                 </li>
               ) : null,
             )}
@@ -155,9 +146,8 @@ interface OpsSummaryProps {
   duration: number;
 }
 
-/** Per-user choice to leave stacks stopped on purpose out of the rings (#596), with the count it hides.
- *  The hint keeps its space while the switch is off, so toggling does not shift the layout. */
-function StoppedToggle({ stopped }: { stopped: number }) {
+/** Per-user choice to leave stacks stopped on purpose out of the rings (#596); the stopped chip keeps their count. */
+function StoppedToggle() {
   const t = useTranslations("dashboard.ring");
   const view = useFleetView();
   return (
@@ -166,17 +156,12 @@ function StoppedToggle({ stopped }: { stopped: number }) {
         <Switch checked={view.hideStopped} onCheckedChange={(checked) => setFleetView({ hideStopped: checked })} aria-label={t("hideStopped")} />
         {t("hideStopped")}
       </label>
-      {stopped > 0 && (
-        <span data-slot="stopped-hidden-hint" className={cn(!view.hideStopped && "invisible")} aria-hidden={!view.hideStopped}>
-          {t("stoppedHidden", { count: stopped })}
-        </span>
-      )}
     </div>
   );
 }
 
 /** Joint ring, one ring per host or status lines; all read the same stack units. */
-function FleetVisual({ hosts, units, allUnits, label, center, stopped }: { hosts: Host[]; units: FleetUnit[]; allUnits: FleetUnit[]; label: string; center: { value: string; caption: string }; stopped: number }) {
+function FleetVisual({ hosts, units, allUnits, label, center, facts }: { hosts: Host[]; units: FleetUnit[]; allUnits: FleetUnit[]; label: string; center: { value: string; caption: string }; facts: (line: boolean) => ReactNode }) {
   const t = useTranslations("dashboard.ring");
   const view = useFleetView();
   const [pinned, setPinned] = useState<FleetFilter | null>(null);
@@ -185,10 +170,10 @@ function FleetVisual({ hosts, units, allUnits, label, center, stopped }: { hosts
   const wanted = hovered ?? pinned;
   const highlight = wanted && units.some((u) => matchesFleetFilter(u, wanted)) ? wanted : null;
   const hiddenUnraid = useVisibleContainers().hiddenUnraid;
-  const hint = <><UnraidHiddenHint count={hiddenUnraid} /><StoppedToggle stopped={stopped} /></>;
-  if (view.mode === "line") return <div className="flex flex-col items-center gap-3"><FleetLine hosts={hosts} units={units} label={label} /><UnraidHiddenHint count={hiddenUnraid} /></div>;
+  const hint = <><UnraidHiddenHint count={hiddenUnraid} /><StoppedToggle /></>;
+  if (view.mode === "line") return <div className="flex flex-col items-center gap-3"><FleetLine hosts={hosts} units={units} label={label} /><div className="flex items-center gap-2"><UnraidHiddenHint count={hiddenUnraid} />{facts(true)}</div></div>;
   // Chips count every unit, so "Hide stopped" changes neither their labels nor the row's width and wrapping.
-  const chips = <FleetChips units={allUnits} visible={units} pinned={pinned} onPin={setPinned} onHover={setHovered} />;
+  const chips = <div className="flex flex-wrap items-center justify-center gap-1.5"><FleetChips units={allUnits} visible={units} pinned={pinned} onPin={setPinned} onHover={setHovered} />{facts(false)}</div>;
   if (view.mode === "perHost") {
     const size = Math.round(Math.max(130, view.ringSize * 0.66));
     return (
@@ -238,6 +223,8 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
   const calm = attention.length === 0;
   const unchecked = stacks.some((s) => s.services.some((svc) => svc.update.state === "unchecked")) || containers.some((c) => c.update.state === "unchecked");
   const top = attention[0];
+  // The headline names crashed containers the ring shows, even when another item sorts first (#860).
+  const crashed = attention.filter((a) => a.kind === "runtimeFailed");
   const verdictTone: Tone = calm ? "ok" : problems || attention.some((a) => a.tone === "err") ? "err" : "warn";
 
   const counts = { running, unhealthy: breakdown.unhealthy, down: breakdown.down, unreachable: breakdown.unreachable, stopped: breakdown.stopped + breakdown.unknown };
@@ -258,7 +245,7 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
           </LuminousIcon>
           <div className="min-w-0">
             <h2 data-tone={verdictTone} className="text-xl font-semibold tracking-tight text-(--tone)">
-              {calm ? t("calm") : t("attention", { count: attention.length })}
+              {calm ? t("calm") : crashed.length ? t("runtimeFailed", { count: crashed.length, name: String(crashed[0]!.values.name), host: String(crashed[0]!.values.host) }) : t("attention", { count: attention.length })}
             </h2>
             <p className="text-sm text-muted-foreground">{calm ? unchecked && !updates ? t("uncheckedSub") : t("calmSub", { updates }) : t("attentionSub", { first: top ? attentionText(top) : "" })}</p>
           </div>
@@ -280,15 +267,11 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
             </PulseChip>
           )}
         </div>
-        <RingLegend b={breakdown} />
-        <p className="text-xs text-muted-foreground tabular-nums" data-slot="fleet-counts">
-          {t("counts", { units: breakdown.units, running: breakdown.containersRunning, containers: breakdown.containers })}
-        </p>
       </div>
     </div>
   );
   const visual = (
-    <FleetVisual hosts={hosts} units={view.mode === "line" ? units : ringUnits} label={view.mode === "line" ? tr("lineLabel", counts) : t("ringLabel", { running: ringRunning, unhealthy: ringBreakdown.unhealthy, down: ringBreakdown.down, unreachable: ringBreakdown.unreachable, stopped: ringBreakdown.stopped + ringBreakdown.unknown })} center={{ value: `${ringRunning}/${ringUnits.length}`, caption: t("ringCaption") }} allUnits={units} stopped={units.filter((u) => u.state === "stopped").length} />
+    <FleetVisual hosts={hosts} units={view.mode === "line" ? units : ringUnits} label={view.mode === "line" ? tr("lineLabel", counts) : t("ringLabel", { running: ringRunning, unhealthy: ringBreakdown.unhealthy, down: ringBreakdown.down, unreachable: ringBreakdown.unreachable, stopped: ringBreakdown.stopped + ringBreakdown.unknown })} center={{ value: `${ringRunning}/${ringUnits.length}`, caption: t("ringCaption") }} allUnits={units} facts={(line) => <FleetFacts b={breakdown} hidden={units.length - ringUnits.length} updates={line && breakdown.updates > 0} />} />
   );
   const right = view.placement === "right";
 

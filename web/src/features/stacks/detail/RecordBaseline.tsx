@@ -21,7 +21,7 @@ import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { Button } from "@/shared/ui/button";
 
 /** Offered only while every service runs: recording uses `up`, which would otherwise start stopped services. */
-export function RecordBaseline({ stack, host, disabled, inline }: { stack: StackDetail; host: Host | undefined; disabled: boolean; inline: boolean }) {
+export function RecordBaseline({ stack, host, disabled, inline, actionOnly = false }: { stack: StackDetail; host: Host | undefined; disabled: boolean; inline: boolean; actionOnly?: boolean }) {
   const adapter = useAdapter(), t = useTranslations("stacks.detail"), errorText = useImageError();
   const read = useCapability("getUpdateBaseline", { kind: "stack", id: stack.id });
   const [confirm, setConfirm] = useState(false);
@@ -30,7 +30,7 @@ export function RecordBaseline({ stack, host, disabled, inline }: { stack: Stack
   const running = stack.services.length > 0 && stack.services.every((service) => ["running", "unhealthy"].includes(serviceRuntime(service, host)));
   if (!read.available || baseline.isError || !noProof || !running) return null;
   return <div className="flex flex-wrap items-center gap-3 text-sm">
-    <span role="status">{t("noBaseline")}</span>
+    {!actionOnly && <span role="status">{t("noBaseline")}</span>}
     <Button size="sm" variant="outline" disabled={disabled} onClick={() => driftServices(stack).length ? requestImageDriftConfirmation({stack,command:"start",options:{pullPolicy:"never"}}) : setConfirm(true)}>{t("recordBaseline")}</Button>
     <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={t("recordBaseline")} description={t("recordBaselineConfirm")} confirmLabel={t("recordBaseline")} formatError={errorText}
       onConfirm={async () => {

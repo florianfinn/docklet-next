@@ -12,6 +12,8 @@ export function useAttentionText() {
         return t("unhealthy", { name: String(v.name) });
       case "offline":
         return t("offline", { name: String(v.name) });
+      case "runtimeFailed":
+        return t("runtimeFailed", { name: String(v.name), host: String(v.host) });
       case "failed":
         return String(v.title);
       case "critical":

@@ -1,7 +1,7 @@
 // American English texts of the containers overview and inspector.
 
 export const enContainers = {
-  updateCheck: { unfinished: "The check did not finish. Try again.", serviceReason: "{service} — {reason}", check: "Check for updates", checking: "Checking for updates…", available: "Update available: {version}", current: "No update", platformMismatch: "Not checked: the container''s platform differs from the host default", containerNotFound: "Container not found or container ID is not unique.", hostResult: "{stacks} stacks and {containers} containers have updates", notOffered: "Update not offered: {reason}", generic: "This image binding cannot support the selected update safely." },
+  updateCheck: { unfinished: "The check did not finish. Try again.", serviceReason: "{service} — {reason}", check: "Check for updates", checking: "Checking for updates…", available: "Update available: {version}", current: "No update", platformMismatch: "Not checked: the container''s platform differs from the host default", containerNotFound: "Container not found or container ID is not unique.", hostResult: "{stacks} stacks and {containers} containers have updates", notOffered: "Update not offered: {reason}", generic: "This image binding cannot support the selected update safely.", viaStack: "Stack check", viaStackTitle: "Checked as service {service} of stack {stack}", viaStackNote: "Stack {stack} checked service {service}:" },
   terminal: {
     title: "Terminal", shell: "Shell", auto: "Automatic (bash or sh)", sh: "sh", bash: "bash", reconnect: "Reconnect",
     checking: "Checking shell availability…", connecting: "Connecting…", live: "Connected", ended: "Shell ended (exit code {code}).", unknownCode: "unknown", input: "Container terminal input",
@@ -13,7 +13,7 @@ export const enContainers = {
   },
 
   title: "Containers",
-  description: "{scope} · all containers including Compose services, containers created with docker run and Unraid templates.",
+  description: "All containers including Compose services, containers created with docker run and Unraid templates.",
   strip: { total: "Containers", running: "Running", unhealthy: "Problems", standalone: "Without Compose" },
   search: "Search container, image or stack …",
   searchLabel: "Search containers",
@@ -22,6 +22,7 @@ export const enContainers = {
   columns: { name: "Container", status: "State", host: "Host", origin: "Origin", version: "Version", update: "Update", load: "Load", ports: "Ports", networks: "Networks", restart: "Restart", uptime: "Running since", actions: "Actions" },
   origin: {
     needsConfirmation: "Needs confirmation",
+    detectedSource: "Detected from Docker metadata.",
     manualSource: "Manually assigned for this Docker identity.",
     compose: "Compose",
     standalone: "Run",

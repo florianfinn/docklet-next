@@ -7,9 +7,10 @@
 import { safeRuntimeFile } from "../runtime-blocker";
 import type { InventoryContainer } from "../nav-inventory";
 import { sameImageReference, imageReferenceValue } from "@/domain/docker-reference";
+import { serviceUpdateFor } from "./container-service-update";
 import { checkResult } from "./update-decoders";
 import type { components } from "@/api/generated/schema";
-import type { ContainerInfo, ContainerState, Health, ImageVersion, InventoryObservation, Service, Stack } from "@/domain/model";
+import type { ContainerInfo, ContainerState, Health, ImageVersion, InventoryObservation, Service, Stack, UpdateInfo } from "@/domain/model";
 import { SYSTEM_LABEL, systemRole } from "@/domain/system";
 import { mapUpdateInfo } from "./update-mapping";
 import { composeProjectOwner } from "./project-ownership";
@@ -76,8 +77,11 @@ export function mapContainer(row: ContainerRow, hostId: string, projects: Projec
     bindSources: (row.mounts ?? []).flatMap((m) => m.type === "bind" && m.source ? [m.source] : []),
     env: {}, restartPolicy: row.hostConfig?.restartPolicy ?? "", memLimitMb: (row.hostConfig?.memory ?? 0) / 1024 / 1024,
     update: mapUpdateInfo(row.updateInfo, image, row.image, inventory.stale), dockerLabels: labels, inventory,
+    ...withServiceUpdate(serviceUpdateFor(row, projects, image, inventory.stale)),
   };
 }
+
+const withServiceUpdate = (serviceUpdate: UpdateInfo | undefined) => (serviceUpdate ? { serviceUpdate } : {});
 
 /** First http(s) address from the Compose `x-arcane: urls` list; other schemes and malformed entries are skipped. */
 export function stackAddress(urls: readonly string[] | null | undefined): string | undefined {

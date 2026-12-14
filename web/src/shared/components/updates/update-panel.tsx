@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Modified L4 snapshot. See web/PROVENANCE.md. #82 displays unchecked inventory update state honestly. #27 production text, source errors and capability boundaries. M10 #231: production stack updates and lifecycle UI. Simple-user management, assigned-stack access and mode-aware self-service. M24 S6: observed recovery and update UI follow-ups. M53 #747: advice source line can wait for details. Refused updates show their reason as a warning. M60 #840: refused footers keep extra actions.
 
+import { InfoHint } from "@/shared/components/info-hint";
 import { UpdateSplitButton } from "./update-split-button";
 import { useIsUser } from "@/data/use-principal";
 import type { ResourceRef } from "@/data/capability";
@@ -247,7 +248,7 @@ export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, advic
  * Aggregated panel for a stack: one row per service with its versions, then
  * the last check and, when the caller knows the stack's history, the last update.
  */
-export function StackUpdatePanel({ services, actions = {}, times, gaps }: { services: Pick<Service, "name" | "update">[]; actions?: UpdateActions; times?: UpdateTimes; gaps?: UpdateGaps }) {
+export function StackUpdatePanel({ services, actions = {}, times, gaps, detail = false }: { services: Pick<Service, "name" | "update">[]; actions?: UpdateActions; times?: UpdateTimes; gaps?: UpdateGaps; detail?: boolean }) {
   const t = useTranslations("common.updates");
   const driftText = useTranslations("stacks.imageDrift");
   const copyOf = useUpdateCopy();
@@ -259,12 +260,18 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
   const unchecked = services.filter((s) => s.update.state === "unchecked" || s.update.state === "unknown" || s.update.incomplete).length || (services.length === 0 ? 1 : 0);
   return (
     <div className="text-xs">
-      <Header
+      {detail ? (
+        <div className="flex items-center gap-1 px-4 pt-4">
+          <h3 className="text-sm font-medium">{t("detailTitle")}</h3>
+          {pending && <InfoHint title={t("detailTitle")}>{t("noteManual")}</InfoHint>}
+        </div>
+      ) : <Header
         tone={summary.errors && !pending ? "err" : tone}
         icon={<Icon />}
         title={pending ? t("titleStackPending", { count: summary.pending }) : summary.errors ? t("titleError") : summary.visual === "local-advice" ? t("rebuildAdvice.title") : unchecked ? t("titleStackUnchecked") : summary.visual === "local" ? t("titleLocal") : t("titleStackCurrent")}
         desc={pending ? t("descStackPending", { services: affected }) : summary.errors ? t("descError") : summary.visual === "local-advice" ? t("rebuildAdvice.description") : unchecked ? services.some((s) => s.update.incomplete) ? t("incomplete") : t("descStackUnchecked", { count: unchecked }) : summary.visual === "local" ? t("descLocal") : t("descStackCurrent", { count: services.length })}
-      />
+      />}
+      {detail && services.some(({ update }) => update.incomplete) && <p className="px-4 pt-2 text-muted-foreground">{t("incomplete")}</p>}
       <ul className="flex flex-col divide-y divide-border/50 px-4 py-1">
         {services.map((s) => {
           if (s.update.runningImageRefs?.length) return <li key={s.name} className="flex min-w-0 items-center gap-2 py-2.5"><span className="min-w-24 max-w-40 truncate shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate">{driftText("title")}: {s.update.runningImageRefs.join(", ")}</span></li>;
@@ -290,11 +297,13 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps }: { serv
                 )}
               </span>
               <span className="sr-only">{copy.title}</span>
+              {detail && (v === "error" || v === "unknown" || v === "local-advice") &&
+                <InfoHint title={`${s.name} · ${copy.title}`}>{copy.desc}</InfoHint>}
             </li>
           );
         })}
       </ul>
-      {pending && (
+      {!detail && pending && (
         <p className="px-4 pb-3 text-[11px] leading-relaxed text-muted-foreground">{t("noteManual")}</p>
       )}
       <TimesList times={times ?? checkTimes(services.map((s) => s.update), gaps)} showUpdated={!!times} />
@@ -328,11 +337,14 @@ export function StackUpdateChip({ services, projectPending }: { services: Pick<S
   const driftText = useTranslations("stacks.imageDrift");
   const drifted = services.some(service => service.update.runningImageRefs?.length);
   const s = withProjectPending(summarizeUpdates(services), projectPending);
-  const Icon = UPDATE_ICON[s.visual];
+  const visual = s.pending && s.errors
+    ? withProjectPending(summarizeUpdates(services.filter(({ update }) => hasUpdate(update))), s.pending).visual
+    : s.visual;
+  const Icon = UPDATE_ICON[visual];
   const text = label(s);
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {(!drifted || !["unchecked", "current"].includes(s.visual) || s.pending > 0) && <ToneBadge tone={UPDATE_TONE[s.visual]} className="cursor-pointer"><Icon aria-hidden />{text}</ToneBadge>}
+      {(!drifted || !["unchecked", "current"].includes(s.visual) || s.pending > 0) && <ToneBadge tone={UPDATE_TONE[visual]} className="cursor-pointer"><Icon aria-hidden />{text}</ToneBadge>}
       {drifted && <ToneBadge tone="warn" className="cursor-pointer"><TriangleAlert aria-hidden />{driftText("title")}</ToneBadge>}
     </span>
   );

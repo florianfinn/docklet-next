@@ -1,6 +1,6 @@
 import { TailnetBadge, TailnetHostCause, TailnetStatusTooltip } from "@/features/connections/TailnetHosts";
 import { CapabilityGate } from "@/shared/components/capability-gate";
-import { Bot, Cable, Eye, FileArchive, Filter, PlugZap, Settings2, Trash2, Unplug } from "lucide-react";
+import { Bot, Cable, ChevronRight, Eye, FileArchive, Filter, PlugZap, Settings2, Trash2, Unplug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
@@ -142,6 +142,8 @@ export function HostCard({ host, system, stacks, containers, unraid, allIds, onF
   const os = details?.os || host.os, dockerVersion = details?.dockerVersion || host.dockerVersion;
   // The hub knows its own project directory from its settings; agents report theirs.
   const projectDir = local ? details?.projectDir : host.projectDir;
+  const { currentDigest, newestDigest } = host.componentVersion ?? {};
+  const candidateDigest = newestDigest && newestDigest !== currentDigest ? newestDigest : undefined;
 
   return (
     <Card
@@ -190,19 +192,35 @@ export function HostCard({ host, system, stacks, containers, unraid, allIds, onF
         {!local && <Row label={t("card.installDir")} mono>
           {host.installDir || t("card.unavailable")}
         </Row>}
-        {!local && !host.agentReport && (
-          <Row label={t("card.fileIds")} mono>
-            {host.fileOwner ? `${host.fileOwner.uid}:${host.fileOwner.gid}` : t("card.fileIdsAuto")}
-          </Row>
-        )}
         <Row label={t("card.docker")} mono>{dockerVersion || t("card.unavailable")}</Row>
         <Row label={t("card.system")}>{os || t("card.unavailable")}</Row>
-        <Row label={t("card.lastSeen")}>{host.status === "online" ? tc("online") : host.lastSeen ? formatRelative(host.lastSeen) : t("card.neverContacted")}{host.tailnet && ["direct", "relay", "idle"].includes(host.tailnet.path) && <> · {tn(`path.${host.tailnet.path as "direct" | "relay" | "idle"}`)}</>}</Row>
+        <Row label={t("card.lastSeen")}>{host.lastSeen ? formatRelative(host.lastSeen) : host.status === "online" ? tc("online") : t("card.neverContacted")}{host.tailnet && ["direct", "relay", "idle"].includes(host.tailnet.path) && <> · {tn(`path.${host.tailnet.path as "direct" | "relay" | "idle"}`)}</>}</Row>
       </dl>
       <TailnetHostCause host={host} />
       {host.status === "token-rejected" && <p role="status" className="text-sm text-destructive">{t("tokenRejected")}</p>}
-      {!local && <AgentReportSection host={host} />}
-      {(system || !host.agentVersion && !host.agentReport) && <CapabilityGate operation="listSystemComponents" resourceRef={{ kind: "host", id: host.id }}><SystemSection component={system} /></CapabilityGate>}
+      <details className="group/technical rounded-xl border px-3 py-2">
+        <summary className="flex cursor-pointer items-center gap-1.5 rounded-sm text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <ChevronRight className="size-4 transition-transform group-open/technical:rotate-90" aria-hidden />
+          {t("card.technical")}
+        </summary>
+        <div className="mt-2.5 grid gap-2.5">
+          {((!local && !host.agentReport) || currentDigest || candidateDigest) && (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+              {!local && !host.agentReport && <Row label={t("card.fileIds")} mono>
+                {host.fileOwner ? `${host.fileOwner.uid}:${host.fileOwner.gid}` : t("card.fileIdsAuto")}
+              </Row>}
+              {currentDigest && <Row label={t("card.currentDigest")} mono>{currentDigest}</Row>}
+              {candidateDigest && <Row label={t("card.newestDigest")} mono>{candidateDigest}</Row>}
+            </dl>
+          )}
+          {!local && <AgentReportSection host={host} />}
+          {(system || !host.agentVersion && !host.agentReport) && (
+            <CapabilityGate operation="listSystemComponents" resourceRef={{ kind: "host", id: host.id }}>
+              <SystemSection component={system} />
+            </CapabilityGate>
+          )}
+        </div>
+      </details>
       <p className="text-xs text-muted-foreground">{stacks === undefined || containers === undefined ? t("card.usageUnknown") : t("card.usage", { stacks, containers })}{unreadable > 0 && <span className="text-warning"> · {t("card.unreadable", { count: unreadable })}</span>}</p>
       <UnraidSwitch hostId={host.id} count={unraid} />
       <footer className="flex flex-wrap gap-2 border-t pt-3">

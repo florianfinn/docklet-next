@@ -166,7 +166,7 @@ export default function ContainersPage() {
 
   return (
     <>
-      <PageHeader compact title={t("title")} description={t("description", { scope })} />
+      <PageHeader compact info title={t("title")} scope={scope} description={t("description")} />
       <InventoryNotice hosts={hosts.visible} items={containers.visible} kinds={["containers"]} />
       <UnraidHiddenHint count={containers.hiddenUnraid} />
       <StatStrip compact
@@ -232,6 +232,7 @@ export default function ContainersPage() {
           />
         ) : layout === "hosts" ? (
           <HostBlocks
+            columnWidths={{ status: 8, state: 8, origin: 9, version: 7, update: 9, load: 11.5, ports: 7, networks: 7, restart: 5, uptime: 6, details: 8 }}
             hosts={hosts.visible}
             rows={rows}
             hostOf={(c) => c.hostId}

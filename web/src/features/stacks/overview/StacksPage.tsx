@@ -20,6 +20,7 @@ import { useMetrics } from "@/data/live";
 import { useRuntimeOnlyStacks } from "@/data/queries";
 import { useCapability } from "@/data/use-capability";
 import { useIsUser } from "@/data/use-principal";
+import { InfoHint } from "@/shared/components/info-hint";
 import { HostBlocks } from "@/shared/components/host-blocks";
 import { LoadMetricToggle, LoadSortHead } from "@/shared/components/overview/load-sort";
 import { OverviewTable, type OverviewColumn, type TableView } from "@/shared/components/overview/overview-table";
@@ -181,9 +182,9 @@ export default function StacksPage() {
 
   return (
     <>
-      <PageHeader compact
+      <PageHeader compact info scope={scope}
         title={t("title")}
-        description={t("description", { scope })}
+        description={t("description")}
         actions={
           isUser ? undefined : <div className="flex flex-wrap items-center gap-2">{!hosts.filtered && <HostCheckAction />}{deployCapability.available ? <Button asChild className="group">
             <Link to="/stacks/new">
@@ -257,6 +258,7 @@ export default function StacksPage() {
           />
         ) : layout === "hosts" ? (
           <HostBlocks
+            columnWidths={{ status: 7, state: 7, services: 5, updates: 8, load: 11.5, ports: 7, deploy: 6, details: 8 }}
             actions={isUser ? undefined : (host) => <HostCheckAction hostId={host.id} />}
             sortBar="header"
             hosts={hosts.visible}
@@ -301,7 +303,10 @@ export default function StacksPage() {
           </>
         )}
         {!totalsPending && !stacks.isError && (
-          <p className="px-1 text-xs text-muted-foreground">{t("footer", { shown: rows.filter((r) => !r.runtimeOnly).length, total: stacks.visible.length, hidden: hiddenTotal })}</p>
+          <p className="flex items-center gap-1 px-1 text-xs text-muted-foreground">
+            {t("footer", { shown: rows.filter((r) => !r.runtimeOnly).length, total: stacks.visible.length, hidden: hiddenTotal })}
+            <InfoHint title={t("title")}>{t("footerHelp")}</InfoHint>
+          </p>
         )}
       </Card>
       {updateItems && <BulkUpdateDialog items={updateItems} onClose={closeUpdates} install={(eligible, revisions, skipped) => { clearSelection(); return bulkRun.run(eligible, "update", revisions, skipped); }} />}

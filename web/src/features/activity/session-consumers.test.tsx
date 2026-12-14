@@ -18,6 +18,7 @@ import { AdapterProvider } from "@/data/AdapterProvider";
 import { activityFixture, deferred } from "@/data/http/activity-reader.test-support";
 import { queryKeys } from "@/data/query-keys";
 import { ConnectedProfilePage } from "@/features/settings/ConnectedProfilePage";
+import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActivityCenter } from "./ActivityCenter";
 import { activityStore } from "./activity-store";
 
@@ -32,7 +33,7 @@ function fixture() {
     : original(input));
   let client!: QueryClient;
   const capture = (value: QueryClient) => { client = value; };
-  const mount = (children: React.ReactNode) => render(<IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter><AdapterProvider adapter={f.adapter}><ClientCapture capture={capture} />{children}</AdapterProvider></MemoryRouter></IntlProvider>);
+  const mount = (children: React.ReactNode) => render(<IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter><AdapterProvider adapter={f.adapter}><ClientCapture capture={capture} /><TooltipProvider>{children}</TooltipProvider></AdapterProvider></MemoryRouter></IntlProvider>);
   return { ...f, mount, client: () => client };
 }
 afterEach(() => act(() => activityStore.reset()));

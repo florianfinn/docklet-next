@@ -5,7 +5,7 @@
 // Deviations: Original host check feedback from terminal runs and refreshed inventory.
 
 import { CancelledError, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScanSearch } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
@@ -55,6 +55,8 @@ export function HostCheckAction({ hostId }: { hostId?: string }) {
   const unfinished = useTranslations("containers.updateCheck")("unfinished");
   const capability = useCapability("checkAllUpdates"), action = useUpdateAction(hostId ?? "all", unfinished), runs = useActionRuns();
   const pending = useRef<AbortController | undefined>(undefined);
+  // Admitted run of this button; shown with a link until the run settles (#863).
+  const [started, setStarted] = useState<string | undefined>(undefined);
   useEffect(() => {
     const cancel = () => pending.current?.abort();
     const off = identityLifetime(adapter).listen(cancel);
@@ -70,7 +72,8 @@ export function HostCheckAction({ hostId }: { hostId?: string }) {
     const controller = new AbortController(); pending.current = controller;
     return action.run(async () => {
       const id = await adapter.checkHostUpdates!(hostId);
-      const run = await waitForUpdateCheck(adapter, id, controller.signal);
+      if (!controller.signal.aborted) setStarted(id);
+      const run = await waitForUpdateCheck(adapter, id, controller.signal).finally(() => setStarted((current) => (current === id ? undefined : current)));
       if (controller.signal.aborted) throw new CancelledError();
       // Unfiltered reads count all of this host, including rows hidden in the overview.
       const [stacks, containers] = await Promise.all([adapter.listStacks(), adapter.listContainers()]);
@@ -101,6 +104,10 @@ export function HostCheckAction({ hostId }: { hostId?: string }) {
     <Button type="button" size="sm" variant="outline" disabled={!supported || !capability.available || busy} title={capability.reason} aria-busy={busy} onClick={() => void check()}>
       <ScanSearch data-icon="inline-start" className={busy ? "animate-pulse" : undefined} />{t(busy ? "checking" : hostId === undefined ? "all" : "check")}
     </Button>
+    {started && busy && <p role="status" data-slot="host-check-started" className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      {t("started")}
+      <button type="button" className="font-medium text-control-text underline-offset-2 hover:underline" onClick={() => openActionDialog(started)}>{t("showRun")}</button>
+    </p>}
     {action.error && <p role="alert" className="max-w-sm text-xs">{action.error}</p>}
   </div>;
 }

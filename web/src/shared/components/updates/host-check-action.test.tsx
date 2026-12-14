@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original host check busy, refreshed inventory and navigation proofs.
 
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -187,4 +187,30 @@ it("refetches observed runtime-only stacks after a completed check", async () =>
   await userEvent.click(await screen.findByRole("button", { name: "Auf Updates prüfen" }));
   act(() => f.publish("succeeded"));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+});
+
+// M61 #863 B6.2/B6.3: "Check started" appears only after admission, links to the admitted run and leaves when it settles.
+it("announces the admitted run only after admission and removes it when the run settles", async () => {
+  const f = fixture(), admission = deferred<string>();
+  f.adapter.checkHostUpdates = vi.fn(() => admission.promise);
+  vi.spyOn(toast, "success").mockImplementation(() => "example");
+  const open = vi.spyOn(await import("@/features/activity/action-dialog-store"), "openActionDialog").mockImplementation(() => {});
+  renderWithApp(<f.Surface />, f.adapter);
+  await userEvent.click(await screen.findByRole("button", { name: "Auf Updates prüfen" }));
+  expect(screen.queryByText("Prüfung gestartet")).toBeNull();
+  await act(async () => { f.publish("queued"); admission.resolve(activity.id); await admission.promise; });
+  const status = await screen.findByText("Prüfung gestartet");
+  await userEvent.click(within(status.closest("p")!).getByRole("button", { name: "Lauf anzeigen" }));
+  expect(open).toHaveBeenCalledWith(activity.id);
+  act(() => f.publish("succeeded"));
+  await waitFor(() => expect(screen.queryByText("Prüfung gestartet")).toBeNull());
+});
+
+it("a refused admission never announces a started check", async () => {
+  const f = fixture();
+  f.adapter.checkHostUpdates = vi.fn(async () => { throw new AdapterOutcomeError({ kind: "error", code: "run.busy" }); });
+  renderWithApp(<f.Surface />, f.adapter);
+  await userEvent.click(await screen.findByRole("button", { name: "Auf Updates prüfen" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeNull());
+  expect(screen.queryByText("Prüfung gestartet")).toBeNull();
 });

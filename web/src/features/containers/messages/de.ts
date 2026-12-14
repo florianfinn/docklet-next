@@ -2,7 +2,7 @@
 import type { enContainers } from "./en";
 
 export const deContainers: typeof enContainers = {
-  updateCheck: { unfinished: "Die Prüfung wurde nicht abgeschlossen. Bitte erneut versuchen.", serviceReason: "{service} — {reason}", check: "Nach Updates suchen", checking: "Updates werden geprüft…", available: "Update verfügbar: {version}", current: "Kein Update", platformMismatch: "Nicht geprüft: Die Plattform des Containers weicht von der Standardplattform des Hosts ab", containerNotFound: "Container nicht gefunden oder Container-ID nicht eindeutig.", hostResult: "{stacks} Stacks und {containers} Container haben Updates", notOffered: "Update nicht angeboten: {reason}", generic: "Diese Image-Zuordnung unterstützt das gewählte Update nicht sicher." },
+  updateCheck: { unfinished: "Die Prüfung wurde nicht abgeschlossen. Bitte erneut versuchen.", serviceReason: "{service} — {reason}", check: "Nach Updates suchen", checking: "Updates werden geprüft…", available: "Update verfügbar: {version}", current: "Kein Update", platformMismatch: "Nicht geprüft: Die Plattform des Containers weicht von der Standardplattform des Hosts ab", containerNotFound: "Container nicht gefunden oder Container-ID nicht eindeutig.", hostResult: "{stacks} Stacks und {containers} Container haben Updates", notOffered: "Update nicht angeboten: {reason}", generic: "Diese Image-Zuordnung unterstützt das gewählte Update nicht sicher.", viaStack: "Stack-Prüfung", viaStackTitle: "Geprüft als Service {service} des Stacks {stack}", viaStackNote: "Stack {stack} hat den Service {service} geprüft:" },
   terminal: {
     title: "Terminal", shell: "Shell", auto: "Automatisch (bash oder sh)", sh: "sh", bash: "bash", reconnect: "Neu verbinden",
     checking: "Shell-Verfügbarkeit wird geprüft…", connecting: "Verbindung wird hergestellt…", live: "Verbunden", ended: "Shell beendet (Exit-Code {code}).", unknownCode: "unbekannt", input: "Container-Terminaleingabe",
@@ -13,7 +13,7 @@ export const deContainers: typeof enContainers = {
     signIn: "Melde dich erneut an, um ein Terminal zu öffnen.", permission: "Der Shell-Zugriff ist für diesen Benutzer oder Container nicht verfügbar.",
   },
   title: "Container",
-  description: "{scope} · alle Container inklusive Compose-Services, mit docker run erstellten Containern und Unraid-Vorlagen.",
+  description: "Alle Container inklusive Compose-Services, mit docker run erstellten Containern und Unraid-Vorlagen.",
   strip: { total: "Container", running: "Laufend", unhealthy: "Probleme", standalone: "Ohne Compose" },
   search: "Container, Image oder Stack suchen …",
   searchLabel: "Container durchsuchen",
@@ -22,6 +22,7 @@ export const deContainers: typeof enContainers = {
   columns: { name: "Container", status: "Zustand", host: "Host", origin: "Herkunft", version: "Version", update: "Update", load: "Last", ports: "Ports", networks: "Netzwerke", restart: "Neustart", uptime: "Läuft seit", actions: "Aktionen" },
   origin: {
     needsConfirmation: "Bestätigung erforderlich",
+    detectedSource: "Aus Docker-Metadaten erkannt.",
     manualSource: "Manuell für diese Docker-Identität zugewiesen.",
     compose: "Compose",
     standalone: "Run",

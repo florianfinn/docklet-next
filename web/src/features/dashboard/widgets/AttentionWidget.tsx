@@ -1,4 +1,5 @@
 import { DisruptionsLink } from "@/features/disruptions/DisruptionsLink";
+import { containerHref } from "@/features/containers/container-links";
 import { useCapability } from "@/data/use-capability";
 import { Boxes, HardDrive, History, PartyPopper, ShieldAlert, Siren, Sparkles, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
@@ -20,6 +21,7 @@ import { useAttentionText } from "../attention-text";
 const ICON: Record<AttentionKind, ReactNode> = {
   unhealthy: <Siren />,
   offline: <Unplug />,
+  runtimeFailed: <Siren />,
   failed: <History />,
   critical: <ShieldAlert />,
   major: <Sparkles />,
@@ -28,7 +30,7 @@ const ICON: Record<AttentionKind, ReactNode> = {
 };
 
 /** Ranked triage queue; each row offers the one action that resolves it. */
-export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; hosts: Map<string, Host> }) {
+export function AttentionWidget({ items, hosts, compact }: { items: AttentionItem[]; hosts: Map<string, Host>; compact?: boolean }) {
   const t = useTranslations("dashboard.attention");
   const title = useAttentionText();
   const navigate = useNavigate();
@@ -40,6 +42,8 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
         return t("unhealthySub", { stack: String(v.stack), restarts: Number(v.restarts) });
       case "offline":
         return t("offlineSub", { time: formatRelative(String(v.time)), containers: Number(v.containers ?? 0) });
+      case "runtimeFailed":
+        return t("runtimeFailedSub", { host: String(v.host) });
       case "failed":
         return t("failedSub");
       case "critical":
@@ -67,6 +71,12 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
       case "offline":
         return (
           <HostCheckButton hostId={item.hostId} label={t("actions.check")} />
+        );
+      case "runtimeFailed":
+        return (
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => navigate(containerHref(item.containerId ?? ""))}>
+            {t("actions.open")}
+          </Button>
         );
       case "failed":
         return (
@@ -97,6 +107,15 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
     }
   };
 
+  if (!items.length && compact) {
+    // One row (calm-ui.md rule 4): the slot shrinks to a single grid row while empty.
+    return (
+      <div data-widget-empty className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        {t("empty")}
+        <DisruptionsLink />
+      </div>
+    );
+  }
   if (!items.length) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">

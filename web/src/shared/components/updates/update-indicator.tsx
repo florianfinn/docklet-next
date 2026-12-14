@@ -27,6 +27,7 @@ export function StackUpdateIndicator({
   times,
   gaps,
   projectPending,
+  quietUnchecked,
 }: {
   name: string;
   services: Pick<Service, "name" | "update">[];
@@ -35,6 +36,7 @@ export function StackUpdateIndicator({
   times?: UpdateTimes;
   gaps?: UpdateGaps;
   projectPending?: number;
+  quietUnchecked?: boolean;
 }) {
   const t = useTranslations("common.updates");
   const s = withProjectPending(summarizeUpdates(services), projectPending);
@@ -44,7 +46,9 @@ export function StackUpdateIndicator({
   const state = !drifted ? updateState : !s.pending && ["unchecked", "current"].includes(s.visual) ? driftText("title") : `${updateState}, ${driftText("title")}`;
   return (
     <InteractiveHoverCard label={t("triggerLabel", { name, state })} side={side} contentClassName="w-96 max-w-[calc(100vw-1rem)]" content={<StackUpdatePanel services={services} actions={actions} times={times} gaps={gaps} />}>
-      <StackUpdateChip services={services} projectPending={projectPending} />
+      {quietUnchecked && !drifted && !s.pending && (s.visual === "unknown" || s.visual === "unchecked") && !services.some(({ update }) => update.state === "local")
+        ? <span aria-hidden className="px-1 text-muted-foreground">–</span>
+        : <StackUpdateChip services={services} projectPending={projectPending} />}
     </InteractiveHoverCard>
   );
 }

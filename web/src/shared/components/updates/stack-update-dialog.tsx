@@ -7,7 +7,10 @@
 import { EnvWriteAction } from "./env-write-action";
 import { ImageDriftNotice, ImageDriftRows } from "./image-drift";
 
+import { InfoHint } from "@/shared/components/info-hint";
 import { COMMAND_DIALOG_CONTENT } from "@/shared/components/dialog-layout";
+import type { Service } from "@/domain/model";
+import { versionLabel } from "@/domain/updates";
 import { formatDateTime } from "@/domain/format";
 
 import { useStack } from "@/data/queries";
@@ -19,10 +22,10 @@ import { StackBindingNotice, blockingBindings, useStackEligibility } from "./sta
 import { useUpdateAction } from "./use-update-action";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
 import { identityLifetime } from "@/data/identity-lifetime";
@@ -30,9 +33,11 @@ import type { UpdateEligibility, UpdatePoint } from "@/domain/stack-updates";
 import { Loader2Icon } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useImageError } from "@/features/images/use-image-error";
+import { BareTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { UpdateUnavailable } from "./live-state";
+import { latestOf, useUpdateCopy } from "./update-visuals";
 
 function sameBinding(a: ImageBinding, b: ImageBinding) {
   return a.scope === b.scope && a.reason === b.reason && (a.service ?? "") === (b.service ?? "") && (a.path ?? "") === (b.path ?? "") && (a.variable ?? "") === (b.variable ?? "");
@@ -65,15 +70,27 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   // An update needs a verified baseline; a restore point carries its own configuration.
   const blocked = !point && !!data && !data.available;
   const canSend = !bindingBlocked && !eligibility.checking && read.available && write.available && (!point || points.available) && !!data && !blocked && revisionReady && validPoint && (!point || ack) && !action.busy;
+  const heading = useRef<HTMLHeadingElement>(null);
   const close = () => { action.reset(); onClose(); };
   useEffect(() => identityLifetime(adapter).listen(onClose), [adapter, onClose]);
-  return <Dialog open onOpenChange={(open) => { if (!open) close(); }}><DialogContent className={COMMAND_DIALOG_CONTENT}><DialogHeader><DialogTitle>{t(point ? "restore" : "update")}</DialogTitle><DialogDescription>{t(autoRestore ? "updateWithCheckHelp" : "noData")}</DialogDescription></DialogHeader>
+  return <Dialog open onOpenChange={(open) => { if (!open) close(); }}><DialogContent
+    className={COMMAND_DIALOG_CONTENT}
+    aria-describedby={undefined}
+    onOpenAutoFocus={(event) => { event.preventDefault(); heading.current?.focus(); }}
+  >
+    <DialogHeader>
+      <div className="flex items-center gap-1.5">
+        <DialogTitle ref={heading} tabIndex={-1}>{t(point ? "restore" : "update")}</DialogTitle>
+        <InfoHint title={t("restoreHelpLabel")}>{t(autoRestore ? "updateWithCheckHelp" : "noData")}</InfoHint>
+      </div>
+    </DialogHeader>
     {!read.available || !write.available || (point && !points.available) ? <UpdateUnavailable reason={read.reason ?? write.reason ?? points.reason} /> : baseline.isError ? !refusedByBinding && <p role="alert">{errorText(baseline.error)}</p> : !data ? <p>{t("loading")}</p> : <>
       {!data.available && <p role="status">{errorText(data.code ?? "update.baseline-unavailable")}</p>}
       {point && <><p>{t("point", { at: formatDateTime(point.createdAt) })}</p><p>{t(point.sourceState === "partial-source" ? "partial" : "snapshot")}</p>{revisionReady ? <label className="flex min-w-0 items-start gap-2"><Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} /><span className="min-w-0 flex-1">{t("replace")}</span></label> : <p role="status">{t("restoreNeedsRevision")}</p>}</>}
     </>}
     {!point && !blocked && !projectRefused && <Select value={service} onValueChange={(v) => { setService(v); setWholeStackHint(false); action.reset(); }}><SelectTrigger aria-label={t("update")}><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="*">{t("update")}</SelectItem>{(stack.data?.services ?? []).map((s) => <SelectItem key={s.name} value={s.name}>{t("service", { name: s.name })}</SelectItem>)}</SelectGroup></SelectContent></Select>}
-    {!point && <ServiceUpdateStrategies services={eligibility.data?.services ?? []} selection={service} />}
+    {!point && stack.data && <ServiceUpdateResults services={stack.data.services} />}
+    {!point && <ServiceUpdateStrategies services={eligibility.data?.services ?? []} selection={service} stackId={stackId} />}
     {!point && stack.data && service !== "*" && <EnvWriteAction key={`${stackId}:${service}`} stack={stack.data} service={service} binding={eligibility.data?.services.find(row => row.service === service)?.binding} close={close} />}
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
     {!point && <StackBindingNotice stackId={stackId} actions={false} />}
@@ -91,7 +108,87 @@ export function StackUpdateDialogController() {
   return stackId ? <StackUpdateDialog key={`${stackId}:${selection?.services?.join(",") ?? "*"}:${selection?.autoRestore === true}`} stackId={stackId} services={selection?.services} autoRestore={selection?.autoRestore} onClose={() => setSelection(undefined)} /> : null;
 }
 
-export function ServiceUpdateStrategies({ services, selection }: { services: UpdateEligibility["services"]; selection: string }) {
+function ServiceUpdateResults({ services }: { services: Service[] }) {
   const t = useTranslations("common.stackUpdates");
-  return <>{services.filter(row => selection === "*" || row.service === selection).map(row => row.strategy && row.policySource ? <p key={row.service}>{row.service}: {t(row.strategy === "tag" ? "strategyTag" : "strategyDigest")} · {t(row.policySource === "label" ? "strategyLabel" : "strategyDefault")}{row.strategy === "tag" && row.policySource === "default" && ` · ${t("strategyManualVersions")}`}</p> : null)}</>;
+  const tu = useTranslations("common.updates");
+  const copy = useUpdateCopy();
+  const candidates: { name: string; update: Service["update"]; latest: Service["image"] }[] = [];
+  const current: string[] = [];
+  const other: Service[] = [];
+  for (const service of services) {
+    const { name, update } = service;
+    const latest = latestOf(update);
+    if (latest) candidates.push({ name, update, latest });
+    else if (update.state === "current" && !update.incomplete && !update.stale) current.push(name);
+    else other.push(service);
+  }
+  if (!services.length) return null;
+  return <div className="space-y-2 text-sm">
+    {candidates.length > 0 && (
+      <BareTable aria-label={t("candidateTable")}>
+        <TableHeader><TableRow>
+          <TableHead>{t("candidateService")}</TableHead>
+          <TableHead>{t("candidateVersions")}</TableHead>
+        </TableRow></TableHeader>
+        <TableBody>{candidates.map(({ name, update, latest }) => (
+          <TableRow key={name}>
+            <TableHead scope="row" className="h-auto whitespace-normal">{name}</TableHead>
+            <TableCell className="whitespace-normal">
+              <span className="font-mono">{versionLabel(update.current)} → {versionLabel(latest)}</span>
+              {update.state === "rebuild" && <span className="block text-xs text-muted-foreground">{copy(update).title}</span>}
+            </TableCell>
+          </TableRow>
+        ))}</TableBody>
+      </BareTable>
+    )}
+    {current.length > 0 && <p className="text-muted-foreground">{t("noUpdates", { services: current.join(", ") })}</p>}
+    {other.length > 0 && (
+      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-1">
+        {other.map(({ name, update }) => {
+          const state = copy(update);
+          return <div key={name} className="col-span-full grid grid-cols-subgrid">
+            <dt className="font-medium">{name}</dt>
+            <dd className="text-muted-foreground">
+              {update.state === "current" ? (update.stale ? t("checkStale") : tu("descUnchecked")) : state.desc}
+            </dd>
+          </div>;
+        })}
+      </dl>
+    )}
+  </div>;
+}
+
+export function ServiceUpdateStrategies({ services, selection, stackId }: { services: UpdateEligibility["services"]; selection: string; stackId: string }) {
+  const t = useTranslations("common.stackUpdates");
+  const rows = services.flatMap(({ service, strategy, policySource }) =>
+    (selection === "*" || selection === service) && strategy && policySource
+      ? [{
+        service,
+        text: t("strategyDetail", {
+          strategy: t(strategy === "tag" ? "strategyTag" : "strategyDigest"),
+          source: t(policySource === "label" ? "strategyLabel" : "strategyDefault"),
+        }),
+        manualVersions: strategy === "tag" && policySource === "default",
+      }]
+      : [],
+  );
+  const first = rows[0];
+  if (!first) return null;
+  const summary = rows.every(({ text }) => text === first.text) ? first.text : t("strategyMixed");
+
+  return <div className="space-y-1">
+    <details className="rounded-lg border px-3 py-2 text-sm">
+      <summary className="cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {t("strategySummary", { summary })}
+      </summary>
+      <dl className="my-2 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-1">
+        {rows.map(({ service, text }) => <div key={service} className="col-span-full grid grid-cols-subgrid">
+          <dt>{service}</dt>
+          <dd className="text-muted-foreground">{text}</dd>
+        </div>)}
+      </dl>
+      <Link className="text-primary-text underline" to={`/stacks/${encodeURIComponent(stackId)}?tab=editor`}>{t("strategyEdit")}</Link>
+    </details>
+    {rows.some(({ manualVersions }) => manualVersions) && <p className="text-xs text-muted-foreground">{t("strategyManualVersions")}</p>}
+  </div>;
 }

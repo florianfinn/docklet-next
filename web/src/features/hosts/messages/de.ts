@@ -13,6 +13,9 @@ export const deHosts: typeof enHosts = {
   showInFilter: "Einblenden",
   onlyThis: "Nur diesen Host anzeigen",
   card: {
+    technical: "Technische Details",
+    currentDigest: "Installierter Digest",
+    newestDigest: "Verfügbarer Digest",
     unavailable: "Vom Agent nicht gemeldet",
     addressNotConfigured: "Nicht konfiguriert",
     addressNotRequired: "Für Edge nicht erforderlich",
