@@ -1,7 +1,7 @@
 import { DisruptionsLink } from "@/features/disruptions/DisruptionsLink";
 import { bulkCheckProgress, useBulkCheckCounts } from "./bulk-check-counts";
 import { JobUpdateOutcomes } from "@/shared/components/updates/job-update-outcomes";
-import { useRunTarget } from "./use-run-target";
+import { runHeading, useRunTarget } from "./use-run-target";
 import { useDeployProgress } from "./deploy-progress";
 import { useConnectedSettings } from "@/data/queries";
 import { SegmentedToggle } from "@/shared/components/segmented-toggle";
@@ -112,7 +112,7 @@ function RunRow({ run, summary, children, focus, focused, hasActiveChild }: {
   focused?: boolean; hasActiveChild?: boolean;
 }) {
   const t = useTranslations("activity");
-  const target = useRunTarget(run);
+  const { action, target } = runHeading(run.title, useRunTarget(run, true));
   const [toggle, setToggle] = useState<{ focus?: ActivityUi; open: boolean }>();
   const open = toggle && toggle.focus === focus ? toggle.open : !!(focus || hasActiveChild);
   const status = runtimeState(run);
@@ -130,8 +130,8 @@ function RunRow({ run, summary, children, focus, focused, hasActiveChild }: {
           data-slot="activity-run-trigger"
         >
           <Icon aria-label={accessibleStatus} role="img" data-tone={RUN_TONE[run.status]} className={cn("size-4 shrink-0 text-(--tone)", run.status === "running" && "animate-spin")} />
-          <span className="min-w-0 flex-1 truncate" title={[run.title, target].filter(Boolean).join(" · ")}>
-            <span style={{ color: runTopicColor(run.kind, run.sourceOperation) }}>{run.title}</span>
+          <span className="min-w-0 flex-1 truncate" title={[action, target].filter(Boolean).join(" · ")}>
+            <span style={{ color: runTopicColor(run.kind, run.sourceOperation) }}>{action}</span>
             {target && <span className="font-normal text-muted-foreground"> · {target}</span>}
           </span>
           <time dateTime={run.startedAt} className="shrink-0 text-[11px] font-normal text-muted-foreground">{formatTime(run.startedAt)}</time>

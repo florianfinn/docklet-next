@@ -5,7 +5,7 @@
 // Deviations: None; byte-identical L4 snapshot. See web/PROVENANCE.md. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #126 console count and duration use existing catalogue keys. #126 R1: distinct dialog state keys and truthful permission, admission and retained outcome presentation. M9 D1: show command rejections inline, preserve dialog drafts and clear feedback on edits. M24 S6: recovery evidence in every detail design. List summaries and owned detail reads with bounded recovery (#225, #223). Simple-user management, assigned-stack access and mode-aware self-service.
 
 import { useBulkCheckCounts } from "./bulk-check-counts";
-import { useRunTarget } from "./use-run-target";
+import { runHeading, useRunTarget } from "./use-run-target";
 import { useIsUser } from "@/data/use-principal";
 import { UpdateRecovery } from "@/shared/components/updates/update-recovery";
 import { JobUpdateOutcomes } from "@/shared/components/updates/job-update-outcomes";
@@ -150,8 +150,9 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
   const t = useTranslations("activity");
   const design = useUiStyle("actionDialogDesign");
   const now = useNow(isActiveRun(run));
-  const target = useRunTarget(run);
   const focus = design === "focus";
+  const target = useRunTarget(run, focus);
+  const heading = runHeading(run.title, target);
   const Body = focus ? undefined : BODIES[design];
   const Icon = RUN_ICON[run.status];
   // Captured before the dialog takes focus.
@@ -173,10 +174,10 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
         </RunIconTile>}
         <div className="min-w-0 flex-1">
           <DialogTitle className="text-base leading-snug [overflow-wrap:anywhere]">
-            {focus ? <><span style={{ color: runTopicColor(run.kind, run.sourceOperation) }}>{run.title}</span>{target && <span className="font-normal text-muted-foreground"> · {target}</span>}</> : run.title}
+            {focus ? <><span style={{ color: runTopicColor(run.kind, run.sourceOperation) }}>{heading.action}</span>{heading.target && <span className="font-normal text-muted-foreground"> · {heading.target}</span>}</> : run.title}
           </DialogTitle>
           <DialogDescription className={focus ? "sr-only" : "truncate text-xs"}>
-            {run.title}{target ? ` · ${target}` : ""}
+            {focus ? heading.action : run.title}{target ? ` · ${target}` : ""}
           </DialogDescription>
         </div>
         {!focus && <RunBadge status={run.status} className="mt-1 shrink-0">
