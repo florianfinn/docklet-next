@@ -35,9 +35,9 @@ export function variableUsers(text: string, variable: string): string[] | undefi
   const docs = parseAllDocuments(text);
   if (docs.length !== 1 || docs[0]!.errors.length) return;
   const root = docs[0]!.contents;
-  if (!isMap(root) || root.has("include")) return;
+  if (!isMap(root) || root.has("include") || root.has("<<")) return;
   const services = root.get("services");
-  if (!isMap(services)) return;
+  if (!isMap(services) || services.has("<<")) return;
   const reference = new RegExp(`\\$\\{?${variable}(?![A-Za-z0-9_])`);
   const users: string[] = [];
   for (const { key, value } of services.items) {

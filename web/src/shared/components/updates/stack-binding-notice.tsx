@@ -45,9 +45,12 @@ export function useStackEligibility(stackId: string, enabled = true) {
   return { ...query, data, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
 const listItem = (text: string) => ({ key: text, text });
-// The writer needs every Compose user of the variable opted in; eligibility omits inactive profiles.
-const completeGroup = (compose: string, group: { variable: string; services: string[] }) =>
-  variableUsers(compose, group.variable)?.every(service => group.services.includes(service)) === true;
+// The writer needs every Compose user of the variable opted in; eligibility omits inactive
+// profiles and may be older than the source, so the users must equal the group exactly.
+const completeGroup = (compose: string, group: { variable: string; services: string[] }) => {
+  const users = variableUsers(compose, group.variable);
+  return !!users?.length && users.length === group.services.length && users.every(service => group.services.includes(service));
+};
 
 /** Dialog only: `selection` is the dialog's service selection; `onDraft` offers the
  * env-write draft for variable-bound updates of the whole stack and closes the dialog;

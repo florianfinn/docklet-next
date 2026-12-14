@@ -29,6 +29,7 @@ async function stackFixture(bound: "app" | "db" | "variable") {
   const version = { state: "version", current: { tag: "1.0.0" }, latest: { tag: "1.1.0" }, level: "minor", checkedAt: "2026-11-24T00:00:00Z", registry: "registry.example.com" } as unknown as typeof template.update;
   // app is built locally without an update; db has a pending image update.
   detail.id = "direct~project"; detail.services = [{ ...template, name: "app", update: current }, { ...template, name: "db", update: version }];
+  if (bound === "variable") detail.compose = "services:\n  app:\n    build: .\n  db:\n    image: registry.example.com/db:${DB_IMAGE}\n";
   f.adapter.getStack = async () => detail;
   f.state.hold = (path) => path.endsWith("/update-eligibility") ? Promise.resolve(envelope({ services: [
     { service: "app", eligible: bound === "db", ...(bound !== "db" ? { binding: { scope: "service", service: "app", reason: "build-service" } } : {}) },
@@ -104,6 +105,17 @@ it("explains a shared variable that cannot be allowed for one service alone", as
 
 it("explains a shared variable whose user outside the active profiles is missing from eligibility", async () => {
   const f = await sharedFixture(true, `${sharedCompose}  tools:\n    profiles: [tools]\n    image: registry.example.com/tools:\${APP_TAG}\n`);
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(de.common.stackUpdates.approvalConflict);
+  expect(dialog.queryByRole("button", { name: allowName }) === null).toBe(true);
+});
+
+it.each([
+  ["a user merged into the services mapping", sharedCompose.replace("services:\n", "services:\n  <<:\n    tools:\n      profiles: [tools]\n      image: registry.example.com/tools:${APP_TAG}\n")],
+  ["a source that no longer uses the variable", sharedCompose.replaceAll("APP_TAG", "OTHER_TAG")],
+])("explains a shared variable instead of a draft for %s", async (_, compose) => {
+  const f = await sharedFixture(true, compose);
   renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
   const dialog = within(await screen.findByRole("dialog"));
   await dialog.findByText(de.common.stackUpdates.approvalConflict);

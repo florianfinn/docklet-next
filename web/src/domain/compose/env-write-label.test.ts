@@ -47,4 +47,5 @@ it("lists every Compose user of a variable or nothing when the source is not dec
   expect(variableUsers(compose, "TAG")).toEqual(["app", "tools"]);
   expect(variableUsers(`include:\n  - extra.yaml\n${compose}`, "TAG")).toBe(undefined);
   expect(variableUsers("services:\n  app:\n    extends: base\n", "TAG")).toBe(undefined);
+  expect(variableUsers("services:\n  <<:\n    tools:\n      image: example.com/tools:${TAG}\n  app:\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);
 });
