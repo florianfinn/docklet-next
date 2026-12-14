@@ -4,10 +4,41 @@
 // License: Apache-2.0
 // Deviations: Original M60 manual update hints and unsaved Compose label proposal.
 
-import { isAlias, isMap, isScalar, isSeq, parseAllDocuments, visit } from "yaml";
+import { isAlias, isMap, isScalar, isSeq, parseAllDocuments, parseDocument, visit } from "yaml";
 
 export const ENV_WRITE_LABEL = "docklet.update.env-write";
 export const ENV_WRITE_SNIPPET = `labels:\n  ${ENV_WRITE_LABEL}: "true"`;
+
+/** Read a saved opt-in from the primary Compose source, including block and flow labels. */
+export function envWriteVariables(text: string): Map<string, string> {
+  const variables = new Map<string, string>();
+  const document = parseDocument(text);
+  const services = document.get("services");
+  if (document.errors.length || !isMap(services)) return variables;
+  for (const { key, value } of services.items) {
+    if (!isScalar(key) || typeof key.value !== "string" || !isMap(value)) continue;
+    const image = value.get("image");
+    const labels = value.get("labels");
+    const allowed = isMap(labels) ? [true, "true"].includes(labels.get(ENV_WRITE_LABEL) as boolean | string)
+      : isSeq(labels) && labels.items.some((item) => isScalar(item) && item.value === `${ENV_WRITE_LABEL}=true`);
+    if (!allowed || typeof image !== "string") continue;
+    const match = image.match(/^(?:[^$@\s]+:)?\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-?][^}$]*)?\}|([A-Za-z_][A-Za-z0-9_]*))$/);
+    const variable = match?.[1] ?? match?.[2];
+    if (variable) variables.set(key.value, variable);
+  }
+  return variables;
+}
+
+/** Compose each splice against the preceding text, then return the whole proposal or nothing. */
+export function editEnvWriteGroup(base: string, services: readonly string[], allow: boolean): string | undefined {
+  let compose = base;
+  for (const service of services) {
+    const next = editEnvWriteLabel(compose, service, allow);
+    if (next === undefined) return;
+    compose = next;
+  }
+  return compose;
+}
 
 /** Splice one block label; YAML is parsed for ranges, never serialized. Fail closed on ambiguous ownership. */
 export function editEnvWriteLabel(text: string, service: string, allow: boolean): string | undefined {

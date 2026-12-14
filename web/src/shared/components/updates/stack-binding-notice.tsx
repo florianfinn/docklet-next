@@ -4,8 +4,9 @@
 // License: Apache-2.0
 // Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions. M60 #841: strategy details use only the current successful eligibility read. M60 #840: env-write opt-in draft for proven variable bindings.
 
-import { EnvWriteAction } from "./env-write-action";
+import { EnvWriteSwitchRow } from "./env-write-action";
 import { RebuildDeployButton } from "./rebuild-deploy";
+import { useId, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useQuery } from "@tanstack/react-query";
 import { useAdapter } from "@/data/use-adapter";
@@ -13,10 +14,14 @@ import { useHosts, useStack } from "@/data/queries";
 import { useCapability } from "@/data/use-capability";
 import { splitInventoryId } from "@/data/http/inventory-mapping";
 import { hasUpdate } from "@/domain/updates";
+import { envWriteVariables } from "@/domain/compose/env-write-label";
+import { Button } from "@/shared/ui/button";
+import { Badge } from "@/shared/ui/badge";
+import { TruncatedList } from "../truncated-list";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { BindingRefusal } from "./binding-refusal";
-import { useBindingText } from "./binding-text";
-import { TriangleAlert } from "lucide-react";
+import { approvalGroups, useBindingText } from "./binding-text";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 
 /** Bindings that refuse a selection: project scope, the selected service, or for
@@ -40,14 +45,74 @@ export function useStackEligibility(stackId: string, enabled = true) {
   const bindings = data?.project ? [data.project] : (data?.services ?? []).flatMap((row) => row.binding ? [row.binding] : []);
   return { ...query, data, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
+const listItem = (text: string) => ({ key: text, text });
+
 export function StackBindingNotice({ stackId, enabled = true, actions = true }: { stackId: string; enabled?: boolean; actions?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);
-  const stack=useStack(stackId), driftText=useTranslations("stacks.imageDrift"), bindingText=useBindingText();
-  // Old agents, unknown versions and failed reads predict nothing; a real refusal explains itself.
+  const stack = useStack(stackId).data;
+  const driftText = useTranslations("stacks.imageDrift"), bindingText = useBindingText(), t = useTranslations("common.stackUpdates");
+  const [expanded, setExpanded] = useState(false), id = useId();
+  const savedCompose = !stack?.filesUnavailable ? stack?.compose : undefined;
+  const allowed = useMemo(() => actions && savedCompose ? envWriteVariables(savedCompose) : new Map<string, string>(), [actions, savedCompose]);
   if (!enabled) return null;
-  // Every current binding is explained, also for a service the update leaves out (#594).
-  const builds = eligibility.bindings.filter(binding => binding.reason === "build-service" && !stack.data?.services.some(s => s.name === binding.service && s.update.runningImageRefs?.length));
-  return <>{builds.length > 0 && stack.data?.hasBuildDirective && <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{builds.map(b => bindingText(b)).join(" ")}</span><RebuildDeployButton stack={stack.data} /></AlertDescription></Alert>}{eligibility.bindings.filter(binding => !(stack.data?.hasBuildDirective && builds.includes(binding))).map((binding, index) => stack.data?.services.some(s=>s.name===binding.service && s.update.runningImageRefs?.length) ? <p key={binding.service}>{binding.service}: {driftText("title")}</p> : <div key={`${binding.scope}:${binding.service ?? index}:${binding.reason}`}><BindingRefusal binding={binding} stack={stack.data} />{actions && stack.data && binding.shape && binding.variable && binding.service && <EnvWriteAction stack={stack.data} service={binding.service} binding={binding} close={() => {}} />}</div>)}</>;
+  const serviceUpdates = new Map(stack?.services.map(service => [service.name, service.update]));
+  const hasDrift = (binding: ImageBinding) => !!serviceUpdates.get(binding.service ?? "")?.runningImageRefs?.length;
+  // The dialog keeps its inline refusals and rebuild action.
+  if (!actions) {
+    const builds = eligibility.bindings.filter(binding => binding.reason === "build-service" && !hasDrift(binding));
+    return <>
+      {builds.length > 0 && stack?.hasBuildDirective && <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{builds.map(binding => bindingText(binding)).join(" ")}</span><RebuildDeployButton stack={stack} /></AlertDescription></Alert>}
+      {eligibility.bindings.filter(binding => !(stack?.hasBuildDirective && builds.includes(binding))).map((binding, index) => hasDrift(binding)
+        ? <p key={binding.service}>{binding.service}: {driftText("title")}</p>
+        : <BindingRefusal key={binding.service ?? index} binding={binding} stack={stack} />)}
+    </>;
+  }
+  const groups = approvalGroups(eligibility.data, stack?.services ?? []);
+  const groupedServices = new Set(groups.flatMap(group => group.services));
+  const removable = [...allowed];
+  const variables = [...new Set(groups.map(group => group.variable))];
+  const quiet = eligibility.bindings.filter(binding => !groupedServices.has(binding.service ?? ""));
+  const canRebuild = stack?.hasBuildDirective && quiet.some(binding => binding.reason === "build-service" && !hasDrift(binding));
+  return <>
+    {stack && (groups.length > 0 || removable.length > 0) && (
+      <div className="flex min-w-0 flex-col gap-2 text-sm">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <Button size="sm" variant="ghost" className="h-auto min-h-8 whitespace-normal text-left" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+            <ChevronDown data-icon="inline-start" className={expanded ? "rotate-180" : undefined} />
+            {groups.length > 0 ? t("approvalCount", { count: groupedServices.size }) : t("approvalSettings")}
+          </Button>
+          {variables.length > 0 && <><span aria-hidden className="text-muted-foreground">·</span><TruncatedList items={variables.map(variable => ({ ...listItem(variable), node: <Badge variant="secondary" className="whitespace-normal break-all font-mono">{variable}</Badge> }))} /></>}
+        </div>
+        <div id={id} hidden={!expanded}>
+          {expanded && <ul className="flex flex-col gap-2">
+            {groups.map(group => (
+              <EnvWriteSwitchRow key={group.key} stack={stack} conflict={group.targets.size > 1} services={group.services}>
+                <span className="col-start-1 row-start-1 min-w-0 break-all font-mono">
+                  {group.variable}<small className="block text-muted-foreground">{group.path ?? t("approvalFileUnknown")}</small>
+                </span>
+                <TruncatedList className="col-span-full row-start-2 font-mono sm:col-span-1 sm:col-start-2 sm:row-start-1" itemClassName="break-all" items={[...group.targets].map(listItem)} />
+                <TruncatedList className="col-span-full row-start-3 text-muted-foreground sm:col-span-1 sm:col-start-3 sm:row-start-1" items={group.services.map(listItem)} />
+              </EnvWriteSwitchRow>
+            ))}
+            {removable.map(([service, variable]) => (
+              <EnvWriteSwitchRow key={service} stack={stack} allowed services={[service]}>
+                <span className="col-start-1 row-start-1 break-all font-mono">{variable}</span>
+                <span className="col-start-1 row-start-2 break-all text-muted-foreground sm:col-start-3 sm:row-start-1">{service}</span>
+              </EnvWriteSwitchRow>
+            ))}
+          </ul>}
+        </div>
+      </div>
+    )}
+    {quiet.length > 0 && <div className="flex flex-col items-start gap-1 text-sm text-muted-foreground">
+      {quiet.map((binding, index) => (
+        <p key={binding.service ?? index} role="status">{hasDrift(binding)
+          ? <>{binding.service}: {driftText("title")}</>
+          : bindingText(binding, serviceUpdates.get(binding.service ?? ""))}</p>
+      ))}
+      {canRebuild && <RebuildDeployButton stack={stack} />}
+    </div>}
+  </>;
 }
 
 /** Why an update of the selection ("*" = whole stack, else one service) is not

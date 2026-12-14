@@ -9,10 +9,7 @@ import { PolicyControl } from "./policy-control";
 import { useHubTimeZone } from "@/shared/hooks/use-hub-time-zone";
 import { formatDateTime } from "@/domain/format";
 
-import { useUpdateAction } from "./use-update-action";
-
-import { AUTO_UPDATE_ANCHOR } from "@/domain/job-links";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
@@ -29,27 +26,42 @@ import { DeletePointDialog } from "./delete-point-dialog";
 import { UpdateUnavailable } from "./live-state";
 
 /** `explained`: the stack page's binding notice already names why updates are refused. */
-export function LiveStackUpdates({ stackId, explained = false }: { stackId: string; explained?: boolean }) {
+export function LiveStackUpdates({ stackId, explained = false, recordBaseline }: { stackId: string; explained?: boolean; recordBaseline?: ReactNode }) {
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
-  const read = useCapability("getAutoUpdatePolicy", { kind: "stack", id: stackId }), check = useCapability("checkUpdates", { kind: "stack", id: stackId });
+  const read = useCapability("getAutoUpdatePolicy", { kind: "stack", id: stackId });
   const policy = useQuery({ queryKey: ["stack", stackId, "update-policy"], queryFn: () => adapter.getAutoUpdatePolicy!(stackId), enabled: read.available && !!adapter.getAutoUpdatePolicy });
-  const action = useUpdateAction(), timeZone = useHubTimeZone();
+  const timeZone = useHubTimeZone();
   const baselineRead = useCapability("getUpdateBaseline", { kind: "stack", id: stackId });
   const baseline = useQuery({ queryKey: ["stack", stackId, "update-baseline"], queryFn: () => adapter.getUpdateBaseline!(stackId), enabled: baselineRead.available && !!adapter.getUpdateBaseline });
-  const p = policy.data;
-  return <section id={AUTO_UPDATE_ANCHOR} className="flex flex-col gap-3 rounded-xl border p-4"><h3>{t("policy")}</h3>
-    {!baselineRead.available ? <UpdateUnavailable reason={baselineRead.reason} /> : baseline.isError ? !(explained && bindingRefusal(baseline.error)) && <p role="alert">{errorText(baseline.error)}</p> : baseline.data && !baseline.data.available && <p role="status">{errorText(baseline.data.code ?? "update.baseline-unavailable")}</p>}
-    {!read.available ? <UpdateUnavailable reason={read.reason} /> : policy.isError ? <p role="alert">{errorText(policy.error)}</p> : p ? <>
-      <p>{t(p.mode === "check" ? "checkOnly" : "scheduled")}{p.stale && ` · ${t("stale")}`}</p>
-      <p>{t("checked")}: {p.checkedAt ? formatDateTime(p.checkedAt) : t("unknown")} {p.code && errorText(p.code)}</p>
-      <p>{t("applied")}: {p.applyCheckedAt ? formatDateTime(p.applyCheckedAt) : t("unknown")} {p.applyCode && errorText(p.applyCode)}</p>
-      {p.bookkeepingCode && <p role="status">{errorText(p.bookkeepingCode)}</p>}
-      <PolicyCandidates policy={p} timeZone={timeZone} />
-      <PolicyControl policy={p} timeZone={timeZone} saved={() => { void policy.refetch(); }} />
-    </> : <p>{t("loading")}</p>}
-    <Button disabled={!check.available || action.busy} title={check.reason} onClick={() => void action.run(() => adapter.checkStackUpdates!(stackId), () => { void policy.refetch(); })}>{t("check")}</Button>
-    {action.error && <p role="alert">{action.error}</p>}
-  </section>;
+  const p = read.available && !policy.isError ? policy.data : undefined;
+  return <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 text-xs">
+    <dt className="text-muted-foreground">{t("policyLabel")}</dt>
+    <dd className="min-w-0">
+      {!read.available ? <UpdateUnavailable reason={read.reason} /> : policy.isError ? <p role="alert">{errorText(policy.error)}</p> : p ? <>
+        <PolicyControl policy={p} timeZone={timeZone} saved={() => { void policy.refetch(); }} />
+        {p.stale && <p className="mt-1 text-muted-foreground">{t("stale")}</p>}
+      </> : t("loading")}
+    </dd>
+    <dt className="text-muted-foreground">{t("baselineLabel")}</dt>
+    <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      {!baselineRead.available ? <UpdateUnavailable reason={baselineRead.reason} />
+        : baseline.isError ? explained && bindingRefusal(baseline.error) ? t("unknown") : <p role="alert">{errorText(baseline.error)}</p>
+          : !baseline.data ? t("loading")
+            : baseline.data.available ? t("baselineAvailable")
+              : <p role="status">{errorText(baseline.data.code ?? "update.baseline-unavailable")}</p>}
+      {recordBaseline}
+    </dd>
+    {p && <>
+      <dt className="text-muted-foreground">{t("lastRunLabel")}</dt>
+      <dd className="min-w-0">
+        <p>{t("checked")}: {p.checkedAt ? formatDateTime(p.checkedAt) : t("unknown")} {p.code && errorText(p.code)}</p>
+        <p>{t("applied")}: {p.applyCheckedAt ? formatDateTime(p.applyCheckedAt) : t("unknown")} {p.applyCode && errorText(p.applyCode)}</p>
+        {p.bookkeepingCode && <p role="status">{errorText(p.bookkeepingCode)}</p>}
+      </dd>
+      <dt className="text-muted-foreground">{t("notificationLabel")}</dt>
+      <dd className="min-w-0"><PolicyCandidates policy={p} timeZone={timeZone} compact /></dd>
+    </>}
+  </dl>;
 }
 function bindingRefusal(error: unknown) {
   return error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.code === "update.image-binding-unsupported";
