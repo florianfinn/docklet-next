@@ -63,6 +63,16 @@ it("explains a variable-bound update as an instruction and leads to the service'
   expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
 });
 
+it("hides the service shortcut while the baseline blocks the service picker", async () => {
+  const f = await stackFixture("variable");
+  f.state.baseline = { ...f.state.baseline, available: false };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
+  await waitFor(() => expect(dialog.queryByRole("combobox") === null).toBe(true));
+  expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
+});
+
 it("keeps the refusal of a selected service without an update next to one rebuild action", async () => {
   const f = await stackFixture("app");
   renderWithApp(<StackUpdateDialog stackId="direct~project" services={["app"]} onClose={() => {}} />, f.adapter);
