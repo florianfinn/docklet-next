@@ -19,8 +19,10 @@ change. Design: [calm UI](../design/calm-ui.md).
   prepares one editor draft. Conflicting or incomplete shared writes show a disabled conflict row.
 - **Run view and action center (S2, #859).** One status block with per-service stages, a
   travelling bar and Request cancel; no Refresh run on settled confirmed runs. Action center lines
-  are expandable and topic-coloured, with "x of y checked" and a processed bar. Failed raw output
-  starts collapsed when a specific reason is visible.
+  are expandable and topic-coloured, with "x of y checked" and a processed bar. In the focus run
+  window and the Deployments history, failed raw output starts collapsed when the Docker message
+  shows a mapped specific reason (K-1) or the window names a service failure (AUTO-5); timeline,
+  console and the action center body keep it open.
 - **Dashboard (S3, #860).** A crashed container is named in the headline and counted in Problems
   and the red ring segment. Empty widgets collapse to one row in view mode.
 - **Lists and secondary pages (S4, #861).** Port lists use `TruncatedList`; a stopped stack shows a
@@ -31,8 +33,9 @@ change. Design: [calm UI](../design/calm-ui.md).
   stack service's check, marked "Stack check", under strict owner, membership, reference, platform
   and time rules.
 - **Redeploy confirmation (S6, #863).** Pull & Redeploy asks first and rechecks the rendered and
-  cached stack, capability and drift on confirm; focus returns to the opener. The all-hosts check
-  shows "Check started" with "Show run".
+  cached stack, capability and drift on confirm. Cancel and Escape return focus to the button, or
+  to the stack header when the button became disabled while open. The all-hosts check shows "Check
+  started" with "Show run".
 
 Roles:
 - The Claude main thread planned the milestone, wrote the design note, implemented S0, S3, S5 and
@@ -49,7 +52,7 @@ Roles:
 | S3 | Failed (R1–R9): runtime-failure counting did not match the ring and empty-widget rules. Fixed with red proofs; AUTO-4. |
 | S5 | Failed (R1–R6): the join claimed more identity than the stack page proves. Narrowed with red proofs; AUTO-3. |
 | Closing review on `aab45f2e` | Failed with C1–C5: Security hid retained image diagnostics, long "+N" lists could leave the viewport, the confirmation lost focus and checked only the rendered stack, and ARM platform aliases were missed. Fixed in `241764dc`. |
-| Closing verifies | Verify 1 found V1–V5 (popover name, disabled-opener focus, cached capability, late-drift test depth, case order of ARM aliases), fixed in `6a0ece74`. Verify 2 left V4; an HTTP-path test followed in `e43393fa`. Verify 3 passed; a lint-only follow-up passed an independent re-check at `7873f8d4`. |
+| Closing verifies | Verify 1 found V1–V5 (popover name, disabled-opener focus, cached capability, late-drift test depth, case order of ARM aliases). `6a0ece74` resolved V1–V3 and V5 and partly addressed V4; Verify 2 failed on V4 only. An HTTP-path test followed in `e43393fa`, where Verify 3 passed. A test-only lint fix (how the test triggers the refresh and waits for the rendered drift) passed an independent re-check at `7873f8d4`. |
 
 Decisions:
 - Maintainer (2026-12-14): D-pre-1 per-variable approval as a switch; D-pre-2 keep the update
@@ -71,7 +74,7 @@ Chromium on desktop (1440 px) and phone (390 px) viewports.
 | Run | Package | Verdict | Cells |
 | --- | --- | --- | --- |
 | Candidate 1 | `e019ccf1` | Not accepted | Runner and kit faults before the matrix (stopped REG fixture, REG not confirming the new dialog); no product finding. |
-| Candidate 2 | `8e9c6110` | Not accepted | All cells passed except A3: a confirmed unhealthy failure named the service but left raw output open (K-1). |
+| Candidate 2 | `8e9c6110` | Not accepted | All cells passed (A1 H/E, A2 D, A4 H, A5 H/D, A6 H, A7a H/E, A7b H/D, A7c H, A8 H, REG H/D/E) except A3 on H and E: a confirmed unhealthy failure named the service but left raw output open (K-1). |
 | Delta 1 | `aab45f2e` | Accepted | A3 on H and E, A4 on H, REG on H, D and E passed. |
 | Delta 2 | `241764dc` | Accepted | A7a on H and E, A7b, A7c and A8 on H, REG on H, D and E passed. |
 | Delta 3 | `e43393fa` | Accepted | A7a and A8 on H, REG on H, D and E passed. |
@@ -90,19 +93,25 @@ Matrix cells:
   read-only strategy with editor link.
 - A8 Pull & Redeploy confirmation (cancel sends nothing, confirm one run) and the all-hosts check
   linking its admitted run.
-- U1 after upgrading from v1.18.0 workloads and contracts are intact. REG standard kit regression.
+- U1 after upgrading from v1.18.0 the hub and agents are healthy, project entries and persistent
+  containers keep their identities, and the agents report contract 33 (32 on v1.18.0; the change
+  came with #855 before M61). REG standard kit regression.
 
-Automated bindings (CI on the merged head): the break-map tests B1–B6 with red proofs, the
-container service-update join including platform aliases, the late-drift handoff through the real
-HTTP adapter, the shared primitives, and the catalogue parity tests.
+Automated bindings (CI on the merged head): the break-map tests B1–B6, the container
+service-update join including platform aliases, the late-drift handoff through the real HTTP
+adapter, the shared primitives, and the catalogue parity tests. Red proofs were recorded locally for
+the break-map guards and every review fix; the named mutations "drop truncated rows" (B2.1) and
+"order-dependent grouping" (B2.3) have passing assertions but no recorded red run yet (#866 N1).
 
 ## Limits and follow-ups
 
-- Exclusion E1 applied to A5 fleet grouping only: no `system.update-all` run with children existed
-  in the sandbox; the automated B2.3 tests cover it. E2 was not needed.
+- Exclusion E1 applied to A5 fleet grouping only: the activity reads on H and D found no
+  `system.update-all` run with children; the automated B2.3 tests cover it. E2 was not needed.
 - The sandbox hosts are linux/amd64, so A7b exercised only the amd64 platform join; ARM aliases are
   covered by tests.
-- The kit's smoke observer needed the short "Not scanned" Security state and an open desktop
-  sidebar; the corrected observer passed in every run.
+- Candidate 1 stopped at fixture discovery before any browser smoke gesture. Candidate 2 and
+  Deltas 1–3 passed smoke with a corrected or replayed observer (the short "Not scanned" Security
+  state, an open desktop sidebar); exact main passed smoke with the corrected observer in its kit
+  run.
 - Nonblockers from the step and closing reviews are collected in #866, including a backend image
   identity for the container join and an orphan Compose group in the fleet ring.
