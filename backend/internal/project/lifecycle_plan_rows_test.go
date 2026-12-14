@@ -31,7 +31,7 @@ func TestLifecycleUpdateListsServiceRowsBeforeFirstPull(t *testing.T) {
 	}{{"stack", nil, []string{"app", "other", "side"}}, {"service", []string{"app"}, []string{"app", "side"}}} {
 		t.Run(c.name, func(t *testing.T) {
 			f := restartDependentFixture(t)
-			addLifecycleService(t, f, "other", "registry.example.com/other:1.0.0", "")
+			addLifecycleService(t, f, "other", "registry.example.com/other:1.0.0", lifecycleOldID, "")
 			intent := f.intent("rebuild")
 			intent.Request.Services = c.services
 			var mu sync.Mutex
@@ -71,25 +71,27 @@ func TestLifecycleUpdatePinPullCreditsOnlyItsService(t *testing.T) {
 	f := newLifecycleFixture(t)
 	f.pullTrailer = "Downloaded newer image"
 	pin := "registry.example.com/app@" + lifecycleDigest
-	addLifecycleService(t, f, "side", pin, "    depends_on:\n      app:\n        condition: service_started\n        restart: true\n")
+	addLifecycleService(t, f, "side", pin, lifecycleNewID, "    depends_on:\n      app:\n        condition: service_started\n        restart: true\n")
 	intent := f.intent("rebuild")
 	intent.Request.Services = []string{"app"}
 	var patch map[string]any
 	reporter := projects.NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
 	ctx := projects.WithDeployReporter(dto.WithObservedExecution(t.Context(), dto.ObservedExecution{Mode: "manual"}), reporter)
-	_, _ = f.service.ExecuteImageLifecycle(ctx, f.project.ID, uuid.NewString(), f.registration, intent, user.Actor{ID: "operator", Username: "operator"})
+	_, err := f.service.ExecuteImageLifecycle(ctx, f.project.ID, uuid.NewString(), f.registration, intent, user.Actor{ID: "operator", Username: "operator"})
+	require.NoError(t, err)
 	require.Positive(t, f.pulls)
 	reporter.Flush(true)
-	images := map[string]any{}
+	rows := map[string]map[string]any{}
 	for _, row := range patch["deployServices"].(map[string]any)["services"].([]map[string]any) {
-		images[row["name"].(string)] = row["image"]
+		rows[row["name"].(string)] = row
 	}
-	require.Equal(t, "pulled", images["app"])
-	require.NotEqual(t, "pulled", images["side"])
+	require.Len(t, rows, 2)
+	require.Equal(t, "pulled", rows["app"]["image"])
+	require.NotEqual(t, "pulled", rows["side"]["image"])
 }
 
 // addLifecycleService appends a running service to the fixture's compose file and workloads.
-func addLifecycleService(t *testing.T, f *lifecycleFixture, name, ref, extra string) {
+func addLifecycleService(t *testing.T, f *lifecycleFixture, name, ref, imageID, extra string) {
 	t.Helper()
 	path := filepath.Join(f.project.Path, "compose.yaml")
 	current, err := os.ReadFile(path)
@@ -99,7 +101,8 @@ func addLifecycleService(t *testing.T, f *lifecycleFixture, name, ref, extra str
 	w.ID = strings.Repeat(string(rune('0'+len(f.workloads))), 64)
 	w.Service = name
 	w.Reference = ref
-	f.tags[ref] = lifecycleOldID
+	w.ImageID = imageID
+	f.tags[ref] = imageID
 	f.workloads[name] = w
 	f.establishBaseline()
 }
