@@ -18,7 +18,6 @@ import { cn } from "@/shared/lib/utils";
 import type { OverviewMode } from "@/shared/preferences/preferences-store";
 import { Checkbox } from "@/shared/ui/checkbox";
 
-import { shownUpdate } from "./container-filters";
 import { useContainerMenu } from "./container-menu";
 import { OriginBadge } from "./OriginBadge";
 
@@ -42,6 +41,7 @@ export const ContainerRow = memo(function ContainerRow({ container: c, host, mod
   const t = useTranslations("containers");
   const ts = useTranslations("common.status");
   const tc = useTranslations("common.actions");
+  const tu = useTranslations("containers.updateCheck");
   const rt = containerRuntime(c, host);
   const compact = mode === "compact";
   const condensed = view === "condensed";
@@ -95,7 +95,14 @@ export const ContainerRow = memo(function ContainerRow({ container: c, host, mod
       </div>
     ),
     version: <span className="font-mono text-xs [overflow-wrap:anywhere]">{versionLabel(c.image)}</span>,
-    update: <UpdateIndicator name={c.name} update={shownUpdate(c)} actions={updateActions} />,
+    update: c.serviceUpdate ? (
+      <span className="inline-flex flex-col items-start gap-0.5" data-slot="update-via-stack">
+        <UpdateIndicator name={c.name} update={c.serviceUpdate} actions={updateActions} />
+        <span className="text-xs text-muted-foreground" title={tu("viaStackTitle", { service: c.serviceName ?? "", stack: c.stackName ?? "" })}>{tu("viaStack")}</span>
+      </span>
+    ) : (
+      <UpdateIndicator name={c.name} update={c.update} actions={updateActions} />
+    ),
     load: <ContainerLoad id={c.id} memLimitMb={c.memLimitMb} unavailable={host?.status !== "online" || c.state !== "running"} />,
     ports,
     networks,

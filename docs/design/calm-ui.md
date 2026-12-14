@@ -280,33 +280,40 @@ image-id fallback (`backend/internal/image/container_observations.go`). A stack 
 planner limits container checks to standalone containers, so a Compose container lacks `updateInfo`
 right after a successful stack check. The stack page reads `ProjectDetails.updateInfo.serviceUpdates`.
 
-Join rule (Containers list only, a display projection over the raw same-host batch that
-`inventory.ts` already fetches): a container row takes its stack service's observation only when all
-hold:
+Rule (AUTO-3): the row shows the stack page's state for its service, marked "Stack check" in the row
+and named in the inspector ("Stack X checked service Y: …"); it never claims more identity than the
+stack page proves. Join rule (a display projection over the raw same-host batch that `inventory.ts`
+already fetches) — a container row takes its stack service's observation only when all hold:
 1. the container DTO carries no `updateInfo` at all (an own observation, including an own error,
    always wins; a mapped "unchecked" caused by a reference mismatch is not "absent");
-2. the container's authoritative origin is Compose and its host-scoped owner resolves to exactly one
-   project (no lexical tie-break);
+2. the container's origin is Compose, it is not a one-off run (`com.docker.compose.oneoff`), its label
+   names exactly one visible project by effective name (no tie-break) and that project reports no
+   same-name peer (`composeNamePeers`, which also covers archived peers the list omits);
 3. the project's `runtimeServices[]` lists this container id under the service named by
    `labels["com.docker.compose.service"]` (positive membership);
-4. the container's full image reference (with digest syntax, before mapping) equals the service
-   entry's `imageRef`, and platform evidence does not differ where both sides carry it;
-5. the service observation is not older than the container's creation (a same-tag replacement after
-   the check keeps "Not checked").
-Otherwise the row stays as today. Sorting and filtering use the same projection. Project refusals,
-drift and missing inputs keep their current behaviour. No wire change.
+4. the container's full image reference (with digest syntax) matches the service entry's `imageRef`
+   and the stored observation (the stack page's own identity check), and known platforms do not differ
+   (canonical aliases as in `platformmatch.Equal`);
+5. the observation's check time is not before the container's creation (a replacement after the check
+   keeps "Not checked").
+A malformed optional project observation never removes the container row; it stays as today.
+Sorting uses the same projection; the page has no update filter. Project refusals, drift and missing
+inputs keep their current behaviour. Container commands keep using the container's own state. No wire
+change.
 
 ### Break map
 | # | Row kind | Case | Decision | Entry boundary | Test | Red mutation |
 |---|---|---|---|---|---|---|
 | B5.1 | external data entry | Compose row without own observation, matching service (current / available) | shows the service state, also in sort and filter | projection at the Containers list entry | producer-shaped fixture from a stack check record, visible rows | skip the join |
 | B5.2 | external data entry | own observation present, including an own error | own wins | rule 1 | fixture | prefer service |
-| B5.3 | identity change | same project name on two hosts; same-host ownership tie | no join | rule 2 | fixtures | join by project name; lexical tie-break |
-| B5.4 | external data entry | container not in `runtimeServices` (unbound replica) | no join | rule 3 | fixture | use the service label only |
+| B5.3 | identity change | same-host ownership tie; archived same-name peer | no join | rule 2 | fixtures | lexical tie-break; ignore peers |
+| B5.4 | external data entry | container not in `runtimeServices` (unbound replica); one-off run | no join | rules 2–3 | fixtures | use the service label only; admit one-offs |
 | B5.5 | external data entry | digest mismatch; platform mismatch | no join | rule 4 | fixtures | compare mapped refs; ignore platform |
 | B5.6 | identity change | container recreated after the check | no join | rule 5 | fixture | ignore creation time |
 | B5.7 | consumer writes shared read result | projection over cached inventories | new objects | projection | frozen inputs | assign into row |
-| B5.8 | transport parity | Direct and Edge host | same projection | projection | mapped fixtures per host kind | skip one source |
+| B5.8 | transport parity | Direct and Edge hosts with a same-name stack | per-host projection, no mixing | inventory reader | reader test with two hosts | — (no host-specific code path) |
+| B5.9 | external data entry | malformed project observation | container kept, unchecked | join | reader test | remove the isolation |
+| B5.10 | new code (UI) | joined state | marked in row and inspector | row, inspector | page test | drop the mark |
 
 ### Acceptance cells
 A7 (#862 part).

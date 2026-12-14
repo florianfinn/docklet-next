@@ -8,6 +8,7 @@ import { Info } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
+import { HELP_OPEN_DELAY } from "@/shared/help/help-tooltip";
 import { useHelpOpen } from "@/shared/help/use-help-open";
 import { cn } from "@/shared/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
@@ -24,7 +25,7 @@ export function InfoHint({ title, children, side = "top", className }: { title: 
   const { open, request, setOpen, trigger } = useHelpOpen();
   const openBefore = useRef(false);
   return (
-    <Tooltip open={open} onOpenChange={request}>
+    <Tooltip open={open} onOpenChange={request} delayDuration={HELP_OPEN_DELAY}>
       <TooltipTrigger asChild ref={trigger}>
         <button
           type="button"
