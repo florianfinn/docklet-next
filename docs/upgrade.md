@@ -575,6 +575,52 @@ that executes the stack, so a remote host gets them only with its 1.18.0 agent:
   confirmed. A running image that matches Docklet's last deployment is exempt
   only when every value came from the stack's own `.env`.
 
+Upgrading to 1.19.0: 1.19.0 adds no migration and no environment variable
+since 1.18.0, so hub and agent databases already on 1.18.0 stay at schema 10. A
+hub or agent upgraded directly from an earlier release still runs the
+migrations of the releases in between; follow their notes above, including
+their backups. Before upgrading, back up the hub database and, with each agent
+stopped, copy the host directory mounted as its `/app/data`. To go back to
+1.18.0, the conservative path is to restore those copies with the 1.18.0 image
+pins; it discards every database change made after the copies. This rollback
+path was not tested. The agent contract moves from 32 to 33; contract-32 agents
+stay compatible and the minimum stays 18; see
+[compatibility](compatibility.md). The release default tools helper stays
+`docklet-tools` 0.3.0.
+
+Update the hub first, then update every agent to 1.19.0 with "Update hub and
+agents" or **Update agent**; a manual or custom installation follows
+[Upgrade manually](#upgrade-manually). A 1.19.0 web bundle needs a 1.19.0 hub.
+The following fixes run on the host that executes the stack, so a remote host
+gets them only with its 1.19.0 agent:
+
+- When a scheduled update or **Update with check** fails after an opted-in
+  `.env` rewrite, automatic recovery can again restore the old `.env` (or
+  remove one the update created) and redeploy, as long as the restore point and
+  files still match. In 1.18.0 it settled as `restore.unavailable` and left the
+  new value. Until a host runs the 1.19.0 agent, do not opt a stack on it into
+  `docklet.update.env-write`; for a stack already opted in on a 1.18.0 host,
+  remove the label and save the Compose file until that host is upgraded.
+- A deliberate restore of a stack that never opted into the `.env` rewrite is no
+  longer refused when the projects directory has a symlinked path component.
+- The drift confirmation says when "Deploy with definition images" may build
+  the definition image from source (a `build:` section and a missing definition
+  image).
+- A manual image update rechecks image drift on the executor for the selected
+  services before any effect, so it can now be refused with
+  `compose.image-drift` even after the preflight accepted it. Resolve the drift
+  and retry.
+
+The web interface is calmer; no feature is removed. Secondary details move
+behind info icons, "+N" lists and collapsed sections. In the Focus run window,
+the Deployments history and the action center, a failed run's raw output starts
+collapsed when a confirmed failure shows a specific reason there; Timeline and
+Console keep it open.
+Pull & Redeploy in the stack header now asks for confirmation before it
+recreates the containers. A Compose service container without its own update
+check can show a matching, current check of its stack service, marked "Stack
+check". See [calm UI](design/calm-ui.md).
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
