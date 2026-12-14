@@ -8,6 +8,7 @@ import { formatDateTime } from "@/domain/format";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { StackHeader } from "@/features/stacks/detail/StackHeader";
+import { StackUpdateIndicator } from "./update-indicator";
 import { StackUpdatePanel } from "./update-panel";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,7 +16,7 @@ import { expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { catalogs } from "@/app/i18n/catalog";
 import { UpdateRadarWidget } from "@/features/dashboard/widgets/UpdateRadarWidget";
-import type { Stack } from "@/domain/model";
+import type { Stack, UpdateInfo } from "@/domain/model";
 import { StackUpdateDialog, StackUpdateDialogController } from "./stack-update-dialog";
 import { LiveRestorePoints, LiveStackUpdates } from "./live-stack-updates";
 import { updateReasons } from "@/data/http/update-validation";
@@ -183,7 +184,8 @@ it("an uncertain policy save blocks further inline writes", async () => {
   f.state.hold = (path, init) => { if (path.includes("/policies/") && init.method === "PUT") { f.state.policy = { ...f.state.policy, mode: "scheduled", window: { kind: "daily", time: "04:00" }, revision: 2 }; return Promise.reject(new TypeError("network")); } };
   renderWithApp(<LiveStackUpdates stackId="direct~project" />, f.adapter);
   const trigger = await screen.findByRole("combobox", { name: /Modus/ }); await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false)); trigger.focus(); await userEvent.keyboard("{Enter}"); await userEvent.click(await screen.findByRole("option", { name: catalogs.de.settings.updates.scheduled }));
-  await screen.findByText(`${t.scheduled} · ${t.stale}`);
+  await screen.findByText(t.stale);
+  await waitFor(() => expect(screen.getByRole("combobox", { name: /Modus/ }).textContent).toBe(catalogs.de.settings.updates.scheduled));
   const alert = screen.queryByRole("alert"); expect(alert !== null).toBe(true);
   expect(alert?.textContent).toContain(catalogs.de.activity.runtime.ambiguous);
   expect(trigger.hasAttribute("disabled")).toBe(true); expect(f.writes()).toHaveLength(1);
@@ -244,4 +246,60 @@ it("edits the v14 default policy at revision zero", async () => {
   await waitFor(() => expect(f.writes()).toHaveLength(1));
   expect(JSON.parse(String(f.writes()[0]!.init.body))).toMatchObject({ mode: "scheduled", expectedRevision: 0, window: { kind: "weekly", day: 0, time: "04:00" } });
   expect(f.state.policy.targetIdentity).toBe(initial.targetIdentity);
+});
+
+it("collapses unrequested notifications, keeps failure rows, and gives the baseline its Record action", async () => {
+  const f = await ready();
+  const candidate = f.state.policy.candidates[0]!;
+  f.state.policy.candidates = [
+    { ...candidate, service: "api", notificationState: "not-requested" },
+    { ...candidate, service: "worker", notificationState: "not-requested" },
+    { ...candidate, service: "db", notificationState: "failed" },
+  ];
+  renderWithApp(<LiveStackUpdates stackId="direct~project" recordBaseline={<button>{catalogs.de.stacks.detail.recordBaseline}</button>} />, f.adapter);
+  await screen.findByText(text => text.startsWith("db:") && text.includes(t.notification.failed));
+  for (const label of [t.policyLabel, t.baselineLabel, t.lastRunLabel, t.notificationLabel]) {
+    expect(screen.getByText(label, { selector: "dt" }) !== null).toBe(true);
+  }
+  expect(screen.getAllByText(t.notification["not-requested"]).length).toBe(1);
+  expect(screen.queryByRole("button", { name: t.check }) === null).toBe(true);
+  expect(screen.getByRole("button", { name: catalogs.de.stacks.detail.recordBaseline }).closest("dd")?.previousElementSibling?.textContent).toBe(t.baselineLabel);
+  await userEvent.click(screen.getByRole("button", { name: new RegExp(t.notification["not-requested"]) }));
+  expect((await screen.findByRole("tooltip")).textContent).toBe("api: 1.1.0, worker: 1.1.0");
+});
+
+const checkedAt = "2026-12-14T00:00:00Z";
+const image = { repository: "registry.example.com/app", tag: "1.0.0" };
+const version = (level: "major" | "minor"): UpdateInfo => ({
+  state: "version", level, current: image, latest: { ...image, tag: level === "major" ? "2.0.0" : "1.1.0", version: level === "major" ? "2.0.0" : "1.1.0" }, checkedAt, registry: "example",
+});
+const failed: UpdateInfo = { state: "error", current: image, message: "Registry unreachable", checkedAt };
+const pendingWithFailure = [{ name: "primary", update: version("major") }, { name: "worker", update: version("minor") }, { name: "failed-service", update: failed }];
+const updateCopy = catalogs.de.common.updates;
+
+it.each([
+  { services: pendingWithFailure, projectPending: undefined, tone: "orange" },
+  { services: pendingWithFailure.slice(1), projectPending: undefined, tone: "warn" },
+  { services: [{ name: "failed-service", update: failed }], projectPending: 2, tone: "cyan" },
+])("uses $tone for the count and keeps the failed check in hover details", async ({ services, projectPending, tone }) => {
+  renderWithApp(<StackUpdateIndicator name="Test stack" services={services} projectPending={projectPending} />);
+  const trigger = screen.getByRole("button", { name: /Test stack/ });
+  expect(trigger.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe(tone);
+  await userEvent.click(trigger);
+  const failure = (await screen.findByText("failed-service")).closest("li");
+  expect(failure?.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("err");
+  expect(screen.queryByText(updateCopy.noteManual) !== null).toBe(projectPending === undefined);
+});
+
+it("uses the quiet detail panel with manual restore information behind an InfoHint", async () => {
+  renderWithApp(<StackUpdatePanel detail services={pendingWithFailure} />);
+  expect(screen.getByRole("heading", { name: updateCopy.detailTitle }) !== null).toBe(true);
+  expect(screen.queryByText(updateCopy.noteManual) === null).toBe(true);
+  const primary = screen.getByText("primary").closest("li")!;
+  expect(primary.querySelector('[data-slot="update-current"]')?.classList.contains("truncate")).toBe(true);
+  expect(primary.querySelector('[data-slot="update-target"]')?.classList.contains("shrink-0")).toBe(true);
+  const failure = screen.getByText("failed-service").closest("li")!;
+  expect(failure.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("err");
+  await userEvent.click(screen.getByRole("button", { name: new RegExp(updateCopy.detailTitle) }));
+  expect((await screen.findByRole("tooltip")).textContent).toBe(updateCopy.noteManual);
 });

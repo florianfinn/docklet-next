@@ -6,10 +6,48 @@
 
 import { useCallback } from "react";
 import { useTranslations } from "use-intl";
-import type { UpdateInfo } from "@/domain/model";
+import type { Service, UpdateInfo } from "@/domain/model";
+import type { UpdateEligibility } from "@/domain/stack-updates";
 import { imageRef } from "@/domain/updates";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { IMAGE_BINDING_KEYS } from "@/data/wire-catalogue-update";
+
+/** The proposed file value for a rewritable version binding. Rebuilds need no variable edit. */
+export function variableTarget(binding: ImageBinding, update?: UpdateInfo): string | undefined {
+  if (binding.reason !== "variable-reference" || !binding.variable || !binding.shape || update?.state !== "version") return;
+  return binding.shape === "tag" ? update.latest.tag : imageRef({ ...update.current, tag: update.latest.tag });
+}
+
+interface ApprovalGroup {
+  key: string;
+  variable: string;
+  path?: string;
+  services: string[];
+  targets: Set<string>;
+}
+
+/** The eligibility rows are the membership. Binding.sharedWith is a capped preview. */
+export function approvalGroups(eligibility: UpdateEligibility | undefined, services: readonly Pick<Service, "name" | "update">[]): ApprovalGroup[] {
+  if (!eligibility || eligibility.project) return [];
+  const observed = new Map(services.map(service => [service.name, service.update]));
+  const groups = new Map<string, ApprovalGroup>();
+  for (const { binding, eligible, service } of eligibility.services) {
+    const update = observed.get(service);
+    if (eligible || !binding?.variable || update?.runningImageRefs?.length) continue;
+    const target = variableTarget(binding, update);
+    if (target === undefined) continue;
+    const { variable, path, shape } = binding;
+    const key = JSON.stringify([variable, path, shape]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, variable, path, services: [], targets: new Set() };
+      groups.set(key, group);
+    }
+    group.services.push(service);
+    group.targets.add(target);
+  }
+  return [...groups.values()];
+}
 
 /** Formats a binding refusal as one sentence: "Update not offered: <reason>". */
 export function useBindingText() {
@@ -19,8 +57,8 @@ export function useBindingText() {
       // A same-tag rebuild needs no variable change; Pull & Redeploy is the instruction for every variable reason.
       if (update.state === "rebuild") return t("common.stackUpdates.manualRebuild");
       if (binding.reason !== "variable-reference") return t("common.stackUpdates.manualImage", { version: update.latest.tag, service: binding.service ?? "" });
-      if (binding.shape && binding.variable) {
-        const value = binding.shape === "tag" ? update.latest.tag : imageRef({ ...update.current, tag: update.latest.tag });
+      const value = variableTarget(binding, update);
+      if (value !== undefined && binding.variable) {
         return t(binding.path ? "common.stackUpdates.manualVariableFile" : "common.stackUpdates.manualVariable", { version: update.latest.tag, variable: binding.variable, value, file: binding.path ?? "" });
       }
     }

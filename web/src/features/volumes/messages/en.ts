@@ -428,6 +428,8 @@ export const enVolumes = {
     "invalid-plan": "Schedule or retention is invalid.",
   },
   storageCard: {
+    noBackupCount: "No backup ({count})",
+    unknownSizeCount: "Unknown size ({count})",
     title: "Storage",
     description: "Volumes and bind mounts of the services",
     empty: "No volumes or bind mounts.",

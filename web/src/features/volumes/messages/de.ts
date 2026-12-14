@@ -429,6 +429,8 @@ export const deVolumes: typeof enVolumes = {
     "invalid-plan": "Zeitplan oder Aufbewahrung ist ungültig.",
   },
   storageCard: {
+    noBackupCount: "Kein Backup ({count})",
+    unknownSizeCount: "Größe unbekannt ({count})",
     title: "Speicher",
     description: "Volumes und Bind-Mounts der Services",
     empty: "Keine Volumes oder Bind-Mounts.",
