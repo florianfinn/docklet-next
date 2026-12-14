@@ -14,7 +14,7 @@ import { useHosts, useStack } from "@/data/queries";
 import { useCapability } from "@/data/use-capability";
 import { splitInventoryId } from "@/data/http/inventory-mapping";
 import { hasUpdate } from "@/domain/updates";
-import { envWriteVariables } from "@/domain/compose/env-write-label";
+import { envWriteVariables, variableUsers } from "@/domain/compose/env-write-label";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { TruncatedList } from "../truncated-list";
@@ -45,10 +45,14 @@ export function useStackEligibility(stackId: string, enabled = true) {
   return { ...query, data, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
 const listItem = (text: string) => ({ key: text, text });
+// The writer needs every Compose user of the variable opted in; eligibility omits inactive profiles.
+const completeGroup = (compose: string, group: { variable: string; services: string[] }) =>
+  variableUsers(compose, group.variable)?.every(service => group.services.includes(service)) === true;
 
 /** Dialog only: `selection` is the dialog's service selection; `onDraft` offers the
- * env-write draft for variable-bound updates of the whole stack and closes the dialog. */
-export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false, selection = "*", onDraft }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean; selection?: string; onDraft?: () => void }) {
+ * env-write draft for variable-bound updates of the whole stack and closes the dialog;
+ * `submitBinding` is Install's refusal, whose rebuild action this notice owns. */
+export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false, selection = "*", onDraft, submitBinding }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean; selection?: string; onDraft?: () => void; submitBinding?: ImageBinding }) {
   const eligibility = useStackEligibility(stackId, enabled);
   const stack = useStack(stackId).data;
   const driftText = useTranslations("stacks.imageDrift"), bindingText = useBindingText(), t = useTranslations("common.stackUpdates");
@@ -64,8 +68,8 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
     const pending = (binding: ImageBinding) => { const update = serviceUpdates.get(binding.service ?? ""); return !!update && hasUpdate(update); };
     const blocking = new Set(blockingBindings(eligibility.bindings, selection, eligibility.updatable));
     const relevant = eligibility.bindings.filter(binding => blocking.has(binding) || hasDrift(binding) || pending(binding));
-    // One rebuild action for the stack, also when several build refusals are shown.
-    const canRebuild = stack?.hasBuildDirective && eligibility.bindings.some(binding => binding.reason === "build-service" && !hasDrift(binding));
+    // One rebuild action for the stack, also for several build refusals or one returned by Install.
+    const canRebuild = stack?.hasBuildDirective && [...eligibility.bindings, ...(submitBinding ? [submitBinding] : [])].some(binding => binding.reason === "build-service" && !hasDrift(binding));
     // A shared variable is approved for all its users at once; the draft is offered at the group's first row.
     const groups = onDraft && selection === "*" ? approvalGroups(eligibility.data, stack?.services ?? []) : [];
     const groupAt = new Map<string, (typeof groups)[number]>();
@@ -80,7 +84,7 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
         const group = groupAt.get(binding.service);
         return <div key={binding.service} className="flex flex-col items-start gap-2 text-sm">
           <p role="status">{bindingText(binding, serviceUpdates.get(binding.service))}</p>
-          {group && stack && onDraft && (group.conflict
+          {group && stack && onDraft && (group.conflict || !completeGroup(stack.compose, group)
             ? <p className="text-muted-foreground">{t("approvalConflict")}</p>
             : <EnvWriteGroupAction stack={stack} services={group.services} variable={group.variable} path={group.path} close={onDraft} />)}
         </div>;

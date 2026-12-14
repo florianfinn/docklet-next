@@ -29,6 +29,27 @@ export function envWriteVariables(text: string): Map<string, string> {
   return variables;
 }
 
+/** Services whose image in the primary Compose source references `variable`, including
+ * ones outside active profiles; undefined when the source cannot establish that set. */
+export function variableUsers(text: string, variable: string): string[] | undefined {
+  const docs = parseAllDocuments(text);
+  if (docs.length !== 1 || docs[0]!.errors.length) return;
+  const root = docs[0]!.contents;
+  if (!isMap(root) || root.has("include")) return;
+  const services = root.get("services");
+  if (!isMap(services)) return;
+  const reference = new RegExp(`\\$\\{?${variable}(?![A-Za-z0-9_])`);
+  const users: string[] = [];
+  for (const { key, value } of services.items) {
+    if (!isScalar(key) || typeof key.value !== "string") return;
+    if (!isMap(value) || value.has("extends") || value.has("<<")) return;
+    const image = value.get("image");
+    if (image !== undefined && typeof image !== "string") return;
+    if (typeof image === "string" && reference.test(image)) users.push(key.value);
+  }
+  return users;
+}
+
 /** Compose each splice against the preceding text, then return the whole proposal or nothing. */
 export function editEnvWriteGroup(base: string, services: readonly string[], allow: boolean): string | undefined {
   let compose = base;

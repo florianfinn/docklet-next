@@ -10,7 +10,7 @@ import { expect, it, vi } from "vitest";
 import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { updateFixture } from "@/data/http/stack-updates.test-support";
-import { envelope } from "@/data/http/runtime-commands.test-support";
+import { envelope, response } from "@/data/http/runtime-commands.test-support";
 import { AdapterOutcomeError } from "@/data/capability";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialog } from "./stack-update-dialog";
@@ -67,10 +67,10 @@ it("keeps the refusal of a selected service without an update next to one rebuil
 
 const tag = (name: string, pending: boolean) => ({ name, update: { state: pending ? "version" : "current", current: { tag: "1.0.0" }, ...(pending ? { latest: { tag: "1.1.0" }, level: "minor" } : {}), checkedAt: "2026-11-24T00:00:00Z", registry: "registry.example.com" } });
 const sharedCompose = "services:\n  app:\n    image: registry.example.com/app:${APP_TAG}\n  worker:\n    image: registry.example.com/app:${APP_TAG}\n";
-async function sharedFixture(workerPending: boolean) {
+async function sharedFixture(workerPending: boolean, compose = sharedCompose) {
   const f = await stackFixture("app");
   const detail = await f.adapter.getStack("direct~project");
-  detail.compose = sharedCompose;
+  detail.compose = compose;
   detail.services = [tag("app", true), tag("worker", workerPending)].map((row) => ({ ...detail.services[0]!, ...row })) as typeof detail.services;
   f.adapter.getStack = async () => detail;
   const binding = (service: string) => ({ scope: "service", service, reason: "variable-reference", variable: "APP_TAG", shape: "tag", path: ".env", sharedWith: ["app", "worker"] });
@@ -100,6 +100,33 @@ it("explains a shared variable that cannot be allowed for one service alone", as
   const dialog = within(await screen.findByRole("dialog"));
   await dialog.findByText(de.common.stackUpdates.approvalConflict);
   expect(dialog.queryByRole("button", { name: allowName }) === null).toBe(true);
+});
+
+it("explains a shared variable whose user outside the active profiles is missing from eligibility", async () => {
+  const f = await sharedFixture(true, `${sharedCompose}  tools:\n    profiles: [tools]\n    image: registry.example.com/tools:\${APP_TAG}\n`);
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(de.common.stackUpdates.approvalConflict);
+  expect(dialog.queryByRole("button", { name: allowName }) === null).toBe(true);
+});
+
+it("keeps one rebuild action when Install returns a build refusal", async () => {
+  const f = await stackFixture("app");
+  const detail = await f.adapter.getStack("direct~project");
+  detail.hasBuildDirective = true;
+  f.adapter.getStack = async () => detail;
+  const eligibility = f.state.hold!;
+  f.state.hold = (path, init) => init.method === "POST" && path.endsWith("/update")
+    ? Promise.resolve(response({ success: false, error: { code: "update.image-binding-unsupported", message: "refused", binding: { scope: "service", service: "app", reason: "build-service" } } }, 409))
+    : eligibility(path, init);
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const install = dialog.getByRole("button", { name: de.common.stackUpdates.update });
+  await waitFor(() => expect(install.hasAttribute("disabled")).toBe(false));
+  expect(dialog.getAllByRole("button", { name: de.stacks.rebuild.action }).length).toBe(1);
+  await userEvent.click(install);
+  await dialog.findByText(spanWith(de.images.errors["binding_build-service"].replace("{service}", "app")));
+  expect(dialog.getAllByRole("button", { name: de.stacks.rebuild.action }).length).toBe(1);
 });
 
 it("shows one rebuild action for several build refusals", async () => {
