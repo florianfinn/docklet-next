@@ -48,13 +48,14 @@ function LineView({ row, timeZone }: { row: OutputRow; timeZone: string }) {
  * live while the action runs, error diagnosis highlighted, copy and download.
  * View state belongs to the run, so every run keeps its own.
  */
-export function RunOutput({ run, defaultOpen = false, fill = false, className, errorCode }: { run: ActionRun; defaultOpen?: boolean; fill?: boolean; className?: string; errorCode?: string }) {
+/** `collapseKnownFailure`: the status-block surfaces (focus design, Deployments, action center) apply K-1; timeline and console keep failed output open. */
+export function RunOutput({ run, defaultOpen = false, fill = false, className, errorCode, collapseKnownFailure = false }: { run: ActionRun; defaultOpen?: boolean; fill?: boolean; className?: string; errorCode?: string; collapseKnownFailure?: boolean }) {
   const t = useTranslations("activity.output");
   // The app's IntlProvider carries the effective hub zone, never the browser zone.
   const timeZone = useTimeZone() ?? "UTC";
   const adapter = useAdapter();
   const locale = useLocale() as AppLocale;
-  const [view, setView] = useOutputView(run.id, outputFallback(run, defaultOpen, locale, errorCode));
+  const [view, setView] = useOutputView(run.id, outputFallback(run, defaultOpen, locale, errorCode, collapseKnownFailure));
   const listRef = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   // Folded rows keep their index, so it serves as a stable key.

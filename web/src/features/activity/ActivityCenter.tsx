@@ -103,7 +103,7 @@ function RunBody({ run, outputOpen }: { run: ActionRun; outputOpen: boolean }) {
       </div>
     )}
     <RuntimeControls key={detail.id} run={detail} />
-    <RunOutput run={detail} defaultOpen={outputOpen} errorCode={errorCode} />
+    <RunOutput run={detail} defaultOpen={outputOpen} errorCode={errorCode} collapseKnownFailure />
   </div>}</ActionDetail>;
 }
 
@@ -117,7 +117,9 @@ function RunRow({ run, summary, children, focus, focused, hasActiveChild }: {
   const open = toggle && toggle.focus === focus ? toggle.open : !!(focus || hasActiveChild);
   const status = runtimeState(run);
   const Icon = RUN_ICON[run.status];
-  const progress = run.kind === "check-updates" && run.bulk ? bulkCheckProgress(run.bulk)
+  // A settled check with an unknown plan shows no bar: the indeterminate track means "still running" (S2 review R1).
+  const checkProgress = run.kind === "check-updates" && run.bulk ? bulkCheckProgress(run.bulk) : undefined;
+  const progress = run.kind === "check-updates" && run.bulk ? (checkProgress === null && !isActiveRun(run) ? undefined : checkProgress)
     : isActiveRun(run) && run.outcomeState !== "unknown" ? run.progress : undefined;
   const accessibleStatus = status ? t(`runtime.${status}`) : t(`status.${run.status}`);
   return (

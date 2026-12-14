@@ -53,6 +53,7 @@ function specificFailure(run: ActionRun, locale: AppLocale, errorCode?: string):
 }
 
 /** Failed or unverified receipts need the raw evidence unless a concrete reason is already visible. */
-export function outputFallback(run: ActionRun, defaultOpen: boolean, locale: AppLocale, errorCode?: string): OutputView {
-  return { open: run.status === "failed" ? !specificFailure(run, locale, errorCode) : defaultOpen, onlyStderr: false };
+export function outputFallback(run: ActionRun, defaultOpen: boolean, locale: AppLocale, errorCode?: string, collapseKnownFailure = false): OutputView {
+  if (run.status !== "failed") return { open: defaultOpen, onlyStderr: false };
+  return { open: collapseKnownFailure ? !specificFailure(run, locale, errorCode) : true, onlyStderr: false };
 }

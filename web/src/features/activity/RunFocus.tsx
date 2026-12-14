@@ -144,7 +144,7 @@ export function RunFocusBody({ run, now, fill = false, outputOpen = false, class
       <UpdateRecovery run={run} />
       <JobUpdateOutcomes run={run} />
       <DeployRecovery run={run} />
-      <RunOutput run={run} defaultOpen={outputOpen} fill={fill} errorCode={errorCode} />
+      <RunOutput run={run} defaultOpen={outputOpen} fill={fill} errorCode={errorCode} collapseKnownFailure />
     </div>
   );
 }

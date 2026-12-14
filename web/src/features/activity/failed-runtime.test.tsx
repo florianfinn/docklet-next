@@ -110,6 +110,10 @@ it.each(["en-US", "de"] as const)("%s producer failure reaches dialog, stack pro
     </MemoryRouter></TooltipProvider></IntlProvider>
   </AdapterContext.Provider></QueryClientProvider>);
   try {
+    // Timeline and console keep failed output open; only the status-block surfaces collapse it (S2 review R2).
+    const consoleView = render(<QueryClientProvider client={client}><AdapterContext.Provider value={f.adapter}><IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC"><TooltipProvider><MemoryRouter><RunOutput run={{ ...run, id: `${run.id}-console` }} defaultOpen fill /></MemoryRouter></TooltipProvider></IntlProvider></AdapterContext.Provider></QueryClientProvider>);
+    expect(consoleView.container.querySelector('[data-slot="run-output"]')?.getAttribute("data-state")).toBe("open");
+    consoleView.unmount();
     const errorBox = view.container.querySelector('[data-slot="dialog-error"]');
     expect(errorBox?.textContent).toContain(reason);
     expect(errorBox?.textContent).not.toContain('{"error":');

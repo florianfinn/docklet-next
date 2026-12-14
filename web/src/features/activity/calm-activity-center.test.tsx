@@ -108,6 +108,7 @@ it("renders check progress as measured, indeterminate or absent according to the
     check("partial", { ...empty, planned: 5, completed: 3, succeeded: 1, failed: 1, skipped: 1 }),
     check("unknown", { ...empty, plannedKnown: false }),
     check("empty", empty),
+    mapped("running-unknown", "job_run", { resourceId: "update-check", resourceType: "job", status: "running", bulk: { ...empty, plannedKnown: false } }),
   ];
   const adapter = createDemoAdapter();
   adapter.listActions = async () => rows;
@@ -118,7 +119,9 @@ it("renders check progress as measured, indeterminate or absent according to the
     const row = (id: string) => document.getElementById(`run-${id}`);
     expect(row("partial")?.querySelector('[data-slot="scan-result"]')?.textContent).toBe("1 of 5 checked · 1 failed · 1 skipped");
     expect(row("partial")?.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("60");
-    expect(row("unknown")?.querySelector('[role="progressbar"] [data-indeterminate]') !== null).toBe(true);
+    // Only a running check with an unknown plan shows the indeterminate track; a settled one shows none (S2 review R1).
+    expect(row("running-unknown")?.querySelector('[role="progressbar"] [data-indeterminate]') !== null).toBe(true);
+    expect(row("unknown")?.querySelector('[role="progressbar"]') === null).toBe(true);
     expect(row("empty")?.querySelector('[role="progressbar"]') === null).toBe(true);
     expect(row("empty")?.querySelector('[data-slot="scan-result"]')?.textContent).toBe("0 of 0 checked");
   });
