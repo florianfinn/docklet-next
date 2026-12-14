@@ -332,6 +332,7 @@ export const enCommon = {
     detailTitle: "Image updates",
     noteManual: "Manual installation only. The previous image and configuration are kept for restore.",
     actionUpdateStack: "Update stack",
+    actionReviewUpdates: "Review updates",
     actionUpdateContainer: "Update container",
     actionRecheck: "Check for updates again",
     actionOpenStack: "View in stack",

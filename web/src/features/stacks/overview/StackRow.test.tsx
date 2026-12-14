@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HOSTS } from "@/data/demo/fixtures/hosts";
 import { STACKS } from "@/data/demo/fixtures/stacks";
 import { renderWithApp } from "@/test/render";
+import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { Table, TableBody } from "@/shared/ui/table";
 
 import { StackRow } from "./StackRow";
@@ -13,7 +14,7 @@ const stack = STACKS.find((s) => s.id === "media");
 const host = HOSTS.find((h) => h.id === "atlas");
 const columns = ["name", "status", "host", "services", "updates", "load"].map((id) => ({ id, label: id }));
 
-function setup(onSelect = vi.fn()) {
+function setup(onSelect = vi.fn(), adapter = createDemoAdapter()) {
   if (!stack) throw new Error("fixture missing");
   const view = renderWithApp(
     <Table>
@@ -21,6 +22,7 @@ function setup(onSelect = vi.fn()) {
         <StackRow stack={stack} host={host} mode="compact" view="table" columns={columns} selecting selected={false} onSelect={onSelect} memLimitMb={2048} />
       </TableBody>
     </Table>,
+    adapter,
   );
   const row = screen.getByRole("row");
   return { ...view, row, onSelect };
@@ -57,6 +59,14 @@ describe("stack row navigation", () => {
     await userEvent.click(within(dialog).getByText(/Updates verfügbar/));
     expect(router.state.location.pathname).toBe("/");
     expect(within(dialog).getByRole("button", { name: "Stack aktualisieren" }) instanceof HTMLButtonElement).toBe(true);
+  });
+
+  it("live, names the hover card action after the dialog it opens", async () => {
+    const { row } = setup(vi.fn(), { ...createDemoAdapter(), kind: "http" });
+    await userEvent.click(within(row).getByRole("button", { name: /Update-Status für Media/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("button", { name: "Updates ansehen" }) !== null).toBe(true);
+    expect(within(dialog).queryByRole("button", { name: "Stack aktualisieren" }) === null).toBe(true);
   });
 
   it("opens the actions menu without navigating", async () => {

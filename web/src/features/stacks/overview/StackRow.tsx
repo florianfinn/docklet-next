@@ -26,6 +26,7 @@ import { TruncatedList } from "@/shared/components/truncated-list";
 import { IconTile, ToneBadge } from "@/shared/components/tone";
 import { StackUpdateIndicator } from "@/shared/components/updates/update-indicator";
 import { useAdapterText } from "@/data/use-adapter-text";
+import { useAdapter } from "@/data/use-adapter";
 import type { FitView } from "@/shared/lib/fit-view";
 import { useRowNavigation } from "@/shared/lib/row-navigation";
 import { cn } from "@/shared/lib/utils";
@@ -79,6 +80,7 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
   const dt = useAdapterText();
   const rowNav = useRowNavigation();
   const cmd = useStackCommands();
+  const adapter = useAdapter(), updateText = useTranslations("common.updates");
  const definitionHint = useStackDefinitionHint(stack);
  const namePeers = useStackNamePeers(stack);
   const href = `/stacks/${stack.id}`;
@@ -93,6 +95,8 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
   const updateActions = {
     resourceRef: user ? { kind: "stack" as const, id: stack.id } : undefined,
     onUpdate: () => void cmd.installUpdates(stack.id),
+    // Live, the row only opens the update dialog, which decides what can be installed.
+    updateLabel: adapter.kind === "http" ? updateText("actionReviewUpdates") : undefined,
     onRecheck: () => void cmd.checkUpdates(stack.id),
     busy: !!stack.busyActionId,
   };

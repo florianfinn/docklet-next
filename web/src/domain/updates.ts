@@ -93,7 +93,8 @@ export function withProjectPending(summary: UpdateSummary, projectPending?: numb
 
 /** Display label for an image state: release version first, tag second. */
 export function versionLabel(image: ImageVersion): string {
-  if (image.version && image.version !== image.tag) return `${image.tag} · ${image.version}`;
+  // A tag that differs from its version only by a leading "v" names the same version once.
+  if (image.version && image.version !== image.tag && image.tag.replace(/^v/, "") !== image.version) return `${image.tag} · ${image.version}`;
   return image.version ?? image.tag;
 }
 

@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions. M60 #841: strategy details use only the current successful eligibility read. M60 #840: env-write opt-in draft for proven variable bindings.
 
-import { EnvWriteSwitchRow } from "./env-write-action";
+import { EnvWriteAction, EnvWriteSwitchRow } from "./env-write-action";
 import { RebuildDeployButton } from "./rebuild-deploy";
 import { useId, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -21,8 +21,7 @@ import { TruncatedList } from "../truncated-list";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { BindingRefusal } from "./binding-refusal";
 import { approvalGroups, useBindingText } from "./binding-text";
-import { ChevronDown, TriangleAlert } from "lucide-react";
-import { Alert, AlertDescription } from "@/shared/ui/alert";
+import { ChevronDown } from "lucide-react";
 
 /** Bindings that refuse a selection: project scope, the selected service, or for
  * the whole stack only services with a pending update (the server skips the rest).
@@ -47,7 +46,8 @@ export function useStackEligibility(stackId: string, enabled = true) {
 }
 const listItem = (text: string) => ({ key: text, text });
 
-export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean }) {
+/** `onDraft` (dialog only) offers the env-write draft for variable-bound updates and closes the dialog. */
+export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false, onDraft }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean; onDraft?: () => void }) {
   const eligibility = useStackEligibility(stackId, enabled);
   const stack = useStack(stackId).data;
   const driftText = useTranslations("stacks.imageDrift"), bindingText = useBindingText(), t = useTranslations("common.stackUpdates");
@@ -57,14 +57,24 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
   if (!enabled) return null;
   const serviceUpdates = new Map(stack?.services.map(service => [service.name, service.update]));
   const hasDrift = (binding: ImageBinding) => !!serviceUpdates.get(binding.service ?? "")?.runningImageRefs?.length;
-  // The dialog keeps its inline refusals and rebuild action.
+  // The dialog explains only what blocks a pending update: project scope, drift or a
+  // service with an update. A variable-bound update is an instruction, not a warning.
   if (!actions) {
-    const builds = eligibility.bindings.filter(binding => binding.reason === "build-service" && !hasDrift(binding));
+    const pending = (binding: ImageBinding) => { const update = serviceUpdates.get(binding.service ?? ""); return !!update && hasUpdate(update); };
+    const relevant = eligibility.bindings.filter(binding => binding.scope === "project" || hasDrift(binding) || pending(binding));
+    // Build services without an update keep one quiet rebuild action; a shown build refusal carries its own.
+    const canRebuild = stack?.hasBuildDirective && eligibility.bindings.some(binding => binding.reason === "build-service" && !hasDrift(binding))
+      && !relevant.some(binding => binding.reason === "build-service" && !hasDrift(binding));
     return <>
-      {builds.length > 0 && stack?.hasBuildDirective && <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{builds.map(binding => bindingText(binding)).join(" ")}</span><RebuildDeployButton stack={stack} /></AlertDescription></Alert>}
-      {eligibility.bindings.filter(binding => !(stack?.hasBuildDirective && builds.includes(binding))).map((binding, index) => hasDrift(binding)
+      {relevant.map((binding, index) => hasDrift(binding)
         ? <p key={binding.service}>{binding.service}: {driftText("title")}</p>
-        : <BindingRefusal key={binding.service ?? index} binding={binding} stack={stack} />)}
+        : binding.reason.startsWith("variable-") && binding.service
+          ? <div key={binding.service} className="flex flex-col items-start gap-2 text-sm">
+            <p role="status">{bindingText(binding, serviceUpdates.get(binding.service))}</p>
+            {onDraft && stack && <EnvWriteAction stack={stack} service={binding.service} binding={binding} close={onDraft} />}
+          </div>
+          : <BindingRefusal key={binding.service ?? index} binding={binding} stack={stack} />)}
+      {canRebuild && <RebuildDeployButton stack={stack} />}
     </>;
   }
   const groups = approvalGroups(eligibility.data, stack?.services ?? []);

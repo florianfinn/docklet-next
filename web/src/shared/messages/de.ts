@@ -333,6 +333,7 @@ export const deCommon: typeof enCommon = {
     detailTitle: "Image-Updates",
     noteManual: "Installation nur manuell. Vorheriges Image und Konfiguration bleiben zur Wiederherstellung erhalten.",
     actionUpdateStack: "Stack aktualisieren",
+    actionReviewUpdates: "Updates ansehen",
     actionUpdateContainer: "Container aktualisieren",
     actionRecheck: "Updates erneut prüfen",
     actionOpenStack: "Im Stack ansehen",

@@ -19,7 +19,7 @@ import { StackBindingNotice, useStackEligibility, useStackUpdateBlock } from "./
 
 const de = catalogs.de;
 
-async function stackFixture(bound: "app" | "db") {
+async function stackFixture(bound: "app" | "db" | "variable") {
   const f = updateFixture(); await f.adapter.getCurrentUser();
   const demo = createDemoAdapter(), host = (await demo.listHosts())[0]!;
   host.id = "direct"; host.componentVersion = { ...host.componentVersion, agentContractVersion: 23 } as NonNullable<typeof host.componentVersion>;
@@ -31,8 +31,8 @@ async function stackFixture(bound: "app" | "db") {
   detail.id = "direct~project"; detail.services = [{ ...template, name: "app", update: current }, { ...template, name: "db", update: version }];
   f.adapter.getStack = async () => detail;
   f.state.hold = (path) => path.endsWith("/update-eligibility") ? Promise.resolve(envelope({ services: [
-    { service: "app", eligible: bound !== "app", ...(bound === "app" ? { binding: { scope: "service", service: "app", reason: "build-service" } } : {}) },
-    { service: "db", eligible: bound !== "db", ...(bound === "db" ? { binding: { scope: "service", service: "db", reason: "digest-pinned" } } : {}) }] })) : undefined;
+    { service: "app", eligible: bound === "db", ...(bound !== "db" ? { binding: { scope: "service", service: "app", reason: "build-service" } } : {}) },
+    { service: "db", eligible: bound === "app", ...(bound === "db" ? { binding: { scope: "service", service: "db", reason: "digest-pinned" } } : bound === "variable" ? { binding: { scope: "service", service: "db", reason: "variable-reference", variable: "DB_IMAGE", shape: "tag", path: ".env" } } : {}) }] })) : undefined;
   return f;
 }
 
@@ -42,8 +42,19 @@ it("offers the whole-stack update when only a service without an update has a bi
   const dialog = within(await screen.findByRole("dialog"));
   await waitFor(() => expect(f.calls.some((call) => call.path.endsWith("/update-eligibility"))).toBe(true));
   await waitFor(() => expect(dialog.getByRole("button", { name: de.common.stackUpdates.update }).hasAttribute("disabled")).toBe(false));
-  // The build service is still explained while the update of its peer stays offered.
-  expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(true);
+  // A service without an update is not explained; the update of its peer stays offered.
+  expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(false);
+});
+
+it("explains a variable-bound update as an instruction with the env-write draft for the whole stack", async () => {
+  const f = await stackFixture("variable");
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const hint = await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
+  expect(hint.closest("[data-slot=alert]") === null).toBe(true);
+  expect(dialog.queryByRole("button", { name: de.common.stackUpdates.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env") }) !== null).toBe(true);
+  // The build service without an update gets no refusal text.
+  expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(false);
 });
 
 it("refuses the whole-stack update when a service with an update has a binding", async () => {
