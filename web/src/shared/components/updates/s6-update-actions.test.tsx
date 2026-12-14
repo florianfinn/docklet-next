@@ -51,7 +51,11 @@ for (const locale of ["en-US", "de"] as const) for (const kind of ["container", 
       } else {
         expect(dialog.textContent?.includes(t.updateWithCheckHelp)).toBe(false);
         const info = catalogs[locale].common.info.trigger.replace("{title}", t.restoreHelpLabel);
-        await userEvent.click(within(dialog).getByRole("button", { name: info }));
+        const infoTrigger = within(dialog).getByRole("button", { name: info });
+        const title = within(dialog).getByRole("heading", { name: t.update });
+        await waitFor(() => expect(document.activeElement === title).toBe(true));
+        await userEvent.tab();
+        expect(document.activeElement === infoTrigger).toBe(true);
         expect((await screen.findByRole("tooltip")).textContent).toBe(t.updateWithCheckHelp);
         await userEvent.keyboard("{Escape}");
         expect(screen.queryByRole("dialog") !== null).toBe(true);
