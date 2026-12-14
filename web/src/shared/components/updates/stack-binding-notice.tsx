@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions. M60 #841: strategy details use only the current successful eligibility read. M60 #840: env-write opt-in draft for proven variable bindings.
 
-import { EnvWriteGroupAction, EnvWriteSwitchRow } from "./env-write-action";
+import { EnvWriteAction, EnvWriteSwitchRow } from "./env-write-action";
 import { RebuildDeployButton } from "./rebuild-deploy";
 import { useId, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -45,11 +45,11 @@ export function useStackEligibility(stackId: string, enabled = true) {
   return { ...query, data, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
 const listItem = (text: string) => ({ key: text, text });
-// The writer needs every Compose user of the variable opted in; eligibility omits inactive
-// profiles and may be older than the source, so the users must equal the group exactly.
-const completeGroup = (compose: string, group: { variable: string; services: string[] }) => {
+// The whole-stack draft covers a variable with one proven user only; the writer needs every
+// Compose user opted in, and eligibility omits inactive profiles or may be stale.
+const soleUser = (compose: string, group: { variable: string; services: string[] }) => {
   const users = variableUsers(compose, group.variable);
-  return !!users?.length && users.length === group.services.length && users.every(service => group.services.includes(service));
+  return group.services.length === 1 && users?.length === 1 && users[0] === group.services[0];
 };
 
 /** Dialog only: `selection` is the dialog's service selection; `onDraft` offers the
@@ -73,7 +73,7 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
     const relevant = eligibility.bindings.filter(binding => blocking.has(binding) || hasDrift(binding) || pending(binding));
     // One rebuild action for the stack, also for several build refusals or one returned by Install.
     const canRebuild = stack?.hasBuildDirective && [...eligibility.bindings, ...(submitBinding ? [submitBinding] : [])].some(binding => binding.reason === "build-service" && !hasDrift(binding));
-    // A shared variable is approved for all its users at once; the draft is offered at the group's first row.
+    // The draft is offered at the group's first row; shared variables keep the conflict text.
     const groups = onDraft && selection === "*" ? approvalGroups(eligibility.data, stack?.services ?? []) : [];
     const groupAt = new Map<string, (typeof groups)[number]>();
     for (const group of groups) {
@@ -87,9 +87,9 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
         const group = groupAt.get(binding.service);
         return <div key={binding.service} className="flex flex-col items-start gap-2 text-sm">
           <p role="status">{bindingText(binding, serviceUpdates.get(binding.service))}</p>
-          {group && stack && onDraft && (group.conflict || !completeGroup(stack.compose, group)
+          {group && stack && onDraft && (group.conflict || !soleUser(stack.compose, group)
             ? <p className="text-muted-foreground">{t("approvalConflict")}</p>
-            : <EnvWriteGroupAction stack={stack} services={group.services} variable={group.variable} path={group.path} close={onDraft} />)}
+            : <EnvWriteAction stack={stack} service={binding.service} binding={binding} close={onDraft} />)}
         </div>;
       })}
       {canRebuild && <RebuildDeployButton stack={stack} />}

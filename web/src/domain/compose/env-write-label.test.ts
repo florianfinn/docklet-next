@@ -45,6 +45,9 @@ it("refuses an empty label value instead of producing an implicit-key error", ()
 it("lists every Compose user of a variable or nothing when the source is not decisive", () => {
   const compose = "services:\n  app:\n    image: example.com/app:${TAG}\n  tools:\n    profiles: [tools]\n    image: example.com/tools:$TAG\n  other:\n    image: example.com/other:${TAG2}\n";
   expect(variableUsers(compose, "TAG")).toEqual(["app", "tools"]);
+  expect(variableUsers("%YAML 1.1\n---\nservices:\n  app:\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);
+  expect(variableUsers("services:\n  app:\n    image: example.com/app:${OTHER:-${TAG}}\n", "TAG")).toBe(undefined);
+  expect(variableUsers("services:\n  app: &app\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);
   expect(variableUsers(`include:\n  - extra.yaml\n${compose}`, "TAG")).toBe(undefined);
   expect(variableUsers("services:\n  app:\n    extends: base\n", "TAG")).toBe(undefined);
   expect(variableUsers("services:\n  <<:\n    tools:\n      image: example.com/tools:${TAG}\n  app:\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);

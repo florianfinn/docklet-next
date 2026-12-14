@@ -48,14 +48,36 @@ it("offers the whole-stack update when only a service without an update has a bi
 });
 
 it("explains a variable-bound update as an instruction with the env-write draft for the whole stack", async () => {
-  const f = await stackFixture("variable");
-  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const f = await stackFixture("variable"), onClose = vi.fn(), capability = f.adapter.getCapability.bind(f.adapter);
+  vi.spyOn(f.adapter, "getCapability").mockImplementation(async (operationId, resourceRef) => operationId === "saveStackFiles" ? { operationId, resourceRef: resourceRef!, available: true } : capability(operationId, resourceRef));
+  const view = renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={onClose} />, f.adapter);
   const dialog = within(await screen.findByRole("dialog"));
   const hint = await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
   expect(hint.closest("[data-slot=alert]") === null).toBe(true);
   expect(dialog.queryByRole("button", { name: de.common.stackUpdates.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env") }) !== null).toBe(true);
   // The build service without an update gets no refusal text.
   expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(false);
+  const allow = dialog.getByRole("button", { name: de.common.stackUpdates.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env") });
+  await waitFor(() => expect(allow.hasAttribute("disabled")).toBe(false));
+  await userEvent.click(allow);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  const draft = (view.router.state.location.state as { envWriteDraft?: { compose: string } } | null)?.envWriteDraft?.compose ?? "";
+  expect(/ {2}db:\n(?: {4}.*\n)*? {4}labels:\n {6}docklet\.update\.env-write: "true"/.test(draft)).toBe(true);
+  expect(draft.split("docklet.update.env-write").length - 1).toBe(1);
+});
+
+it.each([
+  ["an inactive user inherited through a YAML 1.1 merge", "%YAML 1.1\n---\nx-db: &db\n  image: registry.example.com/db:${DB_IMAGE}\nservices:\n  app:\n    build: .\n  db:\n    image: registry.example.com/db:${DB_IMAGE}\n  tools:\n    profiles: [tools]\n    <<: *db\n"],
+  ["a user hidden in a nested fallback", "services:\n  app:\n    build: .\n  db:\n    image: registry.example.com/db:${DB_IMAGE}\n  worker:\n    image: registry.example.com/db:${OTHER_TAG:-${DB_IMAGE}}\n"],
+])("keeps the conflict text instead of a draft for %s", async (_, compose) => {
+  const f = await stackFixture("variable");
+  const detail = await f.adapter.getStack("direct~project");
+  detail.compose = compose;
+  f.adapter.getStack = async () => detail;
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(de.common.stackUpdates.approvalConflict);
+  expect(dialog.queryByRole("button", { name: de.common.stackUpdates.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env") }) === null).toBe(true);
 });
 
 it("keeps the refusal of a selected service without an update next to one rebuild action", async () => {
@@ -81,18 +103,12 @@ async function sharedFixture(workerPending: boolean, compose = sharedCompose) {
 const spanWith = (text: string) => (_: string, node: Element | null) => node?.tagName === "SPAN" && node.textContent?.includes(text) === true;
 const allowName = de.common.stackUpdates.envWriteAllow.replace("{variable}", "APP_TAG").replace("{file}", ".env");
 
-it("offers one draft for a shared variable that allows every user", async () => {
-  const f = await sharedFixture(true), onClose = vi.fn(), capability = f.adapter.getCapability.bind(f.adapter);
-  vi.spyOn(f.adapter, "getCapability").mockImplementation(async (operationId, resourceRef) => operationId === "saveStackFiles" ? { operationId, resourceRef: resourceRef!, available: true } : capability(operationId, resourceRef));
-  const view = renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={onClose} />, f.adapter);
+it("keeps the conflict text for a variable shared by services that could be allowed together", async () => {
+  const f = await sharedFixture(true);
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
   const dialog = within(await screen.findByRole("dialog"));
-  const buttons = await dialog.findAllByRole("button", { name: allowName });
-  expect(buttons.length).toBe(1);
-  await waitFor(() => expect(buttons[0]!.hasAttribute("disabled")).toBe(false));
-  await userEvent.click(buttons[0]!);
-  expect(onClose).toHaveBeenCalledTimes(1);
-  const draft = (view.router.state.location.state as { envWriteDraft?: { compose: string } } | null)?.envWriteDraft?.compose ?? "";
-  expect(draft.split("docklet.update.env-write").length - 1).toBe(2);
+  await dialog.findByText(de.common.stackUpdates.approvalConflict);
+  expect(dialog.queryByRole("button", { name: allowName }) === null).toBe(true);
 });
 
 it("explains a shared variable that cannot be allowed for one service alone", async () => {
