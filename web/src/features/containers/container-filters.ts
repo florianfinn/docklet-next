@@ -4,6 +4,9 @@ import { hasUpdate, versionLabel } from "@/domain/updates";
 import { loadValue, type LoadMetric } from "@/shared/lib/load-sort";
 import { sortRows, type SortDir, type SortState } from "@/shared/lib/table-sort";
 
+/** Update state the Containers list shows: the own observation, else the joined stack service observation (calm-ui.md S5). */
+export const shownUpdate = (c: Pick<ContainerInfo, "update" | "serviceUpdate">) => c.serviceUpdate ?? c.update;
+
 export type OriginFilter = "all" | ContainerOrigin;
 export type ContainerSortKey = "name" | "status" | "host" | "origin" | "version" | "update" | "load" | "restart" | "uptime";
 export type ContainerSort = SortState<ContainerSortKey>;
@@ -51,7 +54,7 @@ export function sortContainers(containers: ContainerInfo[], hosts: Map<string, H
         case "version":
           return versionLabel(c.image);
         case "update":
-          return hasUpdate(c.update) ? 1 : 0;
+          return hasUpdate(shownUpdate(c)) ? 1 : 0;
         case "load":
           return hosts.get(c.hostId)?.status === "online" && c.state === "running" ? loadValue(load?.snapshot, [c.id], load?.metric ?? "cpu") : null;
         case "restart":

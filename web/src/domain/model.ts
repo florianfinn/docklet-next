@@ -422,6 +422,8 @@ export interface ContainerInfo {
   memLimitMb: number;
   startedAt?: string;
   update: UpdateInfo;
+  /** Compose container without its own observation: its stack service's observation (calm-ui.md S5); list display only. */
+  serviceUpdate?: UpdateInfo;
   /** Standalone containers only; stack services follow their stack's policy. */
   autoUpdate?: AutoUpdatePolicy;
   /** Docker labels; the system label marks Docklet's own agent. */

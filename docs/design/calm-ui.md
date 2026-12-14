@@ -353,7 +353,7 @@ a failed preflight is a runner fault, fixed in the run.
 | A4 | Deployments tab of the same runs shows the same status block (no runtime controls) | H | A3 runs | run id, DOM |
 | A5 | action center lines, topic colours, every line expandable, partial all-hosts check with "x of y checked" (succeeded) and processed bar | H, D | M52 partial method (one D target fails); preflight run metadata | counts vs `metadata.bulk`, tones |
 | A6 | crashed standalone container: headline names it, Problems counts it, ring segment red; empty widgets one row; no metrics hint | H | M17 exit fixture adapted to a labelled standalone workload; preflight a current-id `down` condition; widget preferences default, no app URLs | headline text, Problems delta, widget slot heights |
-| A7a | stacks list: three exposed ports show two + "+N"; stopped stack shows the dash | H desktop, E phone | port fixture + stopped fixture | DOM |
+| A7a | stacks list: four exposed ports show two + "+2"; stopped stack shows the dash | H desktop, E phone | port fixture + stopped fixture | DOM |
 | A7b | #862: Compose container shows the stack service state after a stack check, with no own observation | H, D | M57 U1 stack-only check; preflight service observation present and container `updateInfo` absent | row state equals stack page |
 | A7c | security single empty state with Scan now; hosts technical details collapsed; update dialog table | H | preflight the security DTO no-data state | DOM |
 | A8 | Pull & Redeploy: cancel sends nothing, confirm admits one run; all-hosts check shows "Check started" and focuses the exact run | H | REG stack | redeploy POST count, activity id |

@@ -18,6 +18,7 @@ import { cn } from "@/shared/lib/utils";
 import type { OverviewMode } from "@/shared/preferences/preferences-store";
 import { Checkbox } from "@/shared/ui/checkbox";
 
+import { shownUpdate } from "./container-filters";
 import { useContainerMenu } from "./container-menu";
 import { OriginBadge } from "./OriginBadge";
 
@@ -94,7 +95,7 @@ export const ContainerRow = memo(function ContainerRow({ container: c, host, mod
       </div>
     ),
     version: <span className="font-mono text-xs [overflow-wrap:anywhere]">{versionLabel(c.image)}</span>,
-    update: <UpdateIndicator name={c.name} update={c.update} actions={updateActions} />,
+    update: <UpdateIndicator name={c.name} update={shownUpdate(c)} actions={updateActions} />,
     load: <ContainerLoad id={c.id} memLimitMb={c.memLimitMb} unavailable={host?.status !== "online" || c.state !== "running"} />,
     ports,
     networks,
