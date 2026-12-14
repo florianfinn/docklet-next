@@ -96,6 +96,11 @@ describe("Compose container shows its stack service's update state (#862)", () =
     expect(joined(container({ imagePlatform: "linux/arm64" }), [project("version")])).toBe(undefined);
     expect(joined(container({ imagePlatform: "linux/x86_64" }), [project("version")])).toBe("version");
     expect(joined(container({ imagePlatform: "linux/arm64/v8" }), [project("version", {}, stored("version", "linux/arm64"))])).toBe("version");
+    // Backend parity (containerd strict normalization, closing review C5): omitted ARM variants and uname/Debian aliases.
+    const arm = (running: string, checked: string) => joined(container({ imagePlatform: running }), [project("version", {}, stored("version", checked))]);
+    expect([arm("linux/arm", "linux/arm/v7"), arm("linux/armhf", "linux/arm/v7"), arm("linux/armv7l", "linux/arm"), arm("linux/arm64/v8.0", "linux/arm64"), arm("linux/armel", "linux/arm/v6")])
+      .toEqual(["version", "version", "version", "version", "version"]);
+    expect([arm("linux/arm", "linux/arm/v6"), arm("linux/arm64/v9", "linux/arm64"), arm("linux/386", "linux/amd64")]).toEqual([undefined, undefined, undefined]);
   });
 
   it("B5.6 refuses an observation older than the container", () => {

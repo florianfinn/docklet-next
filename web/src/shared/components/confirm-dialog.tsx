@@ -1,5 +1,5 @@
 import { Loader2Icon } from "lucide-react";
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "use-intl";
 
 import {
@@ -35,13 +35,15 @@ interface ConfirmDialogProps {
   destructive?: boolean;
   confirmDisabled?: boolean;
   contentClassName?: string;
+  /** Opener outside a Radix trigger (controlled use): focus returns to it on close unless another dialog took over. */
+  returnFocus?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }
 
 const isPromise = (v: unknown): v is Promise<unknown> => !!v && typeof (v as Promise<unknown>).then === "function";
 
 /** Confirmation for destructive or draft-discarding actions; Escape and Cancel keep everything. */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, onConfirm, onDetached, formatError, destructive, confirmDisabled, children, contentClassName }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, onConfirm, onDetached, formatError, destructive, confirmDisabled, children, contentClassName, returnFocus }: ConfirmDialogProps) {
   const t = useTranslations("common.actions");
   const feedback = useDialogCommand(open, title, formatError);
   const [pending, setPending] = useState(false);
@@ -83,7 +85,11 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
 
   return (
     <AlertDialog open={open} onOpenChange={change}>
-      <AlertDialogContent {...feedback.bindings} className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", contentClassName)} onEscapeKeyDown={(e) => inFlight.current && e.preventDefault()} aria-busy={pending || undefined}>
+      <AlertDialogContent {...feedback.bindings} className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", contentClassName)} onEscapeKeyDown={(e) => inFlight.current && e.preventDefault()} aria-busy={pending || undefined}
+        onCloseAutoFocus={returnFocus && ((e) => {
+          e.preventDefault();
+          if (!document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) returnFocus.current?.focus();
+        })}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>

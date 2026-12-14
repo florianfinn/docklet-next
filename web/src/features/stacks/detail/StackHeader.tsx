@@ -4,7 +4,8 @@
 // License: Apache-2.0
 // Deviations: M2 production shell: disconnected error handling, development-only demo boundary, neutral product text or responsive layout. Historical import recorded in web/PROVENANCE.md. Acceptance #85: preserve live inventory state, names, host isolation and accurate resource presentation. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #27 production text, source errors and capability boundaries. M10 #231: preserve progress text, scoped controls and localized timestamps. M14 #313–#317: authoritative origins, scoped runtime operations, retained replacement identities and hub stop-mode UI. Simple-user management, assigned-stack access and mode-aware self-service. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M48 #703: Stop for a failed stack. M53 #743: run-aware lifecycle lock.
 
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 
 import { useRebuildDeploy } from "@/shared/components/updates/use-rebuild-deploy";
 import { driftServices } from "@/shared/components/updates/image-drift-request";
@@ -26,7 +27,8 @@ import { useStackStopMode } from "../stop-mode";
 import { useStackRunLock } from "../run-lock";
 
 import { formatRelative } from "@/domain/format";
-import type { Host, StackDetail } from "@/domain/model";
+import { queryKeys } from "@/data/query-keys";
+import type { Host, Stack, StackDetail } from "@/domain/model";
 import { HiddenBadge } from "@/shared/components/hidden-badge";
 import { HostChip } from "@/shared/components/host-chip";
 import { LabelChips } from "@/shared/components/label-chips";
@@ -67,6 +69,8 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const rebuild = useRebuildDeploy(stack, "stack", options => inline ? startPresented({ stackId: stack.id }, "inline", () => cmd.run(stack.id, "redeploy", undefined, options)) : cmd.run(stack.id, "redeploy", undefined, options));
   const busy = !!stack.busyActionId;
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  const redeployButton = useRef<HTMLButtonElement>(null);
+  const client = useQueryClient();
   const redeployBlocked = busy || !redeploy.available || !!stack.inventory?.stale;
   // A drifted stack goes straight to its drift dialog; otherwise the operator confirms the recreate (#863).
   const requestRedeploy = () => (driftServices(stack).length ? present(() => cmd.run(stack.id, "redeploy")) : setConfirmFor(stack.id));
@@ -167,7 +171,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           {offerInstall && <UpdateSplitButton size="sm" label={t("actions.installUpdates", { count: updateCount })} disabled={busy || !install.available} title={install.reason} onUpdate={() => present(() => cmd.installUpdates(stack.id))} onChecked={() => present(() => cmd.installUpdates(stack.id, undefined, true))} />}
           <div className="flex">
             <HelpTarget topic="action.redeploy">
-              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", (import.meta.env.DEV || rebuild.visible) && "rounded-r-none")} disabled={redeployBlocked} title={redeploy.reason} onClick={requestRedeploy}>
+              <Button size="sm" variant={offerInstall ? "outline" : "default"} className={cn("group", (import.meta.env.DEV || rebuild.visible) && "rounded-r-none")} ref={redeployButton} disabled={redeployBlocked} title={redeploy.reason} onClick={requestRedeploy}>
                 <RefreshCw data-icon="inline-start" className={busy ? "animate-spin" : "spin-on-hover"} /> {t("actions.redeploy")}
               </Button>
             </HelpTarget>
@@ -189,10 +193,12 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           </div>
         </div>
       </div>
-      <ConfirmDialog open={confirmFor !== null} onOpenChange={(open) => { if (!open) setConfirmFor(null); }} title={t("redeployConfirm.title", { name: stack.name })} description={t("redeployConfirm.description")} confirmLabel={t("actions.redeploy")}
+      <ConfirmDialog open={confirmFor !== null} onOpenChange={(open) => { if (!open) setConfirmFor(null); }} title={t("redeployConfirm.title", { name: stack.name })} description={t("redeployConfirm.description")} confirmLabel={t("actions.redeploy")} returnFocus={redeployButton}
         onConfirm={() => {
-          // The closure sees the newest render: a stack that became busy, refused or drifted while open is rechecked here.
-          if (confirmFor !== stack.id || redeployBlocked) return;
+          // The closure sees the newest render, the cache may hold a newer read: a stack that became busy, stale, refused or
+          // drifted while open is rechecked here (drift by the command's own cache read).
+          const cached = client.getQueryData<Stack>(queryKeys.stack(stack.id));
+          if (confirmFor !== stack.id || redeployBlocked || cached?.busyActionId || cached?.inventory?.stale) return;
           present(() => cmd.run(stack.id, "redeploy"));
         }} />
       <ImageDriftNotice stack={stack} />

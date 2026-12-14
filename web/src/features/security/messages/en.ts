@@ -73,6 +73,7 @@ export const enSecurity = {
   },
   notCovered: "Only the daemon-default platform is scanned. Containers using another platform are not covered.",
   scanUnavailable: "Scan data unavailable",
+  retainedImages: "Known images ({count, number})",
   notScanned: "Not scanned",
   cancel: "Cancel scan",
   hostRefused: "{host}: scan refused ({code})",

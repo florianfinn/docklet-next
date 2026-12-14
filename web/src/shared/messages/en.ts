@@ -464,7 +464,7 @@ export const enCommon = {
     reasons: { "not-checked": "Update status not checked", checking: "Checking for updates", "check-failed": "Update check failed", "not-eligible": "No automatic update available" },
   },
   info: { trigger: "More information: {title}", page: "About this page" },
-  truncated: { more: "+{count, number}", moreLabel: "{count, plural, one {# more} other {# more}}: {items}" },
+  truncated: { more: "+{count, number}", all: "All {count, number} entries", moreLabel: "{count, plural, one {# more} other {# more}}: {items}" },
   services: {
     buildOnly: "Built locally · not created",
     count: "{running}/{total}",

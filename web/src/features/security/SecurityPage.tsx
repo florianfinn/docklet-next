@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, Package, ScanSearch, Shield } from "lucide-react";
+import { Activity, AlertTriangle, ChevronRight, Package, ScanSearch, Shield } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslations } from "use-intl";
@@ -21,6 +21,7 @@ import { cn } from "@/shared/lib/utils";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
@@ -164,7 +165,7 @@ export default function SecurityPage() {
           <p className="max-w-md text-sm text-muted-foreground">{t("off.body")}</p>
           <Button disabled={action.busy || !enableCapability.available || !scanCapability.available} title={enableCapability.reason ?? scanCapability.reason} onClick={() => void action.enable({ hostIds: hosts.selection }, true)}>{t("off.enable")}</Button>
         </Card>
-      ) : allUnavailable ? (
+      ) : allUnavailable ? (<>
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-card/40 p-4" aria-label={t("scanUnavailable")}>
           <div className="min-w-0">
             <h2 className="font-semibold">{t("scanUnavailable")}</h2>
@@ -174,7 +175,12 @@ export default function SecurityPage() {
           </div>
           {scanButton}
         </section>
-      ) : !data?.images.length ? (
+        {/* Failed batches keep their known image rows marked unavailable; their diagnostics stay one disclosure away. */}
+        {!!data?.images.length && <Collapsible className="mt-3" defaultOpen={tab === "images"}>
+          <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" aria-hidden />{t("retainedImages", { count: data.images.length })}</CollapsibleTrigger>
+          <CollapsibleContent className="mt-3"><ImagesTab images={data.images} stacks={stacks.data ?? []} hosts={hosts.byId} containers={containers.data} /></CollapsibleContent>
+        </Collapsible>}
+      </>) : !data?.images.length ? (
         <EmptyState icon={<Shield />} title={t("empty.title")} description={t("empty.body")} />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>

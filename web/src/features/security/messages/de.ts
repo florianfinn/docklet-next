@@ -74,6 +74,7 @@ export const deSecurity: typeof enSecurity = {
   },
   notCovered: "Gescannt wird nur die Standardplattform des Docker-Daemons. Container mit anderer Plattform sind nicht abgedeckt.",
   scanUnavailable: "Scan-Daten nicht verfügbar",
+  retainedImages: "Bekannte Images ({count, number})",
   notScanned: "Noch nicht gescannt",
   cancel: "Scan abbrechen",
   hostRefused: "{host}: Scan abgelehnt ({code})",

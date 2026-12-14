@@ -49,8 +49,12 @@ describe("TruncatedList", () => {
       return list as HTMLElement;
     });
     expect(within(all).getAllByRole("listitem").map((li) => li.textContent)).toEqual(items(5).map((i) => i.text));
+    // A long list stays inside the viewport and its scroll region takes focus for keyboard scrolling (closing review C2).
+    expect([all.getAttribute("aria-label"), document.activeElement === all, all.className.includes("overflow-y-auto"), all.className.includes("--radix-popover-content-available-height")])
+      .toEqual(["Alle 5 Einträge", true, true, true]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(document.querySelector('[data-slot="truncated-all"]')).toBeNull());
+    expect(document.activeElement === more).toBe(true);
   });
 
   it("shows three entries in full", () => {

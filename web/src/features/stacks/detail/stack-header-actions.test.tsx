@@ -4,12 +4,14 @@
 // License: Apache-2.0
 // Deviations: Original coverage: Stop names the hub stop mode with its alternative beside it, and pending updates lead the actions.
 
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderStackDetail } from "@/data/message-code";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
+import { queryKeys } from "@/data/query-keys";
 import type { Service, StackDetail } from "@/domain/model";
 import { renderWithApp } from "@/test/render";
 import { StackHeader } from "./StackHeader";
@@ -81,10 +83,11 @@ it.each([
 
 // M61 #863: Pull & Redeploy recreates containers, so the header asks first and rechecks at confirm (B6.1).
 describe("Pull & Redeploy confirmation", () => {
-  const setStack: { current?: (next: StackDetail) => void } = {};
+  const setStack: { current?: (next: StackDetail) => void; client?: QueryClient } = {};
   function Harness({ initial }: { initial: StackDetail }) {
     const [stack, set] = useState(initial);
     setStack.current = set;
+    setStack.client = useQueryClient();
     return <StackHeader stack={stack} host={undefined} />;
   }
   async function open() {
@@ -123,6 +126,39 @@ describe("Pull & Redeploy confirmation", () => {
   it("sends nothing when the stack became busy while it is open", async () => {
     const { stack, run, dialog } = await open();
     act(() => setStack.current!({ ...stack, busyActionId: "other-run" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("keyboard Escape and Cancel return focus to Pull & Redeploy, which reopens with Enter (closing review C3)", async () => {
+    const { run } = await open();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    const button = screen.getByRole("button", { name: /^Pull & Redeploy$/ });
+    await waitFor(() => expect(document.activeElement === button).toBe(true));
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement === button).toBe(true));
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("drift arriving in the stack cache while open opens one drift dialog and sends nothing (closing review C4)", async () => {
+    const { stack, run, dialog } = await open();
+    const drift = vi.fn();
+    window.addEventListener("docklet:image-drift", drift);
+    try {
+      setStack.client!.setQueryData(queryKeys.stack(stack.id), { ...stack, services: stack.services.map((s, i) => (i === 0 ? { ...s, update: { ...s.update, runningImageRefs: ["example/other:1"] } } : s)) });
+      await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
+      await tick();
+      expect([drift.mock.calls.length, run.mock.calls.length]).toEqual([1, 0]);
+    } finally { window.removeEventListener("docklet:image-drift", drift); }
+  });
+
+  it.each([["busy", { busyActionId: "other-run" }], ["stale", { inventory: { stale: true } }]] as const)("sends nothing when the stack cache turned %s before the render (closing review C4)", async (_, patch) => {
+    const { stack, run, dialog } = await open();
+    setStack.client!.setQueryData(queryKeys.stack(stack.id), { ...stack, ...patch });
     await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
     await tick();
     expect(run).not.toHaveBeenCalled();

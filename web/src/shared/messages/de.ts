@@ -465,7 +465,7 @@ export const deCommon: typeof enCommon = {
     reasons: { "not-checked": "Update-Status nicht geprüft", checking: "Suche nach Updates", "check-failed": "Update-Prüfung fehlgeschlagen", "not-eligible": "Kein automatisches Update möglich" },
   },
   info: { trigger: "Mehr dazu: {title}", page: "Zu dieser Seite" },
-  truncated: { more: "+{count, number}", moreLabel: "{count, plural, one {# weiterer} other {# weitere}}: {items}" },
+  truncated: { more: "+{count, number}", all: "Alle {count, number} Einträge", moreLabel: "{count, plural, one {# weiterer} other {# weitere}}: {items}" },
   services: {
     buildOnly: "Lokal gebaut · nicht erstellt",
     count: "{running}/{total}",

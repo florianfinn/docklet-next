@@ -44,7 +44,9 @@ Settings) render as before unless this note names them.
 ### Lists
 
 - `TruncatedList` (new, shared): the first two items and a "+N" button (focusable, tappable, Escape
-  closes) that opens a popover listing every item; its accessible name states the hidden count.
+  closes) that opens a popover listing every item; its accessible name states the hidden count. The
+  list is bounded by the space Radix reports and takes focus on open, so long lists scroll by
+  keyboard, wheel and touch on a phone.
 - An unknown or not-checked update state on a stopped stack renders as a quiet dash that keeps the
   existing interactive check-details trigger (`update-indicator.tsx`).
 
@@ -257,7 +259,9 @@ A6.
   block, so phone layouts keep the card views. Images, Volumes, Backups and Settings are unchanged.
 - Security without readable data on every host in scope: one empty state naming the hosts and their
   reasons, with "Scan now". Scanning disabled, never scanned, query error and partial hosts keep their
-  own states and actions; per-host banners stay when some hosts have data.
+  own states and actions; per-host banners stay when some hosts have data. Known image rows of the
+  failed batches (marked unavailable) stay reachable below the empty state in one disclosure with
+  the existing Images view; the `tab=images` link opens it.
 - Hosts: connection, address, Docker version and last contact visible; digests, file ownership checks,
   contract version and tools image under a "Technical details" disclosure in the card. The Settings
   agent panel is unchanged.
@@ -304,7 +308,8 @@ already fetches) — a container row takes its stack service's observation only 
    `labels["com.docker.compose.service"]` (positive membership);
 4. the container's full image reference (with digest syntax) matches the service entry's `imageRef`
    and the stored observation (the stack page's own identity check), and known platforms do not differ
-   (canonical aliases as in `platformmatch.Equal`);
+   (canonical aliases and default variants exactly as `platformmatch.Equal`, containerd's strict
+   normalization, e.g. `linux/arm` = `linux/arm/v7`, `linux/arm64/v8.0` = `linux/arm64`);
 5. the observation's check time is not before the container's creation (a replacement after the check
    keeps "Not checked").
 A malformed optional project observation never removes the container row; it stays as today.
@@ -338,7 +343,8 @@ A7 (#862 part).
   drift dialog directly (one dialog). Otherwise it opens `ConfirmDialog` (stack name, "pulls the images
   and recreates the containers"). On confirm the handler re-reads the stack from the current query
   data: same stack id, not busy, command still allowed and no drift; if drift appeared it switches to
-  the drift dialog, otherwise on any mismatch it closes without sending. Other redeploy entry points
+  the drift dialog, otherwise on any mismatch it closes without sending. Cancel and Escape return
+  focus to the Pull & Redeploy button unless another dialog took over. Other redeploy entry points
   (list menu, bulk, recovery) keep their current behaviour.
 - "Check all hosts for updates" stays one click. After admission (the scheduler run id resolved to the
   activity id) the button shows "Check started" with "Show run", which opens that run in the run window

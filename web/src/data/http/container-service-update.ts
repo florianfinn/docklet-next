@@ -11,17 +11,29 @@ import type { ContainerRow, ProjectRow } from "./inventory-mapping";
 import { normalizeProjectName, readableProject } from "./project-ownership";
 import { mapUpdateInfo } from "./update-mapping";
 
-const ARCH: Record<string, string> = { x86_64: "amd64", x86: "386", aarch64: "arm64", armhf: "arm" };
-const DEFAULT_VARIANT: Record<string, string> = { amd64: "v1", arm64: "v8" };
-
-/** OS/architecture/variant with the canonical aliases the backend admits (platformmatch.Equal); undefined when unknown. */
+/**
+ * OS/architecture/variant normalized like the backend's strict match (platformmatch.Equal: uname ARM aliases, then
+ * containerd platforms.Normalize at the pinned module version); undefined when unknown.
+ */
 function platformKey(value: string | undefined): string | undefined {
   const parts = (value ?? "").trim().toLowerCase().split("/");
   if (parts.length < 2 || !parts[0] || !parts[1] || parts[0] === "unknown") return undefined;
-  let arch = ARCH[parts[1]] ?? parts[1];
-  let variant = parts[2] ?? "";
+  const os = parts[0] === "macos" ? "darwin" : parts[0];
+  let arch = parts[1], variant = parts[2] ?? "";
   if (arch === "armv7l" || arch === "armv6l") { variant = arch.slice(3, 5); arch = "arm"; }
-  return `${parts[0]}/${arch}/${variant || DEFAULT_VARIANT[arch] || ""}`;
+  switch (arch) {
+    case "i386": arch = "386"; variant = ""; break;
+    case "x86_64": case "x86-64": case "amd64": arch = "amd64"; if (variant === "v1") variant = ""; break;
+    case "aarch64": case "arm64":
+      arch = "arm64";
+      if (["8", "v8", "v8.0"].includes(variant)) variant = "";
+      else if (["9", "9.0", "v9.0"].includes(variant)) variant = "v9";
+      break;
+    case "armhf": arch = "arm"; variant = "v7"; break;
+    case "armel": arch = "arm"; variant = "v6"; break;
+    case "arm": if (variant === "" || variant === "7") variant = "v7"; else if (["5", "6", "8"].includes(variant)) variant = `v${variant}`; break;
+  }
+  return `${os}/${arch}/${variant}`;
 }
 
 /**

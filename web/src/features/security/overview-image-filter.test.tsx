@@ -200,6 +200,12 @@ describe("security availability (B4.1)", () => {
     expect(screen.getAllByRole("button", { name: security.scan })).toHaveLength(1);
     await userEvent.click(within(empty).getByRole("button", { name: security.scan }));
     expect(runScan).toHaveBeenCalledWith({ hostIds: [] });
+    // The failed batch's retained image rows keep their diagnostics one disclosure away (closing review C1).
+    const retained = screen.queryByRole("button", { name: security.retainedImages.replace("{count, number}", "1") });
+    expect(retained !== null).toBe(true);
+    await userEvent.click(retained!);
+    const table = screen.getByRole("table");
+    expect([within(table).getAllByText(images[0]!.ref).length > 0, within(table).getAllByText(security.scanUnavailable).length > 0]).toEqual([true, true]);
   });
 
   it.each(["disabled", "never-scanned", "error", "partial"] as const)("preserves the %s state and its own actions", async (state) => {
