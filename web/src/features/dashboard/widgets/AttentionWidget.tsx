@@ -20,6 +20,7 @@ import { useAttentionText } from "../attention-text";
 const ICON: Record<AttentionKind, ReactNode> = {
   unhealthy: <Siren />,
   offline: <Unplug />,
+  runtimeFailed: <Siren />,
   failed: <History />,
   critical: <ShieldAlert />,
   major: <Sparkles />,
@@ -40,6 +41,8 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
         return t("unhealthySub", { stack: String(v.stack), restarts: Number(v.restarts) });
       case "offline":
         return t("offlineSub", { time: formatRelative(String(v.time)), containers: Number(v.containers ?? 0) });
+      case "runtimeFailed":
+        return t("runtimeFailedSub", { host: String(v.host) });
       case "failed":
         return t("failedSub");
       case "critical":
@@ -67,6 +70,12 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
       case "offline":
         return (
           <HostCheckButton hostId={item.hostId} label={t("actions.check")} />
+        );
+      case "runtimeFailed":
+        return (
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => navigate(`/containers?c=${encodeURIComponent(item.containerId ?? "")}`)}>
+            {t("actions.open")}
+          </Button>
         );
       case "failed":
         return (
@@ -99,8 +108,9 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
 
   if (!items.length) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
-        <IconTile tone="ok" size="lg">
+      // One row (calm-ui.md rule 4): the widget slot shrinks to a single grid row while empty.
+      <div data-widget-empty className="flex h-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <IconTile tone="ok" size="sm">
           <PartyPopper />
         </IconTile>
         {t("empty")}

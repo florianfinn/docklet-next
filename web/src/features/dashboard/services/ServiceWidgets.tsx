@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { InfoHint } from "@/shared/components/info-hint";
 import { Check, ExternalLink, MonitorPlay, Plug, Power, TriangleAlert, Users, X } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -43,7 +44,15 @@ function Rows() {
   );
 }
 
-function Notice({ icon, title, body, action }: { icon: React.ReactNode; title: string; body: string; action?: React.ReactNode }) {
+function Notice({ icon, title, body, action, compact }: { icon: React.ReactNode; title: string; body: string; action?: React.ReactNode; compact?: boolean }) {
+  // An unconfigured widget is one row: title and set-up action, the explanation behind "?" (calm-ui.md rule 4).
+  if (compact) return (
+    <div data-widget-notice data-widget-empty className="flex h-full flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <span className="font-medium">{title}</span>
+      <InfoHint title={title}>{body}</InfoHint>
+      {action}
+    </div>
+  );
   return (
     <div className="grid h-full place-items-center text-center" data-widget-notice>
       <div className="flex max-w-xs flex-col items-center gap-2">
@@ -206,7 +215,7 @@ export function ServiceWidgetBody({ kind, summary, admin }: { kind: ServiceKind;
       <Link to="/settings/serviceWidgets">{t("setUp")}</Link>
     </Button>
   ) : undefined;
-  if (!summary.configured) return <Notice icon={<Plug className="size-6 text-muted-foreground" aria-hidden />} title={t("notConfigured")} body={t("notConfiguredBody")} action={setUp} />;
+  if (!summary.configured) return <Notice compact icon={<Plug className="size-6 text-muted-foreground" aria-hidden />} title={t("notConfigured")} body={t("notConfiguredBody")} action={setUp} />;
   if (!summary.enabled) return <Notice icon={<Power className="size-6 text-muted-foreground" aria-hidden />} title={t("disabled")} body={t("disabledBody")} action={setUp} />;
   if (query.isPending) return <Rows />;
   // A failed refetch keeps the last good answer with its age; only a first failure shows the error panel.

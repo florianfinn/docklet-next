@@ -154,6 +154,13 @@ export function SecurityWidget({ security, visibleHostIds }: { security: Securit
   const totals = SEV.map((s) => ({ ...s, n: images.reduce((n, i) => n + (i.counts[s.key] ?? 0), 0) }));
   const actionable = images.reduce((n, i) => n + i.counts.critical + i.counts.high, 0);
   const all = totals.reduce((n, s) => n + s.n, 0);
+  // Without readable scan data one row says why, once, with the way to the scan (calm-ui.md S3).
+  if (!images.length) return (
+    <div data-widget-empty className="flex h-full flex-wrap items-center gap-x-3 gap-y-1">
+      <p data-tone="gray" className="text-sm text-muted-foreground">{t(unavailable ? "unavailable" : "notScanned")}</p>
+      <Button size="sm" variant="outline" onClick={() => navigate("/security")}>{t("open")}</Button>
+    </div>
+  );
   return (
     <div className="flex h-full flex-col gap-4">
       {unavailable && <p role="status" className="text-sm text-muted-foreground">{t("unavailable")}</p>}
@@ -185,7 +192,7 @@ export function AppsWidget({ stacks, hosts }: { stacks: Stack[]; hosts: Map<stri
   const withUrl = stacks.filter((s) => {
     try { return !!s.url && ["https:", "http:"].includes(new URL(s.url).protocol); } catch { return false; }
   });
-  if (!withUrl.length) return <p className="text-sm text-muted-foreground">{t("none")}</p>;
+  if (!withUrl.length) return <p data-widget-empty className="flex h-full items-center text-sm text-muted-foreground">{t("none")}</p>;
   return (
     <div className="grid grid-cols-2 gap-2">
       {withUrl.map((s) => {

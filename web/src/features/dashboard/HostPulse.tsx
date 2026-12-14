@@ -61,10 +61,8 @@ export function HostPulse({ host, stacks, containers, className }: { host: Host;
           {t("pending")}
         </p>
       ) : !m ? (
-        <p data-tone="orange" className="flex items-center gap-1.5 text-xs text-(--tone-text)">
-          <Unplug className="size-3.5" aria-hidden />
-          {td("metricsUnavailable")}
-        </p>
+        // Missing metrics are no fault of the host (calm-ui.md S3): a quiet dash, the reason in its name.
+        <p data-slot="metrics-missing" className="text-xs text-muted-foreground" aria-label={td("metricsUnavailable")} title={td("metricsUnavailable")}>–</p>
       ) : (
         <div className="grid grid-cols-3 gap-2.5">
           <Meter label={t("cpuLabel")} icon={<Cpu />} value={m.cpu} size="sm" color={host.color} sub={t("cores", { count: m.cpuCores ?? host.cpuCores })} />
