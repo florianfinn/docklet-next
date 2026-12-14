@@ -47,7 +47,7 @@ export function TruncatedList({ items, max = 2, className, itemClassName }: { it
               {t("more", { count: rest.length })}
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto max-w-[min(20rem,calc(100vw-1rem))] p-2 text-sm" onClick={(e) => e.stopPropagation()}>
+          <PopoverContent align="start" aria-label={t("all", { count: items.length })} className="w-auto max-w-[min(20rem,calc(100vw-1rem))] p-2 text-sm" onClick={(e) => e.stopPropagation()}>
             {/* Bounded by the space Radix reports; the focused list scrolls by keyboard, wheel and touch. */}
             <ul data-slot="truncated-all" tabIndex={0} aria-label={t("all", { count: items.length })} className="flex max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-1rem))] flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
               {items.map((item) => (

@@ -101,6 +101,8 @@ describe("Compose container shows its stack service's update state (#862)", () =
     expect([arm("linux/arm", "linux/arm/v7"), arm("linux/armhf", "linux/arm/v7"), arm("linux/armv7l", "linux/arm"), arm("linux/arm64/v8.0", "linux/arm64"), arm("linux/armel", "linux/arm/v6")])
       .toEqual(["version", "version", "version", "version", "version"]);
     expect([arm("linux/arm", "linux/arm/v6"), arm("linux/arm64/v9", "linux/arm64"), arm("linux/386", "linux/amd64")]).toEqual([undefined, undefined, undefined]);
+    // The uname alias is case-sensitive before containerd folds case (closing verify V5).
+    expect([arm("linux/ARMV7L", "linux/arm/v7"), arm("LINUX/ARM64", "linux/arm64")]).toEqual([undefined, "version"]);
   });
 
   it("B5.6 refuses an observation older than the container", () => {

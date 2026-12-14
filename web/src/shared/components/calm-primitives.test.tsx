@@ -52,6 +52,8 @@ describe("TruncatedList", () => {
     // A long list stays inside the viewport and its scroll region takes focus for keyboard scrolling (closing review C2).
     expect([all.getAttribute("aria-label"), document.activeElement === all, all.className.includes("overflow-y-auto"), all.className.includes("--radix-popover-content-available-height")])
       .toEqual(["Alle 5 Einträge", true, true, true]);
+    // The popover itself opens as a named dialog (closing verify V1).
+    expect(screen.queryByRole("dialog", { name: "Alle 5 Einträge" }) !== null).toBe(true);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(document.querySelector('[data-slot="truncated-all"]')).toBeNull());
     expect(document.activeElement === more).toBe(true);

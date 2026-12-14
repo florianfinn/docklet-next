@@ -20,7 +20,7 @@ import { hasUpdate } from "@/domain/updates";
 import { CheckUpdatesButton } from "@/shared/components/updates/check-updates-button";
 import { useIsUser } from "@/data/use-principal";
 import { useStackCapability } from "@/shared/hooks/use-stack-capability";
-import { useCapability } from "@/data/use-capability";
+import { capabilityQueryKey, useCapability } from "@/data/use-capability";
 import { ChevronDown, Copy, FlaskConical, Globe, Layers, Play, RefreshCw, RotateCw, Square, TriangleAlert } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { useStackStopMode } from "../stop-mode";
@@ -70,6 +70,8 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   const busy = !!stack.busyActionId;
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const redeployButton = useRef<HTMLButtonElement>(null);
+  // Focus fallback when the opener became disabled while its confirmation was open.
+  const headerRef = useRef<HTMLElement>(null);
   const client = useQueryClient();
   const redeployBlocked = busy || !redeploy.available || !!stack.inventory?.stale;
   // A drifted stack goes straight to its drift dialog; otherwise the operator confirms the recreate (#863).
@@ -115,7 +117,7 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
   // `not-created` (confirmed absence); an unresolved service keeps the offer.
   const retained = stack.services.some((s) => !s.containersRemoved);
   return (
-    <header className="mb-5 flex flex-col gap-3">
+    <header ref={headerRef} tabIndex={-1} className="mb-5 flex flex-col gap-3 outline-none">
       <div className="flex flex-wrap items-start gap-4">
         <IconTile color={host?.color} size="lg">
           <Layers />
@@ -193,12 +195,14 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
           </div>
         </div>
       </div>
-      <ConfirmDialog open={confirmFor !== null} onOpenChange={(open) => { if (!open) setConfirmFor(null); }} title={t("redeployConfirm.title", { name: stack.name })} description={t("redeployConfirm.description")} confirmLabel={t("actions.redeploy")} returnFocus={redeployButton}
+      <ConfirmDialog open={confirmFor !== null} onOpenChange={(open) => { if (!open) setConfirmFor(null); }} title={t("redeployConfirm.title", { name: stack.name })} description={t("redeployConfirm.description")} confirmLabel={t("actions.redeploy")}
+        returnFocus={() => (redeployButton.current?.disabled ? headerRef.current : redeployButton.current)}
         onConfirm={() => {
           // The closure sees the newest render, the cache may hold a newer read: a stack that became busy, stale, refused or
           // drifted while open is rechecked here (drift by the command's own cache read).
           const cached = client.getQueryData<Stack>(queryKeys.stack(stack.id));
-          if (confirmFor !== stack.id || redeployBlocked || cached?.busyActionId || cached?.inventory?.stale) return;
+          const refused = client.getQueryData<{ available?: boolean }>(capabilityQueryKey("redeployStack", { kind: "stack", id: stack.id }))?.available === false;
+          if (confirmFor !== stack.id || redeployBlocked || refused || (cached && cached.id !== stack.id) || cached?.busyActionId || cached?.inventory?.stale) return;
           present(() => cmd.run(stack.id, "redeploy"));
         }} />
       <ImageDriftNotice stack={stack} />

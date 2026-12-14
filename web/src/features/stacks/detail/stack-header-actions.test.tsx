@@ -5,13 +5,16 @@
 // Deviations: Original coverage: Stop names the hub stop mode with its alternative beside it, and pending updates lead the actions.
 
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderStackDetail } from "@/data/message-code";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { queryKeys } from "@/data/query-keys";
+import { capabilityQueryKey } from "@/data/use-capability";
+import { catalogs } from "@/app/i18n/catalog";
+import { ImageDriftController } from "@/shared/components/updates/image-drift";
 import type { Service, StackDetail } from "@/domain/model";
 import { renderWithApp } from "@/test/render";
 import { StackHeader } from "./StackHeader";
@@ -90,12 +93,12 @@ describe("Pull & Redeploy confirmation", () => {
     setStack.client = useQueryClient();
     return <StackHeader stack={stack} host={undefined} />;
   }
-  async function open() {
+  async function open(controller = false) {
     const adapter = createDemoAdapter();
     const raw = renderStackDetail(await adapter.getStack("media"), "de");
     const stack = { ...raw, services: raw.services.map(current) } as StackDetail;
     const run = vi.spyOn(adapter, "runStackCommand").mockResolvedValue("run");
-    renderWithApp(<Harness initial={stack} />, adapter);
+    renderWithApp(<><Harness initial={stack} />{controller && <ImageDriftController />}</>, adapter);
     await userEvent.click(await screen.findByRole("button", { name: /^Pull & Redeploy$/ }));
     const dialog = await screen.findByRole("alertdialog");
     return { adapter, stack, run, dialog };
@@ -144,16 +147,35 @@ describe("Pull & Redeploy confirmation", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("drift arriving in the stack cache while open opens one drift dialog and sends nothing (closing review C4)", async () => {
-    const { stack, run, dialog } = await open();
-    const drift = vi.fn();
-    window.addEventListener("docklet:image-drift", drift);
-    try {
-      setStack.client!.setQueryData(queryKeys.stack(stack.id), { ...stack, services: stack.services.map((s, i) => (i === 0 ? { ...s, update: { ...s.update, runningImageRefs: ["example/other:1"] } } : s)) });
-      await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
-      await tick();
-      expect([drift.mock.calls.length, run.mock.calls.length]).toEqual([1, 0]);
-    } finally { window.removeEventListener("docklet:image-drift", drift); }
+  const drifted = (stack: StackDetail) => ({ ...stack, services: stack.services.map((s, i) => (i === 0 ? { ...s, update: { ...s.update, runningImageRefs: ["example/other:1"] } } : s)) });
+
+  it("drift arriving in the stack cache while open opens the real drift dialog with focus and sends nothing (closing review C4, verify V4)", async () => {
+    const { stack, run, dialog } = await open(true);
+    setStack.client!.setQueryData(queryKeys.stack(stack.id), drifted(stack));
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    const drift = () => screen.queryByRole("alertdialog", { name: catalogs.de.stacks.imageDrift.title });
+    await waitFor(() => expect(drift() !== null).toBe(true));
+    await waitFor(() => expect(drift()!.contains(document.activeElement)).toBe(true));
+    await tick();
+    expect([screen.getAllByRole("alertdialog").length, run.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("a redeploy refusal reaching the capability cache before the render sends nothing and opens no drift dialog (closing verify V3)", async () => {
+    const { stack, run, dialog } = await open(true);
+    setStack.client!.setQueryData(queryKeys.stack(stack.id), drifted(stack));
+    // Same tick: the cache holds the refusal while the rendered button still shows the earlier availability.
+    setStack.client!.setQueryData(capabilityQueryKey("redeployStack", { kind: "stack", id: stack.id }), { available: false });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Pull & Redeploy$/ }));
+    await tick();
+    expect([screen.queryAllByRole("alertdialog").length, run.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it("Escape after the opener became disabled keeps focus in the stack header (closing verify V2)", async () => {
+    const { stack } = await open();
+    act(() => setStack.current!({ ...stack, busyActionId: "other-run" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("HEADER"));
   });
 
   it.each([["busy", { busyActionId: "other-run" }], ["stale", { inventory: { stale: true } }]] as const)("sends nothing when the stack cache turned %s before the render (closing review C4)", async (_, patch) => {

@@ -1,5 +1,5 @@
 import { Loader2Icon } from "lucide-react";
-import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 
 import {
@@ -35,8 +35,8 @@ interface ConfirmDialogProps {
   destructive?: boolean;
   confirmDisabled?: boolean;
   contentClassName?: string;
-  /** Opener outside a Radix trigger (controlled use): focus returns to it on close unless another dialog took over. */
-  returnFocus?: RefObject<HTMLElement | null>;
+  /** Opener outside a Radix trigger (controlled use): focus returns to the resolved element on close; a dialog opened by the confirm keeps its focus trap. */
+  returnFocus?: () => HTMLElement | null | undefined;
   children?: ReactNode;
 }
 
@@ -86,10 +86,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
   return (
     <AlertDialog open={open} onOpenChange={change}>
       <AlertDialogContent {...feedback.bindings} className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", contentClassName)} onEscapeKeyDown={(e) => inFlight.current && e.preventDefault()} aria-busy={pending || undefined}
-        onCloseAutoFocus={returnFocus && ((e) => {
-          e.preventDefault();
-          if (!document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) returnFocus.current?.focus();
-        })}>
+        onCloseAutoFocus={returnFocus && ((e) => { e.preventDefault(); returnFocus()?.focus(); })}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>

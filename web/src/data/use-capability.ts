@@ -12,12 +12,15 @@ import { operationReasonKey } from "./operation-reason";
 import { useAdapter } from "./use-adapter";
 
 /** A control remains disabled until both its adapter mapping and server descriptor are readable. */
+/** Cache key of one capability read; consumers that recheck at a later gesture read the same entry. */
+export const capabilityQueryKey = (operationId: string, resourceRef: ResourceRef = HUB_REF) => ["capability", operationId, resourceRef.kind, resourceRef.id] as const;
+
 export function useCapability(operationId: string, resourceRef: ResourceRef = HUB_REF) {
   const adapter = useAdapter();
   const operation = useTranslations("containers.operationReasons");
   const t = useTranslations("activity.capability");
   const query = useQuery({
-    queryKey: ["capability", operationId, resourceRef.kind, resourceRef.id],
+    queryKey: capabilityQueryKey(operationId, resourceRef),
     queryFn: () => adapter.getCapability(operationId, resourceRef),
   });
   const available = adapter.kind === "demo" ? query.data?.available !== false : query.data?.available === true;

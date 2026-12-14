@@ -16,11 +16,13 @@ import { mapUpdateInfo } from "./update-mapping";
  * containerd platforms.Normalize at the pinned module version); undefined when unknown.
  */
 function platformKey(value: string | undefined): string | undefined {
-  const parts = (value ?? "").trim().toLowerCase().split("/");
+  const raw = (value ?? "").trim().split("/");
+  // The uname aliases apply case-sensitively before containerd folds case, as in platformmatch.Normalize.
+  if (raw[1] === "armv7l" || raw[1] === "armv6l") raw.splice(1, 2, "arm", raw[1].slice(3, 5));
+  const parts = raw.map((part) => part.toLowerCase());
   if (parts.length < 2 || !parts[0] || !parts[1] || parts[0] === "unknown") return undefined;
   const os = parts[0] === "macos" ? "darwin" : parts[0];
   let arch = parts[1], variant = parts[2] ?? "";
-  if (arch === "armv7l" || arch === "armv6l") { variant = arch.slice(3, 5); arch = "arm"; }
   switch (arch) {
     case "i386": arch = "386"; variant = ""; break;
     case "x86_64": case "x86-64": case "amd64": arch = "amd64"; if (variant === "v1") variant = ""; break;

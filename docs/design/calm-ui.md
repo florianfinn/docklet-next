@@ -343,8 +343,10 @@ A7 (#862 part).
   drift dialog directly (one dialog). Otherwise it opens `ConfirmDialog` (stack name, "pulls the images
   and recreates the containers"). On confirm the handler re-reads the stack from the current query
   data: same stack id, not busy, command still allowed and no drift; if drift appeared it switches to
-  the drift dialog, otherwise on any mismatch it closes without sending. Cancel and Escape return
-  focus to the Pull & Redeploy button unless another dialog took over. Other redeploy entry points
+  the drift dialog, otherwise on any mismatch it closes without sending. The recheck reads the
+  cached stack and redeploy capability, not only the last render. Cancel and Escape return focus to
+  the Pull & Redeploy button (to the stack header when the button became disabled); a dialog opened
+  by the confirm keeps its focus. Other redeploy entry points
   (list menu, bulk, recovery) keep their current behaviour.
 - "Check all hosts for updates" stays one click. After admission (the scheduler run id resolved to the
   activity id) the button shows "Check started" with "Show run", which opens that run in the run window
