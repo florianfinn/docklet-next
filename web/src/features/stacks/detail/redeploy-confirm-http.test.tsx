@@ -14,15 +14,21 @@ import { useStack } from "@/data/queries";
 import { queryKeys } from "@/data/query-keys";
 import { ImageDriftController } from "@/shared/components/updates/image-drift";
 import { renderWithApp } from "@/test/render";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { StackHeader } from "./StackHeader";
 
 const ID = "0~project";
-const client: { current?: QueryClient } = {};
 function Page() {
   const stack = useStack(ID);
-  client.current = useQueryClient();
+  const client = useQueryClient();
+  // A production-style detail refresh while a modal blocks pointer input elsewhere on the page.
+  useEffect(() => {
+    const refresh = () => void client.invalidateQueries({ queryKey: queryKeys.stack(ID) });
+    window.addEventListener("test:refresh-stack", refresh);
+    return () => window.removeEventListener("test:refresh-stack", refresh);
+  }, [client]);
   return <>{stack.data && <StackHeader stack={stack.data} host={undefined} />}<ImageDriftController /></>;
 }
 
@@ -61,8 +67,9 @@ it("B6.1 drift from a production detail refresh while the confirmation is open h
     const confirm = await screen.findByRole("alertdialog");
     // The detail refetch delivers the drift while the generic confirmation stays open.
     f.drift.drift = true;
-    await act(() => client.current!.invalidateQueries({ queryKey: queryKeys.stack(ID) }));
-    await waitFor(() => expect((client.current!.getQueryData<{ services: { update: { runningImageRefs?: string[] } }[] }>(queryKeys.stack(ID))?.services ?? []).some((s) => !!s.update.runningImageRefs?.length)).toBe(true));
+    act(() => { window.dispatchEvent(new Event("test:refresh-stack")); });
+    // The refreshed detail renders the header's drift notice for web.
+    await waitFor(() => expect(document.body.textContent?.includes(`${catalogs.de.stacks.imageDrift.title}: web`)).toBe(true));
     await userEvent.click(within(confirm).getByRole("button", { name: /^Pull & Redeploy$/ }));
     const drift = () => screen.queryByRole("alertdialog", { name: catalogs.de.stacks.imageDrift.title });
     await waitFor(() => expect(drift() !== null).toBe(true));
