@@ -19,10 +19,11 @@ change. Design: [calm UI](../design/calm-ui.md).
   prepares one editor draft. Conflicting or incomplete shared writes show a disabled conflict row.
 - **Run view and action center (S2, #859).** One status block with per-service stages, a
   travelling bar and Request cancel; no Refresh run on settled confirmed runs. Action center lines
-  are expandable and topic-coloured, with "x of y checked" and a processed bar. In the focus run
-  window and the Deployments history, failed raw output starts collapsed when the Docker message
-  shows a mapped specific reason (K-1) or the window names a service failure (AUTO-5); timeline,
-  console and the action center body keep it open.
+  are expandable and topic-coloured, with "x of y checked" and a processed bar. Failed raw output
+  starts collapsed when the Docker message shows a mapped specific reason (K-1) in the focus run
+  window, the Deployments history and the action center body; a named service failure counts as
+  such a reason only in the focus run window and the Deployments history, which show the names
+  (AUTO-5). Timeline and console keep failed output open.
 - **Dashboard (S3, #860).** A crashed container is named in the headline and counted in Problems
   and the red ring segment. Empty widgets collapse to one row in view mode.
 - **Lists and secondary pages (S4, #861).** Port lists use `TruncatedList`; a stopped stack shows a
