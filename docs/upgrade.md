@@ -609,7 +609,7 @@ gets them only with its 1.19.0 agent:
 - A manual image update rechecks image drift on the executor for the selected
   services before any effect, so it can now be refused with
   `compose.image-drift` even after the preflight accepted it. Resolve the drift
-  (or confirm it) and retry.
+  and retry.
 
 The web interface is calmer; no feature is removed. Secondary details move
 behind info icons, "+N" lists and collapsed sections. In the Focus run window,
