@@ -5,10 +5,11 @@
 // Deviations: None; byte-identical L4 snapshot. See web/PROVENANCE.md. #126 guarded command mapping and recovery presentation; #110 observed transitions and identifiable current intents. #126 console count and duration use existing catalogue keys. #126 R1: distinct dialog state keys and truthful permission, admission and retained outcome presentation. M9 D1: show command rejections inline, preserve dialog drafts and clear feedback on edits. M24 S6: recovery evidence in every detail design. List summaries and owned detail reads with bounded recovery (#225, #223). Simple-user management, assigned-stack access and mode-aware self-service.
 
 import { useBulkCheckCounts } from "./bulk-check-counts";
-import { useRunTarget } from "./use-run-target";
+import { runHeading, useRunTarget } from "./use-run-target";
 import { useIsUser } from "@/data/use-principal";
 import { UpdateRecovery } from "@/shared/components/updates/update-recovery";
 import { JobUpdateOutcomes } from "@/shared/components/updates/job-update-outcomes";
+import { InfoHint } from "@/shared/components/info-hint";
 import { useDialogCommand, type DialogCommand } from "@/shared/components/use-dialog-command";
 import { History, Layers, ListTree, X } from "lucide-react";
 import { useState } from "react";
@@ -18,16 +19,15 @@ import { useTranslations } from "use-intl";
 import { useActionRun, useActionRuns } from "@/data/live";
 import type { ActionRun } from "@/domain/model";
 import { useStore } from "@/shared/lib/store";
-import { cn } from "@/shared/lib/utils";
-import { useUiStyle, type ActionDialogDesign } from "@/shared/preferences/ui-style-store";
+import { useUiStyle } from "@/shared/preferences/ui-style-store";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 
 import { actionDialogStore, closeActionDialog, openActionDialog } from "./action-dialog-store";
 import { activityStore, openActivity } from "./activity-store";
 import { RunBadge, RunIconTile, StepList, StepTrack } from "./ActionSteps";
-import { useOutputOpen } from "./output-view-store";
-import { elapsedSeconds, RUN_ICON, RUN_TONE, runPhase, useNow } from "./run-phase";
+import { runTopicColor } from "./activity-topic";
+import { elapsedSeconds, isActiveRun, RUN_ICON, RUN_TONE, runPhase, useNow } from "./run-phase";
 import { RunErrorBox, RunFacts, RunFocusBody, RunStatusLine } from "./RunFocus";
 import { RunLeaveContext } from "./run-leave";
 import { RuntimeControls } from "./RuntimeControls";
@@ -37,11 +37,8 @@ import { RunOutput } from "./RunOutput";
 import { ServiceProgress } from "./ServiceProgress";
 import { deployServicesOf } from "./deploy-services";
 
-/** Whether a design opens the raw output by itself. */
-const OUTPUT_OPEN: Record<ActionDialogDesign, boolean> = { focus: false, timeline: true, console: true };
-
 /** "Zeitleiste": named segments, key figures, the step timeline beside them on wide screens, and the open raw output. */
-function TimelineBody({ run, now }: { run: ActionRun; now: number }) {
+function TimelineBody({ run, now, errorCode }: { run: ActionRun; now: number; errorCode?: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <RunStatusLine run={run} className="shrink-0 text-sm" />
@@ -56,13 +53,13 @@ function TimelineBody({ run, now }: { run: ActionRun; now: number }) {
       <RunErrorBox run={run} />
       <UpdateRecovery run={run} />
       <JobUpdateOutcomes run={run} />
-      <RunOutput run={run} defaultOpen fill />
+      <RunOutput run={run} defaultOpen fill errorCode={errorCode} />
     </div>
   );
 }
 
 /** "Konsole": a compact progress strip on top, the raw output fills the rest. */
-function ConsoleBody({ run, now }: { run: ActionRun; now: number }) {
+function ConsoleBody({ run, now, errorCode }: { run: ActionRun; now: number; errorCode?: string }) {
   const t = useTranslations("activity.toast");
   const dialog = useTranslations("activity.dialog");
   const target = useRunTarget(run);
@@ -87,16 +84,12 @@ function ConsoleBody({ run, now }: { run: ActionRun; now: number }) {
       <RunErrorBox run={run} />
       <UpdateRecovery run={run} />
       <JobUpdateOutcomes run={run} />
-      <RunOutput run={run} defaultOpen fill />
+      <RunOutput run={run} defaultOpen fill errorCode={errorCode} />
     </div>
   );
 }
 
-function FocusBody({ run, now }: { run: ActionRun; now: number }) {
-  return <RunFocusBody run={run} now={now} fill />;
-}
-
-const BODIES: Record<ActionDialogDesign, typeof FocusBody> = { focus: FocusBody, timeline: TimelineBody, console: ConsoleBody };
+const BODIES = { timeline: TimelineBody, console: ConsoleBody };
 
 function WaitingOffer({ waiting }: { waiting: string[] }) {
   const t = useTranslations("activity.dialog");
@@ -156,10 +149,11 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
   const leave = () => { close(); activityStore.set((s) => ({ ...s, open: false })); };
   const t = useTranslations("activity");
   const design = useUiStyle("actionDialogDesign");
-  const now = useNow(run.status === "running");
-  const expanded = useOutputOpen(run, OUTPUT_OPEN[design]);
-  const target = useRunTarget(run);
-  const Body = BODIES[design];
+  const now = useNow(isActiveRun(run));
+  const focus = design === "focus";
+  const target = useRunTarget(run, focus);
+  const heading = runHeading(run.title, target);
+  const Body = focus ? undefined : BODIES[design];
   const Icon = RUN_ICON[run.status];
   // Captured before the dialog takes focus.
   const [opener] = useState(() => document.activeElement);
@@ -170,40 +164,41 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
       data-design={design}
       data-status={run.status}
       data-tone={RUN_TONE[run.status]}
-      data-expanded={expanded}
       showCloseButton={false}
       onCloseAutoFocus={(event) => restoreFocus(event, opener)}
-      className={cn(
-        "action-dialog flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(64rem,calc(100vw-4rem))] 2xl:max-w-[min(76rem,calc(100vw-4rem))]",
-        expanded && "h-[calc(100dvh-1rem)] sm:h-[min(60rem,calc(100dvh-2rem))]",
-      )}
+      className="action-dialog flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(64rem,calc(100vw-4rem))] 2xl:max-w-[min(76rem,calc(100vw-4rem))] has-[[data-slot=run-output][data-state=open]]:h-[calc(100dvh-1rem)] sm:has-[[data-slot=run-output][data-state=open]]:h-[min(60rem,calc(100dvh-2rem))]"
     >
       <header className="flex shrink-0 items-start gap-3 border-b p-4 pr-3">
-        <RunIconTile status={run.status} size="md">
+        {!focus && <RunIconTile status={run.status} size="md">
           <Icon className={run.status === "running" ? "animate-spin" : "animate-pop-in"} />
-        </RunIconTile>
+        </RunIconTile>}
         <div className="min-w-0 flex-1">
-          <DialogTitle className="line-clamp-2 text-base leading-snug [overflow-wrap:anywhere]">{run.title}</DialogTitle>
-          <DialogDescription className="truncate text-xs">
-            {run.title}{target ? ` · ${target}` : ""}
+          <DialogTitle className="text-base leading-snug [overflow-wrap:anywhere]">
+            {focus ? <><span style={{ color: runTopicColor(run.kind, run.sourceOperation) }}>{heading.action}</span>{heading.target && <span className="font-normal text-muted-foreground"> · {heading.target}</span>}</> : run.title}
+          </DialogTitle>
+          <DialogDescription className={focus ? "sr-only" : "truncate text-xs"}>
+            {focus ? heading.action : run.title}{target ? ` · ${target}` : ""}
           </DialogDescription>
         </div>
-        <RunBadge status={run.status} className="mt-1 shrink-0">
+        {!focus && <RunBadge status={run.status} className="mt-1 shrink-0">
           {runtimeState(run) ? t(`runtime.${runtimeState(run)!}`) : t(`status.${run.status}`)}
-        </RunBadge>
+        </RunBadge>}
         <Button size="icon" variant="ghost" className="size-8 shrink-0" onClick={close} aria-label={t("dialog.close")}>
           <X />
         </Button>
       </header>
       <WaitingOffer waiting={waiting} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-5" data-slot="dialog-body">
-        <RunLeaveContext.Provider value={leave}><ActionDetail run={run}>{(detail) => <>
-          <RuntimeControls key={`controls-${detail.id}`} run={detail} feedback={feedback} />
-          <Body key={`body-${detail.id}`} run={detail.outcomeState === "unknown" ? { ...detail, steps: [], progress: 0 } : detail} now={now} />
-        </>}</ActionDetail></RunLeaveContext.Provider>
+        <RunLeaveContext.Provider value={leave}><ActionDetail run={run}>{(detail, _, errorCode) => {
+          if (!Body) return <RunFocusBody key={detail.id} run={detail} now={now} fill feedback={feedback} errorCode={errorCode} />;
+          const visible = detail.outcomeState === "unknown" ? { ...detail, steps: [], progress: 0 } : detail;
+          return <>
+            <RuntimeControls key={`controls-${detail.id}`} run={detail} feedback={feedback} />
+            <Body key={`body-${detail.id}`} run={visible} now={now} errorCode={errorCode} />
+          </>;
+        }}</ActionDetail></RunLeaveContext.Provider>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3">
-        <p className="min-w-48 flex-1 text-[11px] text-muted-foreground">{t(user ? "dialog.closeHintUser" : "dialog.closeHint")}</p>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {!user && run.status === "failed" && run.restorePointId && run.stackId && (
             <Button asChild size="sm" variant="outline">
@@ -224,6 +219,7 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
             <ListTree data-icon="inline-start" />
             {t("dialog.openCentre")}
           </Button>}
+          <InfoHint title={t("dialog.closeShort")}>{t(user ? "dialog.closeHintUser" : "dialog.closeHint")}</InfoHint>
           <Button size="sm" variant="secondary" onClick={close}>
             {t("dialog.closeShort")}
           </Button>

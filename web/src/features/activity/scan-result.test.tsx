@@ -64,7 +64,7 @@ it("shows no result and no error when the host refuses the run list", async () =
   renderWithApp(<ActivityCenter />, f.adapter);
   await waitFor(() => expect(f.fetcher.mock.calls.some(([input]) => String(input).endsWith("/first/vulnerabilities/runs"))).toBe(true));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-  expect(entry()?.textContent).toContain("Succeeded");
+  expect(entry()?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Succeeded");
   expect(resultOf() === undefined).toBe(true);
   expect(document.querySelector('[role="alert"]') === null).toBe(true);
 });

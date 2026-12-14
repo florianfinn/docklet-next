@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { catalogs } from "@/app/i18n/catalog";
 import { activityFixture, deferred } from "@/data/http/activity-reader.test-support";
 import { AdapterContext } from "@/data/use-adapter";
+import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActivityCenter } from "./ActivityCenter";
 import { activityStore } from "./activity-store";
 
@@ -29,7 +30,7 @@ it.each([false, true])("renewed ActivityCenter read (prior data=%s) revalidates,
   if (!prior) hold();
   act(() => activityStore.set((s) => ({ ...s, open: true, tab: "actions" })));
   const errors = vi.fn(); window.addEventListener("docklet:adapter-error", errors);
-  const view = render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter><ActivityCenter /></MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
+  const view = render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter><TooltipProvider><ActivityCenter /></TooltipProvider></MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
   const retry = () => within(screen.getByRole("alert")).getByRole<HTMLButtonElement>("button", { name: "Retry activity reads" });
   try {
     if (prior) {

@@ -18,6 +18,7 @@ import { queryKeys } from "@/data/query-keys";
 import { AdapterContext } from "@/data/use-adapter";
 import { setUiStyle, uiStyleStore } from "@/shared/preferences/ui-style-store";
 import { ActionToasts } from "./ActionToasts";
+import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActivityCenter } from "./ActivityCenter";
 import { AppToaster } from "./AppToaster";
 import { actionDialogStore } from "./action-dialog-store";
@@ -36,7 +37,7 @@ function fixture() {
   }
   const client = appClient();
   const discover = () => client.fetchQuery({ queryKey: queryKeys.currentUser, staleTime: 0, queryFn: () => f.adapter.getCurrentUser() });
-  const mount = (children: React.ReactNode) => render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter>{children}</MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
+  const mount = (children: React.ReactNode) => render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter><TooltipProvider>{children}</TooltipProvider></MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
   return { ...f, client, discover, mount };
 }
 afterEach(() => act(() => { toast.dismiss(); actionDialogStore.reset(); presentationStore.reset(); uiStyleStore.reset(); activityStore.reset(); vi.restoreAllMocks(); }));

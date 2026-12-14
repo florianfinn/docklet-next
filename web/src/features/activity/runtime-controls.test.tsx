@@ -5,7 +5,7 @@
 // Deviations: Original guarded command and notification consumer for issues #126 and #110.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -54,6 +54,11 @@ it.each(["start", "stop", "restart", "redeploy"] as const)("existing stack %s bu
     const names = { start: "Start", stop: "Shut down", restart: "Restart", redeploy: "Pull & redeploy" };
     const button = await screen.findByRole("button", { name: names[command] });
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false)); button.focus(); await userEvent.keyboard("{Enter}");
+    if (command === "redeploy") {
+      // Pull & Redeploy asks first (#863); the confirmation is keyboard-operable too.
+      const confirm = within(await screen.findByRole("alertdialog")).getByRole("button", { name: names[command] });
+      confirm.focus(); await userEvent.keyboard("{Enter}");
+    }
     await waitFor(() => expect(f.commands()).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText("Execution unconfirmed") !== null).toBe(true));
     expect(screen.queryByText("Completed successfully")).toBeNull();

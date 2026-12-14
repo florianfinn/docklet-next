@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original M61 tests for the calm UI primitives.
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -27,7 +27,8 @@ describe("InfoHint", () => {
     setHelpMode("off");
     renderWithApp(<InfoHint title="Updates">Install manually or restore later.</InfoHint>);
     const trigger = screen.getByRole("button", { name: /Updates/ });
-    await userEvent.click(trigger);
+    // A tap without hover (touch) toggles; userEvent's hover could open it first under load.
+    fireEvent.pointerDown(trigger); fireEvent.click(trigger);
     expect((await screen.findByRole("tooltip")).textContent).toContain("Install manually");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
@@ -65,7 +66,8 @@ describe("PageHeader info mode", () => {
     expect(screen.getByRole("heading", { name: "Stacks" })).toBeTruthy();
     expect(screen.queryByText("Stacks are Compose projects.")).toBeNull();
     expect(screen.getByText("All hosts")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /About this page|Zu dieser Seite/ }));
+    const info = screen.getByRole("button", { name: /About this page|Zu dieser Seite/ });
+    fireEvent.pointerDown(info); fireEvent.click(info);
     expect((await screen.findByRole("tooltip")).textContent).toContain("Stacks are Compose projects.");
   });
 

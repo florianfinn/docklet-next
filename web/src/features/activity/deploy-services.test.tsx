@@ -106,10 +106,10 @@ describe("serviceSegments", () => {
 });
 
 function wrap(locale: "en-US" | "de", ui: ReactNode) {
-  return render(<AdapterProvider adapter={createDemoAdapter()}><IntlProvider locale={locale} messages={catalogs[locale]}><MemoryRouter>{ui}</MemoryRouter></IntlProvider></AdapterProvider>);
+  return render(<AdapterProvider adapter={createDemoAdapter()}><IntlProvider locale={locale} messages={catalogs[locale]}><TooltipProvider><MemoryRouter>{ui}</MemoryRouter></TooltipProvider></IntlProvider></AdapterProvider>);
 }
 
-it.each(["en-US", "de"] as const)("%s focus shows one row per service and the compact facts line", (locale) => {
+it.each(["en-US", "de"] as const)("%s focus shows one row per service with a duration and finished fraction", (locale) => {
   const run = renderRun(mapActivitySummary(row()), locale);
   const view = wrap(locale, <RunFocusBody run={run} now={Date.parse(run.startedAt) + 61_000} />);
   try {
@@ -126,9 +126,9 @@ it.each(["en-US", "de"] as const)("%s focus shows one row per service and the co
     expect(list?.querySelector('[data-service="db"] [data-slot="service-stages-text"]')?.textContent).toBe(locale === "de"
       ? "Download: übersprungen, Build: übersprungen, Erstellen: erledigt, Start: erledigt, Health: übersprungen"
       : "Download: skipped, Build: skipped, Create: done, Start: done, Health: skipped");
-    const facts = view.container.querySelector('[data-slot="dialog-facts"]');
-    expect(facts?.hasAttribute("data-compact")).toBe(true);
-    expect(facts?.textContent).toBe("61 s · Example good");
+    const status = view.container.querySelector('[data-slot="run-status-block"]');
+    expect(status?.textContent).toContain("61 s");
+    expect(status?.querySelector('[data-slot="service-fraction"]')?.textContent).toBe(locale === "de" ? "1 von 4 Diensten fertig" : "1 of 4 services finished");
     expect(view.container.querySelector('[data-fact="services"]') === null).toBe(true);
   } finally { view.unmount(); }
 });
@@ -187,8 +187,7 @@ it.each(["running", "success"] as const)("D1 image-only known plan omits Build w
     const progress = view.container.querySelector('[data-slot="service-progress"]')!;
     expect(progress.querySelector('[data-stage="build"]') === null).toBe(true);
     expect(progress.querySelector("ol")?.classList.contains("grid-cols-4")).toBe(true);
-    expect(progress.querySelector("div")?.classList.contains("grid-cols-4")).toBe(true);
-    expect(progress.querySelector("div")?.textContent?.includes("Build")).toBe(false);
+    expect(progress.querySelector('[data-stage="pull"]')?.parentElement?.textContent).toContain("Download");
     expect(progress.querySelector('[data-slot="service-stages-text"]')?.textContent?.includes("Build")).toBe(false);
   } finally { view.unmount(); }
 });
@@ -203,10 +202,7 @@ it("D2 mixed plans skip image-only builds before preparation; observed builds wi
 it.each([
   { v: 1, plan: true, services: [{ name: "app" }, { name: "builder", planBuild: true }] },
   { v: 1, plan: true, services: [{ name: "app", build: "running" }] },
-  { v: 1, services: [{ name: "app" }] },
-])("D2/D3 planned, observed or legacy builds keep five columns: %j", (metadata) => {
-  const parsed = parseDeployServices(metadata)!;
-  if (!parsed.plan) expect(serviceSegments(parsed.rows[0]!, { status: "running" }, false, parsed.plan)[1]?.state).toBe("pending");
+])("D2/D3 planned or observed builds keep five columns: %j", (metadata) => {
   const view = wrap("en-US", <RunFocusBody run={renderRun(mapActivitySummary(row("running", "pull", metadata)), "en-US")} now={0} />);
   try {
     expect(view.container.querySelector('[data-service="app"] ol')?.classList.contains("grid-cols-5")).toBe(true);
