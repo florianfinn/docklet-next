@@ -206,6 +206,10 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		services = services[:deployServiceRowLimit]
 		slices.SortFunc(services, func(a, b deployService) int { return strings.Compare(a.name, b.name) })
 	}
+	pinned := make(map[string]bool, len(r.bindings))
+	for _, ref := range r.bindings {
+		pinned[ref] = true
+	}
 	rows := make([]map[string]any, 0, len(services))
 	for _, service := range services {
 		row := map[string]any{"name": service.name}
@@ -225,13 +229,15 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 			row["check"] = check
 		}
 		image := service.image
-		if bound, ok := r.bindings[service.name]; ok {
+		bound, own := r.bindings[service.name]
+		if own {
 			image = bound
 		}
 		if outcome := r.imageOutcomes[service.name]; outcome.ref == image && outcome.value != "" {
 			row["image"] = string(outcome.value)
 		}
-		if layers, ok := r.images[image]; ok && image != "" && len(layers) > 0 {
+		// A pin pull's layers belong to its bound service, not to other rows naming the same reference.
+		if layers, ok := r.images[image]; ok && image != "" && len(layers) > 0 && (own || !pinned[image]) {
 			done, current, total, known := deployLayerSum(layers)
 			pull := map[string]any{"layersDone": done, "layersTotal": len(layers)}
 			if known && !r.incomplete {
