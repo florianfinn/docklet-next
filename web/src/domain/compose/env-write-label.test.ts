@@ -5,7 +5,7 @@
 // Deviations: Original M60 manual update hints and unsaved Compose label proposal.
 
 import { expect, it } from "vitest";
-import { editEnvWriteLabel, ENV_WRITE_LABEL as label, variableUsers } from "./env-write-label";
+import { editEnvWriteLabel, ENV_WRITE_LABEL as label } from "./env-write-label";
 
 it.each(["\n", "\r\n"])("edits only map/list label lines and preserves %j", eol => {
   const lines = (s: string) => s.replaceAll("\n", eol);
@@ -40,15 +40,4 @@ it("refuses a multiline label value instead of deleting neighbouring fields", ()
 // S4 review R3: an empty label value is not edited into invalid YAML; the snippet covers it.
 it("refuses an empty label value instead of producing an implicit-key error", () => {
  expect(editEnvWriteLabel(`services:\n  app:\n    image: x\n    labels:\n      ${label}:\n`, "app", true)).toBeUndefined();
-});
-
-it("lists every Compose user of a variable or nothing when the source is not decisive", () => {
-  const compose = "services:\n  app:\n    image: example.com/app:${TAG}\n  tools:\n    profiles: [tools]\n    image: example.com/tools:$TAG\n  other:\n    image: example.com/other:${TAG2}\n";
-  expect(variableUsers(compose, "TAG")).toEqual(["app", "tools"]);
-  expect(variableUsers("%YAML 1.1\n---\nservices:\n  app:\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);
-  expect(variableUsers("services:\n  app:\n    image: example.com/app:${OTHER:-${TAG}}\n", "TAG")).toBe(undefined);
-  expect(variableUsers("services:\n  app: &app\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);
-  expect(variableUsers(`include:\n  - extra.yaml\n${compose}`, "TAG")).toBe(undefined);
-  expect(variableUsers("services:\n  app:\n    extends: base\n", "TAG")).toBe(undefined);
-  expect(variableUsers("services:\n  <<:\n    tools:\n      image: example.com/tools:${TAG}\n  app:\n    image: example.com/app:${TAG}\n", "TAG")).toBe(undefined);
 });

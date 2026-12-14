@@ -71,6 +71,7 @@ export const deCommon: typeof enCommon = {
     approvalFileUnknown: "Datei unbekannt",
     envWriteAllow: "Docklet darf {variable} in {file} aktualisieren",
     envWriteAllowAny: "Docklet darf {variable} aktualisieren",
+    reviewService: "{service} einzeln ansehen",
     envWriteStop: "Aktualisierung von {variable} durch Docklet beenden",
     envWriteManual: "Dieses Compose-Layout muss manuell bearbeitet werden. Füge dieses Label unter Dienst {service} hinzu und speichere im Compose-Editor.",
     envWriteManualRemove: "Dieses Compose-Layout muss manuell bearbeitet werden. Entferne dieses Label aus Dienst {service} und speichere im Compose-Editor.",

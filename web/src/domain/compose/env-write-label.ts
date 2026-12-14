@@ -29,36 +29,6 @@ export function envWriteVariables(text: string): Map<string, string> {
   return variables;
 }
 
-/** Services whose image in the primary Compose source uses `variable`, including ones outside
- * active profiles. Undefined unless the source proves that set: one plain document without
- * include, extends, anchors, aliases or merge keys, and every interpolated image in a simple
- * `${VAR}` / `$VAR` shape with an optional literal prefix. */
-export function variableUsers(text: string, variable: string): string[] | undefined {
-  const docs = parseAllDocuments(text);
-  if (docs.length !== 1 || docs[0]!.errors.length || docs[0]!.directives?.yaml.explicit) return;
-  const doc = docs[0]!, root = doc.contents;
-  let unsafe = false;
-  visit(doc, {
-    Node(_key, n) { if ("anchor" in n && n.anchor || isAlias(n)) unsafe = true; },
-    Pair(_key, pair) { if (!isScalar(pair.key) || typeof pair.key.value !== "string" || pair.key.value === "<<") unsafe = true; },
-  });
-  if (unsafe || !isMap(root) || root.has("include")) return;
-  const services = root.get("services");
-  if (!isMap(services)) return;
-  const users: string[] = [];
-  for (const { key, value } of services.items) {
-    if (!isScalar(key) || typeof key.value !== "string" || !isMap(value) || value.has("extends")) return;
-    const image: unknown = value.get("image");
-    if (image === undefined) continue;
-    if (typeof image !== "string") return;
-    if (!image.includes("$")) continue;
-    const match = image.match(/^(?:[^$@\s]+:)?\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-?][^}$]*)?\}|([A-Za-z_][A-Za-z0-9_]*))$/);
-    if (!match) return;
-    if ((match[1] ?? match[2]) === variable) users.push(key.value);
-  }
-  return users;
-}
-
 /** Compose each splice against the preceding text, then return the whole proposal or nothing. */
 export function editEnvWriteGroup(base: string, services: readonly string[], allow: boolean): string | undefined {
   let compose = base;
