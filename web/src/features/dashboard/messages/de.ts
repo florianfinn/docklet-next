@@ -28,6 +28,13 @@ export const deDashboard: typeof enDashboard = {
     attentionSub: "Wichtigstes zuerst: {first}",
     runtimeFailed: "{count, plural, one {Container {name} auf {host} ausgefallen} other {# Container ausgefallen, zuerst {name} auf {host}}}",
     containers: "{running} von {total} Containern laufen",
+    facts: {
+      title: "Flottenzahlen",
+      counts: "{units, plural, one {# Stack oder Gruppe} other {# Stacks und Gruppen}} · {running}/{containers} Container laufen",
+      failed: "Rot: {down, plural, one {# Stack oder Gruppe} other {# Stacks und Gruppen}} mit ausgefallenem Container, {unreachable} auf getrennten Hosts",
+      hidden: "{count} gestoppte ausgeblendet",
+      updates: "{count, plural, one {# Stack oder Gruppe mit Updates} other {# Stacks und Gruppen mit Updates}}",
+    },
     ringCaption: "Stacks/Gruppen laufen",
     ringLabel: "Stackring: {running} laufen, {unhealthy} ungesund, {down} ausgefallen, {unreachable} auf getrennten Hosts ohne aktuellen Status, {stopped} gestoppt. Pfeiltasten wechseln den Stack, Eingabe öffnet ihn.",
     legend: {
@@ -46,7 +53,7 @@ export const deDashboard: typeof enDashboard = {
       offlineSub: "{units, plural, =0 {keine Stacks betroffen} one {# Stack oder Gruppe} other {# Stacks und Gruppen}} mit {containers, plural, one {# Container} other {# Containern}} ohne aktuellen Status – im Ring rot gestrichelt, nicht zusätzlich gezählt",
       unhealthy: "{count, plural, one {# Container ungesund} other {# Container ungesund}}",
       runtimeFailed: "{count, plural, one {# Container ausgefallen} other {# Container ausgefallen}}",
-      runtimeFailedSub: "Im Ring {units, plural, one {# Stack oder Gruppe} other {# Stacks und Gruppen}} ausgefallen",
+      runtimeFailedSub: "{units, plural, one {# Stack oder Gruppe} other {# Stacks und Gruppen}} als ausgefallen angezeigt",
       failed: "{count, plural, one {# fehlgeschlagenes Deployment} other {# fehlgeschlagene Deployments}}",
       disk: "{count, plural, one {# Host mit knappem Speicher} other {# Hosts mit knappem Speicher}}",
       separate: "Kritische Sicherheitslücken zählen getrennt im eigenen Chip.",
@@ -299,6 +306,6 @@ export const deDashboard: typeof enDashboard = {
     open: "Sicherheit öffnen",
     severities: { unknown: "Unbekannt", critical: "Kritisch", high: "Hoch", medium: "Mittel", low: "Niedrig" },
   },
-  apps: { demo: (import.meta.env.DEV ? "Demo-Adresse {url} – kein echter Dienst" : ""), none: "Keine Stacks mit Adresse." },
+  apps: { demo: (import.meta.env.DEV ? "Demo-Adresse {url} – kein echter Dienst" : ""), none: "Keine Stacks mit Adresse.", toStacks: "Stacks" },
   events: { empty: "Keine Ereignisse.", openStack: "Stack öffnen" },
 };

@@ -96,7 +96,8 @@ export function attentionItems({ hosts, stacks, containers, runs, images, metric
   const hostById = new Map(hosts.map((h) => [h.id, h]));
   for (const c of containers) {
     const host = hostById.get(c.hostId);
-    if (host && fleetState(c, host) === "down") out.push({ id: `r-${c.id}`, kind: "runtimeFailed", tone: "err", weight: 85, hostId: c.hostId, stackId: c.stackId, containerId: c.id, values: { name: c.name, host: host.name } });
+    // Only containers the ring draws: stack members and the origin groups outside Compose (AUTO-4).
+    if (host && (c.stackId || c.origin !== "compose") && fleetState(c, host) === "down") out.push({ id: `r-${c.id}`, kind: "runtimeFailed", tone: "err", weight: 85, hostId: c.hostId, stackId: c.stackId, containerId: c.id, values: { name: c.name, host: host.name } });
   }
   for (const c of containers) {
     if (c.origin === "unknown" && !offline.has(c.hostId)) out.push({ id: `x-${c.id}`, kind: "unknownOrigin", tone: "info", weight: 20, hostId: c.hostId, containerId: c.id, values: { name: c.name } });

@@ -31,6 +31,8 @@ export interface WidgetChrome {
   resizing: boolean;
   onResize: (delta: { w?: number; h?: number } | "reset") => void;
   onResizeHandle: (e: PointerEvent<HTMLElement>) => void;
+  /** Empty widget in the view: one grid row, title and body side by side (calm-ui.md rule 4). Never while editing. */
+  compact?: boolean;
 }
 
 interface WidgetFrameProps {
@@ -59,6 +61,19 @@ interface WidgetFrameProps {
 export function WidgetFrame({ id, title, description, icon, tone, accent, action, chrome, slotRef, cardRef, children }: WidgetFrameProps) {
   const t = useTranslations("dashboard");
   const { size, limits } = chrome;
+  if (chrome.compact && !chrome.editing) return (
+    <div ref={slotRef} data-widget-slot={id} data-size={`${size.w}x${size.h}`} data-compact className="relative min-w-0" style={spanStyle(size, chrome.columns)}>
+      <Card ref={cardRef} data-widget={id} aria-labelledby={`w-${id}`} style={{ viewTransitionName: `widget-${id}`, ...(accent ? { "--widget-accent": accent } : {}) } as React.CSSProperties}
+        className={cn("lift relative h-full flex-row flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden px-4 py-2", accent && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-(--widget-accent)")}>
+        <CardTitle id={`w-${id}`} className="flex shrink-0 items-center gap-2 text-sm">
+          {tone ? <IconTile tone={tone} size="sm">{icon}</IconTile> : icon}
+          <span className="truncate">{title}</span>
+        </CardTitle>
+        <CardDescription className="sr-only">{description}</CardDescription>
+        <div className="min-w-0 flex-1">{children}</div>
+      </Card>
+    </div>
+  );
   return (
     <div ref={slotRef} data-widget-slot={id} data-size={`${size.w}x${size.h}`} className="relative min-w-0" style={spanStyle(size, chrome.columns)}>
       {chrome.dragging && <div aria-hidden className="absolute inset-0 rounded-xl border-2 border-dashed border-primary/60 bg-primary/8" data-slot="drop-placeholder" />}

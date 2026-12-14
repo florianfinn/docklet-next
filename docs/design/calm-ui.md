@@ -204,14 +204,20 @@ A3, A4, A5.
 - **Headline:** with runtime failures it names them ("1 container failed – <name> on <host>"; more
   than one: "N containers failed" with the first name).
 - **Single counts:** ring and chips keep the counts; the ring legend, the fleet line counts and the
-  "N stopped hidden" sentence go. The exact hidden-stopped count moves into the stopped chip's tooltip
-  (keyboard and touch reachable); the chip keeps its disabled state when its matches are hidden. Line
-  mode keeps its own counts because it has no chips.
-- **Host cards:** no "Metrics not available yet" hint in `HostPulse`; the bars show a dash. Capacity
-  keeps its hint.
+  "N stopped hidden" sentence go. A "Fleet figures" InfoHint beside the chips (and below the line view)
+  keeps the totals reachable: stacks and groups with running/total containers, red units by cause
+  (failed container vs disconnected host), the exact hidden-stopped count, and in line mode the units
+  with updates.
+- **Ring membership (AUTO-4):** only containers the ring draws count as runtime failures: stack members
+  and the origin groups outside Compose. A Compose container without a Docklet stack is not drawn today
+  and so not counted (follow-up).
+- **Host cards:** no "Metrics not available yet" hint in `HostPulse`; a dash with the reason in an
+  InfoHint. Capacity keeps its hint. "Open" on a crashed container goes to its detail page.
 - **Empty widgets** on the admin dashboard (attention empty, vulnerabilities without readable data,
   unconfigured service widgets, applications without URLs) render one row with their action: the grid
-  slot itself gets a one-row span while empty. In view mode the grid uses `grid-auto-flow: row dense`;
+  slot gets a one-row span and a compact card (title and body side by side) while empty in the view;
+  the compact bodies render only with that explicit flag, so edit mode and the user dashboard keep
+  their layouts. In view mode the grid uses `grid-auto-flow: row dense`;
   in edit mode it keeps saved sizes and order without dense packing. Keyboard traversal follows DOM
   order (saved order); a test asserts the order. Partial vulnerability data, never scanned, scanning
   disabled and query error stay distinct; the duplicated unavailable sentence appears once. The user

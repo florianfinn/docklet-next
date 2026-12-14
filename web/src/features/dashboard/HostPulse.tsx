@@ -1,4 +1,5 @@
 import { Cpu, HardDrive, MemoryStick, Unplug } from "lucide-react";
+import { InfoHint } from "@/shared/components/info-hint";
 import { useTranslations } from "use-intl";
 
 import { useMetrics } from "@/data/live";
@@ -62,7 +63,7 @@ export function HostPulse({ host, stacks, containers, className }: { host: Host;
         </p>
       ) : !m ? (
         // Missing metrics are no fault of the host (calm-ui.md S3): a quiet dash, the reason in its name.
-        <p data-slot="metrics-missing" className="text-xs text-muted-foreground" aria-label={td("metricsUnavailable")} title={td("metricsUnavailable")}>–</p>
+        <p data-slot="metrics-missing" className="flex items-center gap-1 text-xs text-muted-foreground"><span aria-hidden>–</span><InfoHint title={td("metricsUnavailable")}>{td("metricsUnavailable")}</InfoHint></p>
       ) : (
         <div className="grid grid-cols-3 gap-2.5">
           <Meter label={t("cpuLabel")} icon={<Cpu />} value={m.cpu} size="sm" color={host.color} sub={t("cores", { count: m.cpuCores ?? host.cpuCores })} />

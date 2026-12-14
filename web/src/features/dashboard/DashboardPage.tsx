@@ -153,7 +153,8 @@ export default function DashboardPage() {
     if (id === "security") return !!overview?.enabled && !security.isError && !images.length;
     return false;
   };
-  const shownSize = (id: WidgetId) => (editing || !emptyWidget(id) ? sizeOf(id) : { ...sizeOf(id), h: 1 });
+  const compact = (id: WidgetId) => !editing && emptyWidget(id);
+  const shownSize = (id: WidgetId) => (compact(id) ? { ...sizeOf(id), h: 1 } : sizeOf(id));
   const resize = (id: WidgetId, delta: { w?: number; h?: number } | "reset") => {
     const current = widgetSize(layout, id);
     const next = delta === "reset" ? DEFAULT_WIDGET_SIZE : clampSize(id, { w: Math.min(current.w, columns) + (delta.w ?? 0), h: current.h + (delta.h ?? 0) }, columns);
@@ -183,11 +184,11 @@ export default function DashboardPage() {
   const content = (id: WidgetId): ReactNode => {
     if (isServiceWidget(id)) {
       const summary = summaries.get(id);
-      return summary ? <ServiceWidgetBody kind={id} summary={summary} admin={admin} /> : <WidgetBodySkeleton />;
+      return summary ? <ServiceWidgetBody kind={id} summary={summary} admin={admin} compact={compact(id)} /> : <WidgetBodySkeleton />;
     }
     switch (id) {
       case "attention":
-        return <AttentionWidget items={attention} hosts={hosts.byId} />;
+        return <AttentionWidget items={attention} hosts={hosts.byId} compact={compact(id)} />;
       case "updates":
         return <UpdateRadarWidget stacks={stacks.visible} hosts={hosts.byId} />;
       case "timeline":
@@ -199,9 +200,9 @@ export default function DashboardPage() {
       case "schedule":
         return <ScheduleBody hosts={hosts.visible} byId={hosts.byId} now={now} />;
       case "security":
-        return security.isPending ? <WidgetBodySkeleton /> : security.isError ? <QueryError compact error={security.error} onRetry={() => void security.refetch()} /> : <SecurityWidget security={overview!} visibleHostIds={visibleIds} />;
+        return security.isPending ? <WidgetBodySkeleton /> : security.isError ? <QueryError compact error={security.error} onRetry={() => void security.refetch()} /> : <SecurityWidget security={overview!} visibleHostIds={visibleIds} compact={compact(id)} />;
       case "apps":
-        return <AppsWidget stacks={stacks.visible} hosts={hosts.byId} />;
+        return <AppsWidget stacks={stacks.visible} hosts={hosts.byId} compact={compact(id)} />;
       case "events":
         return events.isPending ? (
           <WidgetBodySkeleton />
@@ -287,6 +288,7 @@ export default function DashboardPage() {
                     onHide: () => apply(() => layoutStore.set((l) => toggleWidget(l, id))),
                     onConfigure: isServiceWidget(id) ? openWidgetSettings : undefined,
                     size: shownSize(id),
+                    compact: compact(id),
                     columns: columns,
                     limits: { minW: WIDGET_MIN[id].w, maxW: Math.min(MAX_WIDGET_COLUMNS, columns), minH: WIDGET_MIN[id].h, maxH: MAX_WIDGET_ROWS },
                     resizing: preview?.id === id,

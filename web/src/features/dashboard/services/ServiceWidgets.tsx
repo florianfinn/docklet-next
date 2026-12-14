@@ -205,7 +205,7 @@ function Links({ summary, name }: { summary: WidgetSummary; name: string }) {
  * Body of a service widget from the hub: not set up and turned off (administrators only, with a
  * link to the settings), loading, failure, stale data with its age, and data.
  */
-export function ServiceWidgetBody({ kind, summary, admin }: { kind: ServiceKind; summary: WidgetSummary; admin: boolean }) {
+export function ServiceWidgetBody({ kind, summary, admin, compact }: { kind: ServiceKind; summary: WidgetSummary; admin: boolean; compact?: boolean }) {
   const t = useTranslations("dashboard.services");
   const active = summary.configured && summary.enabled;
   const query = useServiceWidget(kind, active);
@@ -215,7 +215,7 @@ export function ServiceWidgetBody({ kind, summary, admin }: { kind: ServiceKind;
       <Link to="/settings/serviceWidgets">{t("setUp")}</Link>
     </Button>
   ) : undefined;
-  if (!summary.configured) return <Notice compact icon={<Plug className="size-6 text-muted-foreground" aria-hidden />} title={t("notConfigured")} body={t("notConfiguredBody")} action={setUp} />;
+  if (!summary.configured) return <Notice compact={compact} icon={<Plug className="size-6 text-muted-foreground" aria-hidden />} title={t("notConfigured")} body={t("notConfiguredBody")} action={setUp} />;
   if (!summary.enabled) return <Notice icon={<Power className="size-6 text-muted-foreground" aria-hidden />} title={t("disabled")} body={t("disabledBody")} action={setUp} />;
   if (query.isPending) return <Rows />;
   // A failed refetch keeps the last good answer with its age; only a first failure shows the error panel.

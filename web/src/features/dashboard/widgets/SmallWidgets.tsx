@@ -132,7 +132,7 @@ const SEV: { key: Severity; tone: "err" | "orange" | "warn" | "lime" | "gray" }[
   { key: "unknown", tone: "gray" },
 ];
 
-export function SecurityWidget({ security, visibleHostIds }: { security: SecurityOverview; visibleHostIds: Set<string> }) {
+export function SecurityWidget({ security, visibleHostIds, compact }: { security: SecurityOverview; visibleHostIds: Set<string>; compact?: boolean }) {
   const t = useTranslations("dashboard.security");
   const navigate = useNavigate();
   const scan = useScanAction();
@@ -155,8 +155,8 @@ export function SecurityWidget({ security, visibleHostIds }: { security: Securit
   const actionable = images.reduce((n, i) => n + i.counts.critical + i.counts.high, 0);
   const all = totals.reduce((n, s) => n + s.n, 0);
   // Without readable scan data one row says why, once, with the way to the scan (calm-ui.md S3).
-  if (!images.length) return (
-    <div data-widget-empty className="flex h-full flex-wrap items-center gap-x-3 gap-y-1">
+  if (!images.length && compact) return (
+    <div data-widget-empty className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p data-tone="gray" className="text-sm text-muted-foreground">{t(unavailable ? "unavailable" : "notScanned")}</p>
       <Button size="sm" variant="outline" onClick={() => navigate("/security")}>{t("open")}</Button>
     </div>
@@ -185,14 +185,20 @@ export function SecurityWidget({ security, visibleHostIds }: { security: Securit
   );
 }
 
-export function AppsWidget({ stacks, hosts }: { stacks: Stack[]; hosts: Map<string, Host> }) {
+export function AppsWidget({ stacks, hosts, compact }: { stacks: Stack[]; hosts: Map<string, Host>; compact?: boolean }) {
   const t = useTranslations("dashboard.apps");
   const ts = useTranslations("common.status");
   // Most stacks have no address; parsing only present ones keeps Dashboard renders free of thrown errors.
   const withUrl = stacks.filter((s) => {
     try { return !!s.url && ["https:", "http:"].includes(new URL(s.url).protocol); } catch { return false; }
   });
-  if (!withUrl.length) return <p data-widget-empty className="flex h-full items-center text-sm text-muted-foreground">{t("none")}</p>;
+  if (!withUrl.length && compact) return (
+    <div data-widget-empty className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      {t("none")}
+      <Button asChild size="sm" variant="outline"><Link to="/stacks">{t("toStacks")}</Link></Button>
+    </div>
+  );
+  if (!withUrl.length) return <p className="text-sm text-muted-foreground">{t("none")}</p>;
   return (
     <div className="grid grid-cols-2 gap-2">
       {withUrl.map((s) => {

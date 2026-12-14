@@ -4,16 +4,22 @@
 // License: Apache-2.0
 // Deviations: Original M61 break-map tests B3.1–B3.5: crashed containers in the headline and Problems, as the ring reads them.
 
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach } from "vitest";
 import { describe, expect, it } from "vitest";
 
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { HOSTS } from "@/data/demo/fixtures/hosts";
 import type { ActionRun, ContainerInfo, Host } from "@/domain/model";
+import { preferencesStore } from "@/shared/preferences/preferences-store";
 import { renderWithApp } from "@/test/render";
+
+afterEach(() => { preferencesStore.reset(); localStorage.clear(); });
 
 import { attentionItems } from "./attention";
 import DashboardPage from "./DashboardPage";
+import { AttentionWidget } from "./widgets/AttentionWidget";
+import { AppsWidget } from "./widgets/SmallWidgets";
 import { problemCounts } from "./fleet-status";
 
 const host = (over: Partial<Host> = {}) => ({ ...HOSTS.find((h) => h.status === "online")!, ...over }) as Host;
@@ -40,9 +46,14 @@ describe("crashed containers are problems the headline names (#860)", () => {
 
   it("B3.2 not for an intentional stop or a condition of another incarnation", () => {
     const h = host();
-    const stopped = crashed("a", h.id, { condition: undefined });
+    const stopped = crashed("a", h.id, { condition: { containerId: "a", condition: "stopped", reason: "stop-intent", sampledAt: "2026-11-24T00:00:00Z" } });
     const stale = crashed("b", h.id, { condition: { containerId: "old-b", condition: "down", reason: "exit", exitCode: 1, sampledAt: "2026-11-24T00:00:00Z" } });
     expect(runtime(build([h], [stopped, stale]))).toEqual([]);
+  });
+
+  it("R1 only containers the ring draws: a Compose container without a Docklet stack is not counted", () => {
+    const h = host();
+    expect(runtime(build([h], [crashed("orphan", h.id, { origin: "compose" }), crashed("run", h.id)]))).toEqual(["run"]);
   });
 
   it("B3.4 a failed deploy and a crashed container of one stack count separately", () => {
@@ -75,5 +86,56 @@ describe("crashed containers are problems the headline names (#860)", () => {
     const headline = () => document.querySelector('[data-slot="ops-verdict"] h2');
     await waitFor(() => expect(headline()?.textContent).toMatch(new RegExp(`Container ${name} auf .* ausgefallen`)));
     expect(headline()?.getAttribute("data-tone")).toBe("err");
+  });
+
+  async function crashDemo(pick: (c: ContainerInfo) => boolean, extra: Partial<ContainerInfo> = {}) {
+    const adapter = createDemoAdapter();
+    const list = adapter.listContainers.bind(adapter);
+    let target = "";
+    adapter.listContainers = async (...args) => (await list(...args)).map((c) => {
+      if (target && c.id !== target || !pick(c)) return c;
+      target = c.id;
+      return { ...c, ...extra, state: "stopped", condition: { containerId: c.id, condition: "down", reason: "exit", exitCode: 1, sampledAt: "2026-11-24T00:00:00Z" } } as ContainerInfo;
+    });
+    const all = await adapter.listContainers();
+    return { adapter, container: all.find((c) => c.id === target)! };
+  }
+  const headline = () => document.querySelector('[data-slot="ops-verdict"] h2');
+  const problems = () => document.querySelector('[data-slot="problems-chip"]')?.textContent ?? "";
+
+  it("B3.3 a crashed Unraid container on a host whose Unraid containers are hidden counts nowhere", async () => {
+    const { adapter, container } = await crashDemo((c) => c.state === "running" && !c.stackId, { origin: "unraid" });
+    preferencesStore.set((p) => ({ ...p, unraidHidden: [container.hostId] }));
+    renderWithApp(<DashboardPage />, adapter);
+    await screen.findByRole("group", { name: /^Stackring:/ });
+    await waitFor(() => expect(problems()).toMatch(/\d/));
+    expect(headline()?.textContent?.includes(container.name)).toBe(false);
+    act(() => preferencesStore.set((p) => ({ ...p, unraidHidden: [] })));
+    await waitFor(() => expect(headline()?.textContent).toContain(container.name));
+  });
+
+  it("R2–R4 the fleet figures keep totals, red units by cause and the hidden stopped count reachable", async () => {
+    const { adapter } = await crashDemo((c) => c.state === "running" && !!c.stackId);
+    renderWithApp(<DashboardPage />, adapter);
+    await screen.findByRole("group", { name: /^Stackring:/ });
+    fireEvent.click(screen.getByRole("switch", { name: "Gestoppte ausblenden" }));
+    const trigger = screen.getByRole("button", { name: /Flottenzahlen/ });
+    fireEvent.pointerDown(trigger); fireEvent.click(trigger);
+    const facts = within(await screen.findByRole("tooltip"));
+    expect([/Container laufen/, /^Rot: 1 Stack oder Gruppe mit ausgefallenem Container/, /gestoppte ausgeblendet/].map((text) => facts.queryByText(text) !== null)).toEqual([true, true, true]);
+  });
+
+  it("R8 Open on a crashed container goes to its detail page", async () => {
+    const { adapter, container } = await crashDemo((c) => c.state === "running" && !c.stackId);
+    const { router } = renderWithApp(<DashboardPage />, adapter);
+    const row = await screen.findByText(new RegExp(`${container.name} ist ausgefallen`));
+    fireEvent.click(within(row.closest("li")!).getByRole("button", { name: "Öffnen" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/containers/${encodeURIComponent(container.id)}`));
+  });
+
+  it("R6 compact empty bodies only with the explicit view flag; other callers keep their layout", () => {
+    const empty = (ui: React.ReactElement) => { const v = renderWithApp(ui); const found = !!document.querySelector("[data-widget-empty]"); v.unmount(); return found; };
+    expect([empty(<AttentionWidget items={[]} hosts={new Map()} compact />), empty(<AttentionWidget items={[]} hosts={new Map()} />)]).toEqual([true, false]);
+    expect([empty(<AppsWidget stacks={[]} hosts={new Map()} compact />), empty(<AppsWidget stacks={[]} hosts={new Map()} />)]).toEqual([true, false]);
   });
 });

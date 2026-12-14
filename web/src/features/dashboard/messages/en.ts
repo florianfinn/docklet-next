@@ -27,6 +27,13 @@ export const enDashboard = {
     attentionSub: "Most important first: {first}",
     runtimeFailed: "{count, plural, one {Container {name} failed on {host}} other {# containers failed, first {name} on {host}}}",
     containers: "{running} of {total} containers running",
+    facts: {
+      title: "Fleet figures",
+      counts: "{units, plural, one {# stack or group} other {# stacks and groups}} · {running}/{containers} containers running",
+      failed: "Red: {down, plural, one {# stack or group} other {# stacks and groups}} with a failed container, {unreachable} on disconnected hosts",
+      hidden: "{count} stopped hidden",
+      updates: "{count, plural, one {# stack or group with updates} other {# stacks and groups with updates}}",
+    },
     ringCaption: "Stacks/groups running",
     ringLabel: "Stack ring: {running} running, {unhealthy} unhealthy, {down} failed, {unreachable} on disconnected hosts without current status, {stopped} stopped. Arrow keys switch the stack, Enter opens it.",
     legend: {
@@ -45,7 +52,7 @@ export const enDashboard = {
       offlineSub: "{units, plural, =0 {no stacks affected} one {# stack or group} other {# stacks and groups}} with {containers, plural, one {# container} other {# containers}} without current status – dashed red in the ring, not counted separately",
       unhealthy: "{count, plural, one {# container unhealthy} other {# containers unhealthy}}",
       runtimeFailed: "{count, plural, one {# container failed} other {# containers failed}}",
-      runtimeFailedSub: "{units, plural, one {# stack or group} other {# stacks and groups}} failed in the ring",
+      runtimeFailedSub: "{units, plural, one {# stack or group} other {# stacks and groups}} shown as failed",
       failed: "{count, plural, one {# failed deployment} other {# failed deployments}}",
       disk: "{count, plural, one {# host low on storage} other {# hosts low on storage}}",
       separate: "Critical vulnerabilities are counted separately in their own chip.",
@@ -298,6 +305,6 @@ export const enDashboard = {
     open: "Open security",
     severities: { unknown: "Unknown", critical: "Critical", high: "High", medium: "Medium", low: "Low" },
   },
-  apps: { demo: (import.meta.env.DEV ? "Demo address {url} – not a real service" : ""), none: "No stacks with an address." },
+  apps: { demo: (import.meta.env.DEV ? "Demo address {url} – not a real service" : ""), none: "No stacks with an address.", toStacks: "Stacks" },
   events: { empty: "No events.", openStack: "Open stack" },
 };

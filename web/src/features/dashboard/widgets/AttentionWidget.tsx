@@ -1,4 +1,5 @@
 import { DisruptionsLink } from "@/features/disruptions/DisruptionsLink";
+import { containerHref } from "@/features/containers/container-links";
 import { useCapability } from "@/data/use-capability";
 import { Boxes, HardDrive, History, PartyPopper, ShieldAlert, Siren, Sparkles, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
@@ -29,7 +30,7 @@ const ICON: Record<AttentionKind, ReactNode> = {
 };
 
 /** Ranked triage queue; each row offers the one action that resolves it. */
-export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; hosts: Map<string, Host> }) {
+export function AttentionWidget({ items, hosts, compact }: { items: AttentionItem[]; hosts: Map<string, Host>; compact?: boolean }) {
   const t = useTranslations("dashboard.attention");
   const title = useAttentionText();
   const navigate = useNavigate();
@@ -73,7 +74,7 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
         );
       case "runtimeFailed":
         return (
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => navigate(`/containers?c=${encodeURIComponent(item.containerId ?? "")}`)}>
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => navigate(containerHref(item.containerId ?? ""))}>
             {t("actions.open")}
           </Button>
         );
@@ -106,11 +107,19 @@ export function AttentionWidget({ items, hosts }: { items: AttentionItem[]; host
     }
   };
 
+  if (!items.length && compact) {
+    // One row (calm-ui.md rule 4): the slot shrinks to a single grid row while empty.
+    return (
+      <div data-widget-empty className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        {t("empty")}
+        <DisruptionsLink />
+      </div>
+    );
+  }
   if (!items.length) {
     return (
-      // One row (calm-ui.md rule 4): the widget slot shrinks to a single grid row while empty.
-      <div data-widget-empty className="flex h-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-        <IconTile tone="ok" size="sm">
+      <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
+        <IconTile tone="ok" size="lg">
           <PartyPopper />
         </IconTile>
         {t("empty")}
