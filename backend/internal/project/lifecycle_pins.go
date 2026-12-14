@@ -149,10 +149,11 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 			if err := s.checkLifecycleExternal(ctx, desired); err != nil {
 				return err
 			}
-			// The pin pull is the updated service's own primary pull: its daemon trailer credits the row.
+			// The pin pull is credited only to its own service below; trailer matching would also
+			// credit planned rows that share the reference.
 			reporter := projects.DeployReporterFromContext(ctx)
 			reporter.BindImage(sel.Service, immutable)
-			err = reporter.ObservePrimaryImagePull(immutable, func() error {
+			err = func() error {
 				reader, err := c.ImagePull(ctx, immutable, opts)
 				if err != nil {
 					return imageService.PullError(err, opts.RegistryAuth != "")
@@ -166,7 +167,7 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 					return imageService.PullError(closeErr, opts.RegistryAuth != "")
 				}
 				return nil
-			})
+			}()
 			if err != nil {
 				return err
 			}
