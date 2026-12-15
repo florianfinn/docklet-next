@@ -621,6 +621,20 @@ recreates the containers. A Compose service container without its own update
 check can show a matching, current check of its stack service, marked "Stack
 check". See [calm UI](design/calm-ui.md).
 
+Upgrading to 1.19.1: 1.19.1 is a patch release with no migration, no
+environment variable and no contract change since 1.19.0; databases stay at
+schema 10 and the agent contract stays 33. Back up as for 1.19.0 before
+upgrading; to go back, restore those copies with the 1.19.0 image pins (not
+tested). Update the hub first, then every agent to 1.19.1.
+
+- A stack or service update lists every planned service in the run window from
+  the first image pull, instead of adding one row per pull. This runs on the
+  host that executes the stack, so a remote host gets it with its 1.19.1 agent.
+- The stack update dialog explains only what blocks the selected update, plus
+  drift and services with a pending update; a service whose image comes from an
+  `.env` variable shows an instruction with a link to that service's own view.
+  In the stack list, the hover action reads **Review updates**.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
