@@ -627,13 +627,15 @@ schema 10 and the agent contract stays 33. Back up as for 1.19.0 before
 upgrading; to go back, restore those copies with the 1.19.0 image pins (not
 tested). Update the hub first, then every agent to 1.19.1.
 
-- A stack or service update lists every planned service in the run window from
-  the first image pull, instead of adding one row per pull. This runs on the
-  host that executes the stack, so a remote host gets it with its 1.19.1 agent.
+- A stack or service update shows the planned service rows in the run window
+  from the first image pull (up to the existing 64-row limit), instead of adding
+  one row per pull. This runs on the host that executes the stack, so a remote
+  host gets it with its 1.19.1 agent.
 - The stack update dialog explains only what blocks the selected update, plus
-  drift and services with a pending update; a service whose image comes from an
-  `.env` variable shows an instruction with a link to that service's own view.
-  In the stack list, the hover action reads **Review updates**.
+  drift and services with a pending update. A service whose image comes from an
+  `.env` variable shows an instruction; in the whole-stack view a supported
+  variable binding can offer a shortcut that selects that service in the same
+  dialog. In the stack list, the hover action reads **Review updates**.
 
 ## Recover a failed in-app update
 
