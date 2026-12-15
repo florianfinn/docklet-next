@@ -55,7 +55,7 @@ export const enDashboard = {
       runtimeFailedSub: "{units, plural, one {# stack or group} other {# stacks and groups}} shown as failed",
       failed: "{count, plural, one {# failed deployment} other {# failed deployments}}",
       disk: "{count, plural, one {# host low on storage} other {# hosts low on storage}}",
-      separate: "Critical vulnerabilities are counted separately in their own chip.",
+      separate: "Images with critical/high findings are counted separately in their own chip.",
       toHosts: "View hosts",
       toStacks: "View stacks",
     },

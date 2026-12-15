@@ -56,7 +56,7 @@ export const deDashboard: typeof enDashboard = {
       runtimeFailedSub: "{units, plural, one {# Stack oder Gruppe} other {# Stacks und Gruppen}} als ausgefallen angezeigt",
       failed: "{count, plural, one {# fehlgeschlagenes Deployment} other {# fehlgeschlagene Deployments}}",
       disk: "{count, plural, one {# Host mit knappem Speicher} other {# Hosts mit knappem Speicher}}",
-      separate: "Kritische Sicherheitslücken zählen getrennt im eigenen Chip.",
+      separate: "Images mit kritischen/hohen Befunden zählen getrennt im eigenen Chip.",
       toHosts: "Hosts ansehen",
       toStacks: "Stacks ansehen",
     },
