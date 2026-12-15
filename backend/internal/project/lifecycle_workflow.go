@@ -263,6 +263,7 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	rollbackSource, rollbackDesired = current, desired
 	selectedImages = true
 	imageScope := lifecycleImageScope(desired, services)
+	lifecycleReportPlan(ctx, desired, services, intent.Request.PointID != "")
 	if err = s.lifecycleSelectImages(ctx, run, imageScope, intent.Selections, current.SavedRevision, intent.ObservedRevision); err != nil {
 		return result, err
 	}
@@ -658,4 +659,22 @@ func lifecycleWithRestartDependents(snap *life.Snapshot, services []string, rest
 		}
 	}
 	return scope, nil
+}
+
+// lifecycleReportPlan binds the deploy set before image selection, so run rows
+// list every service from the first pin pull; deployLifecycle rebinds the final model.
+func lifecycleReportPlan(ctx context.Context, snap *life.Snapshot, services []string, restore bool) {
+	planned, err := lifecycleWithRestartDependents(snap, services, restore)
+	if err != nil {
+		return
+	}
+	model, err := lifecycleDeployModel(snap, planned)
+	if err != nil {
+		return
+	}
+	for key, svc := range model.Services {
+		svc.Build = nil
+		model.Services[key] = svc
+	}
+	projects.DeployReporterFromContext(ctx).ConfigureProject(model)
 }
