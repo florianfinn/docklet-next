@@ -14,7 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { DotField } from "@/shared/visual/DotField";
 
-import type { AttentionItem } from "./attention";
+import { headlineItems, type AttentionItem } from "./attention";
 import { fleetBreakdown, fleetUnits, matchesFleetFilter, problemCounts, problemItems, type FleetBreakdown, type FleetFilter, type FleetUnit } from "./fleet-status";
 import { FleetChips } from "./FleetChips";
 import { orderHosts, setFleetView, useFleetView, type HostAreaSize } from "./fleet-view-store";
@@ -138,6 +138,7 @@ interface OpsSummaryProps {
   updates: number;
   /** Target of the updates chip; the page picks the list that holds the counted updates. */
   updatesTo?: string;
+  /** Images with critical/high findings, grouped like the attention list; undefined when security is unknown. */
   critical: number | undefined;
   securityNotScanned?: boolean;
   runningActions: number;
@@ -220,12 +221,13 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
   const running = breakdown.running;
   const problems = problemItems(attention).length;
   const online = hosts.filter((h) => h.status === "online").length;
-  const calm = attention.length === 0;
+  const headline = headlineItems(attention);
+  const calm = headline.length === 0;
   const unchecked = stacks.some((s) => s.services.some((svc) => svc.update.state === "unchecked")) || containers.some((c) => c.update.state === "unchecked");
-  const top = attention[0];
+  const top = headline[0];
   // The headline names crashed containers the ring shows, even when another item sorts first (#860).
   const crashed = attention.filter((a) => a.kind === "runtimeFailed");
-  const verdictTone: Tone = calm ? "ok" : problems || attention.some((a) => a.tone === "err") ? "err" : "warn";
+  const verdictTone: Tone = calm ? "ok" : problems || headline.some((a) => a.tone === "err") ? "err" : "warn";
 
   const counts = { running, unhealthy: breakdown.unhealthy, down: breakdown.down, unreachable: breakdown.unreachable, stopped: breakdown.stopped + breakdown.unknown };
   const verdict = (
@@ -245,7 +247,7 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
           </LuminousIcon>
           <div className="min-w-0">
             <h2 data-tone={verdictTone} className="text-xl font-semibold tracking-tight text-(--tone)">
-              {calm ? t("calm") : crashed.length ? t("runtimeFailed", { count: crashed.length, name: String(crashed[0]!.values.name), host: String(crashed[0]!.values.host) }) : t("attention", { count: attention.length })}
+              {calm ? t("calm") : crashed.length ? t("runtimeFailed", { count: crashed.length, name: String(crashed[0]!.values.name), host: String(crashed[0]!.values.host) }) : t("attention", { count: headline.length })}
             </h2>
             <p className="text-sm text-muted-foreground">{calm ? unchecked && !updates ? t("uncheckedSub") : t("calmSub", { updates }) : t("attentionSub", { first: top ? attentionText(top) : "" })}</p>
           </div>
@@ -258,7 +260,7 @@ export function OpsSummary({ hosts: byName, allHostsCount, stacks, containers, a
           <PulseChip tone={online === hosts.length ? "ok" : "err"} icon={<ServerCog />} to="/hosts">
             {t("chips.hosts", { online, total: hosts.length })}
           </PulseChip>
-          <PulseChip tone={critical === undefined ? "info" : critical ? "err" : "ok"} icon={<ShieldAlert />} to="/security">
+          <PulseChip tone={critical === undefined ? "info" : critical ? "warn" : "ok"} icon={<ShieldAlert />} to="/security">
             {securityNotScanned ? ts("notScanned") : critical === undefined ? t("securityUnknown") : t("chips.critical", { count: critical })}
           </PulseChip>
           {runningActions > 0 && (

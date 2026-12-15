@@ -90,7 +90,7 @@ export function attentionItems({ hosts, stacks, containers, runs, images, metric
     byRef.set(key, { ref: previous?.ref ?? image.ref, count: (previous?.count ?? 0) + image.counts.critical + image.counts.high, image: previous?.image ?? image });
   }
   for (const [key, { ref, count, image }] of byRef) {
-    out.push({ id: `c-${key}`, kind: "critical", tone: "err", weight: 60, hostId: image.hostId, stackId: image.stackId, values: { image: ref.split("/").pop() ?? ref, count } });
+    out.push({ id: `c-${key}`, kind: "critical", tone: "warn", weight: 30, hostId: image.hostId, stackId: image.stackId, values: { image: ref.split("/").pop() ?? ref, count } });
   }
   // A crashed container is a problem of its own, read exactly as the ring reads it (current incarnation, reachable host; #860).
   const hostById = new Map(hosts.map((h) => [h.id, h]));
@@ -103,6 +103,11 @@ export function attentionItems({ hosts, stacks, containers, runs, images, metric
     if (c.origin === "unknown" && !offline.has(c.hostId)) out.push({ id: `x-${c.id}`, kind: "unknownOrigin", tone: "info", weight: 20, hostId: c.hostId, containerId: c.id, values: { name: c.name } });
   }
   return out.sort((a, b) => b.weight - a.weight);
+}
+
+/** Items the situation headline counts; security findings have their own chip so they never mask outages or updates. */
+export function headlineItems(attention: readonly AttentionItem[]): AttentionItem[] {
+  return attention.filter((a) => a.kind !== "critical");
 }
 
 /**

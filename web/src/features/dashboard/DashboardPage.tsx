@@ -117,7 +117,7 @@ export default function DashboardPage() {
   const { count: updates, href: updatesTo } = updatesSummary(stacks.visible, containers.visible);
   const unavailableSecurity = !!overview?.unavailable?.some((h) => isHostVisible(hosts.selection, h.hostId)) || !!overview?.images.some((i) => i.unavailable && isHostVisible(hosts.selection, i.hostId));
   const securityNotScanned = !!overview?.enabled && !unavailableSecurity && !images.length;
-  const critical = overview?.enabled && !unavailableSecurity && images.length ? images.reduce((n, i) => n + i.counts.critical + i.counts.high, 0) : undefined;
+  const critical = overview?.enabled && !unavailableSecurity && images.length ? attention.filter((a) => a.kind === "critical").length : undefined;
 
   const coreLoading = hosts.isPending || stacks.isPending || containers.isPending;
   // Users only see service widgets that an administrator set up and turned on.
