@@ -10,7 +10,7 @@ import { expect, it } from "vitest";
 import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { updateFixture } from "@/data/http/stack-updates.test-support";
-import { envelope } from "@/data/http/runtime-commands.test-support";
+import { envelope, response } from "@/data/http/runtime-commands.test-support";
 import { AdapterOutcomeError } from "@/data/capability";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialog } from "./stack-update-dialog";
@@ -19,7 +19,7 @@ import { StackBindingNotice, useStackEligibility, useStackUpdateBlock } from "./
 
 const de = catalogs.de;
 
-async function stackFixture(bound: "app" | "db") {
+async function stackFixture(bound: "app" | "db" | "variable") {
   const f = updateFixture(); await f.adapter.getCurrentUser();
   const demo = createDemoAdapter(), host = (await demo.listHosts())[0]!;
   host.id = "direct"; host.componentVersion = { ...host.componentVersion, agentContractVersion: 23 } as NonNullable<typeof host.componentVersion>;
@@ -29,10 +29,11 @@ async function stackFixture(bound: "app" | "db") {
   const version = { state: "version", current: { tag: "1.0.0" }, latest: { tag: "1.1.0" }, level: "minor", checkedAt: "2026-11-24T00:00:00Z", registry: "registry.example.com" } as unknown as typeof template.update;
   // app is built locally without an update; db has a pending image update.
   detail.id = "direct~project"; detail.services = [{ ...template, name: "app", update: current }, { ...template, name: "db", update: version }];
+  if (bound === "variable") detail.compose = "services:\n  app:\n    build: .\n  db:\n    image: registry.example.com/db:${DB_IMAGE}\n";
   f.adapter.getStack = async () => detail;
   f.state.hold = (path) => path.endsWith("/update-eligibility") ? Promise.resolve(envelope({ services: [
-    { service: "app", eligible: bound !== "app", ...(bound === "app" ? { binding: { scope: "service", service: "app", reason: "build-service" } } : {}) },
-    { service: "db", eligible: bound !== "db", ...(bound === "db" ? { binding: { scope: "service", service: "db", reason: "digest-pinned" } } : {}) }] })) : undefined;
+    { service: "app", eligible: bound === "db", ...(bound !== "db" ? { binding: { scope: "service", service: "app", reason: "build-service" } } : {}) },
+    { service: "db", eligible: bound === "app", ...(bound === "db" ? { binding: { scope: "service", service: "db", reason: "digest-pinned" } } : bound === "variable" ? { binding: { scope: "service", service: "db", reason: "variable-reference", variable: "DB_IMAGE", shape: "tag", path: ".env" } } : {}) }] })) : undefined;
   return f;
 }
 
@@ -42,15 +43,101 @@ it("offers the whole-stack update when only a service without an update has a bi
   const dialog = within(await screen.findByRole("dialog"));
   await waitFor(() => expect(f.calls.some((call) => call.path.endsWith("/update-eligibility"))).toBe(true));
   await waitFor(() => expect(dialog.getByRole("button", { name: de.common.stackUpdates.update }).hasAttribute("disabled")).toBe(false));
-  // The build service is still explained while the update of its peer stays offered.
-  expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(true);
+  // A service without an update is not explained; the update of its peer stays offered.
+  expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(false);
+});
+
+it("explains a variable-bound update as an instruction and leads to the service's own env-write action", async () => {
+  const f = await stackFixture("variable");
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const hint = await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
+  expect(hint.closest("[data-slot=alert]") === null).toBe(true);
+  const allowName = de.common.stackUpdates.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env");
+  // The whole stack cannot prove the variable's users; the draft lives with the selected service.
+  expect(dialog.queryByRole("button", { name: allowName }) === null).toBe(true);
+  // The build service without an update gets no refusal text.
+  expect(dialog.queryAllByRole("status").some((node) => node.textContent?.includes("app:") === true)).toBe(false);
+  await userEvent.click(dialog.getByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }));
+  await dialog.findByRole("button", { name: allowName });
+  expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
+});
+
+it("hides the service shortcut while the baseline blocks the service picker", async () => {
+  const f = await stackFixture("variable");
+  f.state.baseline = { ...f.state.baseline, available: false };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
+  await waitFor(() => expect(dialog.queryByRole("combobox") === null).toBe(true));
+  expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
+});
+
+it("offers the service shortcut only once the picker lists the service", async () => {
+  const f = await stackFixture("variable");
+  const read = f.adapter.getStack;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  f.adapter.getStack = async (id) => { await held; return read(id); };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const shortcut = de.common.stackUpdates.reviewService.replace("{service}", "db");
+  // Eligibility arrives first; with an unknown update set the db binding is explained without a shortcut.
+  await dialog.findByText((_, node) => node?.getAttribute("role") === "status" && node.textContent?.includes("db:") === true);
+  expect(dialog.queryByRole("button", { name: shortcut }) === null).toBe(true);
+  release();
+  await dialog.findByRole("button", { name: shortcut });
+});
+
+it("keeps the refusal of a selected service without an update next to one rebuild action", async () => {
+  const f = await stackFixture("app");
+  renderWithApp(<StackUpdateDialog stackId="direct~project" services={["app"]} onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(spanWith(de.images.errors["binding_build-service"].replace("{service}", "app")));
+  expect(dialog.getByRole("button", { name: de.common.stackUpdates.update }).hasAttribute("disabled")).toBe(true);
+});
+
+const tag = (name: string, pending: boolean) => ({ name, update: { state: pending ? "version" : "current", current: { tag: "1.0.0" }, ...(pending ? { latest: { tag: "1.1.0" }, level: "minor" } : {}), checkedAt: "2026-11-24T00:00:00Z", registry: "registry.example.com" } });
+const spanWith = (text: string) => (_: string, node: Element | null) => node?.tagName === "SPAN" && node.textContent?.includes(text) === true;
+
+it("keeps one rebuild action when Install returns a build refusal", async () => {
+  const f = await stackFixture("app");
+  const detail = await f.adapter.getStack("direct~project");
+  detail.hasBuildDirective = true;
+  f.adapter.getStack = async () => detail;
+  const eligibility = f.state.hold!;
+  f.state.hold = (path, init) => init.method === "POST" && path.endsWith("/update")
+    ? Promise.resolve(response({ success: false, error: { code: "update.image-binding-unsupported", message: "refused", binding: { scope: "service", service: "app", reason: "build-service" } } }, 409))
+    : eligibility(path, init);
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  const install = dialog.getByRole("button", { name: de.common.stackUpdates.update });
+  await waitFor(() => expect(install.hasAttribute("disabled")).toBe(false));
+  expect(dialog.getAllByRole("button", { name: de.stacks.rebuild.action }).length).toBe(1);
+  await userEvent.click(install);
+  await dialog.findByText(spanWith(de.images.errors["binding_build-service"].replace("{service}", "app")));
+  expect(dialog.getAllByRole("button", { name: de.stacks.rebuild.action }).length).toBe(1);
+});
+
+it("shows one rebuild action for several build refusals", async () => {
+  const f = await stackFixture("app");
+  const detail = await f.adapter.getStack("direct~project");
+  detail.hasBuildDirective = true;
+  detail.services = [tag("app", true), tag("worker", true)].map((row) => ({ ...detail.services[0]!, ...row })) as typeof detail.services;
+  f.adapter.getStack = async () => detail;
+  f.state.hold = (path) => path.endsWith("/update-eligibility") ? Promise.resolve(envelope({ services: ["app", "worker"].map((service) => ({ service, eligible: false, binding: { scope: "service", service, reason: "build-service" } })) })) : undefined;
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const dialog = within(await screen.findByRole("dialog"));
+  await dialog.findByText(spanWith(de.images.errors["binding_build-service"].replace("{service}", "worker")));
+  expect(dialog.getAllByRole("button", { name: de.stacks.rebuild.action }).length).toBe(1);
 });
 
 it("refuses the whole-stack update when a service with an update has a binding", async () => {
   const f = await stackFixture("db");
   renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
   const dialog = within(await screen.findByRole("dialog"));
-  await dialog.findByText(/db/);
+  const refusal = de.images.errors["binding_digest-pinned"].replace("{service}", "db");
+  await dialog.findByText((_, node) => node?.tagName === "SPAN" && node.textContent?.includes(refusal) === true);
   expect(dialog.getByRole("button", { name: de.common.stackUpdates.update }).hasAttribute("disabled")).toBe(true);
 });
 

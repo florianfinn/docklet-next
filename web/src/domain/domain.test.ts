@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { filterByHosts, isHostVisible, toggleHost } from "./hosts";
 import type { ImageVersion, UpdateInfo } from "./model";
-import { levelFromVersions, summarizeUpdates, updateVisual } from "./updates";
+import { levelFromVersions, summarizeUpdates, updateVisual, versionLabel } from "./updates";
 
 const ALL = ["atlas", "boreal", "cedar"];
 
@@ -48,4 +48,9 @@ describe("update classification", () => {
     expect(s.pending).toBe(2);
     expect(s.visual).toBe("major");
   });
+});
+
+it("names a v-prefixed tag and its version once", () => {
+  expect(versionLabel({ repository: "example.com/app", tag: "v1.104.4", version: "1.104.4" })).toBe("1.104.4");
+  expect(versionLabel({ repository: "example.com/app", tag: "stable", version: "1.104.4" })).toBe("stable · 1.104.4");
 });

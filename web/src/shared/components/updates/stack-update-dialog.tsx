@@ -72,6 +72,9 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const canSend = !bindingBlocked && !eligibility.checking && read.available && write.available && (!point || points.available) && !!data && !blocked && revisionReady && validPoint && (!point || ack) && !action.busy;
   const heading = useRef<HTMLHeadingElement>(null);
   const close = () => { action.reset(); onClose(); };
+  // The service picker and the notice's service shortcut share one gate and one handler.
+  const selectable = !point && !blocked && !projectRefused;
+  const select = (value: string) => { setService(value); setWholeStackHint(false); action.reset(); };
   useEffect(() => identityLifetime(adapter).listen(onClose), [adapter, onClose]);
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}><DialogContent
     className={COMMAND_DIALOG_CONTENT}
@@ -88,14 +91,14 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
       {!data.available && <p role="status">{errorText(data.code ?? "update.baseline-unavailable")}</p>}
       {point && <><p>{t("point", { at: formatDateTime(point.createdAt) })}</p><p>{t(point.sourceState === "partial-source" ? "partial" : "snapshot")}</p>{revisionReady ? <label className="flex min-w-0 items-start gap-2"><Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} /><span className="min-w-0 flex-1">{t("replace")}</span></label> : <p role="status">{t("restoreNeedsRevision")}</p>}</>}
     </>}
-    {!point && !blocked && !projectRefused && <Select value={service} onValueChange={(v) => { setService(v); setWholeStackHint(false); action.reset(); }}><SelectTrigger aria-label={t("update")}><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="*">{t("update")}</SelectItem>{(stack.data?.services ?? []).map((s) => <SelectItem key={s.name} value={s.name}>{t("service", { name: s.name })}</SelectItem>)}</SelectGroup></SelectContent></Select>}
+    {selectable && <Select value={service} onValueChange={select}><SelectTrigger aria-label={t("update")}><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="*">{t("update")}</SelectItem>{(stack.data?.services ?? []).map((s) => <SelectItem key={s.name} value={s.name}>{t("service", { name: s.name })}</SelectItem>)}</SelectGroup></SelectContent></Select>}
     {!point && stack.data && <ServiceUpdateResults services={stack.data.services} />}
     {!point && <ServiceUpdateStrategies services={eligibility.data?.services ?? []} selection={service} stackId={stackId} />}
     {!point && stack.data && service !== "*" && <EnvWriteAction key={`${stackId}:${service}`} stack={stack.data} service={service} binding={eligibility.data?.services.find(row => row.service === service)?.binding} close={close} />}
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
-    {!point && <StackBindingNotice stackId={stackId} actions={false} />}
+    {!point && <StackBindingNotice stackId={stackId} actions={false} selection={service} onSelectService={selectable ? select : undefined} submitBinding={action.binding} />}
     {stack.data && <><ImageDriftNotice stack={stack.data} /><ImageDriftRows stack={stack.data} /></>}
-    {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} />}
+    {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} rebuild={point !== undefined} />}
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}
     {action.error && !action.binding && <p role="alert">{action.error}</p>}
     <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void action.run(() => point ? adapter.restoreRestorePoint(stackId, point.id, { expectedRevision: data!.savedRevision, replaceConfiguration: ack }) : adapter.installStackUpdates(stackId, { expectedRevision: data!.savedRevision, ...(autoRestore ? { autoRestore: true } : {}), ...(service === "*" ? {} : { services: [service] }) }), () => close(), (error) => setWholeStackHint(error instanceof AdapterOutcomeError && error.outcome.kind === "error" && ["update.service-coupled", "update.image-binding-unsupported"].includes(error.outcome.code)))}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>

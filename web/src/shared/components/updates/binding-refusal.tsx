@@ -11,9 +11,10 @@ import type { ImageBinding } from "@/data/http/update-binding";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { useBindingText } from "./binding-text";
 
-export function BindingRefusal({ binding, stack, update }: { binding?: ImageBinding; stack?: Stack; update?: UpdateInfo }) {
+/** `rebuild={false}` leaves the rebuild action to a surface that shows one for the stack. */
+export function BindingRefusal({ binding, stack, update, rebuild: offerRebuild = true }: { binding?: ImageBinding; stack?: Stack; update?: UpdateInfo; rebuild?: boolean }) {
   const text = useBindingText();
   // A build service keeps its refusal reason; the action follows it when the stack can rebuild.
-  const rebuild = binding?.reason === "build-service" && stack?.hasBuildDirective;
+  const rebuild = offerRebuild && binding?.reason === "build-service" && stack?.hasBuildDirective;
   return <Alert role="status" className="border-warning/40 bg-warning/8"><TriangleAlert className="text-warning" /><AlertDescription className="flex flex-wrap items-center gap-2"><span>{text(binding, update ?? stack?.services.find(s => s.name === binding?.service)?.update)}</span>{rebuild && <RebuildDeployButton stack={stack} />}</AlertDescription></Alert>;
 }
