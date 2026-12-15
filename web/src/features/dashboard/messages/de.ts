@@ -64,7 +64,7 @@ export const deDashboard: typeof enDashboard = {
       problems: "{count, plural, one {# Problem} other {# Probleme}}",
       updates: "{count, plural, one {# Update} other {# Updates}}",
       hosts: "{online}/{total} Hosts online",
-      critical: "{count, plural, one {# kritischer/hoher Befund} other {# kritische/hohe Befunde}}",
+      critical: "{count, plural, one {# Image mit kritischen/hohen Befunden} other {# Images mit kritischen/hohen Befunden}}",
       running: "{count, plural, one {# Aktion läuft} other {# Aktionen laufen}}",
     },
     hostStacks: "{count, plural, one {# Stack} other {# Stacks}}",

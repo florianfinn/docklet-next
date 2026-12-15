@@ -63,7 +63,7 @@ export const enDashboard = {
       problems: "{count, plural, one {# problem} other {# problems}}",
       updates: "{count, plural, one {# update} other {# updates}}",
       hosts: "{online}/{total} hosts online",
-      critical: "{count, plural, one {# critical/high finding} other {# critical/high findings}}",
+      critical: "{count, plural, one {# image with critical/high findings} other {# images with critical/high findings}}",
       running: "{count, plural, one {# action running} other {# actions running}}",
     },
     hostStacks: "{count, plural, one {# stack} other {# stacks}}",
