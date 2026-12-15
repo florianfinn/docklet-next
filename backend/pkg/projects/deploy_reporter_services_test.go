@@ -167,6 +167,24 @@ func TestDeployServiceRowsFollowBoundPins(t *testing.T) {
 	require.Equal(t, 1, rows["app"]["pull"].(map[string]any)["layersTotal"], "the binding survives rebinding to the Compose image")
 }
 
+// A pin pull belongs to its bound service; another row that names the same reference keeps no
+// download segment, also when the pull fails before deploy.
+func TestDeployServicePinProgressStaysOnBoundService(t *testing.T) {
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	pin := "registry.example.com/app@sha256:" + fmt.Sprintf("%064d", 1)
+	r.ConfigureProject(&composetypes.Project{Name: "example", Services: composetypes.Services{
+		"app":  {Name: "app", Image: "registry.example.com/app:1.0.0"},
+		"side": {Name: "side", Image: pin},
+	}})
+	r.BindImage("app", pin)
+	r.ObservePull(pin, deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
+	r.Flush(true)
+	rows := serviceRows(t, patch)
+	require.Contains(t, rows["app"], "pull")
+	require.NotContains(t, rows["side"], "pull")
+}
+
 func TestDeployServiceBindingKeepsFirstPullUnthrottled(t *testing.T) {
 	now := time.Unix(100, 0)
 	var patches []map[string]any
