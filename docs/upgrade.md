@@ -643,11 +643,12 @@ schema 10 and the agent contract stays 33. Back up as for 1.19.0 before
 upgrading; to go back, restore those copies with the 1.19.1 image pins (not
 tested). Update the hub first, then every agent to 1.19.2.
 
-- The dashboard situation headline counts only operational items (outages,
-  failed actions, disk, major updates, containers of unknown origin); security
-  findings no longer set its count, colour or first item. The security chip is
-  amber and counts affected images instead of single findings. This changes
-  only the hub web interface.
+- The dashboard situation headline counts only operational items (offline
+  hosts, crashed containers, unhealthy services, failed actions, disk, major
+  updates, containers of unknown origin); security findings no longer set its
+  count, colour or first item. The security chip counts affected images instead
+  of single findings and is amber while any image has critical or high
+  findings. This changes only the hub web interface.
 
 ## Recover a failed in-app update
 
