@@ -61,7 +61,7 @@ it.each(["rows", "empty", "failure", "stale", "offline", "standby"] as const)("B
     expect(adapter.readLogs.mock.calls.length).toBe(2);
     expect((await screen.findAllByRole("link", { name: "web" })).length).toBe(2);
   } else if (mode === "empty" || mode === "standby") expect(combined.getByText("Container no longer exists").textContent).toBe("Container no longer exists");
-  else expect(combined.getAllByText("Host inventory unavailable, container unknown").length).toBeGreaterThan(0);
+  else expect(combined.queryAllByText("Host inventory unavailable, container unknown").length).toBeGreaterThan(0);
 });
 
 it("B3.1 a failed whole read cannot prove absence from retained cache rows", async () => {

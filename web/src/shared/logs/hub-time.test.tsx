@@ -42,11 +42,15 @@ it("B2.4 demo settings arrive before descendants format unchanged instants", asy
   let release!: (v: Awaited<ReturnType<typeof demo.getSettings>>) => void;
   const settings = await demo.getSettings();
   const pending = new Promise<typeof settings>(resolve => { release = resolve; });
-  function Consumer() { useTranslations(); const zone = useHubTimeZone(); return <p data-testid="wall" data-zone={zone}>{formatTime(at)}</p>; }
+  let client!: QueryClient;
+  function Consumer() { client = useQueryClient(); useTranslations(); const zone = useHubTimeZone(); return <p data-testid="wall" data-zone={zone}>{formatTime(at)}</p>; }
   renderWithApp(<Consumer />, { ...demo, getSettings: () => pending });
   await act(async () => { release({ ...settings, general: { ...settings.general, timeZone: "Asia/Tokyo" } }); });
   await waitFor(() => expect(screen.getByTestId("wall").getAttribute("data-zone")).toBe("Asia/Tokyo"));
   expect(screen.getByTestId("wall").textContent).toBe("12:00");
+  act(() => client.setQueryData(queryKeys.settings, { ...settings, general: { ...settings.general, timeZone: "America/New_York" } }));
+  await waitFor(() => expect(screen.getByTestId("wall").getAttribute("data-zone")).toBe("America/New_York"));
+  expect(screen.getByTestId("wall").textContent).toBe("22:00");
 });
 
 it.each([true, false])("B2.4 connected admin=%s reads fallback, fetched and saved zones synchronously", async isAdmin => {

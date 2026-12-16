@@ -28,7 +28,7 @@ it.each(["en-US", "de"] as const)("B2.1 backups and check results use hub wall t
   const view = renderWithApp(<HubBackupsPage />, adapter);
   const expected = locale === "de" ? "02.01.2026, 12:00:00" : "01/02/2026, 12:00:00 PM";
   await screen.findByText(run.id);
-  expect(screen.getByText(expected).textContent).toBe(expected);
+  expect(screen.queryByText(expected) !== null).toBe(true);
   await userEvent.click(screen.getByRole("button", { name: locale === "de" ? "Wiederherstellen" : "Restore" }));
   expect((await screen.findByRole("dialog")).textContent).toContain(expected);
   view.unmount();

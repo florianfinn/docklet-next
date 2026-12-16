@@ -140,7 +140,7 @@ it("follows a same-name recreate: health reads the new id, history keeps its nam
 it("B3.4 explains a live nameless service and pending history", async () => {
   await setup(["nameless"], { nameless: { containerName: undefined } });
   await screen.findByText(/checked path does not exist/);
-  expect(screen.getByText("No availability history for this service yet").textContent).toBe("No availability history for this service yet");
+  expect(screen.queryByText("No availability history for this service yet") !== null).toBe(true);
 });
 
 it.each(["wheel", "touchstart", "keydown"])("B3.3 corrects sibling layout changes until %s intent", async event => {
