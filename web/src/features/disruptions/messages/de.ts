@@ -10,6 +10,8 @@ export const deDisruptions = {
   "range": "Zeitraum",
   "loading": "Wird geladen…",
   "combined": "Gemeinsame Logs",
+  "inventoryLoading": "Host-Inventar wird noch geladen",
+  "inventoryUnavailable": "Host-Inventar nicht verfügbar, Container unbekannt",
   "missing": "Container existiert nicht mehr",
   "unavailable": "Logs für diesen Container nicht verfügbar",
   "emptyLogs": "Keine Zeilen in diesem Zeitfenster. Das Log könnte vor einer Container-Neuerstellung liegen.",
