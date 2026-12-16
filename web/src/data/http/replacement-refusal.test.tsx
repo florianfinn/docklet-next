@@ -45,7 +45,7 @@ it.each(["direct", "edge"])("%s real hub refusal reaches activity/run consumers 
   try {
     const coded = await adapter.getRuntimeRun!(host, detail.activity.id);
     for (const locale of ["en-US", "de"] as const) {
-      const expected = catalogs[locale].activity.runtime.busy;
+      const expected = catalogs[locale].activity.runtime.busyBody;
       const run = renderRun(coded, locale);
       uiStyleStore.set((s) => ({ ...s, actionDialogDesign: "console" }));
       openActionDialog(detail.activity.id);
@@ -92,5 +92,5 @@ it.each(["en-US", "de"] as const)("%s cancelling gate refusal uses existing refu
   detail.activity.error = "run.cancelling";
   const summary = mapActivitySummary(detail.activity);
   expect(runtimeState(renderRun(summary, locale))).toBe("cancellingConflict");
-  expect(renderRun(summary, locale).error).toBe(catalogs[locale].activity.runtime.cancellingConflict);
+  expect(renderRun(summary, locale).error).toBe(catalogs[locale].activity.runtime.cancellingConflictBody);
 });

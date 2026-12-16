@@ -44,9 +44,9 @@ export function useUpdateAction(ownerKey = "", unknownText?: string, formatError
       if (error?.status === 403 || error?.status === 401 || (unknown && unknownText === undefined)) setBlocked(true);
       failed?.(e);
       if (unknown && unknownText !== undefined) setError(unknownText);
-      else if (isRunBusy(e)) setError(t("busy"));
+      else if (isRunBusy(e)) setError(t("busyBody"));
       else if (error?.code === "runtime.admission-unknown") setError(t("ambiguous"));
-      else if (outcome?.kind === "conflict") setError(t(outcome.code === "run.cancelling" ? "cancellingConflict" : outcome.code === "run.request-mismatch" ? "mismatch" : "busy"));
+      else if (outcome?.kind === "conflict") setError(t(outcome.code === "run.cancelling" ? "cancellingConflictBody" : outcome.code === "run.request-mismatch" ? "mismatch" : "busyBody"));
       else setError(formatError?.(e) ?? errorText(e));
     }
     finally { if (owns()) setBusy(false); }
