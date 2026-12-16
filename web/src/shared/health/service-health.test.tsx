@@ -113,6 +113,9 @@ it("renders the container Health card above availability with a keyboard raw tog
   const { container } = renderRoutes([{ path: "/containers/:containerId", element: <ContainerPage /> }], ["/containers/c-uptime-kuma"], adapter);
   await screen.findByText(/checked path does not exist/);
   expect(screen.getByText("Health").textContent).toBe("Health");
+  const healthCard = screen.getByText("Health").closest("[data-slot=card]");
+  expect(healthCard?.querySelector("[role=list]") === null).toBe(true);
+  expect(screen.queryByText("No availability history for this service yet") === null).toBe(true);
   expect(screen.getByText("Failing streak: 2").textContent).toBeTruthy();
   expect(health.mock.calls.map(([id]) => id)).toEqual(["c-uptime-kuma"]);
   const user = userEvent.setup();

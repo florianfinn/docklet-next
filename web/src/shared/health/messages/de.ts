@@ -11,6 +11,8 @@ export const deHealth = {
   title: "Health", showHealth: "Health anzeigen",
   noContainer: "Kein Container",
   unavailable: "Health-Details nicht verfügbar",
+  noHistory: "Noch kein Verfügbarkeitsverlauf für diesen Dienst",
+  historyLoading: "Verfügbarkeitsverlauf wird geladen…",
   historyUnavailable: "Verfügbarkeit nicht verfügbar",
   raw: "Health-Rohdaten",
   loading: "Health-Details werden geladen…",
