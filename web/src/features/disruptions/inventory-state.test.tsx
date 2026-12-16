@@ -9,6 +9,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { resourceFixture } from "@/data/http/resources.test-support";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/data/query-keys";
 import { useContainers } from "@/data/queries";
 import { renderWithApp } from "@/test/render";
 import DisruptionsPage from "./DisruptionsPage";
@@ -41,7 +43,7 @@ function setup(mode: "rows" | "empty" | "failure" | "stale" | "offline" | "stand
   const adapter = { ...f.adapter, getHostContainerHistory: async (hostId: string) => ({ hostId, range: "24h" as const, truncated: false, containers: [{ name: "web", buckets: [bucket] }] }), readLogs: vi.fn(async () => ({ reason: "end" as const, lines: 0, bytes: 0 })) };
   if (mode === "offline") { f.state.status = "offline"; f.state.noSnapshot = true; }
   if (mode === "standby") f.state.status = "standby";
-  function Settled() { const q = useContainers(); return <output data-testid="inventory-fetch">{q.fetchStatus}</output>; }
+  function Settled() { const q = useContainers(), client = useQueryClient(); return <><output data-testid="inventory-fetch">{q.fetchStatus}</output><button onClick={() => client.getQueryCache().find({ queryKey: queryKeys.containers, exact: true })?.setState({ status: "error", error: new Error("read unavailable") })}>Reject inventory</button></>; }
   renderWithApp(<><DisruptionsPage /><Settled /></>, adapter);
   return { release, adapter };
 }
@@ -60,4 +62,16 @@ it.each(["rows", "empty", "failure", "stale", "offline", "standby"] as const)("B
     expect((await screen.findAllByRole("link", { name: "web" })).length).toBe(2);
   } else if (mode === "empty" || mode === "standby") expect(combined.getByText("Container no longer exists").textContent).toBe("Container no longer exists");
   else expect(combined.getAllByText("Host inventory unavailable, container unknown").length).toBeGreaterThan(0);
+});
+
+it("B3.1 a failed whole read cannot prove absence from retained cache rows", async () => {
+  const { release } = setup("empty");
+  const buttons = await screen.findAllByRole("button", { name: /web: Down/ });
+  await userEvent.click(buttons[0]!);
+  await act(async () => { release(); });
+  const combined = within(screen.getByRole("region", { name: "Combined logs" }));
+  await combined.findByText("Container no longer exists");
+  await userEvent.click(screen.getByRole("button", { name: "Reject inventory" }));
+  expect(combined.queryByText("Container no longer exists") === null).toBe(true);
+  expect(combined.getByText("Host inventory unavailable, container unknown").textContent).toBe("Host inventory unavailable, container unknown");
 });
