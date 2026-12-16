@@ -21,9 +21,9 @@ it.each(["en-US", "de"] as const)("B2.1 backups and check results use hub wall t
   const settings = await demo.getSettings();
   const host = { ...(await demo.listHosts())[0]!, status: "online" as const };
   const run = { ...(await demo.listHubBackups())[0]!, createdAt: at };
-  const repository = { ...await demo.getBackupRepository(host.id), lastCheck: { ok: true, at } };
+  const repository = { ...await demo.getBackupRepository(host.id), lastCheck: { initialized: true, ok: true, at } };
   const adapter = { ...demo, getSettings: async () => ({ ...settings, general: { ...settings.general, timeZone: "Asia/Tokyo" } }), listHubBackups: async () => [run], listHosts: async () => [host], getBackupRepository: async () => repository };
-  const target = { id: "t-check", name: "Archive", kind: "local" as const, hostId: host.id, path: "/archive", hasSecret: false, createdAt: at, configVersion: 1, checks: [{ hostId: host.id, at, ok: true, configVersion: 1 }], delivery: [] };
+  const target = { id: "t-check", name: "Archive", kind: "local" as const, hostId: host.id, path: "/archive", hasSecret: false, createdAt: at, configVersion: 1, checks: [{ hostId: host.id, at, ok: true, configVersion: 1, setVersion: 1, activityId: "check", earlierSettings: false }], delivery: [] };
   adapter.listBackupTargets = async () => [target];
   const view = renderWithApp(<HubBackupsPage />, adapter);
   const expected = locale === "de" ? "02.01.2026, 12:00:00" : "01/02/2026, 12:00:00 PM";

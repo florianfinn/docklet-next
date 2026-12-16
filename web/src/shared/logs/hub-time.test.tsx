@@ -6,6 +6,8 @@
 
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/data/query-keys";
 import { useTranslations } from "use-intl";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
@@ -45,4 +47,29 @@ it("B2.4 demo settings arrive before descendants format unchanged instants", asy
   await act(async () => { release({ ...settings, general: { ...settings.general, timeZone: "Asia/Tokyo" } }); });
   await waitFor(() => expect(screen.getByTestId("wall").getAttribute("data-zone")).toBe("Asia/Tokyo"));
   expect(screen.getByTestId("wall").textContent).toBe("12:00");
+});
+
+it.each([true, false])("B2.4 connected admin=%s reads fallback, fetched and saved zones synchronously", async isAdmin => {
+  setAppLocale("de");
+  const demo = createDemoAdapter();
+  const settings = await demo.getSettings();
+  let resolveZone!: (zone: string) => void;
+  const pending = new Promise<string>(resolve => { resolveZone = resolve; });
+  let client!: QueryClient;
+  function Consumer() {
+    client = useQueryClient(); useTranslations();
+    const zone = useHubTimeZone();
+    return <p data-testid="wall" data-zone={zone}>{formatTime(at)}</p>;
+  }
+  const adapter = { ...demo, kind: "http" as const, getCurrentUser: async () => ({ id: "viewer", username: "viewer", isAdmin, requiresPasswordChange: false }),
+    getHubTimeZone: () => pending, getConnectedSettings: async () => ({ ...settings, general: { ...settings.general, timeZone: await pending } }) };
+  renderWithApp(<Consumer />, adapter);
+  expect(screen.getByTestId("wall").textContent).toBe("03:00");
+  await act(async () => { resolveZone("Asia/Tokyo"); });
+  await waitFor(() => expect(screen.getByTestId("wall").getAttribute("data-zone")).toBe("Asia/Tokyo"));
+  expect(screen.getByTestId("wall").textContent).toBe("12:00");
+  act(() => { if (isAdmin) client.setQueryData(queryKeys.connectedSettings, { ...settings, general: { ...settings.general, timeZone: "America/New_York" } });
+    else client.setQueryData([...queryKeys.connectedSettings, "hub-time-zone"], "America/New_York"); });
+  await waitFor(() => expect(screen.getByTestId("wall").getAttribute("data-zone")).toBe("America/New_York"));
+  expect(screen.getByTestId("wall").textContent).toBe("22:00");
 });
