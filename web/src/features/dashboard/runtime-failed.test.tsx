@@ -8,6 +8,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach } from "vitest";
 import { describe, expect, it } from "vitest";
 
+import { catalogs } from "@/app/i18n/catalog";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { HOSTS } from "@/data/demo/fixtures/hosts";
 import type { ActionRun, ContainerInfo, Host } from "@/domain/model";
@@ -20,7 +21,9 @@ import { attentionItems } from "./attention";
 import DashboardPage from "./DashboardPage";
 import { AttentionWidget } from "./widgets/AttentionWidget";
 import { AppsWidget } from "./widgets/SmallWidgets";
-import { problemCounts } from "./fleet-status";
+import { FleetRing } from "./FleetRing";
+import { hrefOf } from "./fleet-segments";
+import { fleetUnits, problemCounts } from "./fleet-status";
 
 const host = (over: Partial<Host> = {}) => ({ ...HOSTS.find((h) => h.status === "online")!, ...over }) as Host;
 function crashed(id: string, hostId: string, over: Partial<ContainerInfo> = {}): ContainerInfo {
@@ -51,9 +54,9 @@ describe("crashed containers are problems the headline names (#860)", () => {
     expect(runtime(build([h], [stopped, stale]))).toEqual([]);
   });
 
-  it("R1 only containers the ring draws: a Compose container without a Docklet stack is not counted", () => {
+  it("B4.3 orphan Compose containers are counted with other ring members", () => {
     const h = host();
-    expect(runtime(build([h], [crashed("orphan", h.id, { origin: "compose" }), crashed("run", h.id)]))).toEqual(["run"]);
+    expect(runtime(build([h], [crashed("orphan", h.id, { origin: "compose" }), crashed("run", h.id)]))).toEqual(["orphan", "run"]);
   });
 
   it("B3.4 a failed deploy and a crashed container of one stack count separately", () => {
@@ -138,4 +141,22 @@ describe("crashed containers are problems the headline names (#860)", () => {
     expect([empty(<AttentionWidget items={[]} hosts={new Map()} compact />), empty(<AttentionWidget items={[]} hosts={new Map()} />)]).toEqual([true, false]);
     expect([empty(<AppsWidget stacks={[]} hosts={new Map()} compact />), empty(<AppsWidget stacks={[]} hosts={new Map()} />)]).toEqual([true, false]);
   });
+});
+
+it("B4.3 draws orphan Compose crashes red and intentional stops grey, without duplicating stack members", () => {
+  const h = host();
+  const containers = [crashed("orphan", h.id, { origin: "compose" }), crashed("stopped", h.id, { origin: "compose", condition: undefined }), crashed("member", h.id, { origin: "compose", stackId: "stack" })];
+  const units = fleetUnits([h], [], containers);
+  expect(units.map((u) => [u.kind, u.origin, u.containers.map((c) => c.id)])).toEqual([["stack", undefined, ["member"]], ["group", "compose", ["orphan", "stopped"]]]);
+  expect(problemCounts(build([h], containers)).runtimeFailed).toBe(2);
+  expect(hrefOf(units[1]!)).toBe("/containers?origin=compose");
+  expect(hrefOf({ ...units[1]!, containers: [containers[0]!] })).toBe("/containers?origin=compose");
+  const view = renderWithApp(<FleetRing hosts={[h]} units={units} label="Ring" center={{ value: "0", caption: "running" }} />);
+  expect(view.container.querySelectorAll('path[data-runtime="down"]').length).toBeGreaterThan(0);
+  expect(view.container.querySelectorAll('path[data-part="stopped"]').length).toBeGreaterThan(0);
+  expect(view.container.querySelector('[aria-label*="Compose ohne Stack"]') !== null).toBe(true);
+});
+
+it.each(["en-US", "de"] as const)("S3 R10 removes unused %s summary legend entries", (locale) => {
+  expect(Object.hasOwn(catalogs[locale].dashboard.summary, "legend")).toBe(false);
 });

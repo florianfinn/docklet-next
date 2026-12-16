@@ -32,7 +32,7 @@ export function lastKnownState(container: ContainerInfo): RuntimeStatus {
 
 /**
  * One segment of the fleet visual: a Compose stack, or the containers of one
- * origin outside Compose on a host (Run, Unraid, unclear), so standalone
+ * origin without a stack on a host (Compose, Run, Unraid, unclear), so standalone
  * workloads stay discoverable without one segment per container.
  */
 export interface FleetUnit {
@@ -42,7 +42,7 @@ export interface FleetUnit {
   /** Stack name; groups are named by their origin in the UI. */
   name: string;
   stackId?: string;
-  origin?: Exclude<ContainerOrigin, "compose">;
+  origin?: ContainerOrigin;
   containers: ContainerInfo[];
   state: FleetState;
   running: number;
@@ -99,7 +99,7 @@ export function groupParts(start: number, end: number, unit: FleetUnit, host: Ho
   return unit.containers.map((c, i) => ({ start: start + i * (w + g), end: start + i * (w + g) + w, state: fleetState(c, host) }));
 }
 
-const GROUP_ORDER:readonly Exclude<ContainerOrigin, "compose">[] = ["standalone", "unraid", "unknown"];
+const GROUP_ORDER:readonly ContainerOrigin[] = ["compose", "standalone", "unraid", "unknown"];
 
 /** Units per host in host order: stacks by name (also those without containers), then the origin groups. */
 export function fleetUnits(hosts: readonly Host[], stacks: readonly Stack[], containers: readonly ContainerInfo[]): FleetUnit[] {

@@ -33,7 +33,7 @@ export function SegmentCard({ unit: u, host, variant = "popover" }: { unit: Flee
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-(--tone)/15 text-(--tone) [&_svg]:size-4">{unreachable ? <Unplug /> : u.kind === "stack" ? <Layers /> : <Boxes />}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold text-foreground">{name(u)}</div>
-          <div className="truncate text-muted-foreground">{u.kind === "stack" ? t("stackSummary", { running: u.running, total: u.containers.length }) : t("groupSummary", { running: u.running, total: u.containers.length })}</div>
+          <div className="truncate text-muted-foreground">{u.kind === "stack" ? t("stackSummary", { running: u.running, total: u.containers.length }) : t(u.origin === "compose" ? "composeSummary" : "groupSummary", { running: u.running, total: u.containers.length })}</div>
         </div>
         <ToneBadge tone={tone} className="h-5 shrink-0 px-1.5 text-[10.5px]">
           {unreachable ? t("unreachable") : ts(u.state)}
@@ -80,7 +80,7 @@ export function SegmentCard({ unit: u, host, variant = "popover" }: { unit: Flee
         <div className="border-t border-border/50 bg-muted/40 p-2.5">
           <Button asChild size="sm" variant="secondary" className="group w-full">
             <Link to={hrefOf(u)}>
-              {u.kind === "stack" ? t("openStack") : u.containers.length === 1 ? t("openContainer") : t("openGroup")}
+              {u.kind === "stack" ? t("openStack") : u.origin === "compose" ? t("openCompose") : u.containers.length === 1 ? t("openContainer") : t("openGroup")}
               <ArrowRight data-icon="inline-end" className="transition-transform group-hover:translate-x-0.5" />
             </Link>
           </Button>
