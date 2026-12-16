@@ -70,8 +70,8 @@ export function inventoryHostsPending(data: unknown, scope: readonly string[]): 
 }
 
 /** Read-only answer status; only a successful current host batch proves absence. */
-export function inventoryHostAnswer(data: unknown, host: Host | undefined, pending = false): "loading" | "unavailable" | "current" {
-  if (!host) return "unavailable";
+export function inventoryHostAnswer(data: unknown, host: Host | undefined, pending = false, error = false): "loading" | "unavailable" | "current" {
+  if (!host || error) return "unavailable";
   const known = data && typeof data === "object" ? answers.get(data) : undefined;
   const failed = data && typeof data === "object" ? unavailableAnswers.get(data)?.has(host.id) : false;
   if (host.inventory?.stale || failed || host.status === "offline") return "unavailable";
