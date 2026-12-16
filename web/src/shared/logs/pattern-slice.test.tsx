@@ -6,7 +6,7 @@
 
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/data/query-keys";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
@@ -75,6 +75,7 @@ it("shows the covered span once, not again on each pattern", async () => {
 it("B2.2 reads a chosen hub-zone range without reinterpreting applied UTC bounds after a zone change", async () => {
   const { calls, drain, setZone } = setup([], "en-US", "Asia/Tokyo");
   await drain();
+  await screen.findByText("01/02, 12:00:00 PM – 12:00:29 PM");
   await userEvent.setup().click(screen.getByRole("radio", { name: "Range" }));
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-02T12:00" } });
   fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-02T13:00" } });
@@ -84,8 +85,8 @@ it("B2.2 reads a chosen hub-zone range without reinterpreting applied UTC bounds
   const count = calls.length;
   await act(async () => { await setZone("America/New_York"); });
   await drain();
+  await waitFor(() => expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-01-01T22:00"));
   expect(calls.length).toBe(count);
-  expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-01-01T22:00");
 });
 
 it("shows a density bin's time and counts on hover", async () => {
