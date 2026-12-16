@@ -163,3 +163,22 @@ it("an interrupted participant read says lines may be missing", async () => {
   await screen.findByText(/partial failure/);
   expect(screen.getByRole("alert").textContent).toBe("Reading was interrupted; lines may be missing. Read again.");
 });
+
+it.each(["en-US", "de"] as const)("B2.1 disruptions bucket, window and line times use hub wall time in %s", async locale => {
+  setAppLocale(locale);
+  const demo = createDemoAdapter();
+  const settings = await demo.getSettings();
+  const host = (await demo.listHosts())[0]!;
+  const c = (await demo.listContainers()).find(c => c.hostId === host.id)!;
+  const adapter = { ...demo, listHosts: async () => [host], listContainers: async () => [c],
+    getSettings: async () => ({ ...settings, general: { ...settings.general, timeZone: "Asia/Tokyo" } }),
+    getHostContainerHistory: async () => history(host.id, c.name),
+    readLogs: vi.fn<LogsApi["readLogs"]>(async (_ref, _options, sink) => { sink([{ id: "one", service: "", ts: bucket.start, level: "error", message: "hub time witness" }]); return { reason: "end", lines: 1, bytes: 10 }; }) };
+  renderWithApp(<DisruptionsPage />, adapter);
+  const button = await screen.findByRole("button", { name: /12:00:00/ });
+  expect(button.getAttribute("aria-label")).toContain(locale === "de" ? "02.01.2026, 12:00:00" : "01/02/2026, 12:00:00 PM");
+  await userEvent.click(button);
+  await screen.findByText(/hub time witness/);
+  expect(document.querySelector("time")?.textContent).toBe(locale === "de" ? "02.01.2026, 12:00:00" : "01/02/2026, 12:00:00 PM");
+  expect(screen.getByRole("region", { name: locale === "de" ? "Gemeinsame Logs" : "Combined logs" }).textContent).toContain("11:55:00");
+});

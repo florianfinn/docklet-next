@@ -15,7 +15,7 @@ import { useHubTimeZone } from "@/shared/hooks/use-hub-time-zone";
 import { formatTime, setFormatTimeZone } from "@/domain/format";
 import { renderWithApp } from "@/test/render";
 import { formatLogSpan, formatLogStamp } from "./log-time";
-import { localInput, parseInput } from "./PatternMode";
+import { localInput, parseInput } from "./pattern-range";
 
 const at = "2026-01-02T03:00:00Z";
 afterEach(() => { setAppLocale("de"); setFormatTimeZone("UTC"); });

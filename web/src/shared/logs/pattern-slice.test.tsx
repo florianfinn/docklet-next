@@ -24,25 +24,25 @@ const T0 = Date.parse("2026-01-02T03:00:00Z");
 const line = (i: number, ms: number, message: string): LogLine => ({ id: String(i), service: "web", ts: new Date(ms).toISOString(), level: "info", message });
 const PATTERN_LINES = [...Array.from({ length: 30 }, (_, i) => line(i, T0 + i * 1000, "GET /a 200")), line(99, T0 + 15_000, "ERROR boom")];
 
-function setup(slice: LogLine[] = []) {
-  setAppLocale("en-US");
+function setup(slice: LogLine[] = [], locale: "en-US" | "de" = "en-US", zone?: string) {
+  setAppLocale(locale);
   const callbacks: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { callbacks.push(cb); return callbacks.length; });
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   const calls: LogReadOptions[] = [];
   const demo = createDemoAdapter();
-  const adapter: typeof demo = { ...demo, readLogs: vi.fn(async (_ref, options, sink) => {
+  const adapter: typeof demo = { ...demo, ...(zone ? { getSettings: async () => { const settings = await demo.getSettings(); return { ...settings, general: { ...settings.general, timeZone: zone } }; } } : {}), readLogs: vi.fn(async (_ref, options, sink) => {
     calls.push(options);
     const lines = options.tail === "all" ? slice : PATTERN_LINES;
     sink(lines);
     return { reason: "end" as const, lines: lines.length, bytes: 100 };
   }) };
-  renderWithApp(<PatternMode kind="container" id="example" select={() => {}} />, adapter);
+  const rendered = renderWithApp(<PatternMode kind="container" id="example" select={() => {}} />, adapter);
   const drain = async () => {
     await act(async () => { await Promise.resolve(); });
     while (callbacks.length) act(() => callbacks.splice(0).forEach((cb) => cb(0)));
   };
-  return { calls, drain };
+  return { calls, drain, adapter, ...rendered };
 }
 const strips = () => screen.getAllByRole("group", { name: "Distribution across 30 time bins in the covered span" });
 
@@ -234,4 +234,20 @@ it("names one instant in a density hint when the bin lies inside one second", as
   renderWithApp(<LogDensity lines={lines} onSelect={() => {}} />, createDemoAdapter());
   const label = screen.getByRole("button").getAttribute("aria-label")!;
   expect([label === `1 error, 0 warnings at ${formatLogStamp(T0 + 300)}`, label.includes(" to ")]).toEqual([true, false]);
+});
+
+it.each(["en-US", "de"] as const)("B2.1 log density, pattern span, bin hints and slice lines use hub time in %s", async locale => {
+  const { drain, unmount, adapter } = setup([line(1, T0, "GET /a 200")], locale, "Asia/Tokyo");
+  await drain();
+  const span = locale === "de" ? "02.01., 12:00:00 – 12:00:29" : "01/02, 12:00:00 PM – 12:00:29 PM";
+  expect((await screen.findByText(span)).textContent).toBe(span);
+  const distribution = [...document.querySelectorAll<HTMLElement>("[role=group]")].filter(el => el.querySelectorAll("button").length > 1);
+  const bin = within(distribution[0]!).getAllByRole("button")[0]!;
+  expect(bin.getAttribute("aria-label")).toContain("12:00:00");
+  await userEvent.click(bin);
+  await screen.findByText("GET /a 200", { selector: "li" });
+  expect(document.querySelector("time")?.textContent).toBe(locale === "de" ? "12:00:00" : "12:00:00 PM");
+  unmount();
+  renderWithApp(<LogDensity lines={[{ ...line(1, T0, "warning"), level: "warn" }]} onSelect={() => {}} />, adapter);
+  expect((await screen.findByRole("button", { name: /12:00:00/ })).getAttribute("aria-label")).toContain("12:00:00");
 });

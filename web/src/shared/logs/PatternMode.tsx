@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { useHubTimeZone } from "@/shared/hooks/use-hub-time-zone";
-import { isTime, parseDate, zonedParts, zonedTimeToInstant } from "@/domain/schedule";
+import { localInput, parseInput } from "./pattern-range";
 import { useTranslations } from "use-intl";
 import { SegmentedToggle } from "@/shared/components/segmented-toggle";
 import { formatBytes } from "@/domain/format";
@@ -35,12 +35,6 @@ export function PatternFilter({ clear }: { clear: () => void }) {
 }
 const PRESETS = ["1", "24", "168"] as const;
 const rowId = (row: LogPattern) => (row.other ? "other" : `${row.level}\u0001${row.key}`);
-/** Hub wall-clock input; conversion shares the schedule fold/gap policy. */
-export const localInput = (ms: number, zone: string) => { const p = zonedParts(new Date(ms), zone); return `${p.date}T${p.time}`; };
-export const parseInput = (value: string, zone: string) => {
-  const [date, time] = value.split("T");
-  return date && time && parseDate(date) && isTime(time) ? zonedTimeToInstant(date, time, zone).getTime() : NaN;
-};
 export function PatternMode({ kind, id, select }: { kind: "stack" | "container"; id: string; select: (pattern: LogPattern) => void }) {
   const t = useTranslations("stacks.logs.patterns");
   const zone = useHubTimeZone();
