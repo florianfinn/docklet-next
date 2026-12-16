@@ -36,7 +36,8 @@ it("resolves host names in both history chart labels and the history list", asyn
 it("lists scan days newest first and pins one day's runs with their hosts", async () => {
   const f = securityFixture(); f.state.hostNames.first = "Worker Alpha"; f.state.hostNames.second = "Worker Beta";
   const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
-  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  // This HTTP fixture has a UTC hub zone; scan instants must not depend on the test process zone.
+  const at = (day: number, hour: number) => new Date(Date.UTC(2026, 11, day, hour)).toISOString();
   const history = [
     { hostId: "first", at: at(5, 9), trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } },
     { hostId: "second", at: at(7, 9), trigger: "manual" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } },
