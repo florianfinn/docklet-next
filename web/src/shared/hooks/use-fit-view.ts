@@ -12,14 +12,14 @@ import { activePopupId, subscribePopups } from "@/shared/lib/popup-coordinator";
  * again from the widest view. A new `remeasureKey` (for example filter values) only
  * measures again from the current view, so controls rendered for that view stay mounted.
  */
+type KeyedFit = FitState & { key: string };
+
 export function useFitView<E extends HTMLElement>(resetKey: string, views?: readonly FitView[], remeasureKey?: string) {
   const ref = useRef<E>(null);
-  const [state, setState] = useState<FitState>(INITIAL_FIT);
-  const [key, setKey] = useState(resetKey);
-  if (key !== resetKey) {
-    setKey(resetKey);
-    setState(INITIAL_FIT);
-  }
+  // The state carries the reset key it was measured for: a new key starts from the widest view in every reader,
+  // including measurement updaters queued for the new key (a render-phase reset could be overtaken by them).
+  const [stored, setState] = useState<KeyedFit>(() => ({ ...INITIAL_FIT, key: resetKey }));
+  const state = stored.key === resetKey ? stored : { ...INITIAL_FIT, key: resetKey };
 
   // Web fonts change text widths without resizing the container: measure again from the widest view, since widths
   // recorded with the fallback font are stale. That reset remounts the rows, so while a popup is open (a hover card
@@ -29,10 +29,12 @@ export function useFitView<E extends HTMLElement>(resetKey: string, views?: read
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     if (!fonts?.addEventListener) return;
     let unsubscribe: (() => void) | undefined;
+    // The tick forces a measurement even when the view does not change (a fitting table before the font).
     const reset = () => {
       unsubscribe?.();
       unsubscribe = undefined;
-      setState(INITIAL_FIT);
+      setState((s) => ({ ...INITIAL_FIT, key: s.key }));
+      setFontTick((t) => t + 1);
     };
     const remeasure = () => {
       if (activePopupId() === null) return reset();
@@ -55,7 +57,11 @@ export function useFitView<E extends HTMLElement>(resetKey: string, views?: read
       const cs = getComputedStyle(container);
       return container.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     };
-    const check = () => setState((s) => nextFit(s, available(), content.getBoundingClientRect().width, views));
+    const check = () => setState((s) => {
+      const base = s.key === resetKey ? s : { ...INITIAL_FIT, key: resetKey };
+      const next = nextFit(base, available(), content.getBoundingClientRect().width, views);
+      return next === base ? base : { ...next, key: resetKey };
+    });
     check();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(check);
