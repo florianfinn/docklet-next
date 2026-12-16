@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original disruption timeline and bounded combined log window for #693.
 
+import { formatInstant } from "@/domain/format";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 import { useAdapter } from "@/data/use-adapter";
@@ -48,7 +49,7 @@ export function CombinedWindow({ selection }: { selection: WindowSelection }) {
     if (next) focus(next.id);
   };
   return <section className="grid min-w-0 gap-3 rounded-xl border p-4" aria-label={t("combined")}>
-    <h2 className="text-lg font-semibold">{t("combined")}</h2><p>{selection.since} – {selection.until}</p>
+    <h2 className="text-lg font-semibold">{t("combined")}</h2><p>{formatInstant(selection.since)} – {formatInstant(selection.until)}</p>
     {selection.omitted > 0 && <p role="status">{t("omitted", { count: selection.omitted })}</p>}
     <ul>{selection.participants.map((p) => {
       const read = p.id ? reads[p.id] : undefined;
@@ -56,6 +57,6 @@ export function CombinedWindow({ selection }: { selection: WindowSelection }) {
     })}</ul>
     <div className="flex flex-wrap gap-2"><ErrorJump jump={jump} /><Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>{t("retry")}</Button></div>
     <LogDensity lines={lines} onSelect={focus} />
-    <ol className="max-h-96 overflow-auto font-mono text-xs">{lines.map((l) => <li key={l.id} id={`disruption-log-${l.id}`} className={focused === l.id ? "bg-muted" : ""}><time>{l.ts}</time> [{l.service}] {l.message}</li>)}</ol>
+    <ol className="max-h-96 overflow-auto font-mono text-xs">{lines.map((l) => <li key={l.id} id={`disruption-log-${l.id}`} className={focused === l.id ? "bg-muted" : ""}><time>{formatInstant(l.ts)}</time> [{l.service}] {l.message}</li>)}</ol>
   </section>;
 }

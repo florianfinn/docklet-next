@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original Hub backup page for issue #32, using free UI primitives; M16 archive copy target, copy state and manual policy run (#286). M19: total contract-code catalogue maps.
 
+import { formatInstant } from "@/domain/format";
 import { MAINTENANCE_PHASE_KEYS, HUB_BACKUP_STATUS_KEYS } from "@/data/wire-catalogue-states";
 import { scopedKey } from "@/data/wire-catalogue";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -167,7 +168,6 @@ function UploadDialog({ open, onOpenChange, disabled, onUploaded }: { open: bool
 
 function RestoreDialog({ run, onClose, onStarted }: { run: HubBackupRun | null; onClose: () => void; onStarted: (activityId: string) => void }) {
   const t = useTranslations("hubBackups");
-  const locale = useLocale();
   const adapter = useAdapter();
   const errorText = useBackupErrorText();
   const [accepted, setAccepted] = useState(false);
@@ -184,7 +184,7 @@ function RestoreDialog({ run, onClose, onStarted }: { run: HubBackupRun | null; 
   return (
     <Dialog open={!!run} onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>{t("restoreTitle")}</DialogTitle><DialogDescription>{run ? t("restoreConsequences", { name: run.id, created: new Date(run.createdAt).toLocaleString(locale) }) : ""}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{t("restoreTitle")}</DialogTitle><DialogDescription>{run ? t("restoreConsequences", { name: run.id, created: formatInstant(run.createdAt) }) : ""}</DialogDescription></DialogHeader>
         <div className="flex items-start gap-2"><Checkbox id="restore-safety" checked={accepted} onCheckedChange={(value) => setAccepted(value === true)} /><Label htmlFor="restore-safety" className="leading-snug">{t("restoreSafety")}</Label></div>
         <div className="grid gap-2"><Label htmlFor="restore-id">{t("restoreType")}</Label><Input id="restore-id" autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={run?.id} /></div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -318,7 +318,7 @@ export default function HubBackupsPage() {
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("name")}</TableHead><TableHead>{t("created")}</TableHead><TableHead>{t("size")}</TableHead><TableHead>{t("trigger")}</TableHead><TableHead>{t("status")}</TableHead><TableHead>{t("copy")}</TableHead><TableHead>{t("actions")}</TableHead></TableRow></TableHeader><TableBody>{runs.data.map((run) => {
           const state = run.activityId ? activity.data?.[run.activityId] : "";
           const status = state === "queued" ? "queued" : state === "cancelled" || state === "canceled" ? "cancelled" : run.status;
-          return <TableRow key={run.id}><TableCell className="font-mono text-xs">{run.id}</TableCell><TableCell>{new Date(run.createdAt).toLocaleString(locale)}</TableCell><TableCell>{run.size ? formatBytes(run.size, locale) : "–"}</TableCell><TableCell>{t(`triggerValues.${run.trigger}`)}</TableCell><TableCell><ToneBadge tone={status === "succeeded" ? "ok" : status === "failed" ? "err" : "gray"}>{t(status === "queued" || status === "cancelled" ? `statusValues.${status}` : scopedKey(HUB_BACKUP_STATUS_KEYS[status], "hubBackups."))}</ToneBadge></TableCell><TableCell><CopyState run={run} /></TableCell><TableCell><div className="flex gap-2"><Button size="sm" variant="outline" disabled={status !== "succeeded"} onClick={() => void download(run.id)}><Download data-icon="inline-start" />{t("download")}</Button><Button size="sm" variant="outline" disabled={status !== "succeeded" || !canRestore} onClick={() => setRestoreRun(run)}>{t("restore")}</Button><Button size="sm" variant="outline" disabled={status === "running" || status === "queued" || !canManage} onClick={() => setDeleteRun(run)}><Trash2 data-icon="inline-start" />{t("delete")}</Button></div></TableCell></TableRow>;
+          return <TableRow key={run.id}><TableCell className="font-mono text-xs">{run.id}</TableCell><TableCell>{formatInstant(run.createdAt)}</TableCell><TableCell>{run.size ? formatBytes(run.size, locale) : "–"}</TableCell><TableCell>{t(`triggerValues.${run.trigger}`)}</TableCell><TableCell><ToneBadge tone={status === "succeeded" ? "ok" : status === "failed" ? "err" : "gray"}>{t(status === "queued" || status === "cancelled" ? `statusValues.${status}` : scopedKey(HUB_BACKUP_STATUS_KEYS[status], "hubBackups."))}</ToneBadge></TableCell><TableCell><CopyState run={run} /></TableCell><TableCell><div className="flex gap-2"><Button size="sm" variant="outline" disabled={status !== "succeeded"} onClick={() => void download(run.id)}><Download data-icon="inline-start" />{t("download")}</Button><Button size="sm" variant="outline" disabled={status !== "succeeded" || !canRestore} onClick={() => setRestoreRun(run)}>{t("restore")}</Button><Button size="sm" variant="outline" disabled={status === "running" || status === "queued" || !canManage} onClick={() => setDeleteRun(run)}><Trash2 data-icon="inline-start" />{t("delete")}</Button></div></TableCell></TableRow>;
         })}</TableBody></Table></div>}
     </CardContent></Card>
     {policies.isError ? <QueryError error={policies.error} onRetry={() => void policies.refetch()} /> : policies.isPending ? <Skeleton className="h-52 w-full" /> : (policies.data?.length ? policies.data : [{ id: "", enabled: false, schedule: "0 0 3 * * *", retentionCount: 7 }]).map((policy) => <PolicyEditor key={`${policy.id}-${policy.schedule}-${policy.retentionCount}-${policy.enabled}`} policy={policy} disabled={!canManage} creating={creating} onSave={savePolicy} onRun={(policyId) => void create(policyId)} />)}
