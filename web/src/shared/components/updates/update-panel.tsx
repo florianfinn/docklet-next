@@ -271,6 +271,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps, detail =
         title={pending ? t("titleStackPending", { count: summary.pending }) : summary.errors ? t("titleError") : summary.visual === "local-advice" ? t("rebuildAdvice.title") : unchecked ? t("titleStackUnchecked") : summary.visual === "local" ? t("titleLocal") : t("titleStackCurrent")}
         desc={pending ? t("descStackPending", { services: affected }) : summary.errors ? t("descError") : summary.visual === "local-advice" ? t("rebuildAdvice.description") : unchecked ? services.some((s) => s.update.incomplete) ? t("incomplete") : t("descStackUnchecked", { count: unchecked }) : summary.visual === "local" ? t("descLocal") : t("descStackCurrent", { count: services.length })}
       />}
+      {detail && services.length === 0 && <p className="px-4 pt-2 text-muted-foreground">{t("titleStackUnchecked")}</p>}
       {detail && services.some(({ update }) => update.incomplete) && <p className="px-4 pt-2 text-muted-foreground">{t("incomplete")}</p>}
       <ul className="flex flex-col divide-y divide-border/50 px-4 py-1">
         {services.map((s) => {

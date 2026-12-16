@@ -20,6 +20,7 @@ export const TONE_VAR: Record<string, string> = {
 /** Stack page, the single container of a group, or the container list filtered to the group's origin. */
 export function hrefOf(u: FleetUnit): string {
   if (u.stackId) return `/stacks/${u.stackId}`;
+  if (u.origin === "compose") return "/containers?origin=compose";
   if (u.containers.length === 1 && u.containers[0]) return `/containers?c=${u.containers[0].id}`;
   return `/containers?origin=${u.origin ?? "standalone"}`;
 }

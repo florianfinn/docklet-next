@@ -57,7 +57,7 @@ export function RuntimeControls({ run, feedback, statusBlock }: { run: ActionRun
   const refresh = active || run.outcomeState === "unknown";
   return <>{statusBlock?.(cancel)}<section {...feedback?.bindings} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3 text-xs has-[>div:empty:only-child]:hidden" aria-label={t("controls")}>
     {evidence?.permissionsUnavailable && <p>{t("permissionsUnavailable")}</p>}
-    {state && <p role="status">{t(`${state}Body`)}</p>}
+    {state && ((state !== "busy" && state !== "cancellingConflict") || run.error !== t(`${state}Body`)) && <p role="status">{t(`${state}Body`)}</p>}
     {active && run.cancelRequested && state !== "cancelling" && <p>{t("cancellingBody")}</p>}
     {run.status === "cancelled" && <p>{t("cancelledBody")}</p>}
     {run.peerAudit && <p className="break-words">{run.peerAudit}</p>}

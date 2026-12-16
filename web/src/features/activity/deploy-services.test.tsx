@@ -24,6 +24,7 @@ import { TooltipProvider } from "@/shared/ui/tooltip";
 import { ActionDialog } from "./ActionDialog";
 import { actionDialogStore, openActionDialog } from "./action-dialog-store";
 import { deployServicesOf, parseDeployServices, serviceSegments, serviceSummary, type DeployServiceRow } from "./deploy-services";
+import { ServiceProgress } from "./ServiceProgress";
 import { RunFocusBody } from "./RunFocus";
 
 afterEach(() => { actionDialogStore.reset(); uiStyleStore.reset(); localStorage.clear(); });
@@ -280,3 +281,10 @@ it("keeps the build column for a truncated plan whose building service is hidden
   expect(view.container.querySelectorAll('[data-stage="build"]').length).toBe(64);
   view.unmount();
 });
+
+ it.each([false, true])("N3 plan-less legacy projection keeps Build only in non-flat presentation (flat=%s)", (flat) => {
+   const run = renderRun(mapActivitySummary(row("running", "pull", { v: 1, services: [{ name: "app" }] })), "en-US");
+   const view = wrap("en-US", <ServiceProgress run={run} flat={flat} />);
+   expect(view.container.querySelector('[data-stage="build"]') !== null).toBe(!flat);
+   view.unmount();
+ });

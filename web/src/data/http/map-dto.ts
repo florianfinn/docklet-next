@@ -271,8 +271,8 @@ export function mapActivityDetail(detail: Detail): CodedActionRun {
       if (key) return { code: key, params: {} };
       return { code: field === "error" ? "common.commandErrors.failed" : `activity.runKind.${kind}`, params: {} };
     }
-    if (code === "run.busy") return { code: "activity.runtime.busy", params: {} };
-    if (code === "run.cancelling") return { code: "activity.runtime.cancellingConflict", params: {} };
+    if (code === "run.busy") return { code: "activity.runtime.busyBody", params: {} };
+    if (code === "run.cancelling") return { code: "activity.runtime.cancellingConflictBody", params: {} };
     const operationReason = operationReasonKey(code ?? source);
     if (operationReason) return { code: `containers.operationReasons.${operationReason}`, params: {} };
     const carried = (field === "progress" || !m10) ? carrierText(code, source) : undefined;
