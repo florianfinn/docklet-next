@@ -4,6 +4,8 @@
 // License: Apache-2.0
 // Deviations: Original regression evidence for pattern bin reads, custom ranges and bin hints in M47.
 
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/data/query-keys";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
@@ -37,12 +39,15 @@ function setup(slice: LogLine[] = [], locale: "en-US" | "de" = "en-US", zone?: s
     sink(lines);
     return { reason: "end" as const, lines: lines.length, bytes: 100 };
   }) };
-  const rendered = renderWithApp(<PatternMode kind="container" id="example" select={() => {}} />, adapter);
+  let client!: QueryClient;
+  function CacheProbe() { client = useQueryClient(); return null; }
+  const rendered = renderWithApp(<><CacheProbe /><PatternMode kind="container" id="example" select={() => {}} /></>, adapter);
   const drain = async () => {
     await act(async () => { await Promise.resolve(); });
     while (callbacks.length) act(() => callbacks.splice(0).forEach((cb) => cb(0)));
   };
-  return { calls, drain, adapter, ...rendered };
+  const setZone = async (timeZone: string) => { const settings = await adapter.getSettings(); client.setQueryData(queryKeys.settings, { ...settings, general: { ...settings.general, timeZone } }); };
+  return { calls, drain, adapter, setZone, ...rendered };
 }
 const strips = () => screen.getAllByRole("group", { name: "Distribution across 30 time bins in the covered span" });
 
@@ -67,15 +72,20 @@ it("shows the covered span once, not again on each pattern", async () => {
   expect(screen.getAllByText(formatLogSpan(T0, T0 + 29_000))).toHaveLength(1);
 });
 
-it("reads a chosen custom range with both bounds", async () => {
-  const { calls, drain } = setup();
+it("B2.2 reads a chosen hub-zone range without reinterpreting applied UTC bounds after a zone change", async () => {
+  const { calls, drain, setZone } = setup([], "en-US", "Asia/Tokyo");
   await drain();
   await userEvent.setup().click(screen.getByRole("radio", { name: "Range" }));
-  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-02T03:00" } });
-  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-02T04:00" } });
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-02T12:00" } });
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-02T13:00" } });
   await userEvent.setup().click(screen.getByRole("button", { name: "Apply" }));
   await drain();
-  expect(calls.at(-1)).toMatchObject({ since: new Date("2026-01-02T03:00").toISOString(), until: new Date("2026-01-02T04:00").toISOString() });
+  expect(calls.at(-1)).toMatchObject({ since: "2026-01-02T03:00:00.000Z", until: "2026-01-02T04:00:00.000Z" });
+  const count = calls.length;
+  await act(async () => { await setZone("America/New_York"); });
+  await drain();
+  expect(calls.length).toBe(count);
+  expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-01-01T22:00");
 });
 
 it("shows a density bin's time and counts on hover", async () => {
