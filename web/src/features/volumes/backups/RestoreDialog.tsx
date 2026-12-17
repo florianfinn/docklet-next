@@ -14,10 +14,11 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { formatTimeZone } from "@/domain/format";
+import { zonedParts } from "@/domain/schedule";
 
-// The suffix follows the operator's calendar day, not UTC.
-const localDay = (d: Date) =>
-  `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+// The suffix follows the hub's calendar day (the hub zone), not UTC or the browser zone.
+const localDay = (d: Date) => zonedParts(d, formatTimeZone()).date.replaceAll("-", "");
 
 export function RestoreDialog({
   volume,

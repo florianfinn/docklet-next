@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original per-host local repository status with read-only engine image. M14 host maintenance and availability. M23 #398: no repository read while the host is unavailable.
 
+import { formatInstant } from "@/domain/format";
 import { isHostAvailable } from "@/domain/hosts";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -46,7 +47,7 @@ export function RepositoryCard({ host, recovery }: { host: Host; recovery: () =>
           </dl>
           <p className="text-sm">
             {value.lastCheck
-              ? [value.lastCheck.ok ? t("testOk") : t("testFailed"), ...(value.lastCheck.ok && typeof value.lastCheck.snapshotCount === "number" ? [t("snapshotCount", { count: value.lastCheck.snapshotCount })] : []), new Date(value.lastCheck.at).toLocaleString()].join(" · ")
+              ? [value.lastCheck.ok ? t("testOk") : t("testFailed"), ...(value.lastCheck.ok && typeof value.lastCheck.snapshotCount === "number" ? [t("snapshotCount", { count: value.lastCheck.snapshotCount })] : []), formatInstant(value.lastCheck.at)].join(" · ")
               : t("untested")}
           </p>
           {value.lastCheck?.code && <p>{all(backupCodeKey(value.lastCheck.code) ?? "common.commandErrors.failed")}</p>}

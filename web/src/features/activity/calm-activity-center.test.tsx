@@ -6,7 +6,7 @@
 
 import { act, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { activity, type Activity } from "@/data/http/activity-reader.test-support";
@@ -44,7 +44,8 @@ it("B2.3 groups fleet children in either order and preserves orphan and schedule
   }
 });
 
-it("B2.3 expands the listed parent when a focused child arrives before it and shows the active child progress", async () => {
+it("B4.2 / B2.3 expands the listed parent when a focused child arrives before it and shows the active child progress", async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
   const adapter = createDemoAdapter();
   const holder: { push?: (runs: CodedActionRun[]) => void } = {};
   adapter.listActions = async () => [child()];
@@ -59,13 +60,23 @@ it("B2.3 expands the listed parent when a focused child arrives before it and sh
     expect(fleet?.querySelector('#run-agent')?.getAttribute("aria-current")).toBe("true");
     expect(fleet?.querySelector('#run-hub [role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("20");
   });
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  scroll.mockClear();
   const trigger = document.querySelector<HTMLButtonElement>('#run-fleet > [data-slot="activity-run-trigger"]')!;
   const user = userEvent.setup();
   trigger.focus();
   await user.keyboard("{Enter}");
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  act(() => activityStore.set((s) => ({ ...s, tab: "events" })));
+  act(() => activityStore.set((s) => ({ ...s, tab: "actions" })));
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  act(() => activityStore.set((s) => ({ ...s })));
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(scroll).not.toHaveBeenCalled();
   act(() => openActivity("agent"));
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  scroll.mockRestore();
 });
 
 it("B2.4 groups frozen cached runs and keeps their original order and references", () => {
@@ -125,4 +136,21 @@ it("renders check progress as measured, indeterminate or absent according to the
     expect(row("empty")?.querySelector('[role="progressbar"]') === null).toBe(true);
     expect(row("empty")?.querySelector('[data-slot="scan-result"]')?.textContent).toBe("0 of 0 checked");
   });
+});
+
+it("S4-R1 a hidden actions tab keeps its collapse state but drops expanded run bodies and their detail reads", async () => {
+  const adapter = createDemoAdapter();
+  adapter.listActions = async () => [hub()];
+  adapter.subscribeActions = (push) => { push([hub()]); return () => {}; };
+  let live = 0;
+  const observe = adapter.observeActionDetail!.bind(adapter);
+  adapter.observeActionDetail = (host, id, listener) => { live++; const off = observe(host, id, listener); return () => { live--; off(); }; };
+  openActivity("hub");
+  renderWithApp(<ActivityCenter />, adapter);
+  await waitFor(() => expect(live).toBe(1));
+  const trigger = document.querySelector<HTMLButtonElement>('#run-hub > [data-slot="activity-run-trigger"]')!;
+  act(() => activityStore.set((s) => ({ ...s, tab: "events" })));
+  expect([live, trigger.getAttribute("aria-expanded")]).toEqual([0, "true"]);
+  act(() => activityStore.set((s) => ({ ...s, tab: "actions" })));
+  await waitFor(() => expect(live).toBe(1));
 });

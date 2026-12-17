@@ -162,7 +162,7 @@ it("a conflicting local intent is shown inline without sending a second effect",
   const first = adapter.installStackUpdates("direct~project", { expectedRevision: "c".repeat(64) }); await started.promise;
   renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, adapter);
   const send = await screen.findByRole("button", { name: t.update }); await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false)); await userEvent.click(send);
-  expect((await screen.findByRole("alert")).textContent).toContain(catalogs.de.activity.runtime.busy); expect(f.writes()).toHaveLength(1);
+  expect((await screen.findByRole("alert")).textContent).toContain(catalogs.de.activity.runtime.busyBody); expect(f.writes()).toHaveLength(1);
   held.resolve(response({ success: true, data: { code: "run.started", activityId: f.run.id, activity: f.run } }, 202)); await first;
 });
 

@@ -4,13 +4,17 @@ import { activeLocale, formatNumber, INTL_LOCALE } from "./locale";
 
 export { formatNumber };
 
+let timeZone = "UTC";
+export function setFormatTimeZone(zone: string) { timeZone = zone; }
+export function formatTimeZone() { return timeZone; }
+
 const formatters = new Map<string, Intl.DateTimeFormat | Intl.RelativeTimeFormat>();
 
 function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const locale = INTL_LOCALE[activeLocale()];
-  const key = `${locale}|d|${JSON.stringify(options)}`;
+  const key = `${locale}|${timeZone}|d|${JSON.stringify(options)}`;
   let f = formatters.get(key) as Intl.DateTimeFormat | undefined;
-  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(locale, options)));
+  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(locale, { ...options, timeZone })));
   return f;
 }
 

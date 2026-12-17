@@ -4,6 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original live targets CRUD and per-host delivery/test results. M14 host maintenance and availability. M16 delivery states and default retention (#289, #329). M19: total contract-code catalogue maps.
 
+import { formatInstant } from "@/domain/format";
 import { BACKUP_TARGET_KIND_KEYS, BACKUP_DELIVERY_STATE_KEYS } from "@/data/wire-catalogue-states";
 import { isHostAvailable } from "@/domain/hosts";
 import { useState } from "react";
@@ -144,7 +145,7 @@ function TargetCard({
           {delivery?.code && delivery.state !== "current" && <p className="text-xs">{all(backupCodeKey(delivery.code) ?? "common.commandErrors.failed")}</p>}
           <p className="text-xs text-muted-foreground">
             {check
-              ? [check.ok ? t("testOk") : t("testFailed"), ...(check.ok && typeof check.snapshotCount === "number" ? [t("snapshotCount", { count: check.snapshotCount })] : []), new Date(check.at).toLocaleString()].join(" · ")
+              ? [check.ok ? t("testOk") : t("testFailed"), ...(check.ok && typeof check.snapshotCount === "number" ? [t("snapshotCount", { count: check.snapshotCount })] : []), formatInstant(check.at)].join(" · ")
               : t("untested")}
             {check && (check.earlierSettings || check.configVersion < target.configVersion)
               ? ` · ${t("earlierSettings")}`

@@ -88,7 +88,7 @@ for (const locale of ["en-US", "de"] as const) {
     await user.click(within(dialog).getByRole("button", { name: f.t("settings.updates.selfUpdate.confirm") }));
     await waitFor(() => expect(f.adapter.selfUpdate).toHaveBeenCalledWith("0", { targetVersion: "1.0.1" }));
     await user.click(await screen.findByRole("button", { name: f.t("settings.updates.selfUpdate.viewRun") }));
-    expect(activityStore.get()).toEqual({ open: true, tab: "actions", focusRunId: "update-run" });
+    expect(activityStore.get()).toEqual({ open: true, tab: "actions", focusRunId: "update-run", focusRequest: expect.any(Number) });
   });
 }
 it("uses the agent capability and target without hub backup advice", async () => {

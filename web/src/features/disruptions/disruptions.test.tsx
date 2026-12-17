@@ -36,6 +36,7 @@ it("the error jump visits warnings too and starts at the last marked line going 
   });
   renderRoutes([{ path: "/", element: <CombinedWindow selection={{ ...selection, participants: [selection.participants[0]!] }} /> }], ["/"], { ...createDemoAdapter(), readLogs });
   await screen.findByText(/late warning/);
+  expect(document.querySelector("time")?.textContent).toBe("01/02/2026, 04:00:00 AM");
   await user.click(screen.getByRole("button", { name: "Previous error/warning" }));
   expect(screen.getByText(/late warning/).className.includes("bg-muted")).toBe(true);
 });
@@ -82,7 +83,7 @@ it("S2.11 freezes the read identity when inventory recreates a container", async
     return <button onClick={() => client.setQueryData(queryKeys.containers, containers.map((row) => row.id === c.id ? { ...row, id: `${c.hostId}~replacement` } : row))}>Recreate fixture</button>;
   }
   renderWithApp(<><DisruptionsPage /><InventoryChange /></>, adapter);
-  await userEvent.click(await screen.findByRole("button", { name: /Down, 2026/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /Down,/ }));
   await act(async () => { await settleLogs(); });
   expect(f.sockets).toHaveLength(1);
   await userEvent.click(screen.getByRole("button", { name: "Recreate fixture" }));
@@ -99,9 +100,9 @@ it("S2.12 leaves the timeline and other participant visible after unavailable", 
   adapter.getHostContainerHistory = async (id) => history(id, participants.find((c) => c.hostId === id)!.name);
   adapter.readLogs = async (ref, _opts, sink) => { if (ref.id === participants[0]!.id) return { reason: "unavailable", lines: 0, bytes: 0 }; sink([{ id: "ok", ts: "2026-01-02T03:01:00Z", service: "", level: "info", message: "other participant survives" }]); return { reason: "end", lines: 1, bytes: 20 }; };
   renderWithApp(<DisruptionsPage />, adapter);
-  await userEvent.click((await screen.findAllByRole("button", { name: /Down, 2026/ }))[0]!);
+  await userEvent.click((await screen.findAllByRole("button", { name: /Down,/ }))[0]!);
   await screen.findByText(/other participant survives/); expect(screen.queryByText("Logs not available for this container") !== null).toBe(true);
-  expect(screen.getAllByRole("button", { name: /Down, 2026/ })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: /Down,/ })).toHaveLength(2);
 });
 it("S2.13 missing and invalid preferences default off without changing open", () => {
   expect(decodeSidebar({ open: false })).toEqual({ open: false, disruptions: false });
@@ -161,4 +162,23 @@ it("an interrupted participant read says lines may be missing", async () => {
   renderRoutes([{ path: "/", element: <CombinedWindow selection={{ ...selection, participants: [selection.participants[0]!] }} /> }], ["/"], { ...createDemoAdapter(), readLogs });
   await screen.findByText(/partial failure/);
   expect(screen.getByRole("alert").textContent).toBe("Reading was interrupted; lines may be missing. Read again.");
+});
+
+it.each(["en-US", "de"] as const)("B2.1 disruptions bucket, window and line times use hub wall time in %s", async locale => {
+  setAppLocale(locale);
+  const demo = createDemoAdapter();
+  const settings = await demo.getSettings();
+  const host = (await demo.listHosts())[0]!;
+  const c = (await demo.listContainers()).find(c => c.hostId === host.id)!;
+  const adapter = { ...demo, listHosts: async () => [host], listContainers: async () => [c],
+    getSettings: async () => ({ ...settings, general: { ...settings.general, timeZone: "Asia/Tokyo" } }),
+    getHostContainerHistory: async () => history(host.id, c.name),
+    readLogs: vi.fn<LogsApi["readLogs"]>(async (_ref, _options, sink) => { sink([{ id: "one", service: "", ts: bucket.start, level: "error", message: "hub time witness" }]); return { reason: "end", lines: 1, bytes: 10 }; }) };
+  renderWithApp(<DisruptionsPage />, adapter);
+  const button = await screen.findByRole("button", { name: /12:00:00/ });
+  expect(button.getAttribute("aria-label")).toContain(locale === "de" ? "02.01.2026, 12:00:00" : "01/02/2026, 12:00:00 PM");
+  await userEvent.click(button);
+  await screen.findByText(/hub time witness/);
+  expect(document.querySelector("time")?.textContent).toBe(locale === "de" ? "02.01.2026, 12:00:00" : "01/02/2026, 12:00:00 PM");
+  expect(screen.getByRole("region", { name: locale === "de" ? "Gemeinsame Logs" : "Combined logs" }).textContent).toContain("11:55:00");
 });

@@ -36,6 +36,17 @@ const GENERIC_FAILURE_KEYS = new Set([
   "volumes.backupCodes.volume_operation-failed",
 ]);
 
+const createFallbackTranslator = (locale: AppLocale) => createTranslator({ locale, messages: catalogs[locale] });
+const translators = new Map<AppLocale, ReturnType<typeof createFallbackTranslator>>();
+function translatorFor(locale: AppLocale) {
+  let translator = translators.get(locale);
+  if (!translator) {
+    translator = createFallbackTranslator(locale);
+    translators.set(locale, translator);
+  }
+  return translator;
+}
+
 function specificFailure(run: ActionRun, locale: AppLocale, errorCode?: string): boolean {
   if (!run.error || run.outcomeState === "unknown") return false;
   const code = errorCode ?? wireKey(UPDATE_REASON_KEYS, run.lifecycleCode);
@@ -46,9 +57,9 @@ function specificFailure(run: ActionRun, locale: AppLocale, errorCode?: string):
     key.startsWith("containers.operationReasons.") ||
     key.startsWith("volumes.backupCodes.") ||
     key.startsWith("runMessages.codes.") ||
-    key === "activity.runtime.busy" || key === "activity.runtime.cancellingConflict";
+    key === "activity.runtime.busyBody" || key === "activity.runtime.cancellingConflictBody";
   if (!reason) return false;
-  const translate = createTranslator({ locale, messages: catalogs[locale] });
+  const translate = translatorFor(locale);
   return translate.has(key as never) && (!!errorCode || renderMessage({ code: key, params: {} }, locale) === run.error);
 }
 

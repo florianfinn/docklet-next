@@ -85,7 +85,7 @@ export function RunErrorBox({ run, focus = false }: { run: ActionRun; focus?: bo
     <div className="shrink-0 rounded-xl border border-destructive/35 bg-destructive/8 p-3 text-xs" data-slot="dialog-error">
       <div className="flex items-start gap-1.5">
         <p className="min-w-0 font-medium text-destructive [overflow-wrap:anywhere]">{run.error ?? t("toast.unknownError")}</p>
-        {focus && run.restorePointId && <InfoHint title={t("openRestore")}>{t("restoreHint")}</InfoHint>}
+        {focus && run.restorePointId && <InfoHint title={t("restorePoint")}>{t("restoreHint")}</InfoHint>}
       </div>
       <RunHealthFailures run={run} />
       {diagnosis.length > 0 && <pre className="mt-2 rounded-lg bg-code p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-destructive/90 [overflow-wrap:anywhere]">{diagnosis.map((l) => presentOutputText(l.text, locale)).join("\n")}</pre>}
@@ -113,7 +113,7 @@ function RunStatusBlock({ run, now, cancel, meta }: { run: ActionRun; now: numbe
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-1">
             <RunStatusLine run={run} focus className="text-base" />
-            {services && deploy && <InfoHint title={t("progress")}>{deploy}</InfoHint>}
+            {services && deploy && run.status === "running" && (run.kind === "deploy" || run.kind === "redeploy") && <InfoHint title={t("progress")}>{deploy}</InfoHint>}
           </div>
           <div className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums">
             {steps.length > 0 && current > 0 && <span>{t("stepOf", { current, total: steps.length })}</span>}

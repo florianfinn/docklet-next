@@ -20,8 +20,8 @@ import { useHealthHint } from "./health-hint";
 
 /** Only the health projection is rendered; missing identities never start a read. */
 /** `logsHref` links to another page; `onOpenLogs` reveals logs shown on the same page instead. */
-export function HealthDetails({ containerId, historyRef, range = "24h", condition, state, logsHref, onOpenLogs }: {
-  containerId?: string; historyRef?: ContainerHistoryRef; range?: HistoryRange; condition?: RuntimeCondition; state?: string; logsHref?: string; onOpenLogs?: () => void;
+export function HealthDetails({ containerId, historyRef, range = "24h", showHistory = false, condition, state, logsHref, onOpenLogs }: {
+  showHistory?: boolean; containerId?: string; historyRef?: ContainerHistoryRef; range?: HistoryRange; condition?: RuntimeCondition; state?: string; logsHref?: string; onOpenLogs?: () => void;
 }) {
   const t = useTranslations("health");
   const health = useContainerHealth(containerId);
@@ -31,7 +31,8 @@ export function HealthDetails({ containerId, historyRef, range = "24h", conditio
     {condition && condition.containerId === containerId && <ConditionFacts condition={condition} />}
     {(["stopped", "exited", "dead", "restarting"].includes(state ?? "") || (condition?.containerId === containerId && condition?.condition === "down")) && <LastLines key={containerId} containerId={containerId} href={logsHref} onOpen={onOpenLogs} />}
     {health.isError ? <p role="alert">{t("unavailable")}</p> : health.data ? <ProbeDetails key={containerId} details={health.data} /> : <p>{t("loading")}</p>}
-    {historyRef && (history.isError ? <p role="alert">{t("historyUnavailable")}</p> : history.data ? <StatusStrip buckets={history.data.buckets} range={range} /> : null)}
+    {showHistory && !historyRef && <p>{t("noHistory")}</p>}
+    {historyRef && (history.isError ? <p role="alert">{t("historyUnavailable")}</p> : history.data ? <StatusStrip buckets={history.data.buckets} range={range} /> : <p>{t("historyLoading")}</p>)}
   </div>;
 }
 

@@ -4,7 +4,9 @@
 // License: Apache-2.0
 // Deviations: Original regression evidence for pattern bin reads, custom ranges and bin hints in M47.
 
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/data/query-keys";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
@@ -24,25 +26,28 @@ const T0 = Date.parse("2026-01-02T03:00:00Z");
 const line = (i: number, ms: number, message: string): LogLine => ({ id: String(i), service: "web", ts: new Date(ms).toISOString(), level: "info", message });
 const PATTERN_LINES = [...Array.from({ length: 30 }, (_, i) => line(i, T0 + i * 1000, "GET /a 200")), line(99, T0 + 15_000, "ERROR boom")];
 
-function setup(slice: LogLine[] = []) {
-  setAppLocale("en-US");
+function setup(slice: LogLine[] = [], locale: "en-US" | "de" = "en-US", zone?: string) {
+  setAppLocale(locale);
   const callbacks: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { callbacks.push(cb); return callbacks.length; });
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   const calls: LogReadOptions[] = [];
   const demo = createDemoAdapter();
-  const adapter: typeof demo = { ...demo, readLogs: vi.fn(async (_ref, options, sink) => {
+  const adapter: typeof demo = { ...demo, ...(zone ? { getSettings: async () => { const settings = await demo.getSettings(); return { ...settings, general: { ...settings.general, timeZone: zone } }; } } : {}), readLogs: vi.fn(async (_ref, options, sink) => {
     calls.push(options);
     const lines = options.tail === "all" ? slice : PATTERN_LINES;
     sink(lines);
     return { reason: "end" as const, lines: lines.length, bytes: 100 };
   }) };
-  renderWithApp(<PatternMode kind="container" id="example" select={() => {}} />, adapter);
+  let client!: QueryClient;
+  function CacheProbe() { client = useQueryClient(); return null; }
+  const rendered = renderWithApp(<><CacheProbe /><PatternMode kind="container" id="example" select={() => {}} /></>, adapter);
   const drain = async () => {
     await act(async () => { await Promise.resolve(); });
     while (callbacks.length) act(() => callbacks.splice(0).forEach((cb) => cb(0)));
   };
-  return { calls, drain };
+  const setZone = async (timeZone: string) => { const settings = await adapter.getSettings(); client.setQueryData(queryKeys.settings, { ...settings, general: { ...settings.general, timeZone } }); };
+  return { calls, drain, adapter, setZone, ...rendered };
 }
 const strips = () => screen.getAllByRole("group", { name: "Distribution across 30 time bins in the covered span" });
 
@@ -67,15 +72,21 @@ it("shows the covered span once, not again on each pattern", async () => {
   expect(screen.getAllByText(formatLogSpan(T0, T0 + 29_000))).toHaveLength(1);
 });
 
-it("reads a chosen custom range with both bounds", async () => {
-  const { calls, drain } = setup();
+it("B2.2 reads a chosen hub-zone range without reinterpreting applied UTC bounds after a zone change", async () => {
+  const { calls, drain, setZone } = setup([], "en-US", "Asia/Tokyo");
   await drain();
+  await screen.findByText("01/02, 12:00:00 PM – 12:00:29 PM");
   await userEvent.setup().click(screen.getByRole("radio", { name: "Range" }));
-  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-02T03:00" } });
-  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-02T04:00" } });
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-02T12:00" } });
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-01-02T13:00" } });
   await userEvent.setup().click(screen.getByRole("button", { name: "Apply" }));
   await drain();
-  expect(calls.at(-1)).toMatchObject({ since: new Date("2026-01-02T03:00").toISOString(), until: new Date("2026-01-02T04:00").toISOString() });
+  expect(calls.at(-1)).toMatchObject({ since: "2026-01-02T03:00:00.000Z", until: "2026-01-02T04:00:00.000Z" });
+  const count = calls.length;
+  await act(async () => { await setZone("America/New_York"); });
+  await drain();
+  await waitFor(() => expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-01-01T22:00"));
+  expect(calls.length).toBe(count);
 });
 
 it("shows a density bin's time and counts on hover", async () => {
@@ -234,4 +245,20 @@ it("names one instant in a density hint when the bin lies inside one second", as
   renderWithApp(<LogDensity lines={lines} onSelect={() => {}} />, createDemoAdapter());
   const label = screen.getByRole("button").getAttribute("aria-label")!;
   expect([label === `1 error, 0 warnings at ${formatLogStamp(T0 + 300)}`, label.includes(" to ")]).toEqual([true, false]);
+});
+
+it.each(["en-US", "de"] as const)("B2.1 log density, pattern span, bin hints and slice lines use hub time in %s", async locale => {
+  const { drain, unmount, adapter } = setup([line(1, T0, "GET /a 200")], locale, "Asia/Tokyo");
+  await drain();
+  const span = locale === "de" ? "02.01., 12:00:00 – 12:00:29" : "01/02, 12:00:00 PM – 12:00:29 PM";
+  expect((await screen.findByText(span)).textContent).toBe(span);
+  const distribution = [...document.querySelectorAll<HTMLElement>("[role=group]")].filter(el => el.querySelectorAll("button").length > 1);
+  const bin = within(distribution[0]!).getAllByRole("button")[0]!;
+  expect(bin.getAttribute("aria-label")).toContain("12:00:00");
+  await userEvent.click(bin);
+  await screen.findByText("GET /a 200", { selector: "li" });
+  expect(document.querySelector("time")?.textContent).toBe(locale === "de" ? "12:00:00" : "12:00:00 PM");
+  unmount();
+  renderWithApp(<LogDensity lines={[{ ...line(1, T0, "warning"), level: "warn" }]} onSelect={() => {}} />, adapter);
+  expect((await screen.findByRole("button", { name: /12:00:00/ })).getAttribute("aria-label")).toContain("12:00:00");
 });

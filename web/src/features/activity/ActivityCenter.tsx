@@ -6,7 +6,7 @@ import { useDeployProgress } from "./deploy-progress";
 import { useConnectedSettings } from "@/data/queries";
 import { SegmentedToggle } from "@/shared/components/segmented-toggle";
 import { ChevronDown, History, ListChecks, Maximize2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 
@@ -54,13 +54,14 @@ function RunDescription({ run, summary }: { run: ActionRun; summary?: ScanRunSum
   const listed = useScanResultLine(summary), observed = useScanCounts(run);
   const bulk = useBulkCheckCounts(run, run.kind === "check-updates");
   const result = bulk ?? listed ?? (isActiveRun(run) ? undefined : observed);
-  const error = run.status === "failed" ? run.error : undefined;
+  const error = run.status === "failed" || run.status === "cancelled" ? run.error : undefined;
   const progress = useDeployProgress(run);
   const state = runtimeState(run);
+  const refusalBody = state === "busy" || state === "cancellingConflict" ? t(`runtime.${state}Body`) : undefined;
   if (!error && !result && !progress && !state) return null;
   return <span className="block w-full space-y-0.5 pl-7 text-xs [overflow-wrap:anywhere]">
-    {error && <span className="block text-destructive" data-slot="activity-run-error">{error}</span>}
-    {state && <span className="block text-muted-foreground">{t(`runtime.${state}`)}</span>}
+    {error && error !== refusalBody && <span className={cn("block", run.status === "failed" ? "text-destructive" : "text-muted-foreground")} data-slot="activity-run-error">{error}</span>}
+    {state && <span className="block text-muted-foreground">{refusalBody ?? t(`runtime.${state}`)}</span>}
     {result && <span className="block text-muted-foreground" data-slot="scan-result">{result}</span>}
     {progress && <span className="block" data-slot="deploy-progress">{progress}</span>}
   </span>;
@@ -72,7 +73,14 @@ function ScanResult({ run }: { run: ActionRun }) {
   return line && run.status !== "running" && run.status !== "queued" ? <p className="text-sm font-medium" data-slot="scan-detail-result">{line}</p> : null;
 }
 
+/** The actions tab stays mounted while hidden to keep collapse state; its expanded bodies (detail and runtime reads) do not. */
+const ActionsVisible = createContext(true);
+
 function RunBody({ run, outputOpen }: { run: ActionRun; outputOpen: boolean }) {
+  return useContext(ActionsVisible) ? <VisibleRunBody run={run} outputOpen={outputOpen} /> : null;
+}
+
+function VisibleRunBody({ run, outputOpen }: { run: ActionRun; outputOpen: boolean }) {
   const t = useTranslations("activity");
   return <ActionDetail run={run}>{(detail, _, errorCode) => <div className="mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-background/50 p-3">
     {detail.status === "failed" && detail.error && (run.status !== "failed" || detail.error !== run.error) && <p className="text-sm text-destructive [overflow-wrap:anywhere]">{detail.error}</p>}
@@ -113,8 +121,9 @@ function RunRow({ run, summary, children, focus, focused, hasActiveChild }: {
 }) {
   const t = useTranslations("activity");
   const { action, target } = runHeading(run.title, useRunTarget(run, true));
-  const [toggle, setToggle] = useState<{ focus?: ActivityUi; open: boolean }>();
-  const open = toggle && toggle.focus === focus ? toggle.open : !!(focus || hasActiveChild);
+  const focusKey = focus ? `${focus.focusRunId}:${focus.focusRequest}` : undefined;
+  const [toggle, setToggle] = useState<{ focus?: string; open: boolean }>();
+  const open = toggle && toggle.focus === focusKey ? toggle.open : !!(focus || hasActiveChild);
   const status = runtimeState(run);
   const Icon = RUN_ICON[run.status];
   // A settled check with an unknown plan shows no bar: the indeterminate track means "still running" (S2 review R1).
@@ -123,7 +132,7 @@ function RunRow({ run, summary, children, focus, focused, hasActiveChild }: {
     : isActiveRun(run) && run.outcomeState !== "unknown" ? run.progress : undefined;
   const accessibleStatus = status ? t(`runtime.${status}`) : t(`status.${run.status}`);
   return (
-    <Collapsible asChild open={open} onOpenChange={(open) => setToggle({ focus, open })}>
+    <Collapsible asChild open={open} onOpenChange={(open) => setToggle({ focus: focusKey, open })}>
       <li id={`run-${run.id}`} aria-current={focused || undefined} data-slot="activity-run" data-run={run.id}
         className={cn("min-w-0 border-b border-border/60 px-1 py-1.5 last:border-0", focused && "rounded-md ring-2 ring-primary/20")}
       >
@@ -157,6 +166,7 @@ function BulkCheckResult({ run }: { run: ActionRun }) {
 
 function ActionsTab({ focus }: { focus?: ActivityUi }) {
   const focusRunId = focus?.focusRunId;
+  const focusRequest = focus?.focusRequest;
   const t = useTranslations("activity");
   const runs = useActionRuns();
   const health = useActionReadHealth();
@@ -172,7 +182,7 @@ function ActionsTab({ focus }: { focus?: ActivityUi }) {
     if (!focusRunId || !focusGroup) return;
     const frame = requestAnimationFrame(() => document.getElementById(`run-${focusRunId}`)?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
-  }, [focus, focusRunId, focusGroup]);
+  }, [focusRequest, focusRunId, focusGroup]);
 
   if (query.isError && !runs.length && !health.failures.length) return <QueryError error={query.error} onRetry={() => void query.refetch()} compact />;
   if (query.isPending && !runs.length && !health.failures.length) return <Skeleton className="h-24 rounded-xl" />;
@@ -324,8 +334,10 @@ export function ActivityCenter() {
           </TabsList>
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-4">
-              <TabsContent value="actions">
-                <ActionsTab focus={ui.focusRunId ? ui : undefined} />
+              <TabsContent value="actions" forceMount hidden={ui.tab !== "actions"}>
+                <ActionsVisible.Provider value={ui.tab === "actions"}>
+                  <ActionsTab focus={ui.focusRunId ? ui : undefined} />
+                </ActionsVisible.Provider>
               </TabsContent>
               <TabsContent value="events">
                 <EventsTab />

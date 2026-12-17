@@ -30,7 +30,7 @@ interface FleetRingProps {
 
 
 /**
- * Every stack (and each origin group of containers outside Compose) as one
+ * Every stack (and each origin group of containers without a Docklet stack) as one
  * ring segment, grouped by host with the host colour on the outer arc. Colour
  * = aggregated fleet state; an origin group shows one part per container. A
  * disconnected host's arc and its stacks turn red and dashed.

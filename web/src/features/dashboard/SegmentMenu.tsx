@@ -47,7 +47,7 @@ function ContainerItems({ unit, unreachable }: { unit: FleetUnit; unreachable: b
   return <MenuItems groups={guardUnreachable(useContainerMenu(c, { onOpen: open, onEdit: open }, hidden), unreachable)} />;
 }
 
-/** Groups of several containers outside Compose: the filtered list and each member; no invented bulk command. */
+/** Groups of several containers without a Docklet stack: the filtered list and each member; no invented bulk command. */
 function GroupItems({ unit }: { unit: FleetUnit }) {
   const t = useTranslations("visual.ring");
   const navigate = useNavigate();

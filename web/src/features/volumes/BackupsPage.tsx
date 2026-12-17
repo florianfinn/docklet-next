@@ -27,6 +27,7 @@ import { backupSortDefaultDir, DEFAULT_BACKUP_SORT, sortBackups, type BackupSort
 import { backupFigures, newestCheck, targetAddress } from "./backup-figures";
 import { BackupBadge } from "./storage-visuals";
 import { useVolumeCommands } from "./use-volume-commands";
+import { formatTimeZone } from "@/domain/format";
 
 export default function BackupsPage() {
   return <CapabilityGate operation="listBackupOverviews"><BackupOverview /></CapabilityGate>;
@@ -168,7 +169,7 @@ function BackupOverview() {
                   <div className="mt-1 truncate font-mono text-[11.5px] text-muted-foreground">{targetAddress(target, hosts.byId.get(target.hostId ?? "")?.name)}</div>
                   <div className="mt-1 text-[11px] text-muted-foreground">
                     {check
-                      ? `${check.ok ? t("targetTestOk") : t("targetTestFailed")} · ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(check.at))}`
+                      ? `${check.ok ? t("targetTestOk") : t("targetTestFailed")} · ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: formatTimeZone() }).format(new Date(check.at))}`
                       : t("targetUntested")}
                   </div>
                 </div>;

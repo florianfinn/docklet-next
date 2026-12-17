@@ -55,7 +55,7 @@ function controller() {
         closed: () => sameIdentity() && started.closed,
         error: (message, options) => {
           if (!sameIdentity()) return;
-          if (current()) { attempt.failed = true; publish({ message, options }); }
+          if (current()) { attempt.failed = true; publish({ message: options?.description ?? message, options }); }
           else if (started.closed || onDetached) toast.error(message, options);
         },
       };
