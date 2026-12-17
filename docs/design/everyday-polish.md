@@ -215,8 +215,9 @@ starts with a read-only preflight witness; a failed preflight is a runner fault,
   busy/cancelling refusal presentation in toast, action center and run window (A5; B4.1 with captured
   producer DTOs), and the nameless live service's history explanation (A4; B3.4). The runner records
   the named tests and their CI run. Effect: these parts do not fail A4 or A5; the practical parts count.
-- X4 cancelled run reason (A6 subpart; maintainer 2026-12-17 after candidate run 2): real producers clear the error text when
-  a run is cancelled (activity completion and the runtime cancellation branch), so no live cancelled run carries a reason. The
-  runner records the automated N7 test and its CI run. Effect: this subpart does not fail A6; the other A6 parts count.
+- X4 cancelled run reason (A6 subpart; maintainer 2026-12-17 after candidate run 2): the ordinary cancellation paths the
+  runner can drive (activity completion and the local runtime cancellation branch) clear the error text, so the cancelled
+  runs witnessed in candidate run 2 carry no reason; only a remote run cancelled before dispatch stores one. The runner records
+  the automated N7 test and its CI run. Effect: this subpart does not fail A6; the other A6 parts count.
 Defaults: request budget advisory; delta runs by sub-part; multi-host cells only where behaviour
 crosses the remote path (A3, A6 orphan part); exact main as a delta run.
