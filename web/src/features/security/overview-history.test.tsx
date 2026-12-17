@@ -53,7 +53,7 @@ it("lists scan days newest first and pins one day's runs with their hosts", asyn
 it("groups runs by the hub zone's day, not the browser's or the UTC date (#883)", async () => {
   const f = securityFixture();
   // This fixture serves no complete connected settings; the hub zone is the only field the overview reads from them.
-  f.adapter.getConnectedSettings = async () => ({ general: { timeZone: "Europe/Berlin" } }) as unknown as Awaited<ReturnType<typeof f.adapter.getConnectedSettings>>;
+  f.adapter.getConnectedSettings = (async () => ({ general: { timeZone: "Europe/Berlin" } })) as unknown as typeof f.adapter.getConnectedSettings;
   const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
   // Hub zone Europe/Berlin: 00:30 and 23:30 on 7 December there are two different UTC dates.
   const history = ["2026-12-06T23:30:00Z", "2026-12-07T22:30:00Z"].map((at) => ({ hostId: "first", at, trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));

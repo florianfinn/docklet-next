@@ -19,7 +19,7 @@ const observers: (() => void)[] = [];
 beforeEach(() => {
   observers.length = 0;
   vi.stubGlobal("ResizeObserver", class {
-    constructor(private readonly callback: () => void) { observers.push(() => this.callback()); }
+    constructor(callback: () => void) { observers.push(callback); }
     observe() {}
     disconnect() {}
   });
