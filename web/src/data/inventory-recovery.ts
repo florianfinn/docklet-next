@@ -14,21 +14,24 @@ export const INVENTORY_RECOVERY_MS = 15_000;
 const failures = new WeakMap<object, ReadonlySet<string>>();
 // Hosts whose batch (rows or failure) is already in a partial or final result.
 const answers = new WeakMap<object, ReadonlySet<string>>();
+const unavailableAnswers = new WeakMap<object, ReadonlySet<string>>();
 
 /** Failed or transiently stale batches on online hosts recover independently of shared host observations. */
 export function inventoryRecovery() {
-  const failed = new Set<string>(), answered = new Set<string>();
+  const failed = new Set<string>(), answered = new Set<string>(), unavailable = new Set<string>();
   return {
     answered(hostId: string) { answered.add(hostId); },
-    partial<T extends object>(data: T): T { answers.set(data, new Set(answered)); return data; },
+    partial<T extends object>(data: T): T { answers.set(data, new Set(answered)); unavailableAnswers.set(data, new Set(unavailable)); return data; },
     failed(host: Host, error: unknown) {
+      unavailable.add(host.id);
       const code = error instanceof AdapterOutcomeError && error.outcome.kind === "error" ? error.outcome.code : typeof error === "string" ? error : undefined;
       if (host.status === "online" && code && transient.has(code)) failed.add(host.id);
     },
     observed(host: Host, observation: InventoryObservation) {
+      if (observation.stale) unavailable.add(host.id);
       if (host.status === "online" && observation.stale && (observation.recovery ?? observation.reason) && transient.has((observation.recovery ?? observation.reason)!)) failed.add(host.id);
     },
-    result<T extends object>(data: T): T { failures.set(data, new Set(failed)); answers.set(data, new Set(answered)); return data; },
+    result<T extends object>(data: T): T { failures.set(data, new Set(failed)); answers.set(data, new Set(answered)); unavailableAnswers.set(data, new Set(unavailable)); return data; },
   };
 }
 
@@ -54,6 +57,8 @@ export function copyInventoryRecovery(source: object, target: object, scopeFaile
 
 /** Carry the answered hosts to a derived result (owner copy, structural sharing, localized select). */
 export function copyInventoryAnswers(source: object, target: object) {
+  const unavailable = unavailableAnswers.get(source);
+  if (unavailable) unavailableAnswers.set(target, unavailable); else unavailableAnswers.delete(target);
   const known = answers.get(source);
   if (known) answers.set(target, known); else answers.delete(target);
 }
@@ -62,6 +67,16 @@ export function copyInventoryAnswers(source: object, target: object) {
 export function inventoryHostsPending(data: unknown, scope: readonly string[]): boolean {
   const known = data && typeof data === "object" ? answers.get(data) : undefined;
   return !!known && scope.some((id) => !known.has(id));
+}
+
+/** Read-only answer status; only a successful current host batch proves absence. */
+export function inventoryHostAnswer(data: unknown, host: Host | undefined, pending = false, error = false): "loading" | "unavailable" | "current" {
+  if (!host || error) return "unavailable";
+  const known = data && typeof data === "object" ? answers.get(data) : undefined;
+  const failed = data && typeof data === "object" ? unavailableAnswers.get(data)?.has(host.id) : false;
+  if (host.inventory?.stale || failed || host.status === "offline") return "unavailable";
+  if (pending || known && !known.has(host.id)) return "loading";
+  return data ? "current" : "unavailable";
 }
 
 /**

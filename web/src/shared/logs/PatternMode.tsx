@@ -5,6 +5,8 @@
 // Deviations: Original client-side pattern folding, UI and regression evidence for M47.
 
 import { useState } from "react";
+import { useHubTimeZone } from "@/shared/hooks/use-hub-time-zone";
+import { localInput, parseInput } from "./pattern-range";
 import { useTranslations } from "use-intl";
 import { SegmentedToggle } from "@/shared/components/segmented-toggle";
 import { formatBytes } from "@/domain/format";
@@ -33,12 +35,12 @@ export function PatternFilter({ clear }: { clear: () => void }) {
 }
 const PRESETS = ["1", "24", "168"] as const;
 const rowId = (row: LogPattern) => (row.other ? "other" : `${row.level}\u0001${row.key}`);
-/** `datetime-local` value in the browser's zone. */
-const localInput = (ms: number) => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000); return d.toISOString().slice(0, 16); };
 export function PatternMode({ kind, id, select }: { kind: "stack" | "container"; id: string; select: (pattern: LogPattern) => void }) {
   const t = useTranslations("stacks.logs.patterns");
+  const zone = useHubTimeZone();
   const [window, setWindow] = useState("24");
-  const [draft, setDraft] = useState(() => ({ from: localInput(Date.now() - 86_400_000), to: localInput(Date.now()) }));
+  const [storedDraft, setDraft] = useState(() => ({ zone, from: localInput(Date.now() - 86_400_000, zone), to: localInput(Date.now(), zone) }));
+  const draft = storedDraft.zone === zone ? storedDraft : { zone, from: localInput(parseInput(storedDraft.from, storedDraft.zone), zone), to: localInput(parseInput(storedDraft.to, storedDraft.zone), zone) };
   const [custom, setCustom] = useState<PatternRange>();
   const [filter, setFilter] = useState("all");
   const [limit, setLimit] = useState<number>(PATTERN_LIMITS.at(-1)!);
@@ -50,7 +52,7 @@ export function PatternMode({ kind, id, select }: { kind: "stack" | "container";
   const count = rows.filter((row) => !row.other).length;
   const visible = rows.filter((row) => filter === "all" || row.level === "error" || row.level === "warn").slice(0, 200);
   const first = view?.first ? Date.parse(view.first) : NaN, last = view?.last ? Date.parse(view.last) : NaN;
-  const draftSince = Date.parse(draft.from), draftUntil = Date.parse(draft.to);
+  const draftSince = parseInput(draft.from, zone), draftUntil = parseInput(draft.to, zone);
   const draftValid = Number.isFinite(draftSince) && Number.isFinite(draftUntil) && draftSince < draftUntil;
   const choose = (value: string) => {
     setSlice(undefined); setWindow(value);
@@ -64,8 +66,8 @@ export function PatternMode({ kind, id, select }: { kind: "stack" | "container";
       <Button variant="outline" size="sm" onClick={() => { setSlice(undefined); refresh(); }}>{t("retry")}</Button>
     </div>
     {window === "custom" && <div className="flex flex-wrap items-end gap-2">
-      <label className="grid gap-1 text-xs">{t("from")}<Input type="datetime-local" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></label>
-      <label className="grid gap-1 text-xs">{t("to")}<Input type="datetime-local" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></label>
+      <label className="grid gap-1 text-xs">{t("from")}<Input type="datetime-local" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></label>
+      <label className="grid gap-1 text-xs">{t("to")}<Input type="datetime-local" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></label>
       <Button size="sm" disabled={!draftValid} onClick={apply}>{t("apply")}</Button>
       {!draftValid && <p className="text-xs text-destructive">{t("invalidRange")}</p>}
     </div>}

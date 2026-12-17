@@ -10,6 +10,8 @@ export const enDisruptions = {
   "range": "Time range",
   "loading": "Loading…",
   "combined": "Combined logs",
+  "inventoryLoading": "Host inventory still loading",
+  "inventoryUnavailable": "Host inventory unavailable, container unknown",
   "missing": "Container no longer exists",
   "unavailable": "Logs not available for this container",
   "emptyLogs": "No lines in this window. The log may predate a container recreation.",

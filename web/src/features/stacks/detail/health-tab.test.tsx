@@ -15,6 +15,7 @@ import type { ContainerHealthDetails } from "@/domain/health";
 import type { Service, StackDetail } from "@/domain/model";
 import type { HistoryRange, RuntimeHistory } from "@/domain/history";
 import { renderRoutes } from "@/test/render";
+import { HealthDetails } from "@/shared/health/HealthDetails";
 import { HealthTab } from "./HealthTab";
 
 const check = { test: ["CMD-SHELL", "curl http://example.com/health"], intervalMs: 30_000, timeoutMs: 5000, retries: 3, startPeriodMs: 0, startIntervalMs: 0 };
@@ -134,4 +135,79 @@ it("follows a same-name recreate: health reads the new id, history keeps its nam
   await waitFor(() => expect(health.mock.calls.map(([id]) => id)).toEqual(["old-id", "new-id"]));
   await screen.findByText('The probe tool "curl" is missing in the image.');
   expect(history.mock.calls.map(([ref]) => ref)).toEqual([{ hostId: original.hostId, name: "stack-web" }]);
+});
+
+it("B3.4 explains a live nameless service and pending history", async () => {
+  await setup(["nameless"], { nameless: { containerName: undefined } });
+  await screen.findByText(/checked path does not exist/);
+  expect(screen.queryByText("No availability history for this service yet") !== null).toBe(true);
+});
+
+it.each(["wheel", "touchstart", "keydown"])("B3.3 corrects sibling layout changes until %s intent", async event => {
+  let resize!: ResizeObserverCallback;
+  const disconnect = vi.fn();
+  const observe = vi.fn();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { resize = callback; }
+    observe = observe; disconnect = disconnect;
+  });
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  let finish!: (value: ContainerHealthDetails) => void;
+  const late = new Promise<ContainerHealthDetails>(resolve => { finish = resolve; });
+  await setup(["a", "b"], {}, id => id === "a" ? late : Promise.resolve(details(id)), "?service=b");
+  await within(screen.getByRole("region", { name: "b" })).findByText(/checked path does not exist/);
+  expect(observe.mock.calls[0]?.[0] === screen.getByRole("region", { name: "b" }).parentElement).toBe(true);
+  const before = scroll.mock.calls.length;
+  finish(details("a"));
+  await within(screen.getByRole("region", { name: "a" })).findByText(/checked path does not exist/);
+  resize([], {} as ResizeObserver);
+  expect(scroll.mock.calls.length).toBe(before + 1);
+  expect(scroll.mock.contexts.at(-1) === screen.getByRole("region", { name: "b" })).toBe(true);
+  window.dispatchEvent(event === "keydown" ? new KeyboardEvent("keydown", { key: "PageDown" }) : new Event(event));
+  expect(disconnect).toHaveBeenCalled();
+  const stoppedAt = scroll.mock.calls.length;
+  resize([], {} as ResizeObserver);
+  expect(scroll.mock.calls.length).toBe(stoppedAt);
+  vi.unstubAllGlobals();
+});
+
+it("B3.4 pending history has a loading line before an empty history settles", async () => {
+  const demo = createDemoAdapter();
+  const original = renderStackDetail(await demo.getStack("media"), "en-US");
+  let release!: (v: RuntimeHistory) => void;
+  const pending = new Promise<RuntimeHistory>(resolve => { release = resolve; });
+  renderRoutes([{ path: "/", element: <HealthTab stack={{ ...original, services: [{ ...original.services[0]!, containerId: "live", containerName: "live" }] }} /> }], ["/"], { ...demo, getContainerHealth: async () => details("live"), getContainerHistory: () => pending });
+  await screen.findByText("Loading availability history…");
+  release(emptyHistory("24h"));
+  await waitFor(() => expect(screen.queryByText("Loading availability history…") === null).toBe(true));
+});
+
+it("B3.3 ends after ten seconds and restarts only for a new target", async () => {
+  const callbacks: ResizeObserverCallback[] = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(cb: ResizeObserverCallback) { callbacks.push(cb); } observe() {} disconnect() {} });
+  const timers = vi.spyOn(window, "setTimeout");
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+  const { router } = await setup(["a", "b"], {}, async id => details(id), "?service=b");
+  await within(screen.getByRole("region", { name: "a" })).findByText(/checked path does not exist/);
+  const stop = timers.mock.calls.find(([, ms]) => ms === 10_000)?.[0];
+  expect(typeof stop).toBe("function");
+  if (typeof stop === "function") stop();
+  const before = scroll.mock.calls.length;
+  callbacks[0]!([], {} as ResizeObserver);
+  expect(scroll.mock.calls.length).toBe(before);
+  await router.navigate("/?service=a");
+  await waitFor(() => expect(document.activeElement === screen.getByRole("region", { name: "a" })).toBe(true));
+  expect(callbacks.length).toBe(2);
+  vi.unstubAllGlobals();
+});
+
+it.each(["error", "nodata"] as const)("B3.4 preserves the %s history state", async state => {
+  const demo = createDemoAdapter();
+  renderRoutes([{ path: "/", element: <HealthDetails showHistory containerId="live" historyRef={{ hostId: "first", name: "web" }} /> }], ["/"], { ...demo,
+    getContainerHealth: async () => details("live"), getContainerHistory: async () => {
+      if (state === "error") throw new Error("unavailable");
+      return { ...emptyHistory("24h"), buckets: [{ start: "2026-01-02T03:00:00Z", end: "2026-01-02T03:15:00Z", state: "nodata", minutes: { running: 0, down: 0, unhealthy: 0, stopped: 0 } }] };
+    } });
+  if (state === "error") await screen.findByText("Availability unavailable");
+  else expect((await screen.findByRole("listitem", { name: /No data/ })).getAttribute("data-state")).toBe("nodata");
 });

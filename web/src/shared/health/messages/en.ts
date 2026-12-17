@@ -11,6 +11,8 @@ export const enHealth = {
   title: "Health", showHealth: "Show health",
   noContainer: "No container",
   unavailable: "Health details unavailable",
+  noHistory: "No availability history for this service yet",
+  historyLoading: "Loading availability history…",
   historyUnavailable: "Availability unavailable",
   raw: "Raw health data",
   loading: "Loading health details…",
