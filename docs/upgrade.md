@@ -650,6 +650,32 @@ tested). Update the hub first, then every agent to 1.19.2.
   of single findings and is amber while any image has critical or high
   findings. This changes only the hub web interface.
 
+Upgrading to 1.20.0: 1.20.0 is a minor release with no migration, no
+environment variable and no contract change since 1.19.2; databases stay at
+schema 10 and the agent contract stays 33. Back up as for 1.19.0 before
+upgrading; to go back, restore those copies with the 1.19.2 image pins (not
+tested). Update the hub first, then every agent to 1.20.0. The changes are in
+the hub web interface only:
+
+- Local sign-in returns to the page that required it, with its query and hash,
+  also after a session expires. Only in-app pages count; anything else opens
+  the dashboard as before.
+- Every displayed time follows the hub time zone (Settings → General → Time
+  zone), not the browser's zone. This includes backups and backup checks, logs
+  and pattern mode, the disruptions page, Deployments, history axes and
+  security scan days.
+  The default name of a restored volume uses the hub's calendar day.
+- The disruptions page says "Container no longer exists" only after the host
+  answered with a current inventory; a host still loading or unavailable is
+  named as such.
+- A health deep link keeps the selected service in view while the tab loads,
+  until you scroll; a missing availability history is explained.
+- A refused command on a busy target toasts "Target busy" (or "Still
+  cancelling") with the explanation once below it.
+- Compose containers without a Docklet stack form their own group in the
+  dashboard fleet ring, and a crashed one counts as a runtime failure.
+- Overview lists switch reliably between table and cards after web fonts load.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
