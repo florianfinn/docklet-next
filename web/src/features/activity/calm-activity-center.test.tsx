@@ -137,3 +137,20 @@ it("renders check progress as measured, indeterminate or absent according to the
     expect(row("empty")?.querySelector('[data-slot="scan-result"]')?.textContent).toBe("0 of 0 checked");
   });
 });
+
+it("S4-R1 a hidden actions tab keeps its collapse state but drops expanded run bodies and their detail reads", async () => {
+  const adapter = createDemoAdapter();
+  adapter.listActions = async () => [hub()];
+  adapter.subscribeActions = (push) => { push([hub()]); return () => {}; };
+  let live = 0;
+  const observe = adapter.observeActionDetail!.bind(adapter);
+  adapter.observeActionDetail = (host, id, listener) => { live++; const off = observe(host, id, listener); return () => { live--; off(); }; };
+  openActivity("hub");
+  renderWithApp(<ActivityCenter />, adapter);
+  await waitFor(() => expect(live).toBe(1));
+  const trigger = document.querySelector<HTMLButtonElement>('#run-hub > [data-slot="activity-run-trigger"]')!;
+  act(() => activityStore.set((s) => ({ ...s, tab: "events" })));
+  expect([live, trigger.getAttribute("aria-expanded")]).toEqual([0, "true"]);
+  act(() => activityStore.set((s) => ({ ...s, tab: "actions" })));
+  await waitFor(() => expect(live).toBe(1));
+});

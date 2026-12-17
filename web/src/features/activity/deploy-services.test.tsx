@@ -282,7 +282,7 @@ it("keeps the build column for a truncated plan whose building service is hidden
   view.unmount();
 });
 
- it.each([false, true])("N3 plan-less legacy projection keeps Build only in non-flat presentation (flat=%s)", (flat) => {
+it.each([false, true])("N3 plan-less legacy projection keeps Build only in non-flat presentation (flat=%s)", (flat) => {
    const run = renderRun(mapActivitySummary(row("running", "pull", { v: 1, services: [{ name: "app" }] })), "en-US");
    const view = wrap("en-US", <ServiceProgress run={run} flat={flat} />);
    expect(view.container.querySelector('[data-stage="build"]') !== null).toBe(!flat);

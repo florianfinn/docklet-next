@@ -6,7 +6,7 @@ import { useDeployProgress } from "./deploy-progress";
 import { useConnectedSettings } from "@/data/queries";
 import { SegmentedToggle } from "@/shared/components/segmented-toggle";
 import { ChevronDown, History, ListChecks, Maximize2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslations } from "use-intl";
 
@@ -73,7 +73,14 @@ function ScanResult({ run }: { run: ActionRun }) {
   return line && run.status !== "running" && run.status !== "queued" ? <p className="text-sm font-medium" data-slot="scan-detail-result">{line}</p> : null;
 }
 
+/** The actions tab stays mounted while hidden to keep collapse state; its expanded bodies (detail and runtime reads) do not. */
+const ActionsVisible = createContext(true);
+
 function RunBody({ run, outputOpen }: { run: ActionRun; outputOpen: boolean }) {
+  return useContext(ActionsVisible) ? <VisibleRunBody run={run} outputOpen={outputOpen} /> : null;
+}
+
+function VisibleRunBody({ run, outputOpen }: { run: ActionRun; outputOpen: boolean }) {
   const t = useTranslations("activity");
   return <ActionDetail run={run}>{(detail, _, errorCode) => <div className="mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-background/50 p-3">
     {detail.status === "failed" && detail.error && (run.status !== "failed" || detail.error !== run.error) && <p className="text-sm text-destructive [overflow-wrap:anywhere]">{detail.error}</p>}
@@ -328,7 +335,9 @@ export function ActivityCenter() {
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-4">
               <TabsContent value="actions" forceMount hidden={ui.tab !== "actions"}>
-                <ActionsTab focus={ui.focusRunId ? ui : undefined} />
+                <ActionsVisible.Provider value={ui.tab === "actions"}>
+                  <ActionsTab focus={ui.focusRunId ? ui : undefined} />
+                </ActionsVisible.Provider>
               </TabsContent>
               <TabsContent value="events">
                 <EventsTab />
