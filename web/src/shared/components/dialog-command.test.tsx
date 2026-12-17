@@ -2,7 +2,7 @@
 // Revision: be813fd8a9f61eaf99161d4141e5c324b5c34094
 // Retrieved: 2026-10-24
 // License: Apache-2.0
-// Deviations: Original command receipt lifecycle regression coverage.
+// Deviations: Original command receipt lifecycle regression coverage. M62 #880: inline errors show the description of a short title.
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect, useState } from "react";
@@ -24,14 +24,14 @@ function deferred() {
   const promise = new Promise<void>((done) => { resolve = done; });
   return { promise, resolve };
 }
-function Harness({ settle }: { settle: Promise<void> }) {
+function Harness({ settle, description }: { settle: Promise<void>; description?: string }) {
   const [open, setOpen] = useState(true);
   const feedback = useDialogCommand(open, open ? "example-resource" : undefined);
   const adapter = useAdapter();
   const submit = () => feedback.run(async () => {
     const failure = captureCommandFailure(adapter);
     await settle;
-    failure.error("Translated rejection");
+    failure.error("Translated rejection", description ? { description } : undefined);
   });
   return <><button onClick={() => feedback.change(false, setOpen)}>Close</button>{open && <section {...feedback.bindings}><input aria-label="Draft" defaultValue="retained" /><button onClick={submit}>Submit</button><DialogError feedback={feedback} /></section>}</>;
 }
@@ -46,6 +46,13 @@ it("shows an accessible translated rejection, keeps the draft, and clears on edi
   expect(toast.error).not.toHaveBeenCalled();
   await userEvent.type(screen.getByLabelText("Draft"), " edited");
   expect(screen.queryByRole("alert") === null).toBe(true);
+});
+it("shows the explaining sentence instead of a short toast title inline (#880)", async () => {
+  const done = deferred();
+  renderWithApp(<Harness settle={done.promise} description="Another command holds this target." />);
+  await userEvent.click(screen.getByText("Submit"));
+  await act(async () => done.resolve());
+  expect(screen.getByRole("alert").textContent).toBe("Another command holds this target.");
 });
 it("delivers a failure after explicit close as a toast", async () => {
   const done = deferred();

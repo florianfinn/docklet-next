@@ -26,14 +26,18 @@ export function useRuntimeError() {
     if (outcome.kind === "error" && outcome.code === "runtime.target-unavailable" && outcome.blocker) return false;
     const specific = operationReasonKey(code);
     if (specific) { report(operation(specific)); return true; }
-    const key = code === "run.busy" ? "busyBody" : code === "run.cancelling" ? "cancellingConflictBody" : code === "run.request-mismatch" ? "mismatch" :
+    const id = outcome.kind === "conflict" ? outcome.activeRunId : undefined;
+    const action = id ? { label: t("openRun"), onClick: () => openActivity(id) } : undefined;
+    // Busy and cancelling refusals: a short title with the explaining sentence once below it.
+    const refusal = code === "run.busy" ? "busy" : code === "run.cancelling" ? "cancellingConflict" : undefined;
+    if (refusal) { report(t(refusal), { action, description: t(`${refusal}Body`) }); return true; }
+    const key = code === "run.request-mismatch" ? "mismatch" :
       code === "runtime.admission-unknown" ? "ambiguous" : code === "runtime.parent-unresolved" ? "parentUnresolved" :
       code === "runtime.target-removed" ? "targetRemoved" : code === "runtime.target-changed" ? "targetChanged" :
       code === "runtime.permissions-unavailable" ? "permissionsUnavailable" : code === "runtime.pre-admission" ? "preAdmission" :
       code === "volume.exists" ? "volumeExists" : code === "runtime.release-invalid" ? "releaseInvalid" : outcome.kind === "error" && outcome.status === 401 ? "signIn" :
       outcome.kind === "error" && outcome.status === 403 ? "denied" : "requestFailed";
-    const id = outcome.kind === "conflict" ? outcome.activeRunId : undefined;
-    report(t(key), { action: id ? { label: t("openRun"), onClick: () => openActivity(id) } : undefined });
+    report(t(key), { action });
     return true;
   }, [t, operation]);
 }

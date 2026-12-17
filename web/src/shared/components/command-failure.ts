@@ -10,6 +10,8 @@ import { identityLifetime } from "@/data/identity-lifetime";
 
 export interface FailureOptions {
   action?: { label: string; onClick: () => void };
+  /** The explaining sentence under a short toast title; inline dialog errors show it instead of the title. */
+  description?: string;
 }
 export interface CommandFailure {
   error: (message: string, options?: FailureOptions) => void;
