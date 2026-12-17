@@ -56,7 +56,7 @@ Roles:
 | Review | Outcome |
 | --- | --- |
 | Design review | CHANGES (DR1–DR4): inventory answer as proof of absence, settled deep-link scroll, the zone bridge contract and matrix wording. Folded into the note before the kickoff questions. |
-| S1+S5 | Failed. R1: a return target whose dot segments resolved to a network path. R2: the real-component reproduction for #646 was missing. Fixed with red proofs; verify passed. |
+| S1+S5 | Failed. R1: a return target whose dot segments resolved to a network path; fixed with a red proof. R2: the real-component reproduction for #646 was missing; resolved by the real overview-table attempt, which also passed on the earlier main (the defect reproduces only in the hook path that SecurityTable uses, guarded by the hook test). Verify passed. |
 | S4 | Passed. Its recommended nonblocker (a hidden actions tab kept detail reads) was fixed with a red proof. |
 | S2+S3 | Passed. Cheap nonblockers fixed (test zone, test hygiene, restore name by the hub day). |
 | Acceptance fix (A5) | Passed. |
