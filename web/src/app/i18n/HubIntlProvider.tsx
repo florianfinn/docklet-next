@@ -11,7 +11,10 @@ import { useHubTimeZone } from "@/shared/hooks/use-hub-time-zone";
 import { useAppLocale } from "./locale-store";
 import { catalogs } from "./catalog";
 
-/** Publish the zone before descendants format their data during this render. */
+/**
+ * Publish the zone before descendants format their data during this render. The formatter zone is one module value:
+ * the app mounts exactly one provider, and the last rendered provider wins.
+ */
 export function HubIntlProvider({ children }: { children: ReactNode }) {
   const locale = useAppLocale();
   const timeZone = useHubTimeZone();

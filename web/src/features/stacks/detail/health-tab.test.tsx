@@ -25,7 +25,7 @@ const details = (id: string): ContainerHealthDetails => ({ containerId: id, runn
 const emptyHistory = (range: HistoryRange): RuntimeHistory => ({ range, buckets: [], uptimePercent: null, totals: { netRx: 0, netTx: 0, diskRead: 0, diskWrite: 0 } });
 
 beforeEach(() => setAppLocale("en-US"));
-afterEach(() => { setAppLocale("de"); vi.restoreAllMocks(); });
+afterEach(() => { setAppLocale("de"); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function setup(names: string[], overrides: Record<string, Partial<Service>> = {}, read = async (id: string) => details(id), search = "") {
   const demo = createDemoAdapter();
