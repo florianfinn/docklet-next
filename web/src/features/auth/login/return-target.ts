@@ -23,7 +23,12 @@ export function returnTarget(value: unknown): string {
   let url: URL;
   try { url = new URL(value, BASE); } catch { return FALLBACK; }
   if (url.origin !== BASE) return FALLBACK;
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const target = url.pathname + url.search + url.hash;
+  // Resolving dot segments can leave a network path (`/a/..//host`): check the serialized result again.
+  if (target.startsWith("//")) return FALLBACK;
+  // Route matching ignores case and percent-encoding, so the gate check does too.
+  let path: string;
+  try { path = decodeURIComponent(url.pathname).toLowerCase().replace(/\/+$/, "") || "/"; } catch { return FALLBACK; }
   if (GATE_PATHS.has(path)) return FALLBACK;
-  return url.pathname + url.search + url.hash;
+  return target;
 }

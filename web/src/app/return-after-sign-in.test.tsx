@@ -68,7 +68,7 @@ describe("return after local sign-in (#483)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
   });
 
-  it("B1.6 a simple user returns to an assigned stack page", async () => {
+  it("B1.6 a simple user returns to the requested stack page", async () => {
     const { router } = setup("/stacks/s1?tab=logs", { isAdmin: false, assignments: [] });
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
     await submit();
@@ -93,6 +93,13 @@ describe("return after local sign-in (#483)", () => {
   it("B1.2 a foreign target in router state falls back to the dashboard", async () => {
     const { router } = setup("/login");
     await act(async () => { await router.navigate("/login", { state: { from: "//example.com/x" } }); });
+    await submit();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
+  });
+
+  it("B1.2 a network path left after resolving dot segments falls back to the dashboard (S1-R1)", async () => {
+    const { router } = setup("/login");
+    await act(async () => { await router.navigate("/login", { state: { from: "/a/..//example.com/x" } }); });
     await submit();
     await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
   });
@@ -122,6 +129,7 @@ describe("returnTarget", () => {
   it.each([
     ["//example.com/x"], ["/\\example.com"], ["https://example.com/"], ["/x\u0000y"], ["/x\ny"], [""], ["dashboard"],
     ["/login"], ["/login/"], ["/login?next=/x"], ["/a/../login"], ["/./setup"], ["/setup"], ["/%2e%2e/login"],
+    ["/a/..//example.com/x"], ["/LOGIN"], ["/%6cogin"], ["/SETUP"], ["/%73etup"], ["/%E0%A4%A"],
   ])("rejects %j", (value) => expect(returnTarget(value)).toBe("/dashboard"));
 
   it.each([[undefined], [null], [42], [{ pathname: "/x" }]])("rejects the non-string %j", (value) => expect(returnTarget(value)).toBe("/dashboard"));
