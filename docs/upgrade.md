@@ -660,9 +660,10 @@ the hub web interface only:
 - Local sign-in returns to the page that required it, with its query and hash,
   also after a session expires. Only in-app pages count; anything else opens
   the dashboard as before.
-- Every displayed time follows the hub time zone (Settings → General → Time zone), not the
-  browser's zone. This includes backups and backup checks, logs and pattern
-  mode, the disruptions page, Deployments, history axes and security scan days.
+- Every displayed time follows the hub time zone (Settings → General → Time
+  zone), not the browser's zone. This includes backups and backup checks, logs
+  and pattern mode, the disruptions page, Deployments, history axes and
+  security scan days.
   The default name of a restored volume uses the hub's calendar day.
 - The disruptions page says "Container no longer exists" only after the host
   answered with a current inventory; a host still loading or unavailable is
