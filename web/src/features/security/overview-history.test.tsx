@@ -5,7 +5,7 @@
 // Deviations: Original history chart label regression for issue #262.
 
 import type { ReactNode } from "react";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { securityFixture } from "@/data/http/vulnerabilities.test-support";
@@ -50,13 +50,15 @@ it("lists scan days newest first and pins one day's runs with their hosts", asyn
   expect(rows).toEqual([expect.stringMatching(/^08:00 · Worker Alpha · .+ ▲$/), expect.stringMatching(/^09:00 · Worker Beta · .+ ▲$/)]);
 });
 
-it("groups runs by the browser's local day, not the UTC date", async () => {
+it("groups runs by the hub zone's day, not the browser's or the UTC date (#883)", async () => {
   const f = securityFixture();
+  // This fixture serves no complete connected settings; the hub zone is the only field the overview reads from them.
+  f.adapter.getConnectedSettings = async () => ({ general: { timeZone: "Europe/Berlin" } }) as unknown as Awaited<ReturnType<typeof f.adapter.getConnectedSettings>>;
   const data = await f.adapter.getSecurity(), hosts = await f.adapter.listHosts();
-  // 00:30 and 23:30 local time span two UTC dates in every zone with a nonzero offset (e.g. Berlin: 6 and 7 December).
-  const history = [new Date(2026, 11, 7, 0, 30), new Date(2026, 11, 7, 23, 30)].map((at) => ({ hostId: "first", at: at.toISOString(), trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));
+  // Hub zone Europe/Berlin: 00:30 and 23:30 on 7 December there are two different UTC dates.
+  const history = ["2026-12-06T23:30:00Z", "2026-12-07T22:30:00Z"].map((at) => ({ hostId: "first", at, trigger: "scheduled" as const, status: "completed" as const, counts: { low: 0, medium: 0, high: 0, critical: 0 } }));
   renderWithApp(<OverviewTab {...data} history={history} stacks={[]} hosts={new Map(hosts.map((h) => [h.id, h]))} animate={false} onFocus={vi.fn()} />, f.adapter);
-  expect(dates(screen.getByRole("list", { name: "Scan-Verlauf" }))).toEqual(["07.12.: 2 Scans"]);
+  await waitFor(() => expect(dates(screen.getByRole("list", { name: "Scan-Verlauf" }))).toEqual(["07.12.: 2 Scans"]));
 });
 
 it("bounds the hover preview and scrolls the pinned day list", async () => {

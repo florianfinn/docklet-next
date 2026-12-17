@@ -4,7 +4,8 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { formatDate, formatTime } from "@/domain/format";
+import { formatDate, formatTime, formatTimeZone } from "@/domain/format";
+import { zonedParts } from "@/domain/schedule";
 import type { Host, ScanRun } from "@/domain/model";
 import { useChartTooltipDismiss } from "@/shared/lib/chart-tooltip-dismiss";
 import { cn } from "@/shared/lib/utils";
@@ -49,12 +50,12 @@ export function TrendChart({ history, animate, hosts }: { history: ScanRun[]; an
 
 const PREVIEW_RUNS = 8;
 
-/** Scan days, newest first; hovering or tapping a day lists its runs with host, time and status. */
+/** Scan days in the hub zone, newest first; hovering or tapping a day lists its runs with host, time and status. */
 export function ScanTimeline({ history, hosts }: { history: ScanRun[]; hosts: Map<string, Host> }) {
   const t = useTranslations("security");
   const days = new Map<string, [ScanRun, ...ScanRun[]]>();
   for (const run of history.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
-    const key = new Date(run.at).toDateString();
+    const key = zonedParts(new Date(run.at), formatTimeZone()).date;
     days.set(key, [...(days.get(key) ?? []), run] as [ScanRun, ...ScanRun[]]);
   }
   return (
