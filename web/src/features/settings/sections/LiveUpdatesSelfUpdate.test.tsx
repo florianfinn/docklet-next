@@ -75,6 +75,8 @@ for (const locale of ["en-US", "de"] as const) {
     expect(screen.queryByRole("button", { name: f.t(`settings.updates.selfUpdate.${role}`) }) === null).toBe(true);
     expect(screen.getByText(f.t("settings.updates.selfUpdate.layoutUnavailable")).textContent).toBe(f.t("settings.updates.selfUpdate.layoutUnavailable"));
     expect(screen.queryByText(f.t("settings.updates.selfUpdate.layoutRecreateHub")) !== null).toBe(hub);
+    expect(screen.getByText(f.t("settings.updates.selfUpdate.layoutImageLine")).textContent).toBe(f.t("settings.updates.selfUpdate.layoutImageLine"));
+    expect(screen.getByText(/^image: \$\{/).textContent).toBe(`image: \${${hub ? "HUB_IMAGE" : "DOCKLET_AGENT_IMAGE"}:-<${f.t("settings.updates.selfUpdate.layoutImagePlaceholder")}>}`);
     expect(screen.getByRole("link", { name: f.t("settings.updates.selfUpdate.manualGuide") }).getAttribute("href")).toMatch(/docs\/upgrade.md#upgrade-manually$/);
     expect(screen.getByText(check.eligibility.manual![0]!) !== null).toBe(true);
   });

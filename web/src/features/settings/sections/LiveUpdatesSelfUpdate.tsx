@@ -84,6 +84,8 @@ export function LiveUpdatesSelfUpdate({ hostId, name, host }: { hostId: string; 
       {waitsForHub && state.candidate?.version ? <p>{t("afterHub", { version: state.candidate.version })}</p> : codeKey && <p>{all(codeKey)}</p>}
       {layoutRefused && <div className="space-y-2">
         <p>{t("layoutUnavailable")}</p>
+        <p>{t("layoutImageLine")}</p>
+        <code className="block break-all rounded bg-muted px-2 py-1 text-sm">{t("layoutImageCode", { variable: hostId === "0" ? "HUB_IMAGE" : "DOCKLET_AGENT_IMAGE", placeholder: t("layoutImagePlaceholder") })}</code>
         {hostId === "0" && <p>{t("layoutRecreateHub")}</p>}
         <a href="https://github.com/florianfinn/docklet-next/blob/main/docs/upgrade.md#upgrade-manually" target="_blank" rel="noreferrer" className="text-primary-text underline">{t("manualGuide")}</a>
       </div>}
