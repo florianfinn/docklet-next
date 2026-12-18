@@ -219,10 +219,11 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
  const scope = `${kind}:${target}`, key = `${scope}:${command}:${acknowledgedUncertainty}:${deployOptions ? JSON.stringify(deployOptions) : service ? JSON.stringify(service) : recreate ? JSON.stringify(recreate) : imageOperation ? JSON.stringify(lifecycle) : verified ? JSON.stringify(verified) : ""}`;
     if (ambiguous.has(scope) && (!recreate?.key || recreateKeys.get(scope) !== recreate.key)) return Promise.reject(runtimeError("runtime.admission-unknown"));
     const existing = pending.get(key); if (existing) return existing.then((result) => ({ ...result, outcome: "joined" }));
-    if (ambiguous.size + pending.size + [...runs.values()].filter(active).length >= LIMIT) return Promise.reject(runtimeError("runtime.pending-limit"));
-    const version = generation;
+    // A new attempt forgets the previous attempt's key first, so a refusal never reads older progress.
     const attempt = kind === "stack" && command === "update" ? attemptScope(target, lifecycle) : undefined;
     if (attempt) updateAttempts.delete(attempt);
+    if (ambiguous.size + pending.size + [...runs.values()].filter(active).length >= LIMIT) return Promise.reject(runtimeError("runtime.pending-limit"));
+    const version = generation;
     const task = (async () => {
       const operation = service ? "restartService" : recreate ? "recreateContainer" : imageOperation ? command === "update" ? "installStackUpdates" : "restoreRestorePoint" : kind === "container" && command === "update" ? "installContainerUpdate" : kind === "container" && command === "restore" ? "restoreContainerImage" : kind === "stack" ? command === "redeploy" ? "redeployStack" : "runStackCommand" : "runContainerCommand";
       if (imageOperation) {

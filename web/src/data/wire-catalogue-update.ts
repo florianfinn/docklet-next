@@ -177,7 +177,6 @@ export const IMAGE_BINDING_KEYS = {
   "file-missing": "images.errors.binding_file-missing",
 } satisfies Record<Schema["ImageBinding"]["reason"], CatalogueKey>;
 
-// The dependent detail renderer uses this frozen recovery vocabulary.
 export const PREPARATION_STATE_KEYS = {
   "waiting": "common.stackUpdates.preparationWaiting",
   "checking": "common.stackUpdates.preparationChecking",
@@ -186,6 +185,7 @@ export const PREPARATION_STATE_KEYS = {
   "failed": "common.stackUpdates.preparationFailed",
 } satisfies Record<Schema["UpdaterPreparationService"]["state"], CatalogueKey>;
 
+// The dependent detail renderer uses this frozen recovery vocabulary.
 export const RECOVERY_OUTCOME_KEYS = {
   "restored": "images.errors.recovery_restored",
   "restore-failed": "images.errors.recovery_restore-failed",

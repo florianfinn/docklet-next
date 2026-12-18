@@ -368,8 +368,12 @@ func (s *ProjectService) lifecycleSelectedTag(ctx context.Context, service, ref 
 	if !ok {
 		return "", bindingFailure(service, "unparsable")
 	}
+	// The tag list is this service's own registry lookup: report it like the platform lookup.
+	report := preparation.FromContext(ctx)
+	report.Report(service, dto.PreparationChecking)
 	tags, err := s.containerRegistryService.ListImageTags(ctx, ref, nil)
 	if err != nil {
+		report.Report(service, dto.PreparationFailed)
 		return "", lifecycleFailure("update.check-unavailable")
 	}
 	selected, err := tagpolicy.Select(tagged.Tag(), tags, policy)
