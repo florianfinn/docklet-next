@@ -15,7 +15,7 @@ import { withoutSystem } from "@/domain/system";
 import { createInventoryTransport, inventoryFailure } from "./inventory-transport";
 import { createConditionReader, withConditions, type ConditionReader } from "./runtime-conditions";
 import { normalizeProjectName, readableProject } from "./project-ownership";
-import { inventoryId, mapContainer, mapStack, splitInventoryId, type ContainerRow, type ProjectRow } from "./inventory-mapping";
+import { inventoryId, mapContainer, mapStack, projectHintFields, splitInventoryId, type ContainerRow, type ProjectRow } from "./inventory-mapping";
 import { isMaintenanceError } from "../maintenance-retry";
 import { rowCollector, withUnreadable } from "./row-isolation";
 
@@ -148,7 +148,7 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
         // Build service names come only with the compose read; plain details omit them (#817).
         const buildServices = Array.isArray(loaded?.buildServices) ? loaded.buildServices.filter((name): name is string => typeof name === "string").slice(0, 64) : [];
         const composeFile = typeof loaded?.composeFileName === "string" && loaded.composeFileName.includes("/") ? loaded.composeFileName : undefined;
-        return { ...mapStack(data, hostId, batch.containers, detail.observation), ...(buildServices.length ? { buildServices } : {}), ...(composeFile ? { composeFile } : {}), services: listed.services, compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
+        return { ...mapStack(data, hostId, batch.containers, detail.observation), ...projectHintFields(data), ...(buildServices.length ? { buildServices } : {}), ...(composeFile ? { composeFile } : {}), services: listed.services, compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
       } catch { return fail("get-project.unreadable"); }
     },
   };
