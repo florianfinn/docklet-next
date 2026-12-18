@@ -3,7 +3,7 @@
   "minimumAgentContractVersion": 18,
   "edgeProtocol": "tunnel/v1 (unchanged)",
   "lifecycleOperations": ["deploy-project","down-project","restart-project","redeploy-project","start-container","stop-container","restart-container","update-project","restore-project","stop-project","recreate-container","redeploy-container","update-container","restore-container-image"],
-  "runtimeRoutes": ["POST /api/environments/0/runtime-registration","POST /api/environments/0/runtime-runs","GET /api/environments/0/runtime-runs/{runId}","POST /api/environments/0/runtime-runs/{runId}/cancel","POST /api/environments/0/runtime-runs/{runId}/skip-health-wait","POST /api/environments/0/runtime-target"],
+  "runtimeRoutes": ["POST /api/environments/0/runtime-registration","POST /api/environments/0/runtime-runs","GET /api/environments/0/runtime-runs/{runId}","POST /api/environments/0/runtime-runs/{runId}/cancel","POST /api/environments/0/runtime-runs/{runId}/skip-health-wait","POST /api/environments/0/runtime-target","GET /api/environments/0/runtime-target/progress/{key}"],
   "identityFields": ["managerId","registrationId","executorGeneration","runId","requestDigest"],
   "registrationFields": ["managerId","registrationId"],
   "attributionFields": ["id","username","displayName?"],

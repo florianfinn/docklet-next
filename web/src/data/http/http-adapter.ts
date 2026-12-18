@@ -817,7 +817,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
     ...fleetUpdates,
     selfUpdate: selfUpdates.selfUpdate,
     getSelfUpdate: selfUpdates.getSelfUpdate,
-    installStackUpdates: runtime.installStackUpdates,
+    installStackUpdates: runtime.installStackUpdates, readUpdatePreparation: runtime.readUpdatePreparation,
     installContainerUpdate: runtime.installContainerUpdate,
     restoreContainerImage: runtime.restoreContainerImage,
     restoreRestorePoint: runtime.restoreRestorePoint,

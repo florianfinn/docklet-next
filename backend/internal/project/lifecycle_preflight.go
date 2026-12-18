@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Read-only frozen lifecycle preflight for trusted runtime admission; M18 validated service selection; a partial rebuild of a shared reference is refused; M21 resolves the literal tag of a tag-policy version. M21 #438: candidate scans and verified manifest binding. M34 #548: recorded Compose environment inputs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards.
+// Deviations: Read-only frozen lifecycle preflight for trusted runtime admission; M18 validated service selection; a partial rebuild of a shared reference is refused; M21 resolves the literal tag of a tag-policy version. M21 #438: candidate scans and verified manifest binding. M34 #548: recorded Compose environment inputs. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M60 #844: opt-in owned interpolation updates with executor snapshot proof and file identity guards. M63 #871: per-service preparation events.
 
 package project
 
@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/distribution/reference"
+	"github.com/florianfinn/docklet-next/backend/internal/activity/preparation"
 	"github.com/florianfinn/docklet-next/backend/internal/image/guard"
 	"github.com/florianfinn/docklet-next/backend/internal/imageupdate/children/identity"
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
@@ -111,6 +112,10 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	if err = lifecycleValidateServiceScope(current, services); err != nil {
 		return nil, err
 	}
+	report := preparation.FromContext(ctx)
+	if request.PointID == "" {
+		report.Seed(lifecyclePreparationRows(current, services))
+	}
 	if _, err = lifecycleOrderedModel(current); err != nil {
 		return nil, err
 	}
@@ -197,9 +202,11 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		info := row.UpdateInfo
 		if !info.HasUpdate {
 			if info.Error != "" || info.State == "unknown" || info.State == "error" {
+				report.Report(key, dto.PreparationFailed)
 				return nil, lifecycleFailure("update.check-unavailable")
 			}
 			if request.ExpectedManifest == "" {
+				report.Report(key, dto.PreparationCurrent)
 				continue
 			}
 		}
@@ -242,11 +249,14 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		if err != nil {
 			return nil, lifecycleFailure("update.check-unavailable")
 		}
+		report.Report(key, dto.PreparationChecking)
 		observation, err := s.containerRegistryService.PlatformImage(ctx, selected, platform.Registry())
 		if err != nil {
+			report.Report(key, dto.PreparationFailed)
 			return nil, err
 		}
 		if observation.Digest == "" || observation.ConfigDigest == "" {
+			report.Report(key, dto.PreparationFailed)
 			return nil, lifecycleFailure("update.check-unavailable")
 		}
 		if request.ExpectedManifest != "" && observation.Digest != request.ExpectedManifest {
@@ -274,9 +284,11 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		}
 		selection := dto.ImageSelection{Service: key, SourceReference: img.Reference, Reference: selected, Digest: observation.Digest, ImageID: expected.String(), Platform: img.Platform, Kind: kind}
 		if lifecycleSelectionCurrent(current, selection) {
+			report.Report(key, dto.PreparationCurrent)
 			skipped = true
 			continue
 		}
+		report.Report(key, dto.PreparationUpdate)
 		intent.Selections = append(intent.Selections, selection)
 	}
 	if len(intent.Selections) == 0 && policySkipped {
@@ -303,6 +315,18 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		return nil, err
 	}
 	return intent, nil
+}
+
+// lifecyclePreparationRows lists the selected services, or every service with an
+// image for a whole-stack update, in model order.
+func lifecyclePreparationRows(current *life.Snapshot, services []string) []string {
+	rows := []string{}
+	for _, key := range slices.Sorted(maps.Keys(current.Model.Services)) {
+		if lifecycleServiceSelected(services, key) && (len(services) > 0 || strings.TrimSpace(current.Model.Services[key].Image) != "") {
+			rows = append(rows, key)
+		}
+	}
+	return rows
 }
 func immutableLifecycleReference(sel dto.ImageSelection) (string, error) {
 	named, err := reference.ParseNormalizedNamed(sel.Reference)

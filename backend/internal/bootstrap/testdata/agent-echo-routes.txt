@@ -20,6 +20,7 @@ GET /api/diagnostics/actors/stream
 GET /api/diagnostics/logs/stream
 GET /api/diagnostics/stream
 GET /api/environments/0/runtime-runs/:runId
+GET /api/environments/0/runtime-target/progress/:key
 GET /api/environments/:id/activities
 GET /api/environments/:id/activities/:activityId
 GET /api/environments/:id/auto-heal
@@ -80,6 +81,7 @@ GET /api/environments/:id/updater/policies
 GET /api/environments/:id/updater/policies/:kind/:targetId
 GET /api/environments/:id/updater/projects/:projectId/baseline
 GET /api/environments/:id/updater/projects/:projectId/update-eligibility
+GET /api/environments/:id/updater/projects/:projectId/update-preparation/:key
 GET /api/environments/:id/updater/restore-points
 GET /api/environments/:id/updater/status
 GET /api/environments/:id/updater/system-image-hints

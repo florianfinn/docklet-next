@@ -20,6 +20,9 @@ const laterOperations = new Map([
   ["GET /system/upgrade/all", "get-update-all"],
   // Hub-only admission preview of the combined update (#797).
   ["GET /system/upgrade/all/preview", "preview-update-all"],
+  // M63 preparation progress of a pending stack update: hub read and agent receiver read (#871).
+  ["GET /environments/{id}/updater/projects/{projectId}/update-preparation/{key}", "get-update-preparation"],
+  ["GET /environments/0/runtime-target/progress/{key}", "get-runtime-target-progress"],
   // M47: hub-only host container lanes (#693).
   ["GET /environments/{id}/history/containers", "get-host-container-history"],
   // M29 first-run claim and stored sign-in policy (#518).

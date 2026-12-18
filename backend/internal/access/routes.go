@@ -2,7 +2,7 @@
 // Revision: 6365cc5cebd04f199d15fe5f53c006a127d0a669
 // Retrieved: 2026-11-01
 // License: Apache-2.0
-// Deviations: Retire fleet-upgrade metadata; Original simple-user resource authorization; M16 bind mounts and backup completion; M19 backend contracts and target identity integration. M21 #438: candidate scans and verified manifest binding. M23 #435: active image summaries. M25 latest agent restart read. M26 #394 volume collection routes under _collection; #378 M17/M19/M25 operations; optional-module foundation (#472). M27 proxy contract foundation (#473/#474); M29 first-run claim and sign-in policy routes. Hub release list refresh. #573 administrator-only tailnet routes. M46 #682 administrator-only combined update routes and #797 admission preview. M47 #693 administrator-only host container lanes.
+// Deviations: Retire fleet-upgrade metadata; Original simple-user resource authorization; M16 bind mounts and backup completion; M19 backend contracts and target identity integration. M21 #438: candidate scans and verified manifest binding. M23 #435: active image summaries. M25 latest agent restart read. M26 #394 volume collection routes under _collection; #378 M17/M19/M25 operations; optional-module foundation (#472). M27 proxy contract foundation (#473/#474); M29 first-run claim and sign-in policy routes. Hub release list refresh. #573 administrator-only tailnet routes. M46 #682 administrator-only combined update routes and #797 admission preview. M47 #693 administrator-only host container lanes. M63 #871 update preparation progress reads.
 
 package access
 
@@ -94,6 +94,7 @@ var Routes = []Route{
 	{"GET", "/edge-mtls/ca", "downloadEdgeMTLSCA"},
 	{"GET", "/environments", "listEnvironments"},
 	{"GET", "/environments/0/runtime-runs/{runId}", "get-runtime-run-outcome"},
+	{"GET", "/environments/0/runtime-target/progress/{key}", "get-runtime-target-progress"},
 	{"GET", "/environments/{id}", "getEnvironment"},
 	{"GET", "/environments/{id}/activities", "list-activities"},
 	{"GET", "/environments/{id}/activities/{activityId}", "get-activity"},
@@ -168,6 +169,7 @@ var Routes = []Route{
 	{"GET", "/environments/{id}/updater/policies/{kind}/{targetId}", "get-auto-update-policy"},
 	{"GET", "/environments/{id}/updater/projects/{projectId}/baseline", "get-update-baseline"},
 	{"GET", "/environments/{id}/updater/projects/{projectId}/update-eligibility", "get-update-eligibility"},
+	{"GET", "/environments/{id}/updater/projects/{projectId}/update-preparation/{key}", "get-update-preparation"},
 	{"GET", "/environments/{id}/updater/restore-points", "list-host-restore-points"},
 	{"GET", "/environments/{id}/updater/status", "get-updater-status"},
 	{"GET", "/environments/{id}/updater/system-image-hints", "get-system-image-hints"},

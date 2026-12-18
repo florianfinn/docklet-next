@@ -2,7 +2,7 @@
 // Revision: d4229b124f079376c959142b63235f6a739be2a9711e0228ec5a63ab552f8cf0
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Runtime service and fresh identity port with single-owner production construction.
+// Deviations: Runtime service and fresh identity port with single-owner production construction. M63 #871: process-local preparation progress store.
 
 package activity
 
@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/florianfinn/docklet-next/backend/internal/activity/preparation"
 	activitylib "github.com/florianfinn/docklet-next/backend/pkg/libarcane/activity"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	containertypes "github.com/florianfinn/docklet-next/types/container"
@@ -51,10 +52,11 @@ type RuntimeService struct {
 	owners         map[string]*runtimeOwnerInternal
 	configErr      error
 	outputAppender activitylib.MessageAppender
+	preparations   *preparation.Store
 }
 
 func NewRuntimeService(activity *ActivityService, resolver RuntimeTargetResolver, local ...RuntimeLocalConfig) *RuntimeService {
-	s := &RuntimeService{activity: activity, resolver: resolver, outputAppender: activity, owners: make(map[string]*runtimeOwnerInternal)}
+	s := &RuntimeService{activity: activity, resolver: resolver, outputAppender: activity, owners: make(map[string]*runtimeOwnerInternal), preparations: preparation.NewStore(nil)}
 	if len(local) > 1 {
 		s.configErr = errRuntimeInvalidInternal
 	}

@@ -129,8 +129,8 @@
       "entrypoint": "./backend/cmd",
       "cgo": "0",
       "tags": [],
-      "packages": 1842,
-      "packageGraphSha256": "c570a3d377cef0ee6454bc09d0416a02661ad8931d98c3ae9060384e82c67017"
+      "packages": 1843,
+      "packageGraphSha256": "cd99fa0e557f18d0e3ea7b979c1f03e46931bc3a0279858c70a515a1a07ab57a"
     },
     {
       "target": "agent",
@@ -139,8 +139,8 @@
       "tags": [
         "-tags=exclude_frontend"
       ],
-      "packages": 1842,
-      "packageGraphSha256": "c570a3d377cef0ee6454bc09d0416a02661ad8931d98c3ae9060384e82c67017"
+      "packages": 1843,
+      "packageGraphSha256": "cd99fa0e557f18d0e3ea7b979c1f03e46931bc3a0279858c70a515a1a07ab57a"
     }
   ],
   "limitations": "Post-cut hub and agent source graphs; no release package, standalone CLI binary licence graph or container inventory. Exact upstream licence evidence remains in arcane-modules.json and arcane-binary.json.",

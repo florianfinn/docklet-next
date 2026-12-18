@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Legacy and stack image routes share durable admission and application-owned execution; a restarting host is refused before remote preparation. M19 #349 an unreachable agent is refused as agent.unavailable before admission. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
+// Deviations: Legacy and stack image routes share durable admission and application-owned execution; a restarting host is refused before remote preparation. M19 #349 an unreachable agent is refused as agent.unavailable before admission. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation progress record for fresh interactive update preflights.
 
 package activity
 
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/florianfinn/docklet-next/backend/internal/activity/preparation"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
 	"github.com/florianfinn/docklet-next/backend/pkg/authz"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
@@ -35,6 +36,8 @@ type RuntimeHTTPPorts struct {
 	PrepareLifecycle             func(context.Context, string, RuntimeTarget, RuntimeStoreBinding, updaterDTO.LifecycleRequest) (*updaterDTO.LifecycleIntent, error)
 	PrepareAcknowledgedTarget    func(context.Context, string, RuntimeTarget, string) (RuntimeResolvedTarget, error)
 	PrepareTarget                func(context.Context, string, RuntimeTarget) (RuntimeResolvedTarget, error)
+	// ReadPreparation forwards a progress read to the executor that runs a remote preflight.
+	ReadPreparation func(context.Context, string, activitytypes.RuntimeExecutorIdentity, string, string) (updaterDTO.UpdatePreparation, error)
 }
 
 type RuntimeHTTPService struct {
@@ -197,14 +200,18 @@ func (h *RuntimeHTTPService) admit(ctx context.Context, environmentID, key strin
 			}
 			policy := command.Options.Lifecycle.Policy
 			prepareCtx := ctx
+			var progress *preparation.Handle
 			if policy != nil {
 				prepareCtx = updaterDTO.WithObservedExecution(ctx, updaterDTO.ObservedExecution{Mode: "scheduled"})
+			} else if operation == RuntimeUpdateProject {
+				prepareCtx, progress = h.beginPreparationInternal(ctx, environmentID, key, target, command)
 			}
 			if h.ports.PrepareAcknowledgedLifecycle != nil {
 				command.Options.Lifecycle, err = h.ports.PrepareAcknowledgedLifecycle(prepareCtx, environmentID, command.Target, command.Store, command.Options.Lifecycle.Request, command.Options.AcknowledgedUncertainty)
 			} else {
 				command.Options.Lifecycle, err = h.ports.PrepareLifecycle(prepareCtx, environmentID, command.Target, command.Store, command.Options.Lifecycle.Request)
 			}
+			progress.Finish()
 			if err != nil {
 				return empty, noRef, err
 			}

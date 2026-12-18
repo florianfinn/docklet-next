@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries.
+// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M63 #871 preparation states.
 
 import type { components } from "@/api/generated/schema";
 import type { CatalogueKey } from "./wire-catalogue";
@@ -178,6 +178,14 @@ export const IMAGE_BINDING_KEYS = {
 } satisfies Record<Schema["ImageBinding"]["reason"], CatalogueKey>;
 
 // The dependent detail renderer uses this frozen recovery vocabulary.
+export const PREPARATION_STATE_KEYS = {
+  "waiting": "common.stackUpdates.preparationWaiting",
+  "checking": "common.stackUpdates.preparationChecking",
+  "update": "common.stackUpdates.preparationUpdate",
+  "current": "common.stackUpdates.preparationCurrent",
+  "failed": "common.stackUpdates.preparationFailed",
+} satisfies Record<Schema["UpdaterPreparationService"]["state"], CatalogueKey>;
+
 export const RECOVERY_OUTCOME_KEYS = {
   "restored": "images.errors.recovery_restored",
   "restore-failed": "images.errors.recovery_restore-failed",
