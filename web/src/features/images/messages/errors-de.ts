@@ -179,7 +179,7 @@ export const deImageErrors = {
   "binding_multiple-compose-files": "Der Stack nutzt mehrere Compose-Dateien. Fasse sie in einer Compose-Datei im Stack-Hauptverzeichnis zusammen und deploye erneut.",
   "binding_outside-project": "Die Compose-Datei liest eine Datei, die Docklet bei einem Update nicht berücksichtigen kann, zum Beispiel eine configs- oder secrets-Datei außerhalb des Stack-Verzeichnisses (des Ordners mit der Compose-Datei) oder eine env-Datei außerhalb des Projektverzeichnisses. Verschiebe die Datei ins Stack-Verzeichnis, passe ihren Pfad an und deploye erneut.",
   "binding_outside-project-named": "Die Compose-Datei liest {path}. Docklet kann diese Datei bei einem Update nicht berücksichtigen. Verschiebe sie ins Stack-Verzeichnis (den Ordner mit der Compose-Datei), passe den Pfad in der Compose-Datei an und deploye erneut.",
-  "binding_shared-image-anchor": "{service}: Das Image stammt aus einem YAML-Anker, den andere Services teilen. Schreibe es je Service aus und deploye dann erneut.",
+  "binding_shared-image-anchor": "{service}: Das Image wird über einen YAML-Anker, Alias oder Merge-Schlüssel gesetzt, den ein Update nicht sicher ändern kann. Schreibe das Image für diesen Service aus und deploye dann erneut.",
   "binding_nested-compose-file": "Der Agent dieses Hosts ist zu alt für eine Compose-Datei im Unterordner. Aktualisiere den Agent.",
   "binding_unwritable-file": "Die Compose-Datei kann nicht geschrieben werden: Sie ist schreibgeschützt, ein Link oder keine normale Datei. Mache sie zu einer beschreibbaren normalen Datei und versuche es erneut.",
   "binding_unparsable": "Die Compose-Datei konnte nicht sicher ausgewertet werden. Korrigiere ihre Syntax oder schreibe die Image-Referenz direkt aus und deploye erneut.",
