@@ -7,6 +7,7 @@
 package projects
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -154,8 +155,8 @@ func TestDeployServiceRowsFollowBoundPins(t *testing.T) {
 	var patch map[string]any
 	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
 	pin := "registry.example.com/app@sha256:" + fmt.Sprintf("%064d", 1)
-	r.BindImage("app", pin)
-	r.ObservePull(pin, deployFrame("abcdef012345", "Downloading", `{"current":5,"total":10}`))
+	observe := r.BindImage("app", pin)
+	observe(deployFrame("abcdef012345", "Downloading", `{"current":5,"total":10}`))
 	r.Flush(true)
 	require.Equal(t, map[string]any{"layersDone": 0, "layersTotal": 1, "bytesDone": int64(5), "bytesTotal": int64(10)}, serviceRows(t, patch)["app"]["pull"], "a bound pin yields a row before the Compose model is known")
 
@@ -177,12 +178,119 @@ func TestDeployServicePinProgressStaysOnBoundService(t *testing.T) {
 		"app":  {Name: "app", Image: "registry.example.com/app:1.0.0"},
 		"side": {Name: "side", Image: pin},
 	}})
-	r.BindImage("app", pin)
-	r.ObservePull(pin, deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
+	observe := r.BindImage("app", pin)
+	observe(deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
 	r.Flush(true)
 	rows := serviceRows(t, patch)
 	require.Contains(t, rows["app"], "pull")
 	require.NotContains(t, rows["side"], "pull")
+}
+
+// Two Compose tags can resolve to the same immutable reference. If the second
+// request fails before its first daemon frame, only the first row has progress.
+func TestDeployServiceSharedPinFailureKeepsRowsSeparate(t *testing.T) {
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	pin := "registry.example.com/app@sha256:" + fmt.Sprintf("%064d", 1)
+	first := r.BindImage("app", pin)
+	first(deployFrame("abcdef012345", "Pull complete", ""))
+	r.ImageOutcome("app", pin, DeployImagePulled)
+	r.BindImage("worker", pin)
+	r.Flush(true)
+
+	rows := serviceRows(t, patch)
+	require.Equal(t, map[string]any{"layersDone": 1, "layersTotal": 1}, rows["app"]["pull"])
+	require.Equal(t, "pulled", rows["app"]["image"])
+	require.NotContains(t, rows["worker"], "pull")
+	require.NotContains(t, rows["worker"], "image")
+	require.Equal(t, map[string]any{"v": 1, "images": 1, "layersDone": 1, "layersTotal": 1}, patch["deployPull"])
+	logDeployServiceMetadata(t, patch)
+}
+
+func TestDeployServiceSecondPinPublishesFirstFrameBeforeFlush(t *testing.T) {
+	now := time.Unix(100, 0)
+	var patches []map[string]any
+	var frames []string
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patches = append(patches, p) }, func() time.Time { return now })
+	pin := "registry.example.com/app@sha256:" + fmt.Sprintf("%064d", 1)
+	send := func(observe func([]byte), status, detail string) {
+		frame := deployFrame("abcdef012345", status, detail)
+		frames = append(frames, string(frame))
+		observe(frame)
+	}
+
+	r.ConfigureProject(stageProject())
+	send(r.BindImage("app", pin), "Pull complete", "")
+	r.ImageOutcome("app", pin, DeployImagePulled)
+	require.Len(t, patches, 1)
+
+	now = now.Add(100 * time.Millisecond)
+	second := r.BindImage("worker", pin)
+	send(second, "Downloading", `{"current":5,"total":20}`)
+	t.Logf("daemon frames: %q", frames)
+	require.Len(t, frames, 2, "the second request delivered a daemon frame")
+	require.Len(t, patches, 2, "the second attempt's first frame publishes inside the throttle window")
+	rows := serviceRows(t, patches[1])
+	require.Equal(t, map[string]any{"layersDone": 1, "layersTotal": 1}, rows["app"]["pull"])
+	require.Equal(t, map[string]any{"layersDone": 0, "layersTotal": 1, "bytesDone": int64(5), "bytesTotal": int64(20)}, rows["worker"]["pull"])
+	require.Equal(t, map[string]any{"v": 1, "images": 1, "layersDone": 1, "layersTotal": 1, "bytesDone": int64(5), "bytesTotal": int64(20)}, patches[1]["deployPull"], "run totals still count the layer once by reference")
+	logDeployServiceMetadata(t, patches[1])
+
+	send(second, "Pull complete", "")
+	require.Len(t, patches, 2, "subsequent frames still obey the throttle")
+	r.Flush(true)
+	require.Len(t, patches, 3)
+	require.Equal(t, 1, serviceRows(t, patches[2])["worker"]["pull"].(map[string]any)["layersDone"])
+}
+
+func TestDeployServicePinRetryStartsFresh(t *testing.T) {
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	pin := "registry.example.com/app@sha256:" + fmt.Sprintf("%064d", 1)
+	previous := r.BindImage("app", pin)
+	previous(deployFrame("abcdef012345", "Pull complete", ""))
+	r.ImageOutcome("app", pin, DeployImagePulled)
+
+	retry := r.BindImage("app", pin)
+	previous(deployFrame("abcdef012346", "Pull complete", ""))
+	r.ObservePull(pin, deployFrame("abcdef012347", "Pull complete", ""))
+	r.Flush(true)
+	row := serviceRows(t, patch)["app"]
+	require.NotContains(t, row, "pull", "neither an older attempt nor an unbound pull can populate the retry")
+	require.NotContains(t, row, "image", "retrying clears the prior attempt's outcome")
+
+	retry(deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
+	require.Equal(t, map[string]any{"layersDone": 0, "layersTotal": 1, "bytesDone": int64(1), "bytesTotal": int64(2)}, serviceRows(t, patch)["app"]["pull"])
+	require.Equal(t, 1, r.pinPull.layers, "rebinding released the previous attempt's layers")
+}
+
+func TestDeployServicePinProgressRetentionIsBounded(t *testing.T) {
+	now := time.Unix(100, 0)
+	var patch map[string]any
+	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, func() time.Time { return now })
+	pin := "registry.example.com/app@sha256:" + fmt.Sprintf("%064d", 1)
+	for i := range 65 {
+		observe := r.BindImage(fmt.Sprintf("service-%02d", i), pin)
+		observe(deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
+	}
+	require.Len(t, r.pinPull.images, 64)
+	require.True(t, r.pinPull.incomplete)
+	observe := r.BindImage("app", pin)
+	r.BindImage("service-63", pin) // Release one tracker slot.
+	for i := range 513 {
+		observe(deployFrame(fmt.Sprintf("%012x", i), "Downloading", `{"current":1,"total":2}`))
+	}
+	r.Flush(true)
+	require.Equal(t, 512, r.pinPull.layers)
+	require.Equal(t, map[string]any{"layersDone": 0, "layersTotal": 449}, serviceRows(t, patch)["app"]["pull"])
+	require.Equal(t, 512, patch["deployPull"].(map[string]any)["layersTotal"])
+}
+
+func logDeployServiceMetadata(t *testing.T, patch map[string]any) {
+	t.Helper()
+	encoded, err := json.Marshal(patch["deployServices"])
+	require.NoError(t, err)
+	t.Logf("deployServices: %s", encoded)
 }
 
 func TestDeployServiceBindingKeepsFirstPullUnthrottled(t *testing.T) {
@@ -190,8 +298,8 @@ func TestDeployServiceBindingKeepsFirstPullUnthrottled(t *testing.T) {
 	var patches []map[string]any
 	r := NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patches = append(patches, p) }, func() time.Time { return now })
 	r.ConfigureProject(stageProject())
-	r.BindImage("app", "example/app:1")
-	r.ObservePull("example/app:1", deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
+	observe := r.BindImage("app", "example/app:1")
+	observe(deployFrame("abcdef012345", "Downloading", `{"current":1,"total":2}`))
 	require.Len(t, patches, 1, "binding must not consume the first patch")
 	require.NotNil(t, patches[0]["deployPull"])
 	require.Contains(t, patches[0], "deployServices")

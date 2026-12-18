@@ -33,9 +33,8 @@ type DeployReporter struct {
 	pullOutcome        string
 	imageOutcomes      map[string]deployImageOutcome
 	phase              string
-	images             map[string]map[string]*deployLayer
-	layers             int
-	incomplete         bool
+	pull               deployPullLayers
+	pinPull            deployPullLayers
 	resources          map[string]deployResource
 	services           []deployService
 	activity           map[string]any
@@ -48,7 +47,7 @@ type DeployReporter struct {
 	prepared           bool
 	plan               bool
 	planBuild          bool
-	bindings           map[string]string
+	bindings           map[string]*deployPinBinding
 	containers         map[string]*deployStages
 	dirty              bool
 	lastPatch          time.Time
@@ -73,7 +72,7 @@ type deployLayer struct {
 }
 
 func NewDeployReporter(phase func(string, bool), patch func(map[string]any), now func() time.Time) *DeployReporter {
-	return &DeployReporter{images: make(map[string]map[string]*deployLayer), resources: make(map[string]deployResource), builds: make(map[string]string), bindings: make(map[string]string), containers: make(map[string]*deployStages), appendPhase: phase, patch: patch, now: now}
+	return &DeployReporter{resources: make(map[string]deployResource), builds: make(map[string]string), bindings: make(map[string]*deployPinBinding), containers: make(map[string]*deployStages), appendPhase: phase, patch: patch, now: now}
 }
 
 func WithDeployReporter(ctx context.Context, reporter *DeployReporter) context.Context {
@@ -196,9 +195,12 @@ var deployLayerID = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
 // ObservePull accepts daemon JSON before display formatting. Extraction must not
 // reset downloaded bytes; invalid or absent totals suppress the byte projection.
 func (r *DeployReporter) ObservePull(image string, frame []byte) {
-	if r == nil {
-		return
+	if r != nil {
+		r.observePull(image, nil, frame)
 	}
+}
+
+func (r *DeployReporter) observePull(image string, pin *deployPinBinding, frame []byte) {
 	var message struct {
 		ID     string          `json:"id"`
 		Status string          `json:"status"`
@@ -207,7 +209,9 @@ func (r *DeployReporter) ObservePull(image string, frame []byte) {
 	if json.Unmarshal(frame, &message) != nil {
 		return
 	}
-	r.observeImageTrailer(image, message.Status)
+	if pin == nil {
+		r.observeImageTrailer(image, message.Status)
+	}
 	if !deployLayerID.MatchString(message.ID) {
 		return
 	}
@@ -218,58 +222,81 @@ func (r *DeployReporter) ObservePull(image string, frame []byte) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	layers, exists := r.images[image]
-	if !exists {
-		if len(r.images) >= 64 {
-			r.markIncomplete()
-			return
+	changed := r.pull.observe(image, message.ID, message.Status, message.Detail)
+	firstPinFrame := false
+	if pin != nil && r.bindings[pin.service] == pin {
+		first := len(r.pinPull.images[pin.service]) == 0
+		changed = r.pinPull.observe(pin.service, message.ID, message.Status, message.Detail) || changed
+		firstPinFrame = first && len(r.pinPull.images[pin.service]) > 0
+	}
+	if changed {
+		r.dirty = true
+		r.flushLocked(firstPinFrame)
+	}
+}
+
+// Run totals and bound rows each have the same limits. The row tracker keeps
+// only the current attempt per service and releases its layers on rebinding.
+type deployPullLayers struct {
+	images     map[string]map[string]*deployLayer
+	layers     int
+	incomplete bool
+}
+
+func (p *deployPullLayers) observe(key, id, status string, raw json.RawMessage) bool {
+	layers := p.images[key]
+	if layers == nil {
+		if len(p.images) >= 64 {
+			return p.markIncomplete()
+		}
+		if p.images == nil {
+			p.images = make(map[string]map[string]*deployLayer)
 		}
 		layers = make(map[string]*deployLayer)
-		r.images[image] = layers
+		p.images[key] = layers
 	}
-	layer := layers[message.ID]
+	layer := layers[id]
 	if layer == nil {
-		if r.layers >= 512 {
-			r.markIncomplete()
-			return
+		if p.layers >= 512 {
+			return p.markIncomplete()
 		}
 		layer = &deployLayer{}
-		layers[message.ID] = layer
-		r.layers++
+		layers[id] = layer
+		p.layers++
 	}
-	if message.Status == "Downloading" {
+	layer.observe(status, raw)
+	return true
+}
+
+func (p *deployPullLayers) markIncomplete() bool {
+	changed := !p.incomplete
+	p.incomplete = true
+	return changed
+}
+
+func (layer *deployLayer) observe(status string, raw json.RawMessage) {
+	if status == "Downloading" {
 		var detail struct {
 			Current *int64 `json:"current"`
 			Total   *int64 `json:"total"`
 		}
-		layer.known = json.Unmarshal(message.Detail, &detail) == nil && detail.Current != nil && detail.Total != nil && *detail.Current >= 0 && *detail.Total >= 0 && *detail.Current <= *detail.Total
+		layer.known = json.Unmarshal(raw, &detail) == nil && detail.Current != nil && detail.Total != nil && *detail.Current >= 0 && *detail.Total >= 0 && *detail.Current <= *detail.Total
 		if layer.known {
 			layer.current, layer.total = *detail.Current, *detail.Total
 		}
 	}
-	if message.Status == "Download complete" && layer.known {
+	if status == "Download complete" && layer.known {
 		layer.current = layer.total
 	}
-	if message.Status == "Already exists" && !layer.known {
+	if status == "Already exists" && !layer.known {
 		// A cached layer transfers nothing; its zero bytes are known, so it cannot hide the other layers' sum.
 		layer.known, layer.current, layer.total = true, 0, 0
 	}
-	if message.Status == "Pull complete" || message.Status == "Already exists" {
+	if status == "Pull complete" || status == "Already exists" {
 		layer.done = true
 		if layer.known {
 			layer.current = layer.total
 		}
-	}
-	r.dirty = true
-	r.flushLocked(false)
-}
-
-// Crossing the retention bounds makes a whole observed byte sum unknowable.
-func (r *DeployReporter) markIncomplete() {
-	if !r.incomplete {
-		r.incomplete = true
-		r.dirty = true
-		r.flushLocked(false)
 	}
 }
 
@@ -283,13 +310,13 @@ func saturatingDeployAdd(a, b int64) int64 {
 func (r *DeployReporter) pullLocked() map[string]any {
 	done := 0
 	var current, total int64
-	known := r.layers > 0 && !r.incomplete
-	for _, layers := range r.images {
+	known := r.pull.layers > 0 && !r.pull.incomplete
+	for _, layers := range r.pull.images {
 		imageDone, imageCurrent, imageTotal, imageKnown := deployLayerSum(layers)
 		done, known = done+imageDone, known && imageKnown
 		current, total = saturatingDeployAdd(current, imageCurrent), saturatingDeployAdd(total, imageTotal)
 	}
-	result := map[string]any{"v": 1, "images": len(r.images), "layersDone": done, "layersTotal": r.layers}
+	result := map[string]any{"v": 1, "images": len(r.pull.images), "layersDone": done, "layersTotal": r.pull.layers}
 	if known {
 		result["bytesDone"], result["bytesTotal"] = current, total
 	}
@@ -373,14 +400,14 @@ func (r *DeployReporter) Flush(final bool) {
 	r.flushLocked(final)
 }
 
-func (r *DeployReporter) flushLocked(final bool) {
+func (r *DeployReporter) flushLocked(force bool) {
 	// The first pull counts bypass the throttle, even after earlier row-only patches.
-	firstPull := r.layers > 0 && !r.pullSent
-	if !r.dirty || (!final && !firstPull && !r.lastPatch.IsZero() && r.now().Sub(r.lastPatch) < time.Second) {
+	firstPull := r.pull.layers > 0 && !r.pullSent
+	if !r.dirty || (!force && !firstPull && !r.lastPatch.IsZero() && r.now().Sub(r.lastPatch) < time.Second) {
 		return
 	}
 	patch := map[string]any{}
-	if r.layers > 0 {
+	if r.pull.layers > 0 {
 		patch["deployPull"] = r.pullLocked()
 		r.pullSent = true
 	}
