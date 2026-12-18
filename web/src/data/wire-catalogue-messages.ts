@@ -20,6 +20,7 @@ export const MESSAGE_CODE_KEYS = {
  "runtime.invalid-acknowledgement": "common.runtimePeers.invalid",
 "proxy.operation.released":"runMessages.events.labels.proxy_operation_released",
   "update.self-failed": "images.errors.update_self-failed",
+  "update.self-unsupported-layout": "images.errors.update_self-unsupported-layout",
   "update.outcome-unknown": "images.errors.update_outcome-unknown",
   "container.recreate-recovered": "images.errors.container_recreate-recovered",
   "container.recreate-ambiguous": "images.errors.container_recreate-ambiguous",

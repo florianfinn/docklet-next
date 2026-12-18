@@ -393,8 +393,9 @@ restore) ends as a failed restart run with code `host.busy`; migration 020 admit
 code in `agent_restart_requests`. Details: [host maintenance](host-maintenance.md).
 
 The unreleased v17 self-update recovery envelope is described in [in-app updates](app-updates.md).
-Terminal health failures use `update.self-failed`; an unconfirmed interrupted
-operation uses `update.outcome-unknown`. Both retain the existing failed activity
+Terminal health failures use `update.self-failed`; a helper refusal of an unsupported
+Compose layout (a literal hub image) uses `update.self-unsupported-layout` from contract 34;
+an unconfirmed interrupted operation uses `update.outcome-unknown`. Both retain the existing failed activity
 status and are separate from the immutable helper phase evidence.
 
 The proxy module records a confirmed administrator override as `proxy.operation.released`.

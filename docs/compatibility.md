@@ -3,7 +3,7 @@ Source: docklet-next/issues/363
 Revision: b11b3e70e671dd3c862b966b1d279251842c7319
 Retrieved: 2026-11-09
 License: Apache-2.0
-Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (health-wait skip control, compact vulnerability list); agent contract 31 (image drift, Rebuild and deploy); agent contract 32 (image variable binding metadata, update strategy source); agent contract 33 (definition build hint on drifted services).
+Deviations: Original release compatibility and supported-layout reference; agent contract 19 and module boundary (#472); agent contract 21 (#568); agent contract 22 (#586); agent contract 23 (#602); agent contract 24 (#626); agent contract 25 (#663); agent contract 26 (#681); agent contract 27 (#552); agent contract 28 (#735); agent contract 29 (#736); agent contract 30 (health-wait skip control, compact vulnerability list); agent contract 31 (image drift, Rebuild and deploy); agent contract 32 (image variable binding metadata, update strategy source); agent contract 33 (definition build hint on drifted services); agent contract 34 (update preparation progress, self-update layout code, minimum-age causes).
 -->
 
 # Compatibility
@@ -31,14 +31,14 @@ that external Compose version. Updates require the supported layout described in
 
 | Boundary | This release |
 | --- | --- |
-| Agent contract advertised by hub and agent (`AgentHubVersion`) | `33` |
+| Agent contract advertised by hub and agent (`AgentHubVersion`) | `34` |
 | Minimum accepted agent contract (`MinimumAgentVersion`) | `18` |
 | Edge protocol marker | `edge-protocol/1` |
 | Minimum Edge marker value | `1` |
 
 Contract numbers are wire-contract versions, not product SemVer. Agents with
 contracts older than 18 cannot become compatible hosts; the hub reports
-`update-required` and `agent.update-required`. Contracts 18 to 33 must also have
+`update-required` and `agent.update-required`. Contracts 18 to 34 must also have
 their expected schema fingerprints. Health/version reads and the agent update
 recovery routes remain available with authentication. This is the first release
 compatibility boundary for both Direct and Edge agents.
@@ -200,3 +200,14 @@ source. The hint is produced on the host that runs the stack, so a host whose
 agent is on contract 32 shows the drift confirmation without it until the agent
 is upgraded. Contract 32 agents omit the field and stay compatible; the minimum
 agent contract remains 18.
+
+Contract 34 adds the preparation progress of a pending stack update (an optional
+`preparationKey` in the runtime target request and the agent read
+`GET /api/environments/0/runtime-target/progress/{key}`), the activity message code
+`update.self-unsupported-layout` and the hub-only minimum-age reasons
+`update.minimum-age-young`, `update.minimum-age-unknown` and
+`update.minimum-age-agent`. Upgrade the hub first: a contract 33 agent gets no
+preparation key, so the update dialog keeps its general checking text for that
+host, and it stays compatible. A contract 34 agent behind a contract 33 hub is
+refused by the hub's module gate until the hub is upgraded. The minimum agent
+contract remains 18.

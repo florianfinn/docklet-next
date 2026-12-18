@@ -16,6 +16,7 @@ const (
 	CodeRuntimeInvalidAcknowledgement Code = "runtime.invalid-acknowledgement"
 	CodeProxyReleased                 Code = "proxy.operation.released"
 	CodeSelfUpdateFailed              Code = "update.self-failed"
+	CodeSelfUpdateLayout              Code = "update.self-unsupported-layout"
 	CodeSelfUpdateUnknown             Code = "update.outcome-unknown"
 	CodeLoadSustained                 Code = "load.sustained"
 	CodeConditionDown                 Code = "container.condition.down"
@@ -250,7 +251,7 @@ func Values() []Code {
 		CodeAutoHealLimitReached,
 		CodeAutoHealInterrupted,
 		CodeNotificationDeliveryFailed,
-		CodeLoadSustained, CodeConditionDown, CodeConditionUnhealthy, CodeConditionRestartLoop, CodeConditionRunningAgain, CodeSelfUpdateFailed, CodeSelfUpdateUnknown, CodeProxyReleased,
+		CodeLoadSustained, CodeConditionDown, CodeConditionUnhealthy, CodeConditionRestartLoop, CodeConditionRunningAgain, CodeSelfUpdateFailed, CodeSelfUpdateLayout, CodeSelfUpdateUnknown, CodeProxyReleased,
 	}
 }
 
