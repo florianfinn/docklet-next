@@ -152,13 +152,13 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 			// The pin pull is credited only to its own service below; trailer matching would also
 			// credit planned rows that share the reference.
 			reporter := projects.DeployReporterFromContext(ctx)
-			reporter.BindImage(sel.Service, immutable)
+			observe := reporter.BindImage(sel.Service, immutable)
 			err = func() error {
 				reader, err := c.ImagePull(ctx, immutable, opts)
 				if err != nil {
 					return imageService.PullError(err, opts.RegistryAuth != "")
 				}
-				progressErr := imageService.WriteSafePullProgress(imageService.ObservePull(ctx, immutable, reader), io.Discard, opts.RegistryAuth != "")
+				progressErr := imageService.WriteSafePullProgress(imageService.ObservePullFrames(reader, observe), io.Discard, opts.RegistryAuth != "")
 				closeErr := reader.Close()
 				if progressErr != nil {
 					return progressErr

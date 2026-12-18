@@ -84,6 +84,34 @@ describe("serviceSegments", () => {
     expect(serviceSegments({ name: "a", pull: { layersDone: 1, layersTotal: 4, bytesDone: 30, bytesTotal: 120 } }, { status: "running" }, false)[0]?.fraction).toBe(0.25);
   });
 
+  it("projects only the second pin attempt's own download in the five stage positions", () => {
+    // Reporter output from TestDeployServiceSecondPinPublishesFirstFrameBeforeFlush.
+    const live = { v: 1, builds: true, plan: true, services: [
+      { check: true, image: "pulled", name: "app", pull: { layersDone: 1, layersTotal: 1 } },
+      { name: "builder", planBuild: true },
+      { check: false, name: "worker", pull: { bytesDone: 5, bytesTotal: 20, layersDone: 0, layersTotal: 1 } },
+    ] };
+    // Reporter output from TestDeployServiceSharedPinFailureKeepsRowsSeparate.
+    const failed = { v: 1, services: [
+      { image: "pulled", name: "app", pull: { layersDone: 1, layersTotal: 1 } },
+      { name: "worker" },
+    ] };
+    const project = (status: Activity["status"], metadata: unknown, name: string) => {
+      const run = renderRun(mapActivitySummary({ ...row(status, "pull", metadata), type: "project_update" }), "en-US");
+      const data = deployServicesOf(run)!;
+      return serviceSegments(data.services.rows.find((row) => row.name === name)!, run, data.prepared, data.services.plan);
+    };
+    expect(project("running", live, "app")[0]).toEqual({ stage: "pull", state: "done" });
+    expect(project("running", live, "worker")).toEqual([
+      { stage: "pull", state: "running", fraction: 0.25 },
+      { stage: "build", state: "skipped" },
+      { stage: "create", state: "pending" },
+      { stage: "start", state: "pending" },
+      { stage: "health", state: "skipped" },
+    ]);
+    expect(project("failed", failed, "worker")[0]).toEqual({ stage: "pull", state: "skipped" });
+  });
+
   it("names the end state without claiming health that Compose did not declare", () => {
     const summary = (r: DeployServiceRow, status: "running" | "succeeded" | "failed" = "running") => serviceSummary(r, serviceSegments(r, { status }, true), { status }).kind;
     expect(summary({ name: "a", check: true, start: "done", health: "done" })).toBe("healthy");

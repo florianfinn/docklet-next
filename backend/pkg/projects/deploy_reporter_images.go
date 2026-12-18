@@ -45,7 +45,7 @@ func (r *DeployReporter) ObservePrimaryImagePull(ref string, pull func() error) 
 		for _, service := range r.services {
 			effective := service.image
 			if bound, ok := r.bindings[service.name]; ok {
-				effective = bound
+				effective = bound.ref
 			}
 			if sameImageRef(effective, ref) {
 				r.imageOutcomeLocked(service.name, effective, DeployImageOutcome(r.pullOutcome))
@@ -53,8 +53,8 @@ func (r *DeployReporter) ObservePrimaryImagePull(ref string, pull func() error) 
 		}
 		// A pin pull can precede the Compose model; its bound service is credited directly.
 		for name, bound := range r.bindings {
-			if sameImageRef(bound, ref) {
-				r.imageOutcomeLocked(name, bound, DeployImageOutcome(r.pullOutcome))
+			if sameImageRef(bound.ref, ref) {
+				r.imageOutcomeLocked(name, bound.ref, DeployImageOutcome(r.pullOutcome))
 			}
 		}
 	}
@@ -85,7 +85,7 @@ func (r *DeployReporter) ImageOutcome(service, ref string, outcome DeployImageOu
 	defer r.mu.Unlock()
 	// A pinned service's effective image is its binding; preparation of another reference (the file
 	// tag under a forced never policy) must not replace the pin pull's outcome.
-	if bound, ok := r.bindings[service]; ok && !sameImageRef(bound, ref) {
+	if bound, ok := r.bindings[service]; ok && !sameImageRef(bound.ref, ref) {
 		return
 	}
 	r.imageOutcomeLocked(service, ref, outcome)
