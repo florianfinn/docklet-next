@@ -2,12 +2,12 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M24 recovery vocabulary classification. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy contract foundation (#473/#474). M36 tailnet route vocabulary (#573).
+// Deviations: Original total catalogue maps for rendered contract enums. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M24 recovery vocabulary classification. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy contract foundation (#473/#474). M36 tailnet route vocabulary (#573). M63 #871 preparation states.
 
 import {PROXY_ADOPTION_REASON_KEYS,PROXY_ADOPTION_OUTCOME_KEYS,PROXY_STATE_KEYS,PROXY_REASON_KEYS} from "./wire-catalogue-proxy";
 import { MODULE_CODE_KEYS } from "./wire-catalogue-modules";
 import { TAILNET_CODE_KEYS, TAILNET_CONNECTION_KEYS, TAILNET_PROVISIONING_KEYS, TAILNET_PEER_KEYS, TAILNET_TEST_STATE_KEYS } from "./wire-catalogue-tailnet";
-import { IMAGE_BINDING_KEYS, RECOVERY_OUTCOME_KEYS } from "./wire-catalogue-update";
+import { IMAGE_BINDING_KEYS, PREPARATION_STATE_KEYS, RECOVERY_OUTCOME_KEYS } from "./wire-catalogue-update";
 import { ADVISORY_USAGE_CODE_KEYS, REQUEST_CODE_KEYS, IMAGE_ERROR_KEYS, CONTAINER_CODE_KEYS, HOST_CODE_KEYS, ACCESS_CODE_KEYS, NETWORK_CODE_KEYS, WIDGET_CODE_KEYS } from "./wire-catalogue-errors";
 import { BACKUP_CODE_KEYS, BACKUP_REASON_KEYS, VOLUME_COMMAND_KEYS } from "./wire-catalogue-backup";
 import { NOTIFICATION_CODE_KEYS, AUTOHEAL_CODE_KEYS, NOTIFICATION_TEST_KEYS, DELIVERY_REASON_KEYS, SETTINGS_CODE_KEYS } from "./wire-catalogue-settings";
@@ -38,6 +38,7 @@ export const GUARDED_WIRE_ENUMS = [
   { name: "TAILNET_PEER_KEYS", keys: TAILNET_PEER_KEYS, properties: ["TailnetHostPeer.state"] },
  {name:"MODULE_CODE_KEYS",keys:MODULE_CODE_KEYS,properties:["ModulesModuleProblem.code"]},
   { name: "RECOVERY_OUTCOME_KEYS", keys: RECOVERY_OUTCOME_KEYS, properties: ["UpdaterRecoveryResult.outcome"] },
+  { name: "PREPARATION_STATE_KEYS", keys: PREPARATION_STATE_KEYS, properties: ["UpdaterPreparationService.state"] },
   { name: "CANDIDATE_STATE_KEYS", keys: CANDIDATE_STATE_KEYS, properties: ["VulnerabilityCandidateResult.state"] },
   { name: "CANDIDATE_RUN_STATUS_KEYS", keys: CANDIDATE_RUN_STATUS_KEYS, properties: ["VulnerabilityCandidateRun.status"] },
   { name: "ADVISORY_USAGE_CODE_KEYS", keys: ADVISORY_USAGE_CODE_KEYS, properties: ["VulnerabilityAdvisoryUsage.code"] },
