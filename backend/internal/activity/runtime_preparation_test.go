@@ -142,7 +142,7 @@ func TestPreparationOnlyForFreshInteractivePreflights(t *testing.T) {
 	f, h, c, probe := preparationHTTP(t, release)
 	seed := RuntimeOptions{Lifecycle: &dto.LifecycleIntent{Request: c.Options.Lifecycle.Request}}
 	ctx := preparationGrants(c.Actor, "0")
-	_, _, err := h.admit(ctx, "0", c.Key, c.Operation, c.Target, seed)
+	accepted, _, err := h.admit(ctx, "0", c.Key, c.Operation, c.Target, seed)
 	require.NoError(t, err)
 	reporters, _ := probe.snapshot()
 	require.Equal(t, []bool{true}, reporters, "the fresh preflight reports into its record")
@@ -156,7 +156,10 @@ func TestPreparationOnlyForFreshInteractivePreflights(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []dto.PreparationService{{Name: "app", State: dto.PreparationUpdate}, {Name: "db", State: dto.PreparationWaiting}}, got.Services, "the retained retry keeps the original record")
 
+	// The policy admission starts only after the first run settled, so no stack exclusion refuses it first.
 	unblock()
+	_, err = b2Wait(t, f, c, accepted.ActivityID)
+	require.NoError(t, err)
 	policyKey := uuid.NewString()
 	policy := RuntimeOptions{Lifecycle: &dto.LifecycleIntent{Request: c.Options.Lifecycle.Request, Policy: &dto.PolicyBinding{PolicyID: "policy", Revision: 1, JobRunID: "window", ChildID: uuid.NewString()}}}
 	_, _, _ = h.admit(ctx, "0", policyKey, c.Operation, c.Target, policy)
@@ -164,7 +167,6 @@ func TestPreparationOnlyForFreshInteractivePreflights(t *testing.T) {
 	require.Equal(t, []bool{true, false}, reporters, "a scheduled admission carries no reporter")
 	got, err = h.readPreparationInternal(ctx, "0", c.Target.ID, policyKey)
 	requirePreparationAbsent(t, got, err)
-	_ = f
 }
 
 // A remote preflight forwards its key; the hub record reads through the executor port.
