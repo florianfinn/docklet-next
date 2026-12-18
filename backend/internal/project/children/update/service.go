@@ -4,6 +4,7 @@
 // License: BSD-3-Clause
 // Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories. M38 #594: document and
 // per-service image source checks split into a shared read-only validator with service-scoped errors.
+// M63 #880: validate the image edit path and prove splices against a scratch parse.
 
 // Package update owns project content updates: compose image edits and the
 // rename journal that makes project renames recoverable.
@@ -17,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,6 +87,9 @@ type SyncState struct {
 type composeImageEdit struct {
 	start, end int
 	text       []byte
+	node       *yaml.Node
+	value      string
+	service    string
 }
 
 // SyncState collects the paths pending renames protect during filesystem sync.
@@ -368,27 +373,8 @@ func composeImageField(node *yaml.Node, key string) *yaml.Node {
 		return nil
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		if node.Content[i].Value == key {
+		if field := node.Content[i]; field.Kind == yaml.ScalarNode && field.Tag == "!!str" && field.Value == key {
 			return node.Content[i+1]
-		}
-	}
-	return nil
-}
-
-func validateImageUpdateSource(node *yaml.Node) error {
-	if node.Kind == yaml.AliasNode || node.Anchor != "" {
-		return errors.New("tag updates do not rewrite Compose YAML anchors or aliases; use explicit service images")
-	}
-	if node.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			if node.Content[i].Value == "<<" {
-				return fmt.Errorf("tag updates do not rewrite Compose %s declarations; update their source manually", node.Content[i].Value)
-			}
-		}
-	}
-	for _, child := range node.Content {
-		if err := validateImageUpdateSource(child); err != nil {
-			return err
 		}
 	}
 	return nil
@@ -398,14 +384,14 @@ func validateImageUpdateSource(node *yaml.Node) error {
 // other errors of the writer refuse the whole document.
 type ServiceSourceError struct {
 	Service string
+	Reason  string
 	Err     error
 }
 
 func (e *ServiceSourceError) Error() string { return e.Err.Error() }
 func (e *ServiceSourceError) Unwrap() error { return e.Err }
 
-// parseImageUpdateSource applies the document-wide rules of the in-place writer.
-func parseImageUpdateSource(source []byte) (*yaml.Node, error) {
+func decodeImageUpdateDocument(source []byte) (*yaml.Node, error) {
 	var document yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(source))
 	if err := decoder.Decode(&document); err != nil {
@@ -418,23 +404,95 @@ func parseImageUpdateSource(source []byte) (*yaml.Node, error) {
 	if len(document.Content) != 1 {
 		return nil, errors.New("Compose source must contain a mapping") //nolint:staticcheck // Preserve the existing error message.
 	}
-	if err := validateImageUpdateSource(document.Content[0]); err != nil {
-		return nil, err
+	return document.Content[0], nil
+}
+
+type imageUpdateSource struct {
+	root, services *yaml.Node
+	aliased        map[*yaml.Node]bool
+}
+
+// parseImageUpdateSource applies the document-wide rules and indexes alias
+// targets without expanding aliases, including recursive references.
+func parseImageUpdateSource(source []byte) (imageUpdateSource, error) {
+	root, err := decodeImageUpdateDocument(source)
+	if err != nil {
+		return imageUpdateSource{}, err
 	}
-	if composeImageField(document.Content[0], "include") != nil {
-		return nil, errors.New("tag updates do not rewrite Compose includes; update their source manually")
+	if composeImageField(root, "include") != nil {
+		return imageUpdateSource{}, errors.New("tag updates do not rewrite Compose includes; update their source manually")
 	}
-	servicesNode := composeImageField(document.Content[0], "services")
-	if servicesNode == nil || servicesNode.Kind != yaml.MappingNode {
-		return nil, errors.New("Compose source has no services mapping") //nolint:staticcheck // Preserve the existing error message.
+	services := composeImageField(root, "services")
+	switch {
+	case services != nil && (services.Kind == yaml.MappingNode || services.Kind == yaml.AliasNode):
+	case services == nil && root.Kind == yaml.MappingNode && imagePathMappingError(root) != nil:
+		// A merge or ambiguous key could supply the services mapping. Refuse per service.
+	default:
+		return imageUpdateSource{}, errors.New("Compose source has no services mapping") //nolint:staticcheck // Preserve the existing error message.
 	}
-	return servicesNode, nil
+	parsed := imageUpdateSource{root: root, services: services, aliased: map[*yaml.Node]bool{}}
+	collectImageAliasTargets(root, parsed.aliased)
+	return parsed, nil
+}
+
+func collectImageAliasTargets(node *yaml.Node, targets map[*yaml.Node]bool) {
+	if node.Kind == yaml.AliasNode {
+		targets[node.Alias] = true
+	}
+	for _, child := range node.Content {
+		collectImageAliasTargets(child, targets)
+	}
+}
+
+func imagePathMappingError(node *yaml.Node) error {
+	if node == nil {
+		return nil
+	}
+	if node.Kind == yaml.AliasNode {
+		return errors.New("tag updates do not rewrite an aliased image path")
+	}
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			key := node.Content[i]
+			if key.Value == "<<" || key.Tag == "!!merge" {
+				return errors.New("tag updates do not rewrite an image path containing a YAML merge")
+			}
+			if key.Kind != yaml.ScalarNode {
+				return errors.New("tag updates require explicit scalar keys on the image path")
+			}
+		}
+	}
+	return nil
+}
+
+func (parsed imageUpdateSource) imageNode(name string) (*yaml.Node, error) {
+	service := composeImageField(parsed.services, name)
+	for _, mapping := range []*yaml.Node{parsed.root, parsed.services, service} {
+		if err := imagePathMappingError(mapping); err != nil {
+			return nil, err
+		}
+		if parsed.aliased[mapping] {
+			return nil, errors.New("tag updates do not rewrite an image shared through an alias to an enclosing mapping")
+		}
+	}
+	image := composeImageField(service, "image")
+	if image != nil {
+		switch {
+		case image.Kind == yaml.AliasNode:
+			return nil, errors.New("tag updates do not rewrite an aliased image")
+		case parsed.aliased[image]:
+			return nil, errors.New("tag updates do not rewrite an image referenced by an alias")
+		case image.Anchor != "":
+			return nil, errors.New("tag updates do not rewrite an anchored image")
+		}
+	}
+	return image, nil
 }
 
 // serviceImageEdit applies the per-service rules and prepares the in-place edit of one image scalar.
-func serviceImageEdit(source []byte, servicesNode *yaml.Node, effective *types.Project, name string, change updatertypes.ServiceImageChange) (composeImageEdit, error) {
+func serviceImageEdit(source []byte, parsed imageUpdateSource, effective *types.Project, name string, change updatertypes.ServiceImageChange) (composeImageEdit, error) {
 	fail := func(err error) (composeImageEdit, error) {
-		return composeImageEdit{}, &ServiceSourceError{Service: name, Err: err}
+		return composeImageEdit{}, &ServiceSourceError{Service: name, Reason: "unparsable", Err: err}
 	}
 	service, ok := effective.Services[name]
 	if !ok {
@@ -447,71 +505,140 @@ func serviceImageEdit(source []byte, servicesNode *yaml.Node, effective *types.P
 	if refs.NormalizeImageUpdateRef(service.Image) != expected && refs.NormalizeImageUpdateRef(service.Image) != target {
 		return fail(fmt.Errorf("service %s image changed since update check: expected %s, found %s", name, change.ExpectedRef, service.Image))
 	}
-	serviceNode := composeImageField(servicesNode, name)
-	if composeImageField(serviceNode, "extends") != nil {
-		return fail(fmt.Errorf("tag updates do not rewrite extended service %s; update its source manually", name))
+	if composeImageField(composeImageField(parsed.services, name), "extends") != nil {
+		return composeImageEdit{}, &ServiceSourceError{Service: name, Reason: "include-extends", Err: fmt.Errorf("tag updates do not rewrite extended service %s; update its source manually", name)}
 	}
-	imageNode := composeImageField(serviceNode, "image")
-	if imageNode == nil || imageNode.Kind != yaml.ScalarNode || imageNode.Tag != "!!str" {
+	image, err := parsed.imageNode(name)
+	if err != nil {
+		return composeImageEdit{}, &ServiceSourceError{Service: name, Reason: "shared-image-anchor", Err: err}
+	}
+	if image == nil || image.Kind != yaml.ScalarNode || image.Tag != "!!str" {
 		return fail(fmt.Errorf("service %s requires an explicit image scalar in the authoritative Compose file", name))
 	}
-	if !strings.Contains(imageNode.Value, "$") && refs.NormalizeImageUpdateRef(imageNode.Value) != expected && refs.NormalizeImageUpdateRef(imageNode.Value) != target {
+	if !strings.Contains(image.Value, "$") && refs.NormalizeImageUpdateRef(image.Value) != expected && refs.NormalizeImageUpdateRef(image.Value) != target {
 		return fail(fmt.Errorf("service %s source image changed since Compose was loaded", name))
 	}
-	edit, err := composeImageSourceEdit(source, imageNode, refs.PreserveConfiguredRef(service.Image, change.TargetRef))
+	edit, err := composeImageSourceEdit(source, image, refs.PreserveConfiguredRef(service.Image, change.TargetRef))
 	if err != nil {
 		return fail(fmt.Errorf("service %s: %w", name, err))
 	}
+	edit.service = name
 	return edit, nil
 }
 
-// ValidateProjectServiceImages is the writer's read-only check: one parse, then
-// each service on its own. A document error refuses every service.
+// ValidateProjectServiceImages is the writer's read-only check. Check the
+// non-refused edits together to avoid reparsing the document for every service.
+// If the scratch check fails, try each edit on its own to keep refusals scoped.
 func ValidateProjectServiceImages(source []byte, effective *types.Project, changes map[string]updatertypes.ServiceImageChange) (map[string]error, error) {
-	servicesNode, err := parseImageUpdateSource(source)
+	parsed, err := parseImageUpdateSource(source)
 	if err != nil {
 		return nil, err
 	}
 	refusals := map[string]error{}
+	edits := make([]composeImageEdit, 0, len(changes))
 	for name, change := range changes {
-		if _, err := serviceImageEdit(source, servicesNode, effective, name, change); err != nil {
+		edit, err := serviceImageEdit(source, parsed, effective, name, change)
+		if err != nil {
 			refusals[name] = err
+			continue
+		}
+		edits = append(edits, edit)
+	}
+	if _, err := applyImageEdits(source, parsed.root, edits); err != nil {
+		for _, edit := range edits {
+			if _, err := applyImageEdits(source, parsed.root, []composeImageEdit{edit}); err != nil {
+				refusals[edit.service] = &ServiceSourceError{Service: edit.service, Reason: "unparsable", Err: err}
+			}
 		}
 	}
 	return refusals, nil
 }
 
 func PrepareProjectServiceImages(source []byte, effective *types.Project, changes map[string]updatertypes.ServiceImageChange) ([]byte, []string, error) {
-	servicesNode, err := parseImageUpdateSource(source)
+	parsed, err := parseImageUpdateSource(source)
 	if err != nil {
 		return nil, nil, err
 	}
-	serviceNames := make([]string, 0, len(changes))
-	// Rewrite image scalars in place; re-encoding the node tree drops blank lines and operator formatting.
+	serviceNames := slices.Sorted(maps.Keys(changes))
 	edits := make([]composeImageEdit, 0, len(changes))
-	for name, change := range changes {
-		edit, err := serviceImageEdit(source, servicesNode, effective, name, change)
+	for _, name := range serviceNames {
+		edit, err := serviceImageEdit(source, parsed, effective, name, changes[name])
 		if err != nil {
 			return nil, nil, err
 		}
 		edits = append(edits, edit)
-		serviceNames = append(serviceNames, name)
 	}
-	slices.Sort(serviceNames)
-	// Splice from the end so earlier spans keep their offsets; distinct scalars never overlap.
-	slices.SortFunc(edits, func(a, b composeImageEdit) int { return b.start - a.start })
-	updated := slices.Clone(source)
-	for _, edit := range edits {
-		updated = slices.Concat(updated[:edit.start], edit.text, updated[edit.end:])
+	updated, err := applyImageEdits(source, parsed.root, edits)
+	if err != nil {
+		if len(edits) == 1 {
+			return nil, nil, &ServiceSourceError{Service: edits[0].service, Reason: "unparsable", Err: err}
+		}
+		for _, edit := range edits {
+			if _, err := applyImageEdits(source, parsed.root, []composeImageEdit{edit}); err != nil {
+				return nil, nil, &ServiceSourceError{Service: edit.service, Reason: "unparsable", Err: err}
+			}
+		}
+		return nil, nil, err
 	}
 	return updated, serviceNames, nil
+}
+
+func applyImageEdits(source []byte, root *yaml.Node, edits []composeImageEdit) ([]byte, error) {
+	// Splice from the end so earlier spans keep their offsets.
+	slices.SortFunc(edits, func(a, b composeImageEdit) int { return b.start - a.start })
+	updated := slices.Clone(source)
+	expected := make(map[*yaml.Node]string, len(edits))
+	end := len(source)
+	for _, edit := range edits {
+		if edit.end > end {
+			return nil, errors.New("image scalar source spans overlap")
+		}
+		end = edit.start
+		if !bytes.Equal(source[edit.start:edit.end], edit.text) {
+			updated = slices.Concat(updated[:edit.start], edit.text, updated[edit.end:])
+		}
+		expected[edit.node] = edit.value
+	}
+	if bytes.Equal(updated, source) {
+		return updated, nil
+	}
+	actual, err := decodeImageUpdateDocument(updated)
+	if err != nil || !sameImageUpdateModel(root, actual, expected, map[*yaml.Node]*yaml.Node{}) {
+		return nil, errors.New("image edits did not preserve the expected Compose source model")
+	}
+	return updated, nil
+}
+
+// Compare the parsed YAML without expanding aliases or consulting runtime
+// interpolation inputs. Alias targets must still refer to the same tree nodes.
+func sameImageUpdateModel(before, after *yaml.Node, expected map[*yaml.Node]string, anchors map[*yaml.Node]*yaml.Node) bool {
+	value, edited := expected[before]
+	if !edited {
+		value = before.Value
+	}
+	if before.Kind != after.Kind || before.Tag != after.Tag || value != after.Value ||
+		before.Anchor != after.Anchor || len(before.Content) != len(after.Content) {
+		return false
+	}
+	if before.Anchor != "" {
+		anchors[before] = after
+	}
+	if before.Kind == yaml.AliasNode && anchors[before.Alias] != after.Alias {
+		return false
+	}
+	for i, child := range before.Content {
+		if !sameImageUpdateModel(child, after.Content[i], expected, anchors) {
+			return false
+		}
+	}
+	return true
 }
 
 // composeImageSourceEdit finds an image scalar's single-line source span using YAML's line-break rules
 // and renders the target in the scalar's original style.
 func composeImageSourceEdit(source []byte, node *yaml.Node, target string) (composeImageEdit, error) {
 	const lineBreaks = "\r\n\u0085\u2028\u2029"
-	edit := composeImageEdit{start: len(source) - len(bytes.TrimPrefix(source, []byte("\xEF\xBB\xBF")))}
+	edit := composeImageEdit{start: len(source) - len(bytes.TrimPrefix(source, []byte("\xEF\xBB\xBF"))), node: node, value: target}
 	for line, column := 1, 1; line < node.Line || (line == node.Line && column < node.Column); column++ {
 		if edit.start >= len(source) {
 			return edit, errors.New("image scalar position is outside the Compose source")

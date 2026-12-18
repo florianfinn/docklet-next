@@ -29,16 +29,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// An unchanged interpolated sidecar does not refuse an update that installs only
-// its literal peer: eligibility and admission agree (closing review M38-CL-R01).
-// Updating the interpolated service itself is still refused.
-func TestUnselectedInterpolatedImageDoesNotRefuseItsPeer(t *testing.T) {
+// Eligibility and admission both allow the literal peer while refusing the sidecar.
+func TestUnselectedImageSourceDoesNotRefuseItsPeer(t *testing.T) {
 	sidecars := map[string]struct {
+		prefix  func(ref string) string
 		image   func(ref string) string
 		refusal imageDTO.Binding
 	}{
-		"interpolated": {func(ref string) string { return "${SIDE_IMAGE:-" + ref + "} # stays unchanged" }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "variable-reference", Variable: "SIDE_IMAGE", Shape: "whole"}},
-		"folded":       {func(ref string) string { return ">-\n      " + ref }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "unparsable"}},
+		"interpolated": {nil, func(ref string) string { return "${SIDE_IMAGE:-" + ref + "} # stays unchanged" }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "variable-reference", Variable: "SIDE_IMAGE", Shape: "whole"}},
+		"folded":       {nil, func(ref string) string { return ">-\n      " + ref }, imageDTO.Binding{Scope: "service", Service: "side", Reason: "unparsable"}},
+		"alias": {
+			func(ref string) string { return "x-side-image: &side_image " + ref + "\n" },
+			func(string) string { return "*side_image" },
+			imageDTO.Binding{Scope: "service", Service: "side", Reason: "shared-image-anchor"},
+		},
 	}
 	for kind, sidecar := range sidecars {
 		for _, selection := range [][]string{{"app"}, nil, {"side"}} {
@@ -59,6 +63,9 @@ func TestUnselectedInterpolatedImageDoesNotRefuseItsPeer(t *testing.T) {
 				require.NoError(t, f.db.Create(&registryService.ContainerRegistry{URL: server.URL, Enabled: true, Insecure: true, RegistryType: "generic"}).Error)
 				labels := "    labels:\n      com.getarcaneapp.arcane.updater.strategy: tag\n"
 				source := "services:\n  app:\n    image: " + oldRef + "\n" + labels + "  side:\n    image: " + sidecar.image(sideRef) + "\n"
+				if sidecar.prefix != nil {
+					source = sidecar.prefix(sideRef) + source
+				}
 				require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
 				f.tags[oldRef], f.tags[sideRef] = lifecycleOldID, lifecycleOldID
 				app := f.workloads["app"]
@@ -72,8 +79,12 @@ func TestUnselectedInterpolatedImageDoesNotRefuseItsPeer(t *testing.T) {
 				eligibility, err := f.service.ImageUpdateEligibility(t.Context(), f.project.ID)
 				require.NoError(t, err)
 				require.Nil(t, eligibility.Project)
+				require.Len(t, eligibility.Services, 2)
 				for _, entry := range eligibility.Services {
 					require.Equal(t, entry.Service == "app", entry.Eligible, entry.Service)
+					if entry.Service == "side" {
+						require.Equal(t, &sidecar.refusal, entry.Binding)
+					}
 				}
 				current := f.establishBaseline()
 				f.service.SetLifecycleChecker(func(context.Context, string) (*projectDTO.UpdateInfo, error) {
@@ -106,48 +117,107 @@ func TestUnselectedInterpolatedImageDoesNotRefuseItsPeer(t *testing.T) {
 	}
 }
 
-// Eligibility and the admission writer agree per service by construction: a
-// service is eligible exactly when the writer accepts a selection of it alone,
-// and a document-wide writer refusal is a project binding (M38-CL-R2-01).
+// Each path is checked against the fixture's independent expected verdict.
 func TestEligibilityAgreesWithTheAdmissionWriter(t *testing.T) {
-	for _, tc := range []struct{ name, prefix, suffix string }{
-		{"literal-only", "", "  side:\n    image: registry.example.com/side:1.0.0\n"},
-		{"unselected-shared-image-anchor", "", "  side:\n    image: &side_image registry.example.com/side:1.0.0\n  peer:\n    image: *side_image\n"},
-		{"unselected-label-anchor", "", "  side:\n    image: registry.example.com/side:1.0.0\n    labels: &side_labels {example.label: example}\n"},
-		{"unselected-merge-key", "x-common: &common\n  restart: unless-stopped\n", "  side:\n    <<: *common\n    image: registry.example.com/side:1.0.0\n"},
-		{"unselected-interpolation", "", "  side:\n    image: ${SIDE_IMAGE:-registry.example.com/side:1.0.0}\n"},
-		{"unselected-folded-scalar", "", "  side:\n    image: >-\n      registry.example.com/side:1.0.0\n"},
-		{"unselected-literal-scalar", "", "  side:\n    image: |-\n      registry.example.com/side:1.0.0\n"},
+	for _, tc := range []struct {
+		name, prefix, suffix string
+		refused              map[string]string
+	}{
+		{"literal-only", "", "  side:\n    image: registry.example.com/side:1.0.0\n", nil},
+		{"unselected-shared-image-anchor", "", "  side:\n    image: &side_image registry.example.com/side:1.0.0\n  peer:\n    image: *side_image\n", map[string]string{"side": "shared-image-anchor", "peer": "shared-image-anchor"}},
+		{"unselected-label-anchor", "", "  side:\n    image: registry.example.com/side:1.0.0\n    labels: &side_labels {example.label: example}\n", nil},
+		{"unselected-merge-key", "x-common: &common\n  restart: unless-stopped\n", "  side:\n    <<: *common\n    image: registry.example.com/side:1.0.0\n", map[string]string{"side": "shared-image-anchor"}},
+		{"unselected-interpolation", "", "  side:\n    image: ${SIDE_IMAGE:-registry.example.com/side:1.0.0}\n", map[string]string{"side": "variable-reference"}},
+		{"unselected-folded-scalar", "", "  side:\n    image: >-\n      registry.example.com/side:1.0.0\n", map[string]string{"side": "unparsable"}},
+		{"unselected-literal-scalar", "", "  side:\n    image: |-\n      registry.example.com/side:1.0.0\n", map[string]string{"side": "unparsable"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newLifecycleFixture(t)
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(tc.prefix+lifecycleOriginal+tc.suffix), 0600))
 			eligibility, err := f.service.ImageUpdateEligibility(t.Context(), f.project.ID)
 			require.NoError(t, err)
+			require.Nil(t, eligibility.Project)
 			snapshot, err := f.service.lifecycleInputs(t.Context(), f.project)
 			require.NoError(t, err)
+			require.Len(t, eligibility.Services, len(snapshot.Model.Services))
 			for name, svc := range snapshot.Model.Services {
-				_, writerErr := lifecycleVersionFiles(snapshot, []dto.ImageSelection{{Service: name, SourceReference: svc.Image, Reference: svc.Image, Kind: "rebuild"}})
-				var refusal *imageDTO.OperationError
-				if writerErr != nil {
-					require.ErrorAs(t, writerErr, &refusal)
-				}
-				if eligibility.Project != nil {
-					// A document refusal refuses every service; admission may name a more specific reason first.
-					require.Error(t, writerErr, name)
-					continue
-				}
-				var entry dto.ServiceEligibility
-				for _, row := range eligibility.Services {
-					if row.Service == name {
-						entry = row
-					}
-				}
-				require.Equal(t, writerErr == nil, entry.Eligible, name)
-				if writerErr != nil {
-					require.Equal(t, *refusal.Problem.Binding, *entry.Binding, name)
-				}
+				t.Run(name, func(t *testing.T) {
+					reason := tc.refused[name]
+					t.Run("eligibility", func(t *testing.T) {
+						for _, row := range eligibility.Services {
+							if row.Service != name {
+								continue
+							}
+							require.Equal(t, reason == "", row.Eligible, name)
+							if reason == "" {
+								require.Nil(t, row.Binding)
+							} else {
+								require.NotNil(t, row.Binding)
+								require.Equal(t, "service", row.Binding.Scope)
+								require.Equal(t, name, row.Binding.Service)
+								require.Equal(t, reason, row.Binding.Reason)
+							}
+							return
+						}
+						t.Fatalf("no eligibility entry for %s", name)
+					})
+					t.Run("admission", func(t *testing.T) {
+						_, err := lifecycleVersionFiles(snapshot, []dto.ImageSelection{{Service: name, SourceReference: svc.Image, Reference: svc.Image, Kind: "rebuild"}})
+						if reason == "" {
+							require.NoError(t, err)
+							return
+						}
+						var refusal *imageDTO.OperationError
+						require.ErrorAs(t, err, &refusal)
+						require.NotNil(t, refusal.Problem.Binding)
+						require.Equal(t, "service", refusal.Problem.Binding.Scope)
+						require.Equal(t, name, refusal.Problem.Binding.Service)
+						require.Equal(t, reason, refusal.Problem.Binding.Reason)
+					})
+				})
 			}
+		})
+	}
+}
+
+func TestEnvAndComposeSelectionsUseTheirOwnWriter(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mixed      bool
+		peerAnchor string
+	}{
+		{"env-only", false, "&literal_image "},
+		{"mixed-allowed", true, ""},
+		{"mixed-refused", true, "&literal_image "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, snapshot := envSnapshot(t, "  peer:\n    image: "+tc.peerAnchor+"registry.example.com/peer:1.0.0 # keep\n",
+				"TAG=1.0.0\n", "&env_image registry.example.com/app:${TAG}", "true")
+			source := lifecycleFile(t, f, "compose.yaml")
+			selections := []dto.ImageSelection{envSelection()}
+			expected := source
+			if tc.mixed {
+				selections = append(selections, dto.ImageSelection{Service: "peer", SourceReference: "registry.example.com/peer:1.0.0", Reference: "registry.example.com/peer:2.0.0", Kind: "version"})
+				expected = strings.Replace(source, "peer:1.0.0", "peer:2.0.0", 1)
+			}
+			desired, err := lifecycleVersionFiles(snapshot, selections)
+			if tc.mixed && tc.peerAnchor != "" {
+				var refusal *imageDTO.OperationError
+				require.ErrorAs(t, err, &refusal)
+				require.Equal(t, &imageDTO.Binding{Scope: "service", Service: "peer", Reason: "shared-image-anchor"}, refusal.Problem.Binding)
+				require.Nil(t, desired)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, "registry.example.com/app:1.1.0", desired.Model.Services["app"].Image)
+				files := map[string]string{}
+				for _, file := range desired.Files {
+					files[file.Path] = string(file.Content)
+				}
+				require.Equal(t, expected, files["compose.yaml"])
+				require.Equal(t, "TAG=1.1.0\n", files[".env"])
+			}
+			require.Equal(t, source, lifecycleFile(t, f, "compose.yaml"))
+			require.Equal(t, "TAG=1.0.0\n", lifecycleFile(t, f, ".env"))
 		})
 	}
 }

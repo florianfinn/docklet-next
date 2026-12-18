@@ -69,7 +69,17 @@ func modelBindingFailure(snapshot *life.Snapshot, service string) error {
 	if err != nil {
 		return err
 	}
-	return modelBindingFailureIn(snapshot, document, service)
+	if err := modelBindingFailureIn(snapshot, document, service); err != nil {
+		return err
+	}
+	refusals, global := lifecycleWriterRefusals(snapshot, []string{service})
+	if global != nil {
+		return global
+	}
+	if refusal := refusals[service]; refusal != nil {
+		return refusal
+	}
+	return nil
 }
 
 // lifecyclePrimaryDocument parses the single authoritative Compose file once.
@@ -123,8 +133,9 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 	services := lifecycleYAMLField(document.Content[0], "services", 0)
 	node := lifecycleYAMLField(services, service, 0)
 	image := lifecycleYAMLField(node, "image", 0)
+	// The literal writer can distinguish a missing image from an ambiguous YAML path.
 	if image == nil {
-		return bindingFailure(service, "unparsable")
+		return nil
 	}
 	if image.Kind == yaml.AliasNode {
 		image = image.Alias
@@ -164,7 +175,7 @@ func modelBindingFailureIn(snapshot *life.Snapshot, document *yaml.Node, service
 		}
 		return failure
 	}
-	return lifecycleSharedImageSourceIn(document, []string{service})
+	return nil
 }
 
 // ImageUpdateEligibility reads only saved model/filesystem inputs. It neither
