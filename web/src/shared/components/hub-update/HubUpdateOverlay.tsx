@@ -58,6 +58,7 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
   const runId = "runId" in state ? state.runId : undefined;
   const showRun = !!runId && "authenticated" in state && state.authenticated && (!progressing || elapsed >= UPDATE_CLOSE_AFTER);
   const code = state.phase === "failed" ? selfUpdateCodeKey(state.code) ?? wireKey(FLEET_CODE_KEYS, state.code) : undefined;
+  const layoutRefused = state.phase === "failed" && state.code === "update.self-unsupported-layout";
   const status = state.phase === "starting" ? "preparing" : state.phase === "running" ? !state.online ? "offline" : state.targetSeen ? "checking" : "waiting" : undefined;
   return <Dialog open modal>
     <DialogContent aria-modal="true" showCloseButton={false} data-hub-update-overlay="" className="inset-0 top-0 left-0 z-[120] h-svh w-screen max-w-none grid-cols-[minmax(0,1fr)] translate-x-0 translate-y-0 place-content-center justify-items-center rounded-none border-0 bg-background p-6 text-center font-sans sm:max-w-none" style={{ fontFamily: "system-ui, sans-serif" }} onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onCloseAutoFocus={event => {
@@ -67,13 +68,14 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
     }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       {progressing ? <BrandLoader size={48} /> : <BrandLogo size={48} motion={false} />}
       <DialogTitle className="max-w-xl text-2xl">{state.phase === "starting" ? t("preparing") : t(state.phase === "running" ? "running" : state.phase, { version: state.target })}</DialogTitle>
-      <DialogDescription className="max-w-xl">{state.phase === "signin" ? t(mode.data === "proxy" ? "signinProxy" : "signinHelp", { version: state.versionSeen ?? t("versionUnknown") }) : state.phase === "unknown" ? t("unknownHelp") : progressing ? t("estimate") : state.phase === "done" ? (session.isCombined() ? all(following ? "settings.updates.fleet.doneHelp" : "settings.updates.fleet.doneHelpElsewhere") : t("doneHelp")) : t("failedHelp")}</DialogDescription>
+      <DialogDescription className="max-w-xl" role={layoutRefused ? "alert" : undefined}>{state.phase === "signin" ? t(mode.data === "proxy" ? "signinProxy" : "signinHelp", { version: state.versionSeen ?? t("versionUnknown") }) : state.phase === "unknown" ? t("unknownHelp") : progressing ? t("estimate") : state.phase === "done" ? (session.isCombined() ? all(following ? "settings.updates.fleet.doneHelp" : "settings.updates.fleet.doneHelpElsewhere") : t("doneHelp")) : layoutRefused && code ? all(code) : t("failedHelp")}</DialogDescription>
       {progressing && <>
         <div role="progressbar" aria-label={t("progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={updateProgress(elapsed)} className="h-2 w-full max-w-md overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${updateProgress(elapsed)}%` }} /></div>
         <p role="status">{status && t(status)} · {t("elapsed", { time: `${Math.floor(elapsed / 60_000)}:${String(Math.floor(elapsed / 1000) % 60).padStart(2, "0")}` })}</p>
         {elapsed >= UPDATE_ESTIMATE && <p>{t("longer")}</p>}
       </>}
-      {code && <p role="alert">{all(code)}</p>}
+      {layoutRefused && <a href="https://github.com/florianfinn/docklet-next/blob/main/docs/upgrade.md#upgrade-manually" target="_blank" rel="noreferrer" className="text-primary-text underline">{all("settings.updates.selfUpdate.manualGuide")}</a>}
+      {code && !layoutRefused && <p role="alert">{all(code)}</p>}
       {state.phase === "failed" && state.code && !code && <p role="alert">{t("errorCode", { code: state.code })}</p>}
       {state.phase === "unknown" && state.versionSeen && <p>{t("versionSeen", { version: state.versionSeen })}</p>}
       {state.phase === "done" && <Done session={session} reload={reload} />}

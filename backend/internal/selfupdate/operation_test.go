@@ -8,6 +8,7 @@ package selfupdate
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -146,4 +147,47 @@ func TestOperationIdempotentAndBusy(t *testing.T) {
 	next.TargetRef = "example.com/foreign:1.0.1"
 	_, _, err = s.Reserve(t.Context(), next, nil)
 	require.ErrorContains(t, err, "update.invalid-target")
+}
+
+func TestObserverLayoutCodeRequiresMatchedPreEffectResult(t *testing.T) {
+	for _, tc := range []struct {
+		name, phase, code, want string
+		mismatch                bool
+	}{
+		{name: "unknown string", phase: "failed-pre-effect", code: `"update.future-code"`, want: CodeFailed},
+		{name: "wrong type", phase: "failed-pre-effect", code: `{"code":"update.self-unsupported-layout"}`, want: CodeFailed},
+		{name: "old helper", phase: "failed-pre-effect", code: `null`, want: CodeFailed},
+		{name: "wrong outcome", phase: "failed-health", code: `"update.self-unsupported-layout"`, want: CodeFailed},
+		{name: "wrong target", phase: "failed-pre-effect", code: `"update.self-unsupported-layout"`, mismatch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := openStore(t, filepath.Join(t.TempDir(), "state.db"))
+			defer closeStore(t, store)
+			op := operationFixture()
+			_, _, err := store.Reserve(t.Context(), op, nil)
+			require.NoError(t, err)
+			data := t.TempDir()
+			path := ResultPath(data, op.OpID)
+			require.NoError(t, os.Mkdir(filepath.Dir(path), 0750))
+			target := op.TargetRef
+			if tc.mismatch {
+				target = "example.com/other:1.0.1"
+			}
+			record := map[string]any{"opId": op.OpID, "targetRef": target, "phase": tc.phase}
+			if tc.code != "null" {
+				record["code"] = json.RawMessage(tc.code)
+			}
+			require.NoError(t, WriteJSON(path, record))
+
+			done, err := (Observer{Store: store, Data: data}).Advance(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, !tc.mismatch, done)
+			settled, err := store.Read(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, settled.Code)
+			if !tc.mismatch {
+				require.Equal(t, tc.phase, settled.Outcome)
+			}
+		})
+	}
 }

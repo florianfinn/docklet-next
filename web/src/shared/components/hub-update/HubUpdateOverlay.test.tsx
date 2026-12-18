@@ -7,7 +7,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { IntlProvider } from "use-intl";
+import { IntlProvider, createTranslator } from "use-intl";
+import { SELF_UPDATE_CODE_KEYS } from "@/data/wire-catalogue-self-update";
 import { catalogs } from "@/app/i18n/catalog";
 import { AdapterContext } from "@/data/use-adapter";
 import { createDisconnectedAdapter } from "@/data/disconnected-adapter";
@@ -20,12 +21,17 @@ import { updateProgress } from "./progress";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); activityStore.reset(); vi.useRealTimers(); });
-function mount(state: HubUpdateState, locale: keyof typeof catalogs = "en-US") {
+function mount(state: HubUpdateState, locale: keyof typeof catalogs = "en-US", options: { layoutRefused?: boolean } = {}) {
   vi.useFakeTimers();
   let healthy = false;
   const operation = { opId: "operation", runId: "update-run", targetVersion: "1.0.1", helperRunning: true };
   const json = (body: unknown) => new Response(JSON.stringify(body));
-  const session = createHubUpdateSession({ baseUrl: "/api", client: { fetch: async () => json({ version: "1.0.1", eligibility: { state: "checking", manual: null }, operation: { ...operation, phase: healthy ? "settled" : "helper-started", ...(healthy ? { outcome: "healthy" } : {}) } }), token: async () => "example" }, publicFetch: async () => json({ currentVersion: "v1.0.1" }), readRun: vi.fn() });
+  const layoutCheck = {
+    version: "1.0.0",
+    eligibility: { state: "not-eligible", code: "update.self-unsupported-layout", manual: ["docker compose pull"] },
+    operation: { ...operation, phase: "settled", outcome: "failed-pre-effect", code: "update.self-unsupported-layout", helperRunning: false },
+  };
+  const session = createHubUpdateSession({ baseUrl: "/api", client: { fetch: async () => json(options.layoutRefused ? layoutCheck : { version: "1.0.1", eligibility: { state: "checking", manual: null }, operation: { ...operation, phase: healthy ? "settled" : "helper-started", ...(healthy ? { outcome: "healthy" } : {}) } }), token: async () => "example" }, publicFetch: async () => json({ currentVersion: "v1.0.1" }), readRun: vi.fn() });
   session.set({ state, dismissed: false }); const reload = vi.fn(); cleanups.push(session.clear);
   const adapter = { ...createDisconnectedAdapter(), hubUpdateSession: session, getAuthMode: async () => "local" as const, getCurrentUser: async () => ({ id: "operator", isAdmin: true }) as never };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); cleanups.push(() => client.clear());
@@ -77,6 +83,16 @@ it.each(["en-US", "de"] as const)("B3 %s failed and unknown remain distinct and 
   act(() => f.session.set({ state: { phase: "unknown", target: "1.0.1", runId: "update-run", versionSeen: "v1.0.1", authenticated: true }, dismissed: false }));
   expect(screen.getByRole("dialog").textContent).toContain(locale === "de" ? "Ergebnis ist unbekannt" : "result is unknown"); expect(screen.getByRole("dialog").textContent).toContain("v1.0.1");
   fireEvent.click(screen.getByRole("button", { name: locale === "de" ? "Lauf ansehen" : "View run" })); expect(activityStore.get().focusRunId).toBe("update-run"); expect(screen.queryByRole("dialog") === null).toBe(true);
+});
+it.each(["en-US", "de"] as const)("S3 %s names the pre-effect layout refusal and links manual steps", async locale => {
+  const code = "update.self-unsupported-layout";
+  const t = createTranslator({ locale, messages: catalogs[locale] });
+  const f = mount({ phase: "idle" }, locale, { layoutRefused: true });
+  await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", runId: "update-run", phase: "reserved" })); });
+  await f.tick(0);
+  expect(screen.getByRole("dialog").textContent).toContain(t(SELF_UPDATE_CODE_KEYS[code]));
+  expect(screen.getByRole("link", { name: t("settings.updates.selfUpdate.manualGuide") }).getAttribute("href")).toMatch(/docs\/upgrade.md#upgrade-manually$/);
+  expect(screen.getByRole("dialog").textContent).not.toContain(t("common.hubUpdate.failedHelp"));
 });
 it("B4 signin has no success claim, timer or protected run link", async () => {
   const f = mount({ phase: "signin", target: "1.0.1", versionSeen: "v1.0.1" });

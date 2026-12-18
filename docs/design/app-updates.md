@@ -70,6 +70,15 @@ run with an unknown-outcome code. Host admission excludes simultaneous restart,
 workload and backup mutations. Workload updates targeting Docklet itself decline
 before pulling or mutating the Engine with `image.system-protected`.
 
+The helper attaches `update.self-unsupported-layout` to a pre-effect DryRun
+layout refusal. The observer correlates the result by operation ID and target
+reference and accepts only that code for the pre-effect outcome. Legacy results
+and unrecognized code values keep the generic failure. The hub also preserves
+the agent's settled layout refusal in the hub activity and fleet target.
+A settled local hub refusal makes the live check and admission report that
+installation as ineligible until the hub container is recreated. The agent's
+own eligibility still uses the installation labels and mounts.
+
 The recovery routes remain authenticated and administrator-only:
 `POST /api/environments/0/system/upgrade` accepts the hub-written
 `{opId,targetVersion,targetReference,hubVersion}` envelope;
