@@ -8,8 +8,10 @@ package upgrade
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -161,7 +163,7 @@ func TestFleetBusyAgentIsRetriedThenSkipped(t *testing.T) {
 	require.NotNil(t, target.NextTry)
 	plan := readPlan(t, hub)
 	_, err = hub.fleet().Change(t.Context(), plan.FleetID, func(_ *gorm.DB, p *core.FleetPlan) error {
-		past := time.Now().Add(-fleetBusyLimit - time.Second)
+		past := time.Now().Add(-fleetWaitLimit - time.Second)
 		p.Target(f.remote.ID).BusySince, p.Target(f.remote.ID).NextTry = &past, nil
 		return nil
 	})
@@ -171,6 +173,126 @@ func TestFleetBusyAgentIsRetriedThenSkipped(t *testing.T) {
 	require.Equal(t, core.TargetSkipped, target.State)
 	require.Equal(t, "host.busy", target.Code)
 	require.Zero(t, f.posts.Load())
+}
+
+func TestFleetRegistryFailureRetriesThenDispatches(t *testing.T) {
+	updateStamp(t)
+	f := newUpdateTransport(t, false)
+	configureUpdateFeed(t, f)
+	f.currentContract.Store(true)
+	f.hub.Stop()
+	hub := restartHub(t, f, false)
+	resolve := hub.resolve
+	var lookups atomic.Int32
+	hub.resolve = func(ctx context.Context, repo, version string, transport http.RoundTripper) (string, error) {
+		if lookups.Add(1) == 1 {
+			return "", errors.New("registry unavailable")
+		}
+		return resolve(ctx, repo, version, transport)
+	}
+	_, err := hub.StartFleet(t.Context(), dto.FleetUpdateRequest{TargetVersion: "1.0.1"}, "operator", "operator")
+	require.NoError(t, err)
+	advanceUntil(t, hub, 1)
+	target := fleetTarget(t, hub, f.remote.ID)
+	require.Equal(t, core.TargetPending, target.State)
+	require.Empty(t, target.Code)
+	require.NotNil(t, target.BusySince)
+	require.NotNil(t, target.NextTry)
+	require.Equal(t, 15*time.Second, target.NextTry.Sub(*target.BusySince))
+	require.Zero(t, f.posts.Load())
+
+	makeFleetRetryDue(t, hub, f.remote.ID, *target.BusySince)
+	require.NoError(t, hub.Start(t.Context()))
+	t.Cleanup(hub.Stop)
+	select {
+	case <-f.daemon.created:
+	case <-time.After(10 * time.Second):
+		t.Fatal("agent helper was not started")
+	}
+	require.NoError(t, core.WriteJSON(core.ResultPath(f.agent.data, target.OpID), core.Result{OpID: target.OpID, TargetRef: repository("agent") + ":1.0.1@sha256:" + testDigest, Phase: "healthy"}))
+	f.version.Store("1.0.1")
+	require.Eventually(t, func() bool {
+		return readPlan(t, hub).Phase == "settled"
+	}, 15*time.Second, 50*time.Millisecond)
+	target = fleetTarget(t, hub, f.remote.ID)
+	require.Equal(t, "healthy", target.Outcome)
+	require.EqualValues(t, 2, lookups.Load())
+	require.EqualValues(t, 1, f.posts.Load())
+}
+
+func TestFleetRegistryWaitKeepsItsScheduleAndBudgetAcrossRestart(t *testing.T) {
+	updateStamp(t)
+	f := newUpdateTransport(t, false)
+	configureUpdateFeed(t, f)
+	f.currentContract.Store(true)
+	f.hub.Stop()
+	lookups := 0
+	f.hub.resolve = func(context.Context, string, string, http.RoundTripper) (string, error) {
+		lookups++
+		return "", errors.New("registry unavailable")
+	}
+	hub := restartHub(t, f, false)
+	_, err := hub.StartFleet(t.Context(), dto.FleetUpdateRequest{TargetVersion: "1.0.1"}, "operator", "operator")
+	require.NoError(t, err)
+	advanceUntil(t, hub, 1)
+	waiting := fleetTarget(t, hub, f.remote.ID)
+	require.Equal(t, core.TargetPending, waiting.State)
+	require.NotNil(t, waiting.NextTry)
+
+	restarted := restartHub(t, f, false)
+	advanceUntil(t, restarted, 1)
+	require.Equal(t, waiting, fleetTarget(t, restarted, f.remote.ID))
+	require.Equal(t, 1, lookups)
+
+	makeFleetRetryDue(t, restarted, f.remote.ID, time.Now().UTC().Add(-5*time.Minute-time.Second))
+	afterDowntime := restartHub(t, f, false)
+	advanceUntil(t, afterDowntime, 1)
+	target := fleetTarget(t, afterDowntime, f.remote.ID)
+	require.Equal(t, core.TargetSkipped, target.State)
+	require.Equal(t, "update.check-unavailable", target.Code)
+	require.Equal(t, 2, lookups)
+	require.Zero(t, f.posts.Load())
+}
+
+func makeFleetRetryDue(t *testing.T, hub *Service, id string, since time.Time) {
+	t.Helper()
+	plan := readPlan(t, hub)
+	_, err := hub.fleet().Change(t.Context(), plan.FleetID, func(_ *gorm.DB, p *core.FleetPlan) error {
+		target := p.Target(id)
+		next := time.Now().UTC().Add(-time.Second)
+		target.BusySince, target.NextTry = &since, &next
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+func TestFleetWaitBudgetIsSharedAcrossCauses(t *testing.T) {
+	for _, causes := range [][2]string{{"host.busy", "update.check-unavailable"}, {"update.check-unavailable", "host.busy"}} {
+		t.Run(causes[0], func(t *testing.T) {
+			db := updateDB(t)
+			hub := newFleetHub(t, db, "1.0.1", "1.0.1")
+			const id = "example"
+			addHosts(t, db, id)
+			plan := seedAgentPlan(t, hub.Service, id)
+			now := time.Now().UTC()
+			ctx := t.Context()
+			require.NoError(t, hub.applyAgentStep(ctx, plan, *plan.Target(id), agentStep{wait: causes[0]}, now))
+			target := fleetTarget(t, hub.Service, id)
+			require.NotNil(t, target.BusySince)
+			require.True(t, now.Equal(*target.BusySince))
+			require.NoError(t, hub.applyAgentStep(ctx, plan, target, agentStep{wait: causes[1]}, now.Add(4*time.Minute+55*time.Second)))
+			target = fleetTarget(t, hub.Service, id)
+			require.Equal(t, core.TargetPending, target.State)
+			require.NotNil(t, target.BusySince)
+			require.NotNil(t, target.NextTry)
+			require.True(t, now.Equal(*target.BusySince))
+			require.True(t, now.Add(5*time.Minute).Equal(*target.NextTry))
+			require.NoError(t, hub.applyAgentStep(ctx, plan, target, agentStep{wait: causes[1]}, now.Add(5*time.Minute)))
+			target = fleetTarget(t, hub.Service, id)
+			require.Equal(t, core.TargetSkipped, target.State)
+			require.Equal(t, causes[1], target.Code)
+		})
+	}
 }
 
 func TestFleetAgentVersionAndIdentityDecisions(t *testing.T) {

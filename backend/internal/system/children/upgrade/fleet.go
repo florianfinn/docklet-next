@@ -23,12 +23,12 @@ import (
 )
 
 // The fleet driver polls while a plan is active; agents run at most
-// fleetParallel at a time, and a busy agent is retried for fleetBusyLimit.
+// fleetParallel at a time, with a shared wait budget for retryable checks.
 const (
 	fleetTick      = 2 * time.Second
 	fleetParallel  = 3
-	fleetBusyRetry = 15 * time.Second
-	fleetBusyLimit = 5 * time.Minute
+	fleetWaitRetry = 15 * time.Second
+	fleetWaitLimit = 5 * time.Minute
 )
 
 // SetUpdatePermission supplies the check that the starting administrator may
