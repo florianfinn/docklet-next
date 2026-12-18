@@ -276,6 +276,8 @@ value delays scheduled updates until that many days after Docklet first committe
 an observation of the selected platform manifest. This is observation age, not the
 image creation date, and can delay security fixes too. Tag policies keep their
 selected candidate; they do not choose an older tag to satisfy the age gate.
+An invalid stored value applies the 90-day maximum. Settings shows a warning
+until a valid value is saved.
 
 First observations survive hub restarts. Their key is the normalized repository,
 platform and platform manifest. Entries unobserved for more than 120 days expire;
@@ -283,11 +285,16 @@ a later observation then starts a new waiting period. Changing the setting
 recomputes eligibility on the next read and scheduled run.
 
 Contract 26 adds the checked platform manifest and a service/manifest allowlist.
-Eligible stack services can install while younger services wait. The executor
-rechecks the allowlist against its resolved manifests before effects. Unknown
-candidate age fails closed. Age-gated stack updates require contract 26 agents;
-older agents are skipped before admission. Containers also need a check reply
-with the platform manifest. The global minimum agent contract remains 18.
+Eligible stack services can install while withheld services wait. When all
+candidates are withheld, the hub reports that they are too young if every
+candidate has a known first-seen time and a future eligibility time. If any
+age is unknown, the hub reports unknown age. Unknown candidate age fails closed.
+Age-gated stack updates require contract 26 agents. A successful contract read
+below 26 produces the old-agent reason. A missing or failed contract read keeps
+the generic minimum-age reason, as do stored legacy outcomes and executor
+allowlist mismatches. The executor rechecks its resolved manifests against the
+allowlist before effects. Containers also need a check reply with the platform
+manifest. The global minimum agent contract remains 18.
 Migration 009 adds the observation column and the hub first-seen table on both
 hub and agent databases; existing observations have no manifest until rechecked.
 A hub upgrade alone does not give older agents the other executor fixes delivered

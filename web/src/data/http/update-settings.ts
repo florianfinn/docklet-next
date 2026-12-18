@@ -61,8 +61,11 @@ export function createUpdateSettings(o: { baseUrl: string; client: CsrfClient; g
       const values = Object.fromEntries(raw.map((v) => { const r = record(v); return [id(r.key), typeof r.value === "string" ? r.value : id(r.value)]; }));
       const timeZone = id(values.effectiveTimeZone); new Intl.DateTimeFormat("en", { timeZone });
       const interval = choice(values.updateCheckInterval, ["6h", "12h", "24h"]), notify = choice(values.updateNotify, ["true", "false"]) === "true";
-      const minimumAgeDays = Number(values.updateMinimumAgeDays ?? "0");
-      if (!/^\d+$/.test(values.updateMinimumAgeDays ?? "0") || minimumAgeDays > 90) throw new AdapterOutcomeError({ kind: "error", code: "http.error" });
+      // Match the hub's empty-value default and signed decimal parser. NaN keeps
+      // a bad saved value distinct from the 90-day policy fallback.
+      const savedAge = values.updateMinimumAgeDays || "0";
+      const parsedAge = /^[+-]?[0-9]+$/.test(savedAge) ? Number(savedAge) : NaN;
+      const minimumAgeDays = parsedAge >= 0 && parsedAge <= 90 ? Math.max(0, parsedAge) : NaN;
       let nextRun: string | undefined, projectionUnavailable = false;
       try {
         nextRun = (await (o.updateCheckJob ?? (() => checkJob("0")))()).nextRun;
