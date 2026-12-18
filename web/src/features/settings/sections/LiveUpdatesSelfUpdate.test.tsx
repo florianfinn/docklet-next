@@ -76,6 +76,9 @@ for (const locale of ["en-US", "de"] as const) {
     expect(screen.getByText(f.t("settings.updates.selfUpdate.layoutUnavailable")).textContent).toBe(f.t("settings.updates.selfUpdate.layoutUnavailable"));
     expect(screen.queryByText(f.t("settings.updates.selfUpdate.layoutRecreateHub")) !== null).toBe(hub);
     expect(screen.getByText(f.t("settings.updates.selfUpdate.layoutImageLine")).textContent).toBe(f.t("settings.updates.selfUpdate.layoutImageLine"));
+    // The layout code has several producers (endpoint, mounts, label paths, helper refusal): the image line stays conditional.
+    expect(catalogs.de.settings.updates.selfUpdate.layoutImageLine.startsWith("Wenn die Compose-Datei das Image direkt festlegt")).toBe(true);
+    expect(catalogs["en-US"].settings.updates.selfUpdate.layoutImageLine.startsWith("If the Compose file sets the image directly")).toBe(true);
     expect(screen.getByText(/^image: \$\{/).textContent).toBe(`image: \${${hub ? "HUB_IMAGE" : "DOCKLET_AGENT_IMAGE"}:-<${f.t("settings.updates.selfUpdate.layoutImagePlaceholder")}>}`);
     expect(screen.getByRole("link", { name: f.t("settings.updates.selfUpdate.manualGuide") }).getAttribute("href")).toMatch(/docs\/upgrade.md#upgrade-manually$/);
     expect(screen.getByText(check.eligibility.manual![0]!) !== null).toBe(true);

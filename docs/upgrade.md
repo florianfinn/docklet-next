@@ -89,7 +89,9 @@ When the helper refuses this layout before any change, the run and update
 view report `update.self-unsupported-layout`. Hub settings also replace the
 update button with manual instructions for that container. After correcting
 the file, recreate the hub container with Compose for the live check to
-evaluate the installation again. Both the running hub and the target helper
+evaluate the installation again. If only the image line changed and `.env`
+still names the same reference, Compose sees no change; recreate explicitly with
+`docker compose up -d --force-recreate --no-deps hub`. Both the running hub and the target helper
 need to support the specific refusal code. Older pairs report
 `update.self-failed`.
 

@@ -133,7 +133,10 @@ service list without states (no attribution of a failing lookup). Out of scope: 
 - The hub's remote observer passes an agent's layout code through instead of replacing it with
   `update.self-failed`; agent operation DTO → hub settlement → fleet target and activity.
 - The run's `messageCode` and the stored operation `Code` carry the layout code; settings card, overlay
-  and run show the catalogue text and link the manual steps in `docs/upgrade.md`.
+  and run show the catalogue text; card and overlay link the manual steps in `docs/upgrade.md`.
+- The layout code has several producers (endpoint, mounts, label paths, helper refusal), so the card's
+  image line is conditional ("If the Compose file sets the image directly …") and shows a placeholder
+  for the current image reference (AUTO-1).
 - Q-3 (a): while the stored operation is a settled pre-effect layout refusal for the running hub
   container (`OldContainerID`), eligibility reports the existing `not-eligible` state with
   `update.self-unsupported-layout`, at the view and at the start boundary. A recreated container (new
