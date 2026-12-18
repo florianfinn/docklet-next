@@ -148,6 +148,18 @@ historical fixtures and the accepted runtime, image and vulnerability surfaces.
 It includes volume backup routes, schemas, codes, upload reasons and transport
 limits, plus agent-only target sync metadata.
 See [images and updates](images-updates.md) for update, restore and policy execution.
+
+Preparation progress (contract 34, #871): `RuntimeTargetRequest.preparationKey` is sent
+only to agents admitted at contract 34 or later. The agent route
+`GET /api/environments/0/runtime-target/progress/{key}` (Edge command
+`runtime.resolve_progress`) takes `managerId`, `registrationId`, `executorGeneration`
+and `targetId` and answers only for its current registration and the target its
+Resolve validated. The hub route
+`GET /environments/{id}/updater/projects/{projectId}/update-preparation/{key}` stays on
+the hub, requires the stack update grants and the starting actor, and forwards remote
+reads through the runtime sender. Both answer `UpdatePreparation`; unknown, expired,
+evicted and foreign keys share the `available: false` shape. Details:
+[update and deploy clarity](update-deploy-clarity.md).
 The v3 and v4 fixtures are preserved. Runtime queries have no compatibility
 exception. Existing health/version/self-upgrade exceptions, `tunnel/v1`, historical OpenAPI and
 shipped migrations remain unchanged.

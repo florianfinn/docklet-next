@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details. #833: subfolder Compose base in lifecycle capture.
+// Deviations: Operation-scoped image provenance; local module namespace; M21 tag-policy records store the selected version; #406 typed layout refusal before details. #833: subfolder Compose base in lifecycle capture. M63 #871: per-service preparation events.
 
 package updater
 
@@ -21,6 +21,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/containerd/errdefs"
 
+	"github.com/florianfinn/docklet-next/backend/internal/activity/preparation"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
 	"github.com/florianfinn/docklet-next/types/scheduler"
 	arcaneupdater "github.com/florianfinn/docklet-next/types/updater"
@@ -131,17 +132,33 @@ func (s *UpdaterService) CheckProjectUpdates(ctx context.Context, projectID stri
 		return nil, errors.New("project has no resolved Compose services to check")
 	}
 	records := make([]imageupdate.ImageUpdateRecord, 0, len(services))
+	report := preparation.FromContext(ctx)
 	for _, service := range services {
 		if strings.TrimSpace(service.Image) == "" {
 			continue
 		}
-		records = append(records, s.checkProjectServiceInternal(ctx, projectID, service, projectName))
+		report.Report(service.Name, arcaneupdater.PreparationChecking)
+		record := s.checkProjectServiceInternal(ctx, projectID, service, projectName)
+		report.Report(service.Name, preparationStateInternal(record))
+		records = append(records, record)
 	}
 	stored, err := s.deps.ImageUpdates.SaveProjectChecks(ctx, projectID, fence, records)
 	if err != nil {
 		return nil, fmt.Errorf("save project update checks: %w", err)
 	}
 	return projectpkg.BuildConfiguredUpdateInfo(projectID, services, nil, stored), nil
+}
+
+// preparationStateInternal names a finished registry check for the update dialog;
+// only this service's own check error marks its row failed.
+func preparationStateInternal(record imageupdate.ImageUpdateRecord) string {
+	switch {
+	case record.LastError != nil:
+		return arcaneupdater.PreparationFailed
+	case record.HasUpdate:
+		return arcaneupdater.PreparationUpdate
+	}
+	return arcaneupdater.PreparationCurrent
 }
 func (s *UpdaterService) checkProjectServiceInternal(ctx context.Context, projectID string, service types.ServiceConfig, projectNames ...string) imageupdate.ImageUpdateRecord {
 	record := imageupdate.ImageUpdateRecord{

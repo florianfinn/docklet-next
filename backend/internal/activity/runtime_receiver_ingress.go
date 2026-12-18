@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation, active in production since #125.
+// Deviations: Bounded remote runtime implementation, active in production since #125. M63 #871: preparation progress read path.
 
 package activity
 
@@ -71,7 +71,7 @@ func RuntimeReceiverMiddleware(agent bool, budget time.Duration) echo.Middleware
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			path := c.Request().URL.Path
-			if !agent || !(strings.HasPrefix(path, "/api/environments/0/runtime-runs") || path == "/api/environments/0/runtime-registration" || path == "/api/environments/0/runtime-target") {
+			if !agent || !(strings.HasPrefix(path, "/api/environments/0/runtime-runs") || path == "/api/environments/0/runtime-registration" || path == "/api/environments/0/runtime-target" || strings.HasPrefix(path, runtimePreparationPath)) {
 				return next(c)
 			}
 			var result error

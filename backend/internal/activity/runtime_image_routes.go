@@ -2,7 +2,7 @@
 // Revision: 5a7a7ad39c1817a3d222bc84c0cf91d433d48f0d
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Hub-only stack lifecycle admission through existing durable runtime. M24 recovery evidence, validation and reason contracts.
+// Deviations: Hub-only stack lifecycle admission through existing durable runtime. M24 recovery evidence, validation and reason contracts. M63 #871: preparation progress read.
 
 package activity
 
@@ -38,6 +38,7 @@ type runtimeRestoreInput struct {
 
 func RegisterImageLifecycle(api huma.API, service *ActivityService) {
 	registerRestorePointSchema(api)
+	registerPreparationRoute(api, service)
 	middleware.RegisterWithPermission(api, imageAdmissionOperation(api, RuntimeUpdateProject, "update-project-images", "/environments/{id}/updater/projects/{projectId}/update"), authz.PermProjectsDeploy,
 		func(ctx context.Context, in *runtimeImageInput) (*huma.StreamResponse, error) {
 			if in.Body.PointID != "" {

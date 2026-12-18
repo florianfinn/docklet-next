@@ -17,6 +17,7 @@ DELETE /environments/{id}/volumes/{volumeName}
 DELETE /environments/{id}/vulnerabilities/ignore/{ignoreId}
 GET /app-version
 GET /environments/0/runtime-runs/{runId}
+GET /environments/0/runtime-target/progress/{key}
 GET /environments/{id}/activities
 GET /environments/{id}/activities/{activityId}
 GET /environments/{id}/auto-heal
@@ -76,6 +77,7 @@ GET /environments/{id}/updater/policies
 GET /environments/{id}/updater/policies/{kind}/{targetId}
 GET /environments/{id}/updater/projects/{projectId}/baseline
 GET /environments/{id}/updater/projects/{projectId}/update-eligibility
+GET /environments/{id}/updater/projects/{projectId}/update-preparation/{key}
 GET /environments/{id}/updater/restore-points
 GET /environments/{id}/updater/status
 GET /environments/{id}/updater/system-image-hints

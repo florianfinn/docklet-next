@@ -2,7 +2,7 @@
 // Revision: 89f69980c01d08714ce96c49365fb19065e3d6ba
 // Retrieved: 2026-11-04
 // License: Apache-2.0
-// Deviations: Original hub policy cleanup after successful Direct or Edge stack destruction.
+// Deviations: Original hub policy cleanup after successful Direct or Edge stack destruction. M63 #871: preparation progress stays on the hub; agent progress reads are runtime paths.
 
 package middleware
 
@@ -42,7 +42,11 @@ func isManagementPathInternal(method, suffix string) bool {
 	if strings.HasPrefix(suffix, "/image-updates/check") {
 		return true
 	}
-	if suffix == "/runtime-runs" || strings.HasPrefix(suffix, "/runtime-runs/") || suffix == "/runtime-registration" || suffix == "/runtime-target" {
+	if suffix == "/runtime-runs" || strings.HasPrefix(suffix, "/runtime-runs/") || suffix == "/runtime-registration" || suffix == "/runtime-target" || strings.HasPrefix(suffix, "/runtime-target/") {
+		return true
+	}
+	// The hub answers preparation progress itself and forwards through the runtime sender.
+	if partsPreparation := strings.Split(strings.Trim(suffix, "/"), "/"); method == http.MethodGet && len(partsPreparation) == 5 && partsPreparation[0] == "updater" && partsPreparation[1] == "projects" && partsPreparation[2] != "" && partsPreparation[3] == "update-preparation" && partsPreparation[4] != "" {
 		return true
 	}
 	if method == http.MethodPost {

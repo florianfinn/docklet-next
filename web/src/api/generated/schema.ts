@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 1c35bc980d559b5c103802ef3a420fa4eba74633ed7afe54e92d4f65910d8c0e
+// Revision: f66556a7f0fec6818b01f63307c678bc0aba43a2227399e2a5a0483a5407f7bc
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -1015,6 +1015,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["resolve-runtime-target"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/0/runtime-target/progress/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-runtime-target-progress"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3824,6 +3840,23 @@ export interface paths {
         };
         /** Read which services Docklet can update safely */
         get: operations["get-update-eligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{id}/updater/projects/{projectId}/update-preparation/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the per-service check states of a pending stack update; unknown, expired and foreign keys read as not available */
+        get: operations["get-update-preparation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8303,6 +8336,18 @@ export interface components {
             readonly $schema?: string;
             /** @description Response data */
             data: components["schemas"]["UpdaterUpdateEligibility"];
+            /** @description Whether the request was successful */
+            success: boolean;
+        };
+        BaseApiResponseUpdaterUpdatePreparation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/BaseApiResponseUpdaterUpdatePreparation.json
+             */
+            readonly $schema?: string;
+            /** @description Response data */
+            data: components["schemas"]["UpdaterUpdatePreparation"];
             /** @description Whether the request was successful */
             success: boolean;
         };
@@ -14230,6 +14275,11 @@ export interface components {
             revision: number;
             suppressed?: components["schemas"]["UpdaterAppliedCandidate"][] | null;
         };
+        UpdaterPreparationService: {
+            name: string;
+            /** @enum {string} */
+            state: "waiting" | "checking" | "update" | "current" | "failed";
+        };
         UpdaterRecoveryResult: {
             /** @enum {string} */
             code?: "compose.env-attribution-unavailable" | "agent.unavailable" | "container.origin-locked" | "container.recreate-ambiguous" | "container.recreate-recovered" | "autoheal.interrupted" | "autoheal.limit-reached" | "autoheal.restart-failed" | "autoheal.restarted" | "backup.copy.insufficient-space" | "backup.copy.mount-failed" | "backup.copy.write-failed" | "deploy.point-unavailable" | "deploy.point-no-baseline" | "feature-disabled" | "history.invalid-range" | "history.sample-invalid" | "history.sample-too-large" | "history.unavailable" | "host.restarting" | "image.active-update-protected" | "image.busy" | "image.changed" | "image.in-use" | "image.invalid-archive" | "image.invalid-prune" | "image.invalid-reference" | "image.load-failed" | "image.not-found" | "image.prune-failed" | "image.pull-failed" | "image.remove-failed" | "image.reserved-reference" | "image.restore-point-protected" | "image.system-protected" | "image.tag-failed" | "image.usage-unavailable" | "job.skipped" | "preferences.invalid" | "preferences.no-user" | "preferences.too-large" | "preferences.unknown-section" | "registry.authentication-failed" | "registry.authentication-required" | "registry.credential-unavailable" | "registry.exists" | "registry.inline-credentials-not-allowed" | "registry.invalid-config" | "registry.not-found" | "registry.persistence-failed" | "registry.rate-limited" | "registry.sync-failed" | "registry.unavailable" | "restore.deploy-failed" | "restore.image-mismatch" | "restore.in-use" | "restore.not-found" | "restore.shared-reference" | "restore.unavailable" | "settings.invalid-time-zone" | "run.busy" | "run.cancelling" | "runtime.interrupted" | "runtime.outcome-unknown" | "runtime.parent-unresolved" | "runtime.target-changed" | "runtime.target-unavailable" | "runtime.invalid-acknowledgement" | "update.agent-local-job-disabled" | "update.auto-excluded" | "update.baseline-unavailable" | "update.check-unavailable" | "update.image-not-pulled" | "update.config-drift" | "update.deploy-failed" | "update.image-binding-unsupported" | "update.invalid-policy" | "update.invalid-target" | "update.path-retired" | "update.permission-denied" | "update.persistence-failed" | "update.policy-changed" | "update.requires-hub-update" | "update.schedule-hub-owned" | "update.schedule-owner-unset" | "update.service-coupled" | "update.snapshot-unavailable" | "update.system-version-unknown" | "update.candidate-changed" | "update.target-changed" | "update.target-not-found" | "volume.workspace-busy" | "vulnerability.agent-job-retired" | "vulnerability.busy" | "vulnerability.database-unavailable" | "vulnerability.dispatch-interrupted" | "vulnerability.dispatch-unknown" | "vulnerability.host-incompatible" | "vulnerability.host-offline" | "vulnerability.host-pending" | "vulnerability.image-not-found" | "vulnerability.image-removed" | "vulnerability.no-eligible-hosts" | "vulnerability.platform-unavailable" | "vulnerability.report-invalid" | "vulnerability.request-too-large" | "vulnerability.response-too-large" | "vulnerability.run-not-found" | "vulnerability.scan-cancelled" | "vulnerability.scan-failed" | "vulnerability.scan-interrupted" | "vulnerability.scan-timeout" | "vulnerability.scanner-unavailable" | "vulnerability.storage-full" | "candidate.deferred" | "candidate.unavailable" | "vulnerability.storage-unavailable" | "update.unstable" | "update.auto-restored" | "update.auto-restore-failed" | "update.auto-restore-unavailable" | "update.interrupted" | "update.candidate-failed" | "update.minimum-age" | "update.minimum-age-young" | "update.minimum-age-unknown" | "update.minimum-age-agent" | "restore.files-changed" | "container.auto-remove" | "compose.image-drift" | "deploy.rebuild-unsupported-agent";
@@ -14358,6 +14408,16 @@ export interface components {
             /** @enum {string} */
             mode: "check" | "scheduled";
             window?: components["schemas"]["UpdaterUpdateWindow"];
+        };
+        UpdaterUpdatePreparation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/UpdaterUpdatePreparation.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            services: components["schemas"]["UpdaterPreparationService"][] | null;
         };
         UpdaterUpdateWindow: {
             /** Format: int64 */
@@ -19914,6 +19974,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": (components["schemas"]["APIError"] | components["schemas"]["ErrorModel"]) | components["schemas"]["ImageOperationError"];
+                };
+            };
+        };
+    };
+    "get-runtime-target-progress": {
+        parameters: {
+            query: {
+                managerId: string;
+                registrationId: string;
+                executorGeneration: string;
+                targetId: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authenticated runtime evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdaterUpdatePreparation"];
+                };
+            };
+            /** @description Bounded authenticated runtime request refused; no execution authority */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bounded authenticated runtime request refused; no execution authority */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bounded authenticated runtime request refused; no execution authority */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bounded authenticated runtime request refused; no execution authority */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Identity conflict; only a minimal Execute busy/cancelling refusal is negative authority */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRuntimeExecutionRefusal"] | (components["schemas"]["APIError"] | components["schemas"]["ErrorModel"]);
+                };
+            };
+            /** @description Bounded authenticated runtime request refused; no execution authority */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bounded authenticated runtime request refused; no execution authority */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"] | components["schemas"]["ErrorModel"];
                 };
             };
         };
@@ -31767,6 +31917,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BaseApiResponseUpdaterUpdateEligibility"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"]) | components["schemas"]["RequestProblem"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Typed neutral image or registry failure */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-update-preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                projectId: string;
+                /** @description Idempotency key of the pending update request */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseApiResponseUpdaterUpdatePreparation"];
                 };
             };
             /** @description Typed neutral image or registry failure */

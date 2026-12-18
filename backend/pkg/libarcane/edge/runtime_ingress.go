@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Cancelable finite log-download ingress (#379); M12 synchronous volume-backup cancellation reuses the existing request registry;  Bounded remote runtime implementation, active in production since #125. M23 #435: active counts cancellation ingress.
+// Deviations: Cancelable finite log-download ingress (#379); M12 synchronous volume-backup cancellation reuses the existing request registry;  Bounded remote runtime implementation, active in production since #125. M23 #435: active counts cancellation ingress. M63 #871: preparation progress read.
 
 package edge
 
@@ -32,7 +32,7 @@ func NewRuntimeTunnelClient(cfg *Config, handler http.Handler) *TunnelClient {
 	return c
 }
 func runtimeRequestPathInternal(path string) bool {
-	return path == "/api/environments/0/runtime-registration" || path == "/api/environments/0/runtime-target" || path == "/api/environments/0/runtime-runs" || strings.HasPrefix(path, "/api/environments/0/runtime-runs/")
+	return path == "/api/environments/0/runtime-registration" || path == "/api/environments/0/runtime-target" || runtimeProgressPathInternal(path) || path == "/api/environments/0/runtime-runs" || strings.HasPrefix(path, "/api/environments/0/runtime-runs/")
 }
 
 // Only synchronous backup commands need request cancellation during preparation.
@@ -56,6 +56,9 @@ func RuntimeCommandName(method, path string) (string, bool) {
 	if method == http.MethodPost && path == "/api/environments/0/runtime-target" {
 		return "runtime.resolve", true
 	}
+	if method == http.MethodGet && runtimeProgressPathInternal(path) {
+		return "runtime.resolve_progress", true
+	}
 	base := "/api/environments/0/runtime-runs"
 	if path == base && method == http.MethodPost {
 		return "runtime.execute", true
@@ -73,6 +76,12 @@ func RuntimeCommandName(method, path string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// runtimeProgressPathInternal matches exactly one key segment below the progress read.
+func runtimeProgressPathInternal(path string) bool {
+	key, ok := strings.CutPrefix(path, "/api/environments/0/runtime-target/progress/")
+	return ok && key != "" && !strings.Contains(key, "/")
 }
 func runtimeCommandValidInternal(command, method, path string) bool {
 	expected, ok := RuntimeCommandName(method, path)
