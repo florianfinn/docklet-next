@@ -14,8 +14,9 @@ import { useAdapter } from "@/data/use-adapter";
 export function PolicyCandidates({ policy, timeZone, compact = false }: { policy: StackUpdatePolicy; timeZone: string; compact?: boolean }) {
   const t = useTranslations("common.stackUpdates"), format = useFormatter(), adapter = useAdapter();
   const settings = useQuery({ queryKey: ["settings", "updates"], queryFn: () => adapter.getUpdateSettings!(), enabled: policy.mode === "scheduled" && !!adapter.getUpdateSettings });
-  // Age applies only to scheduled installs with the hub setting above 0; an unreadable setting shows no age.
-  const aged = policy.mode === "scheduled" && (settings.data?.minimumAgeDays ?? 0) > 0;
+  // An invalid stored value still gates scheduled installs at the hub.
+  const days = settings.data?.minimumAgeDays ?? 0;
+  const aged = policy.mode === "scheduled" && (days > 0 || Number.isNaN(days));
   const silent = compact ? policy.candidates.filter(candidate => candidate.notificationState === "not-requested") : [];
   const silentCandidates = [...new Set(silent.map(candidate => `${candidate.service}: ${candidate.version || candidate.imageRef}`))];
   const silentLabel = t("notification.not-requested");

@@ -15,7 +15,7 @@ import (
 )
 
 func TestMinimumAgeTerminalMapping(t *testing.T) {
-	for _, code := range []string{"update.minimum-age", "update.candidate-failed"} {
+	for _, code := range []string{"update.minimum-age", "update.minimum-age-young", "update.minimum-age-unknown", "update.minimum-age-agent", "update.candidate-failed"} {
 		s := a.RuntimeSnapshot{Activity: a.Activity{Status: a.StatusFailed, ImageLifecycle: &dto.LifecycleResult{Code: code}}, RuntimeKnowledge: a.RuntimeKnowledge{OutcomeState: a.RuntimeOutcomeKnown}}
 		out, uncertain := imagePolicySnapshotTarget("stack", "run", s)
 		require.False(t, uncertain)

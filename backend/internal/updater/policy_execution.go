@@ -206,21 +206,27 @@ func (s *UpdaterService) executeImagePolicyTarget(ctx context.Context, p *imageP
 				return skip("update.minimum-age")
 			}
 			v, e := p.ports.contractVersion(ctx, one.EnvironmentID)
-			if e != nil || v < dto.MinimumAgeContractVersion {
+			if e != nil {
 				return skip("update.minimum-age")
+			}
+			if v < dto.MinimumAgeContractVersion {
+				return skip("update.minimum-age-agent")
 			}
 		}
 		aged, e := p.store.AgeCandidates(ctx, candidates, days, *policyNow())
 		if e != nil {
 			return policyTarget(one.TargetID, st.Failed, "update.persistence-failed"), false
 		}
+		ageReason := "update.minimum-age-young"
 		for _, c := range aged {
-			if dto.ValidManifest(c.Manifest) && c.EligibleAt == nil {
+			if !dto.ValidManifest(c.Manifest) {
+				ageReason = "update.minimum-age-unknown"
+			} else if c.EligibleAt == nil {
 				expected = append(expected, dto.ExpectedCandidate{Service: c.Service, Manifest: c.Manifest})
 			}
 		}
 		if len(expected) == 0 {
-			return skip("update.minimum-age")
+			return skip(ageReason)
 		}
 	}
 	// Read before PrepareChild: a failed read leaves no prepared child behind.
@@ -364,7 +370,9 @@ func imagePolicySnapshotTarget(target, id string, snapshot activityDTO.RuntimeSn
 			code = "update.auto-restore-unavailable"
 		}
 	}
-	if code == "job.skipped" || code == "image.busy" || code == "update.candidate-failed" || code == "update.minimum-age" {
+	switch code {
+	case "job.skipped", "image.busy", "update.candidate-failed",
+		"update.minimum-age", "update.minimum-age-young", "update.minimum-age-unknown", "update.minimum-age-agent":
 		status = st.Skipped
 	}
 
