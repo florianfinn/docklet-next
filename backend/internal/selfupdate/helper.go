@@ -38,6 +38,7 @@ type Result struct {
 	OpID      string    `json:"opId"`
 	TargetRef string    `json:"targetRef"`
 	Phase     string    `json:"phase"`
+	Code      string    `json:"code,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
@@ -91,6 +92,9 @@ func (h Helper) Run(ctx context.Context, data, id string) (err error) {
 		return statErr
 	}
 	if _, err = request.Replay.DryRun(ctx); err != nil {
+		if HasCode(err, CodeLayout) {
+			result.Code = CodeLayout
+		}
 		_ = phase("failed-pre-effect")
 		return err
 	}

@@ -135,9 +135,9 @@ func (s *Service) Check(ctx context.Context, id string) (dto.SelfUpdateCheck, er
 	}
 	if op != nil {
 		running, _ := s.helperRunning(ctx, *op)
-		view := op.DTO(running)
-		out.Operation = &view
+		out.Operation = new(op.DTO(running))
 		host.Busy = op.Phase != "settled"
+		host.Replayable = host.Replayable && (host.Role != "hub" || !op.RefusedHubLayout(installation.ID))
 	}
 	feed := core.Feed{}
 	if s.role() == "hub" {

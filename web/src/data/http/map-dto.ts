@@ -327,8 +327,11 @@ export function mapActivityDetail(detail: Detail): CodedActionRun {
     progress: kind === "auto-heal" && run.status !== "running" && run.status !== "queued" ? 100 : run.progress ?? 0,
     startedAt: run.startedAt,
     finishedAt: run.endedAt,
+    // Self-update settlement stores the layout refusal in messageCode alone.
     // Known backup codes are translated even when older job rows carry no backup context.
-    error: run.error
+    error: run.status === "failed" && run.messageCode === "update.self-unsupported-layout"
+      ? coded(run.messageCode, "", "error")
+      : run.error
       ? jobSummary(run.error) ?? (backup ? coded(run.error, "", "error") : knownBackupError(run.error) ?? vulnerabilityError(run.error))
         ?? coded(
           lifecycle?.code ?? (run.messageCode === "run.busy" || run.messageCode === "run.cancelling" ? run.messageCode : undefined) ?? (run.messageCode?.startsWith("runtime.") || run.messageCode?.startsWith("container.recreate-") ? run.messageCode : undefined),

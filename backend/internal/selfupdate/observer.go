@@ -8,6 +8,7 @@ package selfupdate
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"time"
 
@@ -37,7 +38,10 @@ func (o Observer) Advance(ctx context.Context) (bool, error) {
 		}
 		return true, nil
 	}
-	var result Result
+	var result struct {
+		Result
+		Code json.RawMessage `json:"code"`
+	}
 	fileErr := ReadJSON(ResultPath(o.Data, op.OpID), &result)
 	matched := fileErr == nil && result.OpID == op.OpID && result.TargetRef == op.TargetRef
 	outcome, code := "", ""
@@ -50,6 +54,10 @@ func (o Observer) Advance(ctx context.Context) (bool, error) {
 		case "failed-health", "failed-pre-effect":
 			outcome = result.Phase
 			code = CodeFailed
+			var refusal string
+			if outcome == "failed-pre-effect" && json.Unmarshal(result.Code, &refusal) == nil && refusal == CodeLayout {
+				code = CodeLayout
+			}
 		}
 	}
 	if outcome == "" && matched && (result.Phase == "env-written" || result.Phase == "up-started") {

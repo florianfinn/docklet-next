@@ -18,6 +18,9 @@ import type { DockletAdapter } from "@/data/adapter";
 import { catalogs } from "@/app/i18n/catalog";
 import type { SelfUpdateCheck, SelfUpdateInput } from "@/domain/self-update";
 import { SELF_UPDATE_CODE_KEYS, SELF_UPDATE_STATE_KEYS } from "@/data/wire-catalogue-self-update";
+import { mapActivityDetail } from "@/data/http/map-dto";
+import { renderRun } from "@/data/message-code";
+import { RunFocusBody } from "@/features/activity/RunFocus";
 import { activityStore } from "@/features/activity/activity-store";
 import { LiveUpdatesSelfUpdate } from "./LiveUpdatesSelfUpdate";
 
@@ -25,12 +28,12 @@ type Locale = keyof typeof catalogs;
 const check: SelfUpdateCheck = { version: "1.0.0", eligibility: { state: "available", candidate: { version: "1.0.1" }, manual: ["docker compose --env-file .env pull", "docker compose --env-file .env up -d"] } };
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); activityStore.reset(); vi.useRealTimers(); });
-function mount(locale: Locale = "en-US", value = check, options: { allowed?: boolean; hostId?: string; name?: string; overrides?: Partial<DockletAdapter>; overlay?: boolean } = {}) {
+function mount(locale: Locale = "en-US", value = check, options: { allowed?: boolean; hostId?: string; name?: string; overrides?: Partial<DockletAdapter>; overlay?: boolean; children?: React.ReactNode } = {}) {
   const adapter: DockletAdapter = { ...createDisconnectedAdapter(), kind: "http",
     getCapability: vi.fn(async (operationId, resourceRef = { kind: "hub", id: "0" }) => ({ operationId, resourceRef, available: options.allowed !== false, disabledReasonCode: "access.admin-required" })),
     getSelfUpdate: vi.fn(async () => value), selfUpdate: vi.fn(async () => "update-run"), ...options.overrides };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); cleanups.push(() => client.clear());
-  const result = render(<QueryClientProvider client={client}><AdapterContext.Provider value={adapter}><IntlProvider locale={locale} messages={catalogs[locale]}><MemoryRouter><LiveUpdatesSelfUpdate hostId={options.hostId ?? "0"} name={options.name} />{options.overlay && <HubUpdateOverlay />}</MemoryRouter></IntlProvider></AdapterContext.Provider></QueryClientProvider>);
+  const result = render(<QueryClientProvider client={client}><AdapterContext.Provider value={adapter}><IntlProvider locale={locale} messages={catalogs[locale]}><MemoryRouter><LiveUpdatesSelfUpdate hostId={options.hostId ?? "0"} name={options.name} />{options.overlay && <HubUpdateOverlay />}{options.children}</MemoryRouter></IntlProvider></AdapterContext.Provider></QueryClientProvider>);
   return { ...result, adapter, client, t: createTranslator({ locale, messages: catalogs[locale] }) };
 }
 for (const locale of ["en-US", "de"] as const) {
@@ -50,13 +53,46 @@ for (const locale of ["en-US", "de"] as const) {
     expect(clipboard).toHaveBeenCalledWith(check.eligibility.manual![0]); clipboard.mockRestore();
     expect(screen.queryByText(f.t("common.versionBadge.available", { version: "1.0.1" })) !== null).toBe(state === "available");
   });
-  it.each(Object.entries(SELF_UPDATE_CODE_KEYS))(`UI-a ${locale} renders reason %s with disabled action`, async (code, key) => {
+  it.each(Object.entries(SELF_UPDATE_CODE_KEYS).filter(([code]) => code !== "update.self-unsupported-layout"))(`UI-a ${locale} renders reason %s with disabled action`, async (code, key) => {
     const f = mount(locale, { ...check, eligibility: { ...check.eligibility, state: "not-eligible", code: code as NonNullable<SelfUpdateCheck["eligibility"]["code"]> } });
     await waitFor(() => expect(screen.queryByText(f.t(key)) !== null).toBe(true));
     expect((screen.getByRole("button", { name: f.t("settings.updates.selfUpdate.hub") }) as HTMLButtonElement).disabled).toBe(true);
     // A busy host runs an update already; its commands stay collapsed.
     if (code === "host.busy") await userEvent.setup().click(screen.getByRole("button", { name: f.t("settings.updates.selfUpdate.manualCommands", { count: 2 }) }));
     expect(screen.getByText(check.eligibility.manual![1]!) !== null).toBe(true);
+  });
+  it.each(["hub", "agent"] as const)(`S3 ${locale} replaces the %s update button after a layout refusal`, async role => {
+    const hub = role === "hub";
+    const hostId = hub ? "0" : "example";
+    const code = "update.self-unsupported-layout";
+    const f = mount(locale, {
+      version: "1.0.0",
+      eligibility: { state: "not-eligible", code, candidate: check.eligibility.candidate, manual: check.eligibility.manual },
+      ...(hub ? { operation: { opId: "operation", phase: "settled", outcome: "failed-pre-effect", code, runId: "update-run", targetVersion: "1.0.1", helperRunning: false } } : {}),
+    }, { hostId });
+    const text = f.t(SELF_UPDATE_CODE_KEYS[code]);
+    expect((await screen.findByText(text)).textContent).toBe(text);
+    expect(screen.queryByRole("button", { name: f.t(`settings.updates.selfUpdate.${role}`) }) === null).toBe(true);
+    expect(screen.getByText(f.t("settings.updates.selfUpdate.layoutUnavailable")).textContent).toBe(f.t("settings.updates.selfUpdate.layoutUnavailable"));
+    expect(screen.queryByText(f.t("settings.updates.selfUpdate.layoutRecreateHub")) !== null).toBe(hub);
+    expect(screen.getByRole("link", { name: f.t("settings.updates.selfUpdate.manualGuide") }).getAttribute("href")).toMatch(/docs\/upgrade.md#upgrade-manually$/);
+    expect(screen.getByText(check.eligibility.manual![0]!) !== null).toBe(true);
+  });
+
+  it(`S3 ${locale} shows the reason in the run from messageCode alone`, () => {
+    const at = "2026-12-18T12:00:00Z";
+    const code = "update.self-unsupported-layout";
+    const mapped = mapActivityDetail({
+      activity: {
+        id: "update-run", environmentId: "0", type: "hub.update", status: "failed",
+        messageCode: code, resourceType: "system", resourceId: "0", startedAt: at, createdAt: at, endedAt: at,
+        metadata: { opId: "operation", targetVersion: "1.0.1", targetReference: "example.com/docklet-hub:1.0.1" },
+      },
+      stepTrace: [], messages: [], output: [], outputTruncated: false,
+    });
+    const f = mount(locale, check, { allowed: false, children: <RunFocusBody run={renderRun(mapped, locale)} now={Date.parse(at)} /> });
+    const error = f.container.querySelector('[data-slot="dialog-error"]');
+    expect(error?.textContent).toContain(f.t(SELF_UPDATE_CODE_KEYS[code]));
   });
   it.each([["1.0.0", "atHub"], ["0.9.0", "noneUpToHub"]] as const)(`${locale} an agent on %s refused for a newer hub release states the hub update, not a manual update`, async (agent, key) => {
     const f = mount(locale, { version: agent, eligibility: { state: "not-eligible", code: "update.requires-hub-update", candidate: { version: "1.0.1" }, manual: check.eligibility.manual } }, { hostId: "b", name: "Beta" });

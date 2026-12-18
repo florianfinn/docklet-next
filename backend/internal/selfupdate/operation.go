@@ -38,6 +38,12 @@ type Operation struct {
 	Deadline           time.Time `json:"deadline"`
 }
 
+// RefusedHubLayout ties a durable, pre-effect refusal to one hub container.
+func (o Operation) RefusedHubLayout(containerID string) bool {
+	return o.Role == "hub" && o.Phase == "settled" && o.Outcome == "failed-pre-effect" && o.Code == CodeLayout &&
+		containerID != "" && o.OldContainerID == containerID
+}
+
 func (o Operation) DTO(running bool) dto.SelfUpdateOperation {
 	return dto.SelfUpdateOperation{OpID: o.OpID, Phase: o.Phase, Outcome: o.Outcome, Code: o.Code, TargetVersion: o.TargetVersion, RunID: o.RunID, HelperRunning: running}
 }
@@ -80,6 +86,9 @@ func (s *Store) Reserve(ctx context.Context, op Operation, reserve func(*gorm.DB
 			}
 			if result.Phase != "settled" {
 				return Refuse("host.busy")
+			}
+			if op.Role == "hub" && result.RefusedHubLayout(op.OldContainerID) {
+				return Refuse(CodeLayout)
 			}
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
