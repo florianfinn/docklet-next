@@ -293,6 +293,9 @@ Eligible stack services can install while withheld services wait. When all
 candidates are withheld, the hub reports that they are too young if every
 candidate has a known first-seen time and a future eligibility time. If any
 age is unknown, the hub reports unknown age. Unknown candidate age fails closed.
+A first-seen row with a zero time counts as unknown age and is not repaired, so
+that candidate keeps waiting until the row is removed; only a damaged database
+holds such a row.
 Age-gated stack updates require contract 26 agents. A successful contract read
 below 26 produces the old-agent reason. A missing or failed contract read keeps
 the generic minimum-age reason, as do stored legacy outcomes and executor
