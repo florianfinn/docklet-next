@@ -475,6 +475,12 @@ type ConfigurationError struct {
 	BlocksOperations bool `json:"blocksOperations"`
 }
 
+// ComposeProjectHint records the differing name observed at the selected base directory.
+type ComposeProjectHint struct {
+	Observed string `json:"observed" maxLength:"128" pattern:"^[a-z0-9][a-z0-9_-]*$"`
+	Stored   string `json:"stored" maxLength:"128" pattern:"^[a-z0-9][a-z0-9_-]*$"`
+}
+
 // Details contains detailed information about a project.
 type Details struct {
 	DefinitionHint   string `json:"definitionHint,omitempty" enum:"definition-invalid"`
@@ -489,6 +495,9 @@ type Details struct {
 	//
 	// Required: false
 	ComposeProjectName string `json:"composeProjectName,omitempty"`
+
+	// ComposeProjectHint is an observation for the selected base directory of a stack root.
+	ComposeProjectHint *ComposeProjectHint `json:"composeProjectHint,omitempty"`
 
 	// Tags are the effective UI and Compose tags for the project.
 	Tags []Tag `json:"tags"`

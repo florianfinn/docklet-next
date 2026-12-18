@@ -13,7 +13,7 @@ import { AdapterOutcomeError } from "../capability";
 import type { Host, InventoryObservation } from "@/domain/model";
 import { createInventoryTransport, inventoryFailure } from "./inventory-transport";
 import { createConditionReader, withConditions, type ConditionReader } from "./runtime-conditions";
-import { mapStack, splitInventoryId, type ProjectRow } from "./inventory-mapping";
+import { mapStack, projectHintFields, splitInventoryId, type ProjectRow } from "./inventory-mapping";
 import { isMaintenanceError } from "../maintenance-retry";
 import { rowCollector, withUnreadable } from "./row-isolation";
 
@@ -63,7 +63,7 @@ export function createUserInventory(baseUrl: string, fetcher: typeof fetch, host
           const loaded = files?.id === project && typeof files.composeContent === "string" ? files : undefined;
           const row = { ...data, ...(updates?.id === project ? { updateInfo: updates.updateInfo } : {}) };
           const [stack] = withConditions({ stacks: [mapStack(row, host, [], runtime.observation)], containers: [] }, conditions).stacks;
-          return { ...stack!, compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
+          return { ...stack!, ...projectHintFields(data), compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
         } catch { throw new AdapterOutcomeError({ kind: "error", code: "get-project.unreadable" }); }
       } catch (error) {
         if (error instanceof AdapterOutcomeError && error.outcome.kind === "error" && error.outcome.status === 404) throw new Error("not-found", { cause: error });

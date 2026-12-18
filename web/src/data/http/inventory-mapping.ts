@@ -19,6 +19,16 @@ import { representableId } from "./row-isolation";
 export type ProjectRow = components["schemas"]["ProjectDetails"];
 export type ContainerRow = components["schemas"]["ContainerSummary"];
 
+const composeProjectName = /^[a-z0-9][a-z0-9_-]{0,127}$/;
+
+export function projectHintFields(row: ProjectRow) {
+  const hint = row.composeProjectHint;
+  return typeof hint?.observed === "string" && composeProjectName.test(hint.observed)
+    && typeof hint.stored === "string" && composeProjectName.test(hint.stored) && hint.observed !== hint.stored
+    ? { composeProjectHint: hint }
+    : {};
+}
+
 export function inventoryId(hostId: string, id: string): string {
   if (!hostId || !id || hostId.includes("~") || id.includes("~")) throw new Error("inventory.invalid-id");
   return `${hostId}~${id}`;

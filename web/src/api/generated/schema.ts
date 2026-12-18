@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 1c35bc980d559b5c103802ef3a420fa4eba74633ed7afe54e92d4f65910d8c0e
+// Revision: a5fab810fe9c103b60e57b83b404474e39908ef4405fbc13801d6269b579e1b8
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -12118,6 +12118,10 @@ export interface components {
             readonly $schema?: string;
             value: unknown;
         };
+        ProjectComposeProjectHint: {
+            observed: string;
+            stored: string;
+        };
         ProjectConfigurationError: {
             blocksOperations: boolean;
             code: string;
@@ -12173,6 +12177,7 @@ export interface components {
             composeFileName?: string;
             composeFiles?: string[] | null;
             composeNamePeers?: string[] | null;
+            composeProjectHint?: components["schemas"]["ProjectComposeProjectHint"];
             composeProjectName?: string;
             configurationError?: components["schemas"]["ProjectConfigurationError"];
             createdAt: string;

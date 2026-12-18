@@ -21,7 +21,7 @@ import { CheckUpdatesButton } from "@/shared/components/updates/check-updates-bu
 import { useIsUser } from "@/data/use-principal";
 import { useStackCapability } from "@/shared/hooks/use-stack-capability";
 import { capabilityQueryKey, useCapability } from "@/data/use-capability";
-import { ChevronDown, Copy, FlaskConical, Globe, Layers, Play, RefreshCw, RotateCw, Square, TriangleAlert } from "lucide-react";
+import { ChevronDown, Copy, FlaskConical, Globe, Info, Layers, Play, RefreshCw, RotateCw, Square, TriangleAlert } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { useStackStopMode } from "../stop-mode";
 import { useStackRunLock } from "../run-lock";
@@ -210,6 +210,14 @@ export function StackHeader({ stack, host, inline = false }: { stack: StackDetai
       {adapter.kind !== "http" && !user && <RecordBaseline key={stack.id} stack={stack} host={host} inline={inline} disabled={busy || !command.available || !!stack.inventory?.stale} />}
       {stack.definitionHint === "definition-invalid" && <Alert><TriangleAlert /><AlertDescription>{definitionHint}</AlertDescription></Alert>}
       {namePeers && <Alert><Copy /><AlertDescription>{namePeers}</AlertDescription></Alert>}
+      {stack.composeProjectHint ? (
+        <Alert role="note">
+          <Info />
+          <AlertDescription>
+            <p>{t.rich("composeProjectHint", { ...stack.composeProjectHint, code: (text) => <code className="break-all">{text}</code> })}</p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {host?.status === "offline" && (
         <Alert className="border-orange/30 bg-orange/8 text-orange">
           <TriangleAlert />

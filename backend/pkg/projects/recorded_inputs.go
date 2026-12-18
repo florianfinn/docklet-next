@@ -71,6 +71,16 @@ func WithComposeContainerLabels(ctx context.Context, read func(context.Context) 
 	return context.WithValue(ctx, labelsKey{}, &labelSource{read: read})
 }
 func HasComposeContainerLabels(ctx context.Context) bool { return ctx.Value(labelsKey{}) != nil }
+
+// ComposeContainerLabels returns the recorded-input request's inventory labels.
+// Callers treat the shared label maps as read-only.
+func ComposeContainerLabels(ctx context.Context) ([]map[string]string, error) {
+	if source, ok := ctx.Value(labelsKey{}).(*labelSource); ok {
+		source.load(ctx)
+		return source.labels, source.err
+	}
+	return nil, nil
+}
 func WithResolvedInputs(ctx context.Context, input *ResolvedInputs) context.Context {
 	return context.WithValue(ctx, inputKey{}, input)
 }
