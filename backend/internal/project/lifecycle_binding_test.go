@@ -35,6 +35,8 @@ func TestImageUpdateEligibilityReadOnlyReasons(t *testing.T) {
 		{"build", strings.Replace(lifecycleOriginal, "    image:", "    build: .\n    image:", 1), "build-service", "app", ""},
 		{"include", "include: [included.yaml]\n" + lifecycleOriginal, "include-extends", "", ""},
 		{"extends", strings.Replace(lifecycleOriginal, "    image:", "    extends: {file: included.yaml, service: app}\n    image:", 1), "include-extends", "", ""},
+		// An alias key resolves to the anchored scalar, as the Compose loader reads it (S4-R1).
+		{"aliased-extends", "x-k: &e extends\n" + lifecycleOriginal + "  worker:\n    *e : {service: app}\n", "include-extends", "", ""},
 		{"unparsable", "services: [", "unparsable", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

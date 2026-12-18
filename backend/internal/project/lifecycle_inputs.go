@@ -261,10 +261,16 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	return snapshot, nil
 }
+
+// lifecycleYAMLHas reads an alias key as its anchored scalar, as the Compose loader does.
 func lifecycleYAMLHas(n *yaml.Node, key string) bool {
 	if n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
+			k := n.Content[i]
+			if k.Kind == yaml.AliasNode && k.Alias != nil {
+				k = k.Alias
+			}
+			if k.Value == key {
 				return true
 			}
 		}
