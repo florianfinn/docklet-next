@@ -16,6 +16,7 @@ export const SELF_UPDATE_CODE_KEYS = {
   "host.busy": HOST_CODE_KEYS["host.busy"],
   "update.self-not-compose": "images.errors.update_self-not-compose",
   "update.self-unsupported-layout": "images.errors.update_self-unsupported-layout",
+  "update.self-file-unreadable": "images.errors.update_self-file-unreadable",
   "update.self-custom-image": "images.errors.update_self-custom-image",
   "update.requires-hub-update": IMAGE_ERROR_KEYS["update.requires-hub-update"],
   "update.self-failed": "images.errors.update_self-failed",

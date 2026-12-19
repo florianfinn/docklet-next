@@ -8,7 +8,9 @@ package selfupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,6 +78,9 @@ func regularInside(root, path string) error {
 	}
 	for p := path; ; p = filepath.Dir(p) {
 		info, err := os.Lstat(p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Refuse(CodeFileUnreadable)
+		}
 		if err != nil || info.Mode()&os.ModeSymlink != 0 {
 			return Refuse(CodeLayout)
 		}
@@ -97,6 +102,9 @@ func (r Replay) load(ctx context.Context, override string) (*composetypes.Projec
 		return nil, err
 	}
 	env, err := dotenv.GetEnvFromFile(map[string]string{}, []string{r.EnvFile})
+	if _, unreadable := errors.AsType[*fs.PathError](err); unreadable {
+		return nil, Refuse(CodeFileUnreadable)
+	}
 	if err != nil {
 		return nil, Refuse(CodeLayout)
 	}
@@ -110,7 +118,7 @@ func (r Replay) load(ctx context.Context, override string) (*composetypes.Projec
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return nil, Refuse(CodeFileUnreadable)
 		}
 		// Nested models may introduce independent interpolation environments. This
 		// package replay profile deliberately supports only the recorded file list.

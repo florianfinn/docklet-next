@@ -55,8 +55,8 @@ func (o Observer) Advance(ctx context.Context) (bool, error) {
 			outcome = result.Phase
 			code = CodeFailed
 			var refusal string
-			if outcome == "failed-pre-effect" && json.Unmarshal(result.Code, &refusal) == nil && refusal == CodeLayout {
-				code = CodeLayout
+			if outcome == "failed-pre-effect" && json.Unmarshal(result.Code, &refusal) == nil && (refusal == CodeLayout || refusal == CodeFileUnreadable) {
+				code = refusal
 			}
 		}
 	}

@@ -159,6 +159,8 @@ func TestObserverLayoutCodeRequiresMatchedPreEffectResult(t *testing.T) {
 		{name: "old helper", phase: "failed-pre-effect", code: `null`, want: CodeFailed},
 		{name: "wrong outcome", phase: "failed-health", code: `"update.self-unsupported-layout"`, want: CodeFailed},
 		{name: "wrong target", phase: "failed-pre-effect", code: `"update.self-unsupported-layout"`, mismatch: true},
+		{name: "unreadable file", phase: "failed-pre-effect", code: `"update.self-file-unreadable"`, want: CodeFileUnreadable},
+		{name: "unreadable after health", phase: "failed-health", code: `"update.self-file-unreadable"`, want: CodeFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := openStore(t, filepath.Join(t.TempDir(), "state.db"))

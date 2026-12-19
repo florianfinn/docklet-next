@@ -27,6 +27,8 @@ type Problem struct {
 	Blocker *RuntimeIdentityBlocker `json:"blocker,omitempty"`
 	// Binding explains an update.image-binding-unsupported refusal (#594); absent for every other code and from older agents.
 	Binding *Binding `json:"binding,omitempty"`
+	// Unreadable names the input of an update.snapshot-unavailable refusal; absent otherwise and from hubs below contract 35.
+	Unreadable *Unreadable `json:"unreadable,omitempty"`
 }
 
 // Binding names why Docklet cannot rewrite an image reference safely, for the project or one service.

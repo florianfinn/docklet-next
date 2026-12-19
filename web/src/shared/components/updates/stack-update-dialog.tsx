@@ -15,6 +15,7 @@ import { formatDateTime } from "@/domain/format";
 
 import { useStack } from "@/data/queries";
 import { AdapterOutcomeError } from "@/data/capability";
+import { LifecycleUnreadableError } from "@/data/lifecycle-unreadable";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { BindingRefusal } from "./binding-refusal";
@@ -54,7 +55,13 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const points = useCapability("listRestorePoints", { kind: "stack", id: stackId });
   const redeploy = useCapability("redeployStack", { kind: "stack", id: stackId }), commands = useStackCommands();
   const baseline = useQuery({ queryKey: ["stack", stackId, "update-baseline"], queryFn: () => adapter.getUpdateBaseline!(stackId), enabled: read.available && !!adapter.getUpdateBaseline, staleTime: 0 });
-  const action = useUpdateAction(`${stackId}:${baseline.data?.targetIdentity}:${baseline.data?.savedRevision}:${service}`);
+  const action = useUpdateAction(`${stackId}:${baseline.data?.targetIdentity}:${baseline.data?.savedRevision}:${service}`, undefined, (error) => {
+    if (!(error instanceof LifecycleUnreadableError)) return undefined;
+    const { kind, file } = error.unreadable;
+    if (kind === "projects-directory") return t("unreadable.projects-directory");
+    if (file === undefined) return t(kind === "beside-stack" ? "unreadable.beside-stack-unnamed" : "unreadable.recorded-input-unnamed");
+    return t(kind === "beside-stack" ? "unreadable.beside-stack" : "unreadable.recorded-input", { file });
+  });
   const preparation = useUpdatePreparation();
   const data = baseline.data;
   const eligibility = useStackEligibility(stackId, !point);

@@ -18,6 +18,7 @@ const (
 	CodeSelfUpdateFailed              Code = "update.self-failed"
 	CodeSelfUpdateLayout              Code = "update.self-unsupported-layout"
 	CodeSelfUpdateUnknown             Code = "update.outcome-unknown"
+	CodeSelfUpdateFileUnreadable      Code = "update.self-file-unreadable"
 	CodeLoadSustained                 Code = "load.sustained"
 	CodeConditionDown                 Code = "container.condition.down"
 	CodeConditionUnhealthy            Code = "container.condition.unhealthy"
@@ -252,6 +253,7 @@ func Values() []Code {
 		CodeAutoHealInterrupted,
 		CodeNotificationDeliveryFailed,
 		CodeLoadSustained, CodeConditionDown, CodeConditionUnhealthy, CodeConditionRestartLoop, CodeConditionRunningAgain, CodeSelfUpdateFailed, CodeSelfUpdateLayout, CodeSelfUpdateUnknown, CodeProxyReleased,
+		CodeSelfUpdateFileUnreadable,
 	}
 }
 

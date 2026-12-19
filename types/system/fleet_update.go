@@ -36,7 +36,7 @@ type FleetUpdateTarget struct {
 	EnvironmentID string `json:"environmentId"`
 	State         string `json:"state" enum:"pending,reserved,skipped,settled"`
 	Outcome       string `json:"outcome,omitempty" enum:"healthy,current,failed-health,failed-pre-effect,unknown,skipped"`
-	Code          string `json:"code,omitempty" enum:"update.all-busy,update.current,update.hub-failed,update.newer-than-target,update.fleet-unreadable,update.permission-denied,update.target-changed,update.invalid-target,update.check-unavailable,update.system-version-unknown,update.self-not-compose,update.self-unsupported-layout,update.self-custom-image,update.self-failed,update.outcome-unknown,update.requires-hub-update,feature-disabled,host.busy,agent.unavailable,agent.update-required"`
+	Code          string `json:"code,omitempty" enum:"update.all-busy,update.current,update.hub-failed,update.newer-than-target,update.fleet-unreadable,update.permission-denied,update.target-changed,update.invalid-target,update.check-unavailable,update.system-version-unknown,update.self-not-compose,update.self-unsupported-layout,update.self-file-unreadable,update.self-custom-image,update.self-failed,update.outcome-unknown,update.requires-hub-update,feature-disabled,host.busy,agent.unavailable,agent.update-required"`
 	RunID         string `json:"runId,omitempty"`
 	OpID          string `json:"opId"`
 }
