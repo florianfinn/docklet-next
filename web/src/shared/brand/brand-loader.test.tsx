@@ -2,14 +2,14 @@
 // Revision: 34fb271fc0cea26ae89b231dc8f4dbfbb3531376
 // Retrieved: 2026-11-23
 // License: Apache-2.0
-// Deviations: Original loader lifecycle proofs for M37 #580; glint exit past the bowl end.
+// Deviations: Original loader lifecycle proofs for M37 #580; glint exit past the bowl end; the bar leaves the track completely.
 
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { BrandLoader, GLINT_DASH, GLINT_KEYFRAMES, LOADER_CYCLE_MS } from "./BrandLoader";
 
-interface FakeAnimation { cancelled: boolean; cancel(): void; finished: Promise<void> }
+interface FakeAnimation { cancelled: boolean; cancel(): void; finished: Promise<void>; target?: Element; keyframes?: Keyframe[] }
 let started: FakeAnimation[] = [];
 let reduced = false;
 let mediaListeners: (() => void)[] = [];
@@ -18,7 +18,7 @@ const native = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
 beforeEach(() => {
   vi.useFakeTimers();
   started = []; reduced = false; mediaListeners = [];
-  Object.defineProperty(Element.prototype, "animate", { configurable: true, value: function animate() { const a: FakeAnimation = { cancelled: false, cancel() { this.cancelled = true; }, finished: new Promise<void>(() => {}) }; started.push(a); return a; } });
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, value: function animate(this: Element, keyframes: Keyframe[]) { const a: FakeAnimation = { cancelled: false, cancel() { this.cancelled = true; }, finished: new Promise<void>(() => {}), target: this, keyframes }; started.push(a); return a; } });
   vi.stubGlobal("matchMedia", (query: string) => ({ get matches() { return query.includes("reduce") && reduced; }, addEventListener: (_: string, fn: () => void) => mediaListeners.push(fn), removeEventListener: () => {} }));
 });
 
@@ -80,4 +80,14 @@ it("runs the glint out past the bowl end at full opacity, as it ran in", () => {
   expect(visible(Number(last.strokeDashoffset))).toBe(0);
   // No fade while any part is still on the path: every keyframe after the fade-in stays opaque.
   expect(GLINT_KEYFRAMES.slice(1).every((frame) => frame.opacity === undefined || frame.opacity === 1)).toBe(true);
+});
+
+// The bar is 2/5 of the track: it is outside at <= -100% and at >= 250% of its own width.
+it("moves the bar only on transform, from before the track to past its end", () => {
+  const { container } = render(<BrandLoader />);
+  const bar = container.querySelector<HTMLElement>(".brand-loader-bar")!;
+  // A Tailwind translate utility sets the separate `translate` property, which would add to the animated transform.
+  expect([bar.className.includes("translate"), bar.style.translate, bar.style.transform]).toEqual([false, "", "translateX(-100%)"]);
+  const frames = started.find((a) => a.target === bar)!.keyframes!;
+  expect([frames[0]!.transform, frames[frames.length - 1]!.transform]).toEqual(["translateX(-100%)", "translateX(250%)"]);
 });
