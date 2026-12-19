@@ -730,6 +730,41 @@ then its update dialog shows the general checking text:
   too young, age unknown, agent too old) where the hub knows it, and an invalid
   stored minimum age no longer breaks Settings › Updates.
 
+Upgrading to 1.22.0: 1.22.0 is a minor release with no migration and no
+environment variable since 1.21.0; databases stay at schema 10. The agent
+contract moves from 34 to 35; contract-34 agents stay compatible and the
+minimum stays 18; see [compatibility](compatibility.md). Back up as for 1.19.0
+before upgrading; to go back, restore those copies with the 1.21.0 image pins
+(not tested).
+
+Update the hub first, then every agent to 1.22.0. A 1.22.0 agent behind a
+1.21.0 hub is refused until the hub is updated. The drift check, container
+actions, file reads and the Compose label edit run on the host that executes
+the stack, so a remote host gets these changes only with its 1.22.0 agent;
+until then it keeps the earlier refusals and the editor draft:
+
+- When Docklet cannot check whether the running images differ from the Compose
+  file (an unreadable compose file, deployment baseline or container list),
+  deploy, start, redeploy, rebuild, bulk deploy and the stack update dialog name
+  the reason and proceed after confirmation. A drift list cut at four running
+  images can now be confirmed too. A recorded `--env-file` attribution still
+  blocks, and container redeploy and scheduled updates still refuse.
+- Start, stop and restart of a container whose Compose project no Docklet stack
+  owns show a warning and run after confirmation; Docklet locks only that
+  container. Recreate, update and restore stay refused.
+- Removing a host lists runs whose outcome is unknown and releases them with one
+  confirmation. A run that is still running or dispatching on a reachable host
+  keeps blocking.
+- An agent restart offers **Restart anyway** when the backup state cannot be
+  read; a running backup or restore still refuses.
+- An unreadable `.env` or `env_file` is named with the uid and gid Docklet runs
+  as, in the editor, on stack down and in the update dialog, instead of a
+  general error or "configuration changed". A self-update that cannot read its
+  own files says so and is offered again once the permission is fixed.
+- The switch in a service's update detail lets Docklet set that service's image
+  variable directly: it writes only the `docklet.update.env-write` label line
+  and shows a conflict if the file changed meanwhile.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
