@@ -97,7 +97,19 @@ work, the hub reads current target/Compose identity, not retained inventory.
 A failed read refuses new admission. The executor validates identity
 again before effect. Container IDs use inspected full IDs. A known Compose child
 binds to its persisted project ID; unresolved Compose ownership refuses control
-with `runtime.parent-unresolved` rather than inventing an unparented scope.
+with `runtime.parent-unresolved`. Since M64 (#533, W3) start, stop and restart of a
+container whose non-empty `com.docker.compose.project` label no readable stack owns
+are confirmable: the refusal carries a `parent` warning (`compose.project-external`,
+or `compose.owner-unreadable` with the unreadable stacks) and a digest over the
+container ID, the label and the unreadable rows. Re-admission echoes it as
+`acknowledgedUncertainty`; HTTP admission, durable admission, the agent receiver and
+the executor apply one waiver predicate, and the hub admits a remote target only when
+a contract 35 agent echoes `unparented`. The unparented scope stays the container
+gate; such an admission is also `run.busy` while a stack run named like the label is
+active on the same registration. The reverse direction is a documented limit: a
+later stack run does not wait for the container run, so the dialog says that
+Docklet locks only this container. Recreate, redeploy, image update and restore,
+Auto Heal, a duplicate owner and an empty label stay hard.
 Docker calls outside Docklet remain an accepted external interference boundary.
 
 Stored project metadata and runtime ownership use the executable loader's

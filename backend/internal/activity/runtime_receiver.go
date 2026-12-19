@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Trusted receiver with receipt-consistent sequenced detail; M18 standalone image update and restore safety.
+// Deviations: Trusted receiver with receipt-consistent sequenced detail; M18 standalone image update and restore safety. M64 #533: one parent waiver predicate.
 
 package activity
 
@@ -152,7 +152,7 @@ func (r *RuntimeReceiver) Execute(ctx context.Context, envelope activitytypes.Ru
 	if err != nil {
 		return RuntimeReceiverResult{}, &RuntimeTargetError{Code: "runtime.target-unavailable", Cause: err}
 	}
-	if resolved.ComposeManaged && resolved.Target.ParentProjectID == nil {
+	if runtimeParentRefusal(c.command.Operation, resolved) != nil {
 		return RuntimeReceiverResult{}, &RuntimeTargetError{Code: string(activitytypes.CodeRuntimeParentUnresolved)}
 	}
 	if !runtimeTargetValidInternal(resolved.Target) || resolved.Target.Kind != target.Kind || resolved.Target.ID != target.ID ||

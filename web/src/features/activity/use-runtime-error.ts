@@ -2,13 +2,14 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Original guarded command and notification consumer for issues #126 and #110; translated volume name clash for #224. M20 #264: request problems fall through to the command formatter.
+// Deviations: Original guarded command and notification consumer for issues #126 and #110; translated volume name clash for #224. M20 #264: request problems fall through to the command formatter. M64 #533: a stack action refused by an unreadable .env names it.
 
 import { operationReasonKey } from "@/data/operation-reason";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { AdapterOutcomeError } from "@/data/capability";
+import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
 import { REQUEST_CODE_KEYS } from "@/data/wire-catalogue-errors";
 import type { CommandFailure } from "@/shared/components/command-failure";
 import { openActivity } from "./activity-store";
@@ -18,6 +19,7 @@ export function useRuntimeError() {
   const operation = useTranslations("containers.operationReasons");
   return useCallback((error: unknown, report: CommandFailure["error"] = toast.error): boolean => {
     if (!(error instanceof AdapterOutcomeError)) return false;
+    if (error instanceof ProjectEnvUnreadableError) { report(t("envUnreadable", { uid: error.uid, gid: error.gid })); return true; }
     const outcome = error.outcome;
     const code = outcome.kind === "conflict" || outcome.kind === "error" ? outcome.code : outcome.kind === "not-available" ? outcome.reasonCode : "unavailable";
     // Request problems have their own catalogue text in the command formatter.

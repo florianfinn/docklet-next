@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Original guarded command and notification consumer for issues #126 and #110. M19 web consumer integration. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M63 #871: the actual attempt key of a stack update and its preparation progress read.
+// Deviations: Original guarded command and notification consumer for issues #126 and #110. M19 web consumer integration. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M63 #871: the actual attempt key of a stack update and its preparation progress read. M64 #533: one confirmed retry for unparented container actions; the unreadable .env reason of a refused stack action.
 
 import { readStackStopMode } from "./settings-core";
 import type { components } from "@/api/generated/schema";
@@ -18,11 +18,14 @@ import { splitInventoryId } from "./inventory-mapping";
 import { isRuntimeTokenReadError } from "./runtime-token-read";
 import { mapRuntime, object, runtimeError, runtimeResponseError, type RuntimeDetail, type RuntimeRun } from "./runtime-mapping";
 import { pausableTimeout } from "./deadline-pause";
-import { confirmRuntimePeers } from "../runtime-peer-confirmation";
+import { confirmRuntimePeers, runtimeParent, type RuntimeParentWarning } from "../runtime-peer-confirmation";
+import { projectEnvUnreadable } from "../project-env-problem";
 import { MAINTENANCE_CODE } from "./problem-code";
 import { readUpdatePreparation, type UpdatePreparationRead } from "./update-preparation";
 
 export const COMMAND_RETRY_MS = 10 * 60_000;
+/** Confirmable parent warnings of refused container actions, keyed by their refusal. */
+const parentWarnings = new WeakMap<AdapterOutcomeError, RuntimeParentWarning>();
 export const RIGHTS_MAX_AGE_MS = 30_000;
 const LIMIT = 256;
 const stackRoutes: Record<StackCommand, string> = { start: "up", stop: "down", restart: "restart", redeploy: "redeploy", down: "down", "stop-containers": "stop" };
@@ -208,7 +211,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
       })).then(() => { if (version === generation) schedule(); });
     }, 2_000);
   }
-  function admit(kind: "stack" | "container", target: string, command: StackCommand | ContainerCommand | "update" | "restore" | "recreate", lifecycle?: LifecycleInput, recreate?: { edit: RecreateInput; key?: string }, service?: Pick<components["schemas"]["ActivityRuntimeOptions"], "restartServices">, verified?: { expectedManifest?: string; autoRestore?: boolean }, acknowledgedUncertainty = "", frozenSuffix?: string, deployOptions?: StackDeployOptions): Promise<RuntimeAdmission> {
+  function admit(kind: "stack" | "container", target: string, command: StackCommand | ContainerCommand | "update" | "restore" | "recreate", lifecycle?: LifecycleInput, recreate?: { edit: RecreateInput; key?: string }, service?: Pick<components["schemas"]["ActivityRuntimeOptions"], "restartServices">, verified?: { expectedManifest?: string; autoRestore?: boolean }, acknowledgedUncertainty = "", frozenSuffix?: string, deployOptions?: StackDeployOptions, confirm = true): Promise<RuntimeAdmission> {
     if (deployOptions !== undefined && (kind !== "stack" || !["start", "redeploy"].includes(command) || !validStackDeployOptions(deployOptions))) return Promise.reject(runtimeError("runtime.invalid-command"));
     let host: string, raw: string;
     try { [host, raw] = splitInventoryId(target); } catch { return Promise.reject(runtimeError("runtime.invalid-target")); }
@@ -291,6 +294,9 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
             if (response.status === 401) { unauthorized(); throw error; }
             if (uncertainSend) { ambiguous.add(scope); throw runtimeError("runtime.admission-unknown"); }
             if (error.outcome.kind === "conflict" && error.outcome.activeRunId) void detail(host, error.outcome.activeRunId).catch(() => undefined);
+            if (error.outcome.kind === "error" && error.outcome.code === "runtime.target-unavailable") throw projectEnvUnreadable(object(object(body).error).envUnreadable, response.status) ?? error;
+            const parent = error.outcome.kind === "error" && error.outcome.status === 409 ? runtimeParent(error.outcome.code, object(object(body).error).parent) : undefined;
+            if (parent) parentWarnings.set(error, parent);
             throw error;
           }
           const data = object(object(body).data);
@@ -319,6 +325,17 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     void task.finally(() => { if (pending.get(key) === task) pending.delete(key); }).catch(() => undefined);
     return task.catch(async (error: unknown) => {
       check(version);
+      // One confirmation per start, stop or restart; a refused re-admission is final. Bulk runs never ask.
+      const parent = error instanceof AdapterOutcomeError ? parentWarnings.get(error) : undefined;
+      if (parent) {
+        if (!confirm || acknowledgedUncertainty || kind !== "container" || !["start", "stop", "restart"].includes(command)) throw error;
+        const controller = new AbortController(); controllers.add(controller);
+        let confirmed: boolean;
+        try { confirmed = await confirmRuntimePeers({ kind: "parent", parent }, host, controller.signal); check(version); }
+        finally { controllers.delete(controller); }
+        if (!confirmed) throw new CancelledError();
+        return admit(kind, target, command, lifecycle, recreate, service, verified, parent.digest, refusedSuffix, deployOptions, confirm);
+      }
       if (!(error instanceof AdapterOutcomeError) || error.outcome.kind !== "error" || error.outcome.code !== "runtime.target-unavailable" || error.outcome.status !== 409 || !error.outcome.blocker) throw error;
       // Recreate and container image update/restore admissions carry no acknowledgement; they stay refused.
       if (kind === "container" && (recreate || command === "update" || command === "restore")) throw error;
@@ -327,7 +344,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
       if (!blocker.confirmable && !legacy) throw error;
       const controller = new AbortController(); controllers.add(controller);
       let confirmed: boolean;
-      try { confirmed = await confirmRuntimePeers(blocker, host, controller.signal); check(version); }
+      try { confirmed = await confirmRuntimePeers({ kind: "peers", blocker }, host, controller.signal); check(version); }
       finally { controllers.delete(controller); }
       if (!confirmed || !blocker.confirmable || !blocker.uncertainty) throw new CancelledError();
       return admit(kind, target, command, lifecycle, recreate, service, verified, blocker.uncertainty.digest, refusedSuffix, deployOptions);
@@ -352,7 +369,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     return runs.get(id) ?? run;
   }
   return {
-    admitRuntimeCommand: (request: RuntimeCommandRequest) => admit(request.kind, request.id, request.command, request.input, undefined, undefined, undefined, "", undefined, request.deployOptions),
+    admitRuntimeCommand: (request: RuntimeCommandRequest, options?: { quiet?: boolean }) => admit(request.kind, request.id, request.command, request.input, undefined, undefined, undefined, "", undefined, request.deployOptions, !options?.quiet),
     installContainerUpdate: (id: string, input?: { expectedManifest?: string; autoRestore?: boolean }) => command("container", id, "update", undefined, undefined, undefined, input),
     restoreContainerImage: (id: string) => command("container", id, "restore"),
     installStackUpdates: (id: string, input?: LifecycleInput) => command("stack", id, "update", input),

@@ -37,7 +37,7 @@ export const enBackend = {
     "runtime": {
       "target-changed": "The target identity changed. Refresh before trying again.",
       "target-unavailable": "The target is unavailable. Check the host connection.",
-      "parent-unresolved": "Resolve the previous operation before starting another one.",
+      "parent-unresolved": "No readable Docklet stack owns this container''s Compose project.",
       "outcome-unknown": "The result could not be confirmed. Check Activities and the actual state of the target before trying again.",
       "interrupted": "This interrupted job was reconciled without replaying its effects.",
     },

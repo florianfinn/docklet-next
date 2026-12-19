@@ -66,6 +66,7 @@ type RuntimeCommand struct {
 type runtimeCanonicalCommandInternal struct {
 	command                                   RuntimeCommand
 	replacementRunID                          string
+	parent                                    *RuntimeParentState // fresh, acknowledged unparented evidence of a new admission
 	digest, optionsDigest, gateScope, gateKey string
 }
 

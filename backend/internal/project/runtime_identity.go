@@ -2,7 +2,7 @@
 // Revision: d4229b124f079376c959142b63235f6a739be2a9711e0228ec5a63ab552f8cf0
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Fresh, read-only project identity for runtime control. M34 #548: recorded Compose environment inputs. M35 #558: ID-only targets read their own row.
+// Deviations: Fresh, read-only project identity for runtime control. M34 #548: recorded Compose environment inputs. M35 #558: ID-only targets read their own row. M64 #533: unreadable rows for an unresolved container parent.
 
 package project
 
@@ -28,6 +28,21 @@ func (s *ProjectService) ResolveRuntimeProjectIdentity(ctx context.Context, proj
 // requires the full ownership scan; unreadable peers are skipped and duplicate
 // names refuse. The contract-20 acknowledgement is accepted but never needed.
 func (s *ProjectService) ResolveRuntimeProjectIdentityAcknowledged(ctx context.Context, projectID, composeName, _ string) (projecttypes.Reference, bool, *imageDTO.RuntimePeerOverrides, error) {
+	ref, found, _, err := s.resolveRuntimeIdentity(ctx, projectID, composeName)
+	return ref, found, nil, err
+}
+
+// ResolveRuntimeParentIdentity resolves a container's Compose label like
+// ResolveRuntimeProjectIdentity. When no readable stack owns the label, it also
+// returns every unreadable stack row that might own it (the W3 warning facts).
+func (s *ProjectService) ResolveRuntimeParentIdentity(ctx context.Context, composeName string) (projecttypes.Reference, bool, []imageDTO.RuntimeIdentityPeer, error) {
+	if composeName == "" {
+		return projecttypes.Reference{}, false, nil, nil
+	}
+	return s.resolveRuntimeIdentity(ctx, "", composeName)
+}
+
+func (s *ProjectService) resolveRuntimeIdentity(ctx context.Context, projectID, composeName string) (projecttypes.Reference, bool, []imageDTO.RuntimeIdentityPeer, error) {
 	ctx = s.composeInputContext(ctx)
 	empty := projecttypes.Reference{}
 	if projectID == "" && composeName == "" {
@@ -47,6 +62,7 @@ func (s *ProjectService) ResolveRuntimeProjectIdentityAcknowledged(ctx context.C
 	}
 	all := make([]evidence, 0, len(rows))
 	owners := map[string][]int{}
+	var unreadable []imageDTO.RuntimeIdentityPeer
 	match := -1
 	for i := range rows {
 		row := &rows[i]
@@ -56,6 +72,11 @@ func (s *ProjectService) ResolveRuntimeProjectIdentityAcknowledged(ctx context.C
 				return empty, false, nil, fmt.Errorf("read runtime project identity: %w", err)
 			}
 			all = append(all, evidence{row: row})
+			peer := imageDTO.RuntimeIdentityPeer{PeerID: row.ID, Name: imageDTO.RuntimeDisplayName(row.Name, row.ID), Reason: "compose.identity-unreadable", Archived: row.IsArchived}
+			if file != "" {
+				peer.Reason, peer.File = "compose.env-file-missing", runtimeIdentityDisplayFile(file)
+			}
+			unreadable = append(unreadable, peer)
 			continue
 		}
 		all = append(all, evidence{row, name, file})
@@ -67,7 +88,7 @@ func (s *ProjectService) ResolveRuntimeProjectIdentityAcknowledged(ctx context.C
 		}
 	}
 	if match < 0 {
-		return empty, false, nil, nil
+		return empty, false, unreadable, nil
 	}
 	current := all[match]
 	// A recovered peer name is useful evidence but never authorizes that row as a target.
