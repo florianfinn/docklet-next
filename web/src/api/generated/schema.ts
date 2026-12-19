@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 9df78382fb9fbafd368b5dd92ec3e557f30f951f9ec41f884b3546b0600b6ac0
+// Revision: a3348a55eb6f415a99fa08eeb819bcba587db316c0014a0c7ad8fdc38be6c322
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -12259,6 +12259,20 @@ export interface components {
             updateInfo?: components["schemas"]["ProjectUpdateInfo"];
             updatedAt: string;
             urls?: string[] | null;
+        };
+        ProjectEnvUnreadableProblem: {
+            /** @enum {string} */
+            code: "project.env-unreadable";
+            detail: string;
+            /** @enum {string} */
+            file: ".env";
+            /** Format: int64 */
+            gid: number;
+            /** Format: int64 */
+            status: number;
+            title: string;
+            /** Format: int64 */
+            uid: number;
         };
         ProjectImageDriftAcceptance: {
             runningImageRefs: string[] | null;
@@ -28862,13 +28876,14 @@ export interface operations {
                     "application/json": components["schemas"]["BaseApiResponseProjectDetails"];
                 };
             };
-            /** @description Invalid request path */
+            /** @description Unreadable stack .env or invalid request */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["RequestProblem"];
+                    "application/problem+json": components["schemas"]["ProjectEnvUnreadableProblem"] | components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Volume name exists, volume is in use, or project workspace conflicts */
@@ -29120,13 +29135,14 @@ export interface operations {
                     "application/json": components["schemas"]["BaseApiResponseActivityRuntimeAdmission"];
                 };
             };
-            /** @description Invalid request path */
+            /** @description Unreadable stack .env or invalid request */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["RequestProblem"];
+                    "application/problem+json": components["schemas"]["ProjectEnvUnreadableProblem"] | components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Admitted non-success carries stable activityId and runtime code; pre-admission unavailability carries no fabricated run */
@@ -30073,13 +30089,14 @@ export interface operations {
                     "application/json": components["schemas"]["BaseApiResponseWorkspaceWorkspace"];
                 };
             };
-            /** @description Invalid request path */
+            /** @description Unreadable stack .env or invalid request */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["RequestProblem"];
+                    "application/problem+json": components["schemas"]["ProjectEnvUnreadableProblem"] | components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Workspace policy refusal or validation failure */

@@ -94,6 +94,7 @@ export const EXEMPT_WIRE_ENUMS = [
   { property: "HistoryContainerSample.state", reason: "Transport sample input for hub aggregation, never rendered." },
   { property: "ImagePullProgressFrame.status", reason: "Mapped to a domain progress phase before display: web/src/data/http/image-mapping.ts." },
   { property: "ImageRuntimeIdentityBlocker.reason", reason: "Validated by web/src/data/runtime-blocker.ts and mapped to localized peer confirmation, duplicate, and legacy refusal text." },
+  { property: "ProjectEnvUnreadableProblem.code", reason: "Decoded into ProjectEnvUnreadableError in web/src/data/project-env-problem.ts and rendered with uid and gid as editor.envUnreadable; the code itself is never rendered." },
   { property: "ProjectWorkspaceProblem.code", reason: "Mapped to the workspace permission text in web/src/data/http/workspace.ts; the code itself is never rendered." },
   { property: "VolumeWorkspaceProblem.code", reason: "Mapped to the workspace permission text in web/src/data/http/workspace.ts; the code itself is never rendered." },
   { property: "ImageUpdateInfo.state", reason: "Mapped to a domain update variant before display: web/src/data/http/update-mapping.ts." },

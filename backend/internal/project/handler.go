@@ -409,7 +409,10 @@ func (h *ProjectHandler) DownProject(ctx context.Context, input *DownProjectInpu
 	if downProjectErr := h.projectService.DownProject(downCtx, input.ProjectID, *user); downProjectErr != nil {
 		activitylib.FlushWriter(activityWriter)
 		activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Project stopped", downProjectErr)
-		if errors.Is(downProjectErr, common.ErrProjectArchived) || errors.Is(downProjectErr, common.ErrProjectEnvUnreadable) {
+		if problem := projectEnvUnreadableProblem(downProjectErr); problem != nil {
+			return nil, problem
+		}
+		if errors.Is(downProjectErr, common.ErrProjectArchived) {
 			return nil, huma.Error400BadRequest(downProjectErr.Error())
 		}
 		return nil, huma.Error500InternalServerError("Failed to bring down project: " + downProjectErr.Error())

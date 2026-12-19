@@ -11,6 +11,7 @@ import (
 	"errors"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -51,6 +52,9 @@ func projectUpdateHTTPErrorInternal(err error) error {
 // projectWorkspaceRequestHTTPErrorInternal maps workspace validation errors that
 // can also surface during atomic project creation or configuration updates.
 func projectWorkspaceRequestHTTPErrorInternal(err error) error {
+	if problem := projectEnvUnreadableProblem(err); problem != nil {
+		return problem
+	}
 	if errors.Is(err, common.ErrProjectWorkspaceConflict) {
 		return huma.Error409Conflict(err.Error())
 	}
@@ -90,7 +94,9 @@ func projectWorkspaceHTTPErrorInternal(err error) error {
 		return projectWorkspacePolicyProblem(err)
 	case errors.Is(err, common.ErrProjectWorkspaceNotFound), errors.Is(err, common.ErrProjectNotFound):
 		return huma.Error404NotFound(err.Error())
-	case errors.Is(err, common.ErrProjectWorkspaceBadRequest), errors.Is(err, common.ErrProjectEnvUnreadable):
+	case errors.Is(err, common.ErrProjectEnvUnreadable):
+		return projectEnvUnreadableProblem(err)
+	case errors.Is(err, common.ErrProjectWorkspaceBadRequest):
 		return huma.Error400BadRequest(err.Error())
 	default:
 		return huma.Error500InternalServerError("internal error")
@@ -166,4 +172,16 @@ func projectWorkspacePolicyProblem(err error) *project.WorkspaceProblem {
 		p.Code, p.Detail = "project.workspace-protected-path", "Project configuration must be edited through project settings."
 	}
 	return p
+}
+
+// projectEnvUnreadableProblem is the typed 400 for an unreadable stack .env, or
+// nil for every other error. The body names the runtime identity, never a path.
+func projectEnvUnreadableProblem(err error) *project.EnvUnreadableProblem {
+	if !errors.Is(err, common.ErrProjectEnvUnreadable) {
+		return nil
+	}
+	if identity, ok := errors.AsType[*common.ProjectEnvUnreadableError](err); ok {
+		return project.NewEnvUnreadableProblem(identity.UID, identity.GID)
+	}
+	return project.NewEnvUnreadableProblem(os.Geteuid(), os.Getegid())
 }
