@@ -52,7 +52,7 @@ it.each(["en-US", "de"] as const)("B3.10: the %s parent dialog states the facts 
  await expect(task).resolves.toBe(RUN_ID);
  expect(f.commands()).toHaveLength(2);
  expect(f.commands()[1]!.url.toString()).toBe(original.url.toString());
- expect(JSON.parse(f.commands()[1]!.init.body as string)).toEqual({ acknowledgedUncertainty: digest });
+ expect(f.commands()[1]!.init.body).toBe(JSON.stringify({ acknowledgedUncertainty: digest }));
  expect(new Headers(f.commands()[1]!.init.headers).get("Idempotency-Key")).not.toBe(new Headers(original.init.headers).get("Idempotency-Key"));
  f.helper.reset();
 });
