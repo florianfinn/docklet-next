@@ -75,8 +75,10 @@ Decisions:
 ## Results
 
 Hosts are the sandbox's hub-local host H, Direct agent D and Edge agent E. The hub UI was driven in
-Chromium. A baseline run on main `b4cdeb47` witnessed every method and reproduced the shared-pin
-defect (A3b), so exclusion X1 was dropped before the kickoff.
+Chromium. A baseline run on main `b4cdeb47` tried every method and reproduced the shared-pin defect
+(A3b), so exclusion X1 was dropped before the kickoff. Two methods were left for the candidate run,
+each with its own fixture: the A3b fault point (the second pull failing before any layer frame) and
+the A5 refusal of an alias in the selected image field.
 
 | Run | Package | Verdict | Cells |
 | --- | --- | --- | --- |
