@@ -17,8 +17,12 @@ import (
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"gorm.io/gorm"
 
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projectDTO "github.com/florianfinn/docklet-next/types/project"
+	dto "github.com/florianfinn/docklet-next/types/updater"
+	"github.com/florianfinn/docklet-next/types/user"
 	"github.com/stretchr/testify/require"
+	updatertypes "go.getarcane.app/updater/types"
 )
 
 // driftUnavailableDigest reads the digest the inventory projection would show.
@@ -125,4 +129,78 @@ func TestDriftUnavailableConsentKeepsAttributionAndRecordsCode(t *testing.T) {
 	result := runDeployPoint(t, d, activity.RuntimeRedeployProject)
 	require.NotNil(t, result.ImageLifecycle)
 	require.Equal(t, "compose.drift-unavailable", result.ImageLifecycle.Code)
+}
+
+// BW1.2/BW1.6 per caller: confirmable callers (deploy point, interactive lifecycle) skip only
+// with the digest and never past a failed attribution; unattended callers (service update,
+// source edit) carry no consent and refuse with the code.
+func TestDriftUnavailableCallers(t *testing.T) {
+	code := func(err error) string {
+		var problem *imageDTO.OperationError
+		if errors.As(err, &problem) {
+			return problem.Problem.Code
+		}
+		return ""
+	}
+	for _, op := range []string{"deploy", "update", "services", "source-edit"} {
+		t.Run(op, func(t *testing.T) {
+			f := driftFixture(t)
+			_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+			require.NoError(t, err)
+			failDriftDockerList(t, f)
+			digest := driftUnavailableDigest(t, f)
+			call := func(consent string) error {
+				switch op {
+				case "deploy":
+					_, err := f.service.PrepareDeployPointWithOptions(t.Context(), f.project.ID, "refused", f.registration, &projectDTO.DeployOptions{DriftUnavailableAccepted: consent})
+					return err
+				case "update":
+					_, err := f.service.PrepareImageLifecycle(t.Context(), f.project.ID, f.registration, dto.LifecycleRequest{ExpectedRevision: current.SavedRevision, Services: []string{"app"}, DriftUnavailableAccepted: consent})
+					return err
+				case "services":
+					return f.service.UpdateProjectServices(t.Context(), f.project.ID, []string{"app"}, user.Actor{ID: "operator"}, false)
+				default:
+					return f.service.UpdateProjectServiceImages(t.Context(), f.project.ID, map[string]updatertypes.ServiceImageChange{"app": {ExpectedRef: "registry.example.com/app:1.0.0", TargetRef: "registry.example.com/app:3"}}, user.Actor{ID: "operator"})
+				}
+			}
+			require.Equal(t, "compose.drift-unavailable", code(call("")))
+			if op == "services" || op == "source-edit" {
+				return
+			}
+			require.NotEqual(t, "compose.drift-unavailable", code(call(digest)), "the matching digest skips the drift check")
+			f.mu.Lock()
+			f.listFails = true
+			f.mu.Unlock()
+			require.Equal(t, attributionCode, code(call(digest)), "consent never waives the recorded attribution")
+		})
+	}
+}
+
+// BW1.5: an intent admitted with drift-unavailable consent re-checks drift at execution; a
+// recovered observation with real drift refuses there with zero effects.
+func TestDriftUnavailableExecutionRecheck(t *testing.T) {
+	f := driftFixture(t)
+	_, current, err := f.service.lifecycleCurrent(t.Context(), f.project.ID, f.registration)
+	require.NoError(t, err)
+	stop := failDriftDockerListToggle(t, f)
+	digest := driftUnavailableDigest(t, f)
+	// The intent an admission with this consent carries; the execution must not trust it.
+	intent := &dto.LifecycleIntent{Request: dto.LifecycleRequest{ExpectedRevision: current.SavedRevision, Services: []string{"app"}, DriftUnavailableAccepted: digest}, TargetIdentity: current.TargetIdentity, SavedRevision: current.SavedRevision, ObservedRevision: lifecycleObserved(current), Selections: []dto.ImageSelection{}}
+	_, err = f.service.ExecuteImageLifecycle(t.Context(), f.project.ID, "skipped", f.registration, intent, user.Actor{ID: "operator"})
+	var skipped *imageDTO.OperationError
+	if errors.As(err, &skipped) {
+		require.NotEqual(t, "compose.drift-unavailable", skipped.Problem.Code, "the same unreadable fact stays skipped at execution")
+	}
+	stop()
+	_, err = f.service.ExecuteImageLifecycle(t.Context(), f.project.ID, "recheck", f.registration, intent, user.Actor{ID: "operator"})
+	var problem *imageDTO.OperationError
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, "compose.image-drift", problem.Problem.Code)
+	require.Zero(t, f.deploys)
+}
+
+func failDriftDockerListToggle(t *testing.T, f *lifecycleFixture) func() {
+	previous := f.service.dockerService
+	failDriftDockerList(t, f)
+	return func() { f.service.dockerService = previous }
 }
