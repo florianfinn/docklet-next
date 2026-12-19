@@ -144,8 +144,9 @@ service list without states (no attribution of a failing lookup). Out of scope: 
   container (`OldContainerID`), eligibility reports the existing `not-eligible` state with
   `update.self-unsupported-layout`, at the view and at the start boundary. A recreated container (new
   ID) is checked normally again. The card replaces the button with a hint: automatic updates are not
-  possible for this installation; the line to use instead, built from the running image reference
-  (`image: ${HUB_IMAGE:-<current reference>}`), so later updates work automatically; the link to the
+  possible for this installation; the conditional line to use instead,
+  `image: ${HUB_IMAGE:-<current image reference>}` with a placeholder (AUTO-1), so later updates work
+  automatically if the Compose file set the image directly; the link to the
   manual steps; and that the hub container must be recreated after the file is fixed.
 - Compatibility: the specific code appears when the target helper and the running hub both have this
   change; older pairs keep `update.self-failed`.
@@ -196,7 +197,8 @@ cleaned selected base directory and exactly one project label different from the
 registered stack owns that project name. Text (observed fact, no claim about who started them):
 "Containers in this Compose directory use the project name `<name>`. Docklet uses `<stored>`. Set
 `name: <stored>` in the Compose file or `COMPOSE_PROJECT_NAME` in the root `.env`; existing containers
-keep their name until they are recreated." The remedy is verified on the A6 fixture. Inventory,
+keep their name: stop them with `docker compose -p <observed> down` before you start the stack again,
+or the two sets of containers clash." The remedy is verified on the A6 fixture. Inventory,
 attribution and lifecycle stay unchanged.
 
 | # | Row kind | Case | Decision | Test | Red mutation |

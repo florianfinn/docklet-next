@@ -46,7 +46,8 @@ it.each([
     expect(hint?.textContent).toContain("name: example-root");
     expect(hint?.textContent).toContain("COMPOSE_PROJECT_NAME");
     expect(hint?.textContent).toContain(".env");
-    expect(hint?.textContent).toContain(locale === "en-US" ? "until they are recreated" : "bis sie neu erstellt werden");
+    // C-3: existing containers must be stopped under the observed name before the stack starts again.
+    expect(hint?.textContent).toContain("docker compose -p repo down");
   } finally { view.unmount(); }
 });
 

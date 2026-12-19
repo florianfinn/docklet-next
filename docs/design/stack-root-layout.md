@@ -64,7 +64,8 @@ directory. Without `name:` and with a different stored name, containers started 
 attributed. The stack detail shows the name observed at the selected subfolder when there is no
 explicit Compose name, just one differing label and no other registered owner for that name.
 Set `name:` in the Compose file or `COMPOSE_PROJECT_NAME` in the root `.env` to align the names.
-Existing containers keep their name until they are recreated.
+Existing containers keep their name: the hint says to stop them with `docker compose -p <observed> down`
+before the stack starts again, so the two sets of containers do not clash.
 
 ## Lifecycle and restore
 

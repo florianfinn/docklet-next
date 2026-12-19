@@ -85,7 +85,7 @@ export const enStacks = {
     never: "never",
     hostOffline: "{host} is not connected – values are outdated, actions fail.",
     tabs: { overview: "Overview", editor: "Editor", logs: "Logs", health: "Health", deployments: "Deployments" },
-    composeProjectHint: "Containers in this Compose directory use the project name <code>{observed}</code>. Docklet uses <code>{stored}</code>. Set <code>name: {stored}</code> in the Compose file or <code>COMPOSE_PROJECT_NAME</code> in the root <code>.env</code> so both use one name. Existing containers keep their name until they are recreated.",
+    composeProjectHint: "Containers in this Compose directory use the project name <code>{observed}</code>. Docklet uses <code>{stored}</code>. Set <code>name: {stored}</code> in the Compose file or <code>COMPOSE_PROJECT_NAME</code> in the root <code>.env</code> so both use one name. Existing containers keep their name: stop them with <code>docker compose -p {observed} down</code> before you start the stack again, or the two sets of containers clash.",
     tabsLabel: "Stack sections",
     redeployMenu: "More deploy options",
     redeployConfirm: { title: "Pull & redeploy {name}?", description: "Docklet pulls the images and recreates the containers of this stack. Running services restart." },
