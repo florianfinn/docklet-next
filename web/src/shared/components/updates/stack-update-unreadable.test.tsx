@@ -2,7 +2,7 @@
 // Revision: 30948acfbeafd864883533e0caca514a9970e807
 // Retrieved: 2026-12-19
 // License: Apache-2.0
-// Deviations: Original M64 unreadable lifecycle input through the real HTTP decoder and the stack update dialog; delta-1 admission env_file refusal.
+// Deviations: Original M64 unreadable lifecycle input through the real HTTP decoder and the stack update dialog; delta-1 admission env_file refusal. #880: the baseline read names the input.
 
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -64,4 +64,18 @@ it.each([
   await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
   await userEvent.click(send);
   expect((await screen.findByRole("alert")).textContent).toBe(text);
+});
+
+// #880: the baseline read the dialog makes before a send names the unreadable input too.
+it.each([
+  ["en-US", { kind: "beside-stack", file: "shared.env" }, "Docklet could not read shared.env beside this stack. Fix its permissions and try again."],
+  ["de", { kind: "recorded-input", file: "service.env" }, "Docklet konnte die Env-Datei service.env dieses Stacks nicht lesen. Korrigiere die Berechtigungen und versuche es erneut."],
+] as const)("names the unreadable input from the baseline read (%s)", async (locale, unreadable, text) => {
+  setAppLocale(locale);
+  const f = updateFixture();
+  f.state.hold = (path: string) => path.endsWith("/baseline") ? Promise.resolve(response(refusal(unreadable), 409)) : undefined;
+  await f.adapter.getCurrentUser();
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  expect((await screen.findByRole("alert")).textContent).toBe(text);
+  expect(screen.getByRole("button", { name: catalogs[locale].common.stackUpdates.update }).hasAttribute("disabled")).toBe(true);
 });

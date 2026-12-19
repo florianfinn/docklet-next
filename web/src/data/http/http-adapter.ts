@@ -2,7 +2,7 @@
 // Revision: dfdfa084478d327818d8c57b0973d638f80861f6
 // Retrieved: 2026-10-15
 // License: Apache-2.0
-// Deviations: Original HTTP and SSE adapter for issue 38; notification-scoped activity/event refreshes and effective sequential event pages (#211). M14 host maintenance and availability. Simple-user management, assigned-stack access and mode-aware self-service. M18 #341 #343 #342 #344 #250 #346 #319: v14 policies, explicit update/recovery gestures and shared scheduling rule. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M20 #360: shell list reads and target-specific terminal invalidation. D4 #271: fair physical host reads and result-local recovery. M21 #439: Compose self-update controls and capability integration. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M23 #389 #391: dispatch gate (maintenance hold, unavailable-host skips). M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M25 latest agent restart read. M26 #462: bounded shell counts and raw inventory ownership; optional-module foundation (#472); M29 first-run claim and sign-in policy operations. M35 #556: capability descriptors end with stack terminals, stream reopens and gaps.
+// Deviations: Original HTTP and SSE adapter for issue 38; notification-scoped activity/event refreshes and effective sequential event pages (#211). M14 host maintenance and availability. Simple-user management, assigned-stack access and mode-aware self-service. M18 #341 #343 #342 #344 #250 #346 #319: v14 policies, explicit update/recovery gestures and shared scheduling rule. M19 #348 #349 #353 #356: live import, bulk actions, Auto Heal cooldown and global search. M20 #360: shell list reads and target-specific terminal invalidation. D4 #271: fair physical host reads and result-local recovery. M21 #439: Compose self-update controls and capability integration. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M23 #389 #391: dispatch gate (maintenance hold, unavailable-host skips). M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M25 latest agent restart read. M26 #462: bounded shell counts and raw inventory ownership; optional-module foundation (#472); M29 first-run claim and sign-in policy operations. M35 #556: capability descriptors end with stack terminals, stream reopens and gaps. #880: container runs going terminal refresh the container list.
 import { createNavInventory, createNavInventoryState } from "./nav-inventory";
 import { createHubUpdateSession } from "./hub-update-session";
 import { createFleetUpdates } from "./fleet-update";
@@ -251,6 +251,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
   const sourceFactory = options.eventSource ?? ((url: string) => new EventSource(url, { withCredentials: true }));
   const changeListeners = new Set<(topics: Topic[]) => void>();
   const stackListeners = new Set<(target: { stackId: string; hostId: string }) => void>();
+  const containerListeners = new Set<(target: { containerId: string; hostId: string }) => void>();
   const actionListeners = new Set<(runs: CodedActionRun[]) => void>();
   let source: Source | undefined;
   const healthListeners = new Set<(health: ActionReadHealth) => void>();
@@ -453,7 +454,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
   const scanRequest = vulnerabilityTransport(baseUrl, client, () => identityGeneration);
   const runtime = createRuntimeCommands({ baseUrl, client, capability: getCapability, unauthorized: () => { suspendIdentity(); actions.reset(true); }, publish: (run, detailed) => { actions.upsert(run); stackTerminals([run], true); if (detailed) targets.accept(run); } });
   const restarts = createHostRestarts({ baseUrl, client, capability: getCapability, generation: () => identityGeneration, publish: (run) => actions.upsert(run), changed: () => { invalidateCapabilities(); invalidateEnvironments(); changeListeners.forEach(listener => listener(["hosts"])); } });
-  const stackTerminals = createStackTerminals((target) => { sharedReads.clear(); evictStackCapabilities(target.stackId, target.hostId); stackListeners.forEach((listener) => listener(target)); });
+  const stackTerminals = createStackTerminals((target) => { sharedReads.clear(); evictStackCapabilities(target.stackId, target.hostId); stackListeners.forEach((listener) => listener(target)); }, (target) => { sharedReads.clear(); containerListeners.forEach((listener) => listener(target)); });
   const actions = createActivityReader({
     hasConsumer: () => actionListeners.size > 0,
     retained: () => [...runtime.retained(), ...restarts.retained()],
@@ -519,7 +520,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
   const hubSession = createHubUpdateSession({ baseUrl, client, publicFetch: options.fetch ?? globalThis.fetch, readRun: readUpdateRun });
   const fleetUpdates = createFleetUpdates({ baseUrl, client, capability: getCapability, generation: () => identityGeneration, hubSession });
   const selfUpdates = createSelfUpdates({ baseUrl, client, capability: getCapability, generation: () => lifetimeGeneration, readRun: readUpdateRun, hubSession });
-  const targets = createActivityTargets({ terminal: (host, run) => { stackTerminals([run], true); refreshHost(host); }, hasConsumer: () => actionListeners.size > 0 || stackListeners.size > 0, read: (host, id, signal, expanded) => principal?.isAdmin === false ? runtime.detail(host, id, false, false, signal) : actions.readDetail(id, host, signal, expanded) });
+  const targets = createActivityTargets({ terminal: (host, run) => { stackTerminals([run], true); refreshHost(host); }, hasConsumer: () => actionListeners.size > 0 || stackListeners.size > 0 || containerListeners.size > 0, read: (host, id, signal, expanded) => principal?.isAdmin === false ? runtime.detail(host, id, false, false, signal) : actions.readDetail(id, host, signal, expanded) });
 
   const events = createEventReader(async () => {
     await requireCapability("listEvents");
@@ -546,7 +547,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
   }
 
   function refreshRun(activityId: string, environmentId?: string, terminal?: string, discoverOnTerminal = false): void {
-    if (principal?.isAdmin === false || !actionListeners.size && !stackListeners.size) return;
+    if (principal?.isAdmin === false || !actionListeners.size && !stackListeners.size && !containerListeners.size) return;
     const previous = actions.runs().find((run) => run.id === activityId && run.hostId === environmentId);
     if (!previous || !environmentId) { if (environmentId) refreshHost(environmentId); else refreshRuns(); return; }
     targets.notify(environmentId, activityId, terminal, discoverOnTerminal);
@@ -585,10 +586,8 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
         && /backup|restore/.test(String(notification.activity.metadata.action))) backupChanged();
       const host = notification.environmentId ?? notification.activity?.environmentId;
       const activity = notification.activity;
-      if (host && activity?.id && activity.resourceId && (activity.resourceType === "project" || activity.resourceType === "stack")
-        && activity.status && ["success", "failed", "cancelled"].includes(activity.status)) {
-        stackTerminals([{ id: activity.id, hostId: host, stackId: inventoryId(host, activity.resourceId), status: mapStatus(activity.status), finishedAt: activity.endedAt }], true);
-      }
+      const target = activity?.resourceType === "container" ? "containerId" : activity?.resourceType === "project" || activity?.resourceType === "stack" ? "stackId" : undefined;
+      if (target && host && activity?.id && activity.resourceId && activity.status && ["success", "failed", "cancelled"].includes(activity.status)) stackTerminals([{ id: activity.id, hostId: host, [target]: inventoryId(host, activity.resourceId), status: mapStatus(activity.status), finishedAt: activity.endedAt }], true);
       if (notification.type === "snapshot" || notification.type === "error") {
         if (host) {
           if (notification.type === "error") actions.hostError(host);
@@ -942,6 +941,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
       return () => { if (!actionListeners.delete(listener)) return; if (!actionListeners.size) { targets.dropIdle(); runtime.observe(false); } disconnectIfUnused(); };
     },
     subscribeStackTerminals(listener) { stackListeners.add(listener); return () => { stackListeners.delete(listener); }; },
+    subscribeContainerTerminals(listener) { containerListeners.add(listener); return () => { containerListeners.delete(listener); }; },
     maintenance: { state: maintenance.state, subscribe: maintenance.subscribe },
     subscribeChanges(listener) {
       changeListeners.add(listener);
