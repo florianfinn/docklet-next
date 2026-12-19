@@ -110,14 +110,9 @@ func (l *EnvLoader) loadConventionalEnvironment(ctx context.Context) (envMap, in
 				// A non-file .env retains the existing absent/leave-untouched policy.
 				slog.WarnContext(ctx, "Project .env path is a directory; skipping", "path", projectEnvPath)
 			case errors.Is(loadAndMergeProjectEnvErr, os.ErrPermission):
-				return envMap,
-					injectionVars,
-					common.Classify(common.ErrProjectEnvUnreadable,
-						fmt.Errorf("%s is not readable by the runtime user (uid %d, gid %d); fix its ownership/read permission or set PUID/PGID to a user that can read it: %w",
-							projectEnvPath,
-							os.Geteuid(),
-							os.Getegid(),
-							loadAndMergeProjectEnvErr))
+				// The host path stays in server logs; the returned text names only .env.
+				slog.DebugContext(ctx, "Project .env is not readable by the runtime user", "path", projectEnvPath, "error", loadAndMergeProjectEnvErr)
+				return envMap, injectionVars, common.NewProjectEnvUnreadable(os.Geteuid(), os.Getegid())
 			default:
 				return envMap, injectionVars, loadAndMergeProjectEnvErr
 			}

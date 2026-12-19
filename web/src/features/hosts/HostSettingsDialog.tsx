@@ -60,6 +60,7 @@ function AgentPanel({ host, component, feedback }: { host: Host; component: Syst
   const adapter = useAdapter(), formatError = useHostError();
   const check = useHostAction(host.id, "reconnect", async () => await feedback.run(() => cmd.reconnect(host.id)));
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [confirmAnyway, setConfirmAnyway] = useState(false);
   const sessionRestart = useActionRuns().find(run => run.hostId === host.id && run.kind === "agent-restart");
   // After a reload only the hub knows the outcome.
   const storedRestart = useLatestAgentRestart(host.id);
@@ -140,9 +141,12 @@ function AgentPanel({ host, component, feedback }: { host: Host; component: Syst
       {latestRestart && <section aria-label={t("restartProgress")}>
         <ol className="flex flex-col gap-1 text-sm">{latestRestart.steps.map(step => <li key={step.key} data-state={step.state}>{step.label} · {stage(step.state === "skipped" ? "pending" : step.state)}</li>)}</ol>
         {latestRestart.error && <p role="alert" className="text-sm text-destructive">{latestRestart.error}</p>}
+        {/* Only an unreadable backup state can be acknowledged; a proven busy host never offers this. */}
+        {latestRestart.agentRestartCode === "host.backup-state-unknown" && host.id !== "0" && <Button type="button" size="sm" variant="outline" className="mt-2" disabled={!online || !restartCapability.available} onClick={() => setConfirmAnyway(true)}>{t("restartAnyway")}</Button>}
         {latestRestart.finishedAt && <p className="text-xs text-muted-foreground">{t("restartFinished", { time: formatDateTime(latestRestart.finishedAt) })}</p>}
       </section>}
       <ConfirmDialog open={confirmRestart} onOpenChange={setConfirmRestart} title={t("restartTitle", { name: host.name })} description={t("restartBody")} confirmLabel={t("restart")} formatError={formatError} onConfirm={() => adapter.restartAgent(host.id)} />
+      <ConfirmDialog open={confirmAnyway} onOpenChange={setConfirmAnyway} title={t("restartAnywayTitle", { name: host.name })} description={t("restartAnywayBody")} confirmLabel={t("restartAnyway")} destructive formatError={formatError} onConfirm={() => adapter.restartAgent(host.id, true)} />
     </div>
   );
 }

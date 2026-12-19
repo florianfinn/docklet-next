@@ -9,6 +9,7 @@ package system
 const (
 	SelfUpdateNotCompose        = "update.self-not-compose"
 	SelfUpdateUnsupportedLayout = "update.self-unsupported-layout"
+	SelfUpdateFileUnreadable    = "update.self-file-unreadable"
 	SelfUpdateCustomImage       = "update.self-custom-image"
 	SelfUpdateRequiresHub       = "update.requires-hub-update"
 	SelfUpdateFailed            = "update.self-failed"

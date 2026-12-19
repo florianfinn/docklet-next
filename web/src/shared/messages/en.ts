@@ -2,7 +2,7 @@
 
 export const enCommon = {
   pager: { label: "Pagination", previous: "Previous", next: "Next", page: "Page {page} of {pages}", range: "{from, number}–{to, number} of {filtered, number}", total: "{total, number} in total", hiddenFinding: "Finding hidden by filters" },
- runtimePeers: {"variable": "Required variable {variable} has no value. Set it in the stack''s .env file or in the env file the stack was started with.", "variableUnnamed": "A required variable has no value.", "labelInvalid": "The env file recorded on this stack''s containers is outside the projects directory or cannot be read safely.", "labelConflict": "The containers of this stack record different env files.", "namePeers": "{count, plural, one {Stack {peers} uses} other {Stacks {peers} use}} the same Compose project name. Actions on this stack still run.", "auditUnavailable": "Stack confirmation details are unavailable.","definitionInvalid": "The Compose definition cannot be resolved. Repair it to restore the services list.","title": "Run despite unreadable stacks?", "question": "Docklet cannot rule out that these stacks use the same project name. Run anyway?", "peer": "Docklet could not read stack \"{name}\": {reason}.", "file": " File: {file}.", "more": "and {count} more", "confirm": "Run anyway", "cancel": "Cancel", "updateRequired": "Update the agent on {host} to confirm this action.", "selection": "the Compose selection is unsupported", "selectionInvalid": "COMPOSE_FILE in the stack''s .env selects a file that is missing, absolute or outside the stack directory. Select files inside the stack directory.", "identity": "the Compose identity cannot be read", "missing": "a required service environment file is missing", "duplicate": "Stack \"{name}\" uses the same project name; resolve the duplicate first.", "audit": "Run despite {count, plural, one {# unreadable stack} other {# unreadable stacks}}: {peers}", "auditPeerFile": "{name} ({reason}, {file})", "auditPeer": "{name} ({reason})", "invalid": "The stack confirmation is invalid. Try the action again.", "markerMissing": "A required service environment file is missing.", "markerFile": "A required service environment file is missing: {file}."},
+ runtimePeers: {"variable": "Required variable {variable} has no value. Set it in the stack''s .env file or in the env file the stack was started with.", "variableUnnamed": "A required variable has no value.", "labelInvalid": "The env file recorded on this stack''s containers is outside the projects directory or cannot be read safely.", "labelConflict": "The containers of this stack record different env files.", "namePeers": "{count, plural, one {Stack {peers} uses} other {Stacks {peers} use}} the same Compose project name. Actions on this stack still run.", "auditUnavailable": "Stack confirmation details are unavailable.","definitionInvalid": "The Compose definition cannot be resolved. Repair it to restore the services list.","title": "Run despite unreadable stacks?", "question": "Docklet cannot rule out that these stacks use the same project name. Run anyway?", "peer": "Docklet could not read stack \"{name}\": {reason}.", "file": " File: {file}.", "more": "and {count} more", "confirm": "Run anyway", "cancel": "Cancel", "updateRequired": "Update the agent on {host} to confirm this action.", "selection": "the Compose selection is unsupported", "selectionInvalid": "COMPOSE_FILE in the stack''s .env selects a file that is missing, absolute or outside the stack directory. Select files inside the stack directory.", "identity": "the Compose identity cannot be read", "missing": "a required service environment file is missing", "duplicate": "Stack \"{name}\" uses the same project name; resolve the duplicate first.", "audit": "Run despite {count, plural, one {# unreadable stack} other {# unreadable stacks}}: {peers}", "auditPeerFile": "{name} ({reason}, {file})", "auditPeer": "{name} ({reason})", "invalid": "The stack confirmation is invalid. Try the action again.", "parentTitle": "Run without a Docklet stack?", "parentExternal": "No Docklet stack owns Compose project \"{project}\".", "parentUnreadable": "Docklet could not read {count, plural, one {# stack} other {# stacks}}, so it cannot tell whether one of them owns Compose project \"{project}\".", "parentLock": "Docklet locks only this container. A stack action on this project can run at the same time.", "parentAudit": "Run after confirmation without a Docklet stack for Compose project {project}{count, plural, =0 {} one {; # stack could not be read} other {; # stacks could not be read}}.", "markerMissing": "A required service environment file is missing.", "markerFile": "A required service environment file is missing: {file}."},
   hubUpdate: {
       "available": "Hub update {version} available",
       "availableTooltip": "Version {version} available",
@@ -76,6 +76,10 @@ export const enCommon = {
     envWriteManualRemove: "This Compose layout requires a manual edit. Remove this label from service {service}, then save in the Compose editor.",
     envWriteCopy: "Copy snippet",
     envWriteCopied: "Copied",
+    envWriteSaveConflict: "The Compose file changed after this list was read. Nothing was saved. Check the file, then switch again.",
+    envWriteUnsupported: "This Compose layout cannot be edited safely. Change the label by hand.",
+    envWriteDraftDirty: "Save or discard your editor changes first. This switch saves the Compose file directly.",
+    envWriteSaveFailed: "The label could not be saved. Try again.",
 
     strategyTag: "Versions and rebuilds",
     strategyDigest: "Rebuilds only",
@@ -120,6 +124,23 @@ export const enCommon = {
     window: "Install window",
     service: "Update service {name}",
     deployNow: "Deploy now",
+    envUnreadable: "Docklet (uid {uid}, gid {gid}) cannot read {file}, which this stack needs. Fix its permissions or set PUID/PGID.",
+    unreadable: {
+      "projects-directory": "Docklet could not read the projects directory. Fix its permissions and try again.",
+      "beside-stack": "Docklet could not read {file} beside this stack. Fix its permissions and try again.",
+      "beside-stack-unnamed": "Docklet could not read a file beside this stack. Fix its permissions and try again.",
+      "recorded-input": "Docklet could not read the env file {file} of this stack. Fix its permissions and try again.",
+      "recorded-input-unnamed": "Docklet could not read an env file of this stack. Fix its permissions and try again.",
+    },
+    driftUnavailable: {
+      "compose-file": "Docklet could not check whether the running images differ from the Compose file: {file} could not be read. Deploying may replace a pinned running image.",
+      "compose-file-unnamed": "Docklet could not check whether the running images differ from the Compose file: the Compose file could not be read. Deploying may replace a pinned running image.",
+      baseline: "Docklet could not check whether the running images differ from the Compose file: the stored update baseline could not be read. Deploying may replace a pinned running image.",
+      containers: "Docklet could not check whether the running images differ from the Compose file: the running containers could not be read. Deploying may replace a pinned running image.",
+      title: "Drift check unavailable",
+      confirm: "Deploy anyway",
+      acknowledge: "Update without the drift check",
+    },
     preparingUpdate: "The host is checking the images before the update starts.",
     preparingRestore: "The host is checking the restore point and the current images before the restore starts.",
     preparationList: "Image checks by service",

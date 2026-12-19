@@ -3,7 +3,7 @@ import type { enCommon } from "./en";
 
 export const deCommon: typeof enCommon = {
   pager: { label: "Seitennavigation", previous: "Zurück", next: "Weiter", page: "Seite {page} von {pages}", range: "{from, number}–{to, number} von {filtered, number}", total: "{total, number} insgesamt", hiddenFinding: "Befund durch Filter ausgeblendet" },
- runtimePeers: {"variable": "Die erforderliche Variable {variable} hat keinen Wert. Setze sie in der .env des Stacks oder in der env-Datei, mit der der Stack gestartet wurde.", "variableUnnamed": "Eine erforderliche Variable hat keinen Wert.", "labelInvalid": "Die auf den Containern dieses Stacks vermerkte env-Datei liegt außerhalb des Projektverzeichnisses oder kann nicht sicher gelesen werden.", "labelConflict": "Die Container dieses Stacks vermerken unterschiedliche env-Dateien.", "namePeers": "{count, plural, one {Der Stack {peers} verwendet} other {Die Stacks {peers} verwenden}} denselben Compose-Projektnamen. Aktionen an diesem Stack laufen trotzdem.", "auditUnavailable": "Die Details der Stack-Bestätigung sind nicht verfügbar.","definitionInvalid": "Die Compose-Definition kann nicht aufgelöst werden. Repariere sie, um die Service-Liste wiederherzustellen.","title": "Trotz unlesbarer Stacks ausführen?", "question": "Docklet kann nicht ausschließen, dass diese Stacks denselben Projektnamen verwenden. Trotzdem ausführen?", "peer": "Docklet konnte Stack „{name}“ nicht lesen: {reason}.", "file": " Datei: {file}.", "more": "und {count} weitere", "confirm": "Trotzdem ausführen", "cancel": "Abbrechen", "updateRequired": "Aktualisiere den Agent auf {host}, um diese Aktion zu bestätigen.", "selection": "die Compose-Auswahl wird nicht unterstützt", "selectionInvalid": "COMPOSE_FILE in der .env des Stacks wählt eine Datei, die fehlt, absolut angegeben ist oder außerhalb des Stack-Ordners liegt. Wähle Dateien innerhalb des Stack-Ordners.", "identity": "die Compose-Identität kann nicht gelesen werden", "missing": "eine erforderliche Service-Umgebungsdatei fehlt", "duplicate": "Stack „{name}“ verwendet denselben Projektnamen. Löse zuerst den Namenskonflikt.", "audit": "Trotz {count, plural, one {# unlesbarem Stack} other {# unlesbaren Stacks}} ausgeführt: {peers}", "auditPeerFile": "{name} ({reason}, {file})", "auditPeer": "{name} ({reason})", "invalid": "Die Stack-Bestätigung ist ungültig. Starte die Aktion erneut.", "markerMissing": "Eine erforderliche Service-Umgebungsdatei fehlt.", "markerFile": "Eine erforderliche Service-Umgebungsdatei fehlt: {file}."},
+ runtimePeers: {"variable": "Die erforderliche Variable {variable} hat keinen Wert. Setze sie in der .env des Stacks oder in der env-Datei, mit der der Stack gestartet wurde.", "variableUnnamed": "Eine erforderliche Variable hat keinen Wert.", "labelInvalid": "Die auf den Containern dieses Stacks vermerkte env-Datei liegt außerhalb des Projektverzeichnisses oder kann nicht sicher gelesen werden.", "labelConflict": "Die Container dieses Stacks vermerken unterschiedliche env-Dateien.", "namePeers": "{count, plural, one {Der Stack {peers} verwendet} other {Die Stacks {peers} verwenden}} denselben Compose-Projektnamen. Aktionen an diesem Stack laufen trotzdem.", "auditUnavailable": "Die Details der Stack-Bestätigung sind nicht verfügbar.","definitionInvalid": "Die Compose-Definition kann nicht aufgelöst werden. Repariere sie, um die Service-Liste wiederherzustellen.","title": "Trotz unlesbarer Stacks ausführen?", "question": "Docklet kann nicht ausschließen, dass diese Stacks denselben Projektnamen verwenden. Trotzdem ausführen?", "peer": "Docklet konnte Stack „{name}“ nicht lesen: {reason}.", "file": " Datei: {file}.", "more": "und {count} weitere", "confirm": "Trotzdem ausführen", "cancel": "Abbrechen", "updateRequired": "Aktualisiere den Agent auf {host}, um diese Aktion zu bestätigen.", "selection": "die Compose-Auswahl wird nicht unterstützt", "selectionInvalid": "COMPOSE_FILE in der .env des Stacks wählt eine Datei, die fehlt, absolut angegeben ist oder außerhalb des Stack-Ordners liegt. Wähle Dateien innerhalb des Stack-Ordners.", "identity": "die Compose-Identität kann nicht gelesen werden", "missing": "eine erforderliche Service-Umgebungsdatei fehlt", "duplicate": "Stack „{name}“ verwendet denselben Projektnamen. Löse zuerst den Namenskonflikt.", "audit": "Trotz {count, plural, one {# unlesbarem Stack} other {# unlesbaren Stacks}} ausgeführt: {peers}", "auditPeerFile": "{name} ({reason}, {file})", "auditPeer": "{name} ({reason})", "invalid": "Die Stack-Bestätigung ist ungültig. Starte die Aktion erneut.", "parentTitle": "Ohne Docklet-Stack ausführen?", "parentExternal": "Kein Docklet-Stack besitzt das Compose-Projekt „{project}“.", "parentUnreadable": "Docklet konnte {count, plural, one {# Stack} other {# Stacks}} nicht lesen und kann daher nicht feststellen, ob einer davon das Compose-Projekt „{project}“ besitzt.", "parentLock": "Docklet sperrt nur diesen Container. Eine Stack-Aktion für dieses Projekt kann gleichzeitig laufen.", "parentAudit": "Nach Bestätigung ohne Docklet-Stack für das Compose-Projekt {project} ausgeführt{count, plural, =0 {} one {; # Stack war nicht lesbar} other {; # Stacks waren nicht lesbar}}.", "markerMissing": "Eine erforderliche Service-Umgebungsdatei fehlt.", "markerFile": "Eine erforderliche Service-Umgebungsdatei fehlt: {file}."},
   hubUpdate: {
       "available": "Hub-Update {version} verfügbar",
       "availableTooltip": "Version {version} verfügbar",
@@ -77,6 +77,10 @@ export const deCommon: typeof enCommon = {
     envWriteManualRemove: "Dieses Compose-Layout muss manuell bearbeitet werden. Entferne dieses Label aus Dienst {service} und speichere im Compose-Editor.",
     envWriteCopy: "Snippet kopieren",
     envWriteCopied: "Kopiert",
+    envWriteSaveConflict: "Die Compose-Datei hat sich geändert, nachdem diese Liste gelesen wurde. Es wurde nichts gespeichert. Prüfe die Datei und schalte dann erneut.",
+    envWriteUnsupported: "Dieses Compose-Layout lässt sich nicht sicher bearbeiten. Ändere das Label von Hand.",
+    envWriteDraftDirty: "Speichere oder verwirf zuerst deine Änderungen im Editor. Dieser Schalter speichert die Compose-Datei direkt.",
+    envWriteSaveFailed: "Das Label konnte nicht gespeichert werden. Versuche es erneut.",
 
     strategyTag: "Versionen und neue Builds",
     strategyDigest: "Nur neue Builds",
@@ -121,6 +125,23 @@ export const deCommon: typeof enCommon = {
     window: "Installationsfenster",
     service: "Dienst {name} aktualisieren",
     deployNow: "Jetzt bereitstellen",
+    envUnreadable: "Docklet (UID {uid}, GID {gid}) kann {file} nicht lesen, die dieser Stack braucht. Korrigiere die Berechtigungen oder setze PUID/PGID.",
+    unreadable: {
+      "projects-directory": "Docklet konnte das Projektverzeichnis nicht lesen. Korrigiere seine Berechtigungen und versuche es erneut.",
+      "beside-stack": "Docklet konnte {file} neben diesem Stack nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+      "beside-stack-unnamed": "Docklet konnte eine Datei neben diesem Stack nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+      "recorded-input": "Docklet konnte die Env-Datei {file} dieses Stacks nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+      "recorded-input-unnamed": "Docklet konnte eine Env-Datei dieses Stacks nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+    },
+    driftUnavailable: {
+      "compose-file": "Docklet konnte nicht prüfen, ob die laufenden Images von der Compose-Datei abweichen: {file} konnte nicht gelesen werden. Ein Deploy kann ein fest gepinntes laufendes Image ersetzen.",
+      "compose-file-unnamed": "Docklet konnte nicht prüfen, ob die laufenden Images von der Compose-Datei abweichen: Die Compose-Datei konnte nicht gelesen werden. Ein Deploy kann ein fest gepinntes laufendes Image ersetzen.",
+      baseline: "Docklet konnte nicht prüfen, ob die laufenden Images von der Compose-Datei abweichen: Die gespeicherte Update-Baseline konnte nicht gelesen werden. Ein Deploy kann ein fest gepinntes laufendes Image ersetzen.",
+      containers: "Docklet konnte nicht prüfen, ob die laufenden Images von der Compose-Datei abweichen: Die laufenden Container konnten nicht gelesen werden. Ein Deploy kann ein fest gepinntes laufendes Image ersetzen.",
+      title: "Drift-Prüfung nicht möglich",
+      confirm: "Trotzdem deployen",
+      acknowledge: "Ohne Drift-Prüfung aktualisieren",
+    },
     preparingUpdate: "Der Host prüft die Images, bevor das Update startet.",
     preparingRestore: "Der Host prüft den Wiederherstellungspunkt und die aktuellen Images, bevor die Wiederherstellung startet.",
     preparationList: "Image-Prüfung je Service",

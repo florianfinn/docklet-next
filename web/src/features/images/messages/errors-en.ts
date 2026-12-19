@@ -2,7 +2,7 @@
 // Revision: 4b115b750db13ed0934695adb071d6d4eb374310
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Original production image and registry UI implementation for issue #230; M17 shared history and preference reason catalogue keys. M24 recovery evidence, validation and reason contracts. #833: older agents refuse a subfolder Compose base.
+// Deviations: Original production image and registry UI implementation for issue #230; M17 shared history and preference reason catalogue keys. M24 recovery evidence, validation and reason contracts. #833: older agents refuse a subfolder Compose base. M64 #853: env-write label save codes.
 
 import { enCommon } from "@/shared/messages/en";
 import { enBackend } from "@/data/messages/en";
@@ -10,6 +10,9 @@ import { enRunMessages } from "@/data/messages/run-en";
 
 export const enImageErrors = {
   "compose_env-attribution-unavailable": enRunMessages.envAttributionUnavailable,
+  "compose_drift-unavailable": enRunMessages.driftUnavailable,
+  "compose_revision-conflict": enCommon.stackUpdates.envWriteSaveConflict,
+  "compose_label-edit-unsupported": enCommon.stackUpdates.envWriteUnsupported,
  "runtime_invalid-acknowledgement": enCommon.runtimePeers.invalid,
   "runtime_stack-blocker": "Runtime actions are blocked by stack “{name}”: {reason}. Fix that stack to continue.",
   "runtime_archived-stack-blocker": "Runtime actions are blocked by archived stack “{name}”: {reason}. Fix that stack to continue.",
@@ -41,6 +44,7 @@ export const enImageErrors = {
   "candidate_deferred": enBackend.errors.candidate.deferred,
   "update_candidate-changed": enBackend.errors.update["candidate-changed"],
   "update_self-not-compose": "This installation is not managed by Compose. Use the manual update commands.",
+  "update_self-file-unreadable": "Docklet could not read one of the files of its own Compose project. Fix their permissions and try again.",
   "update_self-unsupported-layout": "This Compose layout cannot be replayed safely. Use the manual update commands.",
   "update_self-custom-image": "This installation uses a custom or floating image. Update it manually.",
   "update_self-failed": "The update failed. Keep the previous configuration and recover manually.",

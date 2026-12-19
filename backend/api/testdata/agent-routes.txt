@@ -214,6 +214,7 @@ PUT /environments/{id}/auto-heal
 PUT /environments/{id}/containers/{containerId}/auto-update
 PUT /environments/{id}/job-schedules
 PUT /environments/{id}/projects/{projectId}
+PUT /environments/{id}/projects/{projectId}/env-write
 PUT /environments/{id}/projects/{projectId}/workspace
 PUT /environments/{id}/settings
 PUT /environments/{id}/updater/policies/{kind}/{targetId}

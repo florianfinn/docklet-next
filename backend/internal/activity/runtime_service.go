@@ -24,7 +24,9 @@ import (
 // RuntimeResolvedTarget is current identity evidence, not inventory cache data.
 // ComposeManaged without a persisted parent is an admission refusal.
 type RuntimeResolvedTarget struct {
-	PeerOverrides       *imageDTO.RuntimePeerOverrides
+	PeerOverrides *imageDTO.RuntimePeerOverrides
+	// Parent is set for a Compose-labelled container no readable stack owns (runtime_parent.go).
+	Parent              *RuntimeParentState
 	Origin              *containertypes.OriginFields
 	ComposeProjectLabel bool
 	ReplacementRunID    string

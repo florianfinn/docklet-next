@@ -44,7 +44,7 @@ func TestImageDriftObservationFailureReceipt(t *testing.T) {
 	result := runDeployPoint(t, f, activity.RuntimeDeployProject)
 	require.Equal(t, activityDTO.StatusFailed, result.Status)
 	require.NotNil(t, result.ImageLifecycle)
-	require.Equal(t, "compose.env-attribution-unavailable", result.ImageLifecycle.Code)
+	require.Equal(t, "compose.drift-unavailable", result.ImageLifecycle.Code)
 	require.Equal(t, 503, result.ImageLifecycle.HTTPStatus)
 	encoded, err := json.Marshal(result)
 	require.NoError(t, err)
@@ -88,7 +88,7 @@ func TestImageDriftObservationFailureUpdateHTTP(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	require.Equal(t, 503, response.Code, response.Body.String())
-	require.Contains(t, response.Body.String(), "compose.env-attribution-unavailable")
+	require.Contains(t, response.Body.String(), "compose.drift-unavailable")
 	require.NotContains(t, response.Body.String(), "synthetic daemon failure")
 	var receipts int64
 	require.NoError(t, f.db.Table("runtime_receipts").Count(&receipts).Error)
@@ -96,6 +96,7 @@ func TestImageDriftObservationFailureUpdateHTTP(t *testing.T) {
 }
 
 func TestImageDriftObservationErrorsNeutral(t *testing.T) {
+	reasons := map[string]string{"file": "compose-file", "yaml": "compose-file", "baseline": "baseline", "owners": "containers", "list": "containers", "inspect": "containers"}
 	for _, kind := range []string{"file", "yaml", "baseline", "owners", "list", "inspect"} {
 		t.Run(kind, func(t *testing.T) {
 			f := driftFixture(t)
@@ -126,8 +127,17 @@ func TestImageDriftObservationErrorsNeutral(t *testing.T) {
 				f.containerInspectFails = true
 			}
 			_, err = f.service.imageDrift(ctx, f.project, model)
-			lifecycleCode(t, err, "compose.env-attribution-unavailable")
+			// BW1.1: each failure names its reason; the text carries no internal detail.
+			var unavailable *driftUnavailableError
+			require.ErrorAs(t, err, &unavailable)
+			require.Equal(t, reasons[kind], unavailable.Reason)
+			if kind == "file" || kind == "yaml" {
+				require.Equal(t, "compose.yaml", unavailable.File)
+			} else {
+				require.Empty(t, unavailable.File)
+			}
 			require.NotContains(t, err.Error(), "synthetic")
+			require.NotContains(t, err.Error(), f.project.Path)
 		})
 	}
 }

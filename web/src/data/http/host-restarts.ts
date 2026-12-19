@@ -2,13 +2,14 @@
 // Revision: 1e13c0e4d6fc576a464fa92b145063016c27a1c2
 // Retrieved: 2026-10-31
 // License: Apache-2.0
-// Deviations: Original one-shot restart intake and identity-owned durable phase following. M14 host maintenance and availability. M19: total contract-code catalogue maps. M25 latest restart read after a reload.
+// Deviations: Original one-shot restart intake and identity-owned durable phase following. M14 host maintenance and availability. M19: total contract-code catalogue maps. M25 latest restart read after a reload. M64 acknowledged unreadable backup state.
 
 import { CancelledError } from "@tanstack/react-query";
 import type { components } from "@/api/generated/schema";
 import type { CodedActionRun, MessageCode } from "../message-code";
 import { AdapterOutcomeError, unavailable, type CapabilityDescriptor, type ResourceRef } from "../capability";
 import { RESTART_STATE_KEYS } from "../wire-catalogue-states";
+import { HOST_CODE_KEYS } from "../wire-catalogue-errors";
 import { operationReasonKey } from "../operation-reason";
 import type { CsrfClient } from "./csrf-client";
 import { runtimeError, runtimeResponseError } from "./runtime-mapping";
@@ -30,7 +31,9 @@ const isoDate = (value: unknown) => typeof value === "string" && Number.isFinite
 // Progress order within one run: the phases, then any terminal state.
 const rank = (row: Restart) => terminal(row) ? phases.length : phases.indexOf(row.state as typeof phases[number]);
 // A run read without its in-session history marks done only the phases its code proves.
-const settledReach = (row: Restart) => row.state === "connected" ? 3 : row.code === "agent.restart-timeout" ? 2 : ["host.busy", "agent.restart-unsupported", "agent.restart-unconfirmed"].includes(row.code ?? "") ? 1 : 0;
+const settledReach = (row: Restart) => row.state === "connected" ? 3 : row.code === "agent.restart-timeout" ? 2 : ["host.busy", "host.backup-state-unknown", "agent.restart-unsupported", "agent.restart-unconfirmed"].includes(row.code ?? "") ? 1 : 0;
+// Agent refusals with their own texts; the others map through the operation reasons.
+const REFUSAL_TEXT: Partial<Record<NonNullable<Restart["code"]>, string>> = { "host.busy": "runMessages.restartRefused", "host.backup-state-unknown": HOST_CODE_KEYS["host.backup-state-unknown"] };
 function validRun(row: Restart | undefined): Restart {
   const done = row !== undefined && terminal(row);
   if (!row || typeof row.runId !== "string" || !row.runId || ![...phases, "failed", "unknown"].includes(row.state) || !isoDate(row.createdAt) || !isoDate(row.deadline) || ((row.state === "failed" || row.state === "unknown") && !row.code) || (row.state === "connected" && row.code) || done !== isoDate(row.settledAt)) throw runtimeError("hosts.invalid-restart");
@@ -56,7 +59,7 @@ export function createHostRestarts({ baseUrl, client, capability, generation, pu
       startedAt: row.createdAt, finishedAt: row.settledAt,
       progress: row.state === "connected" ? 100 : phase < 0 ? 0 : phase * 25,
       steps: phases.map((name, index) => ({ key: ["validate", "stop", "wait", "connect"][index] as "validate" | "stop" | "wait" | "connect", label: message(RESTART_STATE_KEYS[name]), state: row.state === "connected" ? "done" : done ? failedStep(index) : index < phase ? "done" : index === phase ? "running" : "pending" })),
-      ...(done && row.code ? { error: message(row.code === "host.busy" ? "runMessages.restartRefused" : reason ? `containers.operationReasons.${reason}` : "hosts.errors.failed") } : {}),
+      ...(done && row.code ? { agentRestartCode: row.code, error: message(REFUSAL_TEXT[row.code] ?? (reason ? `containers.operationReasons.${reason}` : "hosts.errors.failed")) } : {}),
       log: [], output: [],
     };
     return run;
@@ -72,14 +75,14 @@ export function createHostRestarts({ baseUrl, client, capability, generation, pu
     publish(run); changed();
     return run;
   }
-  async function request<T = Restart>(host: string, suffix: string, method = "GET", signal?: AbortSignal, parse: (data: unknown) => T = (data) => validRun(data as Restart) as T): Promise<T> {
+  async function request<T = Restart>(host: string, suffix: string, method = "GET", signal?: AbortSignal, parse: (data: unknown) => T = (data) => validRun(data as Restart) as T, payload?: object): Promise<T> {
     const owner = generation(), version = epoch;
     const current = () => { if (owner !== generation() || version !== epoch || signal?.aborted) throw new CancelledError(); };
     const controller = new AbortController(); controllers.add(controller);
     const abort = () => controller.abort(); signal?.addEventListener("abort", abort, { once: true });
     const stopTimer = pausableTimeout(15_000, abort);
     try {
-      const response = await client.fetch(`${baseUrl}/environments/${encodeURIComponent(host)}/agent/${suffix}`, { method, credentials: "same-origin", cache: "no-store", signal: controller.signal, headers: { Accept: "application/json" } });
+      const response = await client.fetch(`${baseUrl}/environments/${encodeURIComponent(host)}/agent/${suffix}`, { method, credentials: "same-origin", cache: "no-store", signal: controller.signal, headers: { Accept: "application/json", ...(payload ? { "Content-Type": "application/json" } : {}) }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
       current(); const body = await response.json(); current();
       if (!response.ok) throw runtimeResponseError(body, response.status);
       if (body.success !== true) throw runtimeError("hosts.invalid-restart");
@@ -109,7 +112,7 @@ export function createHostRestarts({ baseUrl, client, capability, generation, pu
     return retain(host, row);
   }
   return {
-    restartAgent(host: string): Promise<string> {
+    restartAgent(host: string, acknowledgeBackupStateUnknown = false): Promise<string> {
       if (host === "0" || !host || host.includes("~")) return Promise.reject(unavailable("restartAgent", { kind: "host", id: host }));
       const existing = pending.get(host); if (existing) return existing;
       const owner = generation(), version = epoch;
@@ -118,7 +121,7 @@ export function createHostRestarts({ baseUrl, client, capability, generation, pu
         if (owner !== generation() || version !== epoch) throw new CancelledError();
         if (!cap.available) throw unavailable("restartAgent", cap.resourceRef, cap.disabledReasonCode);
         // No intake retry: an ambiguous POST may already have restarted the agent.
-        const row = await request(host, "restart", "POST"); retain(host, row); schedule(host, row.runId);
+        const row = await request(host, "restart", "POST", undefined, undefined, acknowledgeBackupStateUnknown ? { acknowledgeBackupStateUnknown: true } : undefined); retain(host, row); schedule(host, row.runId);
         return row.runId;
       })();
       pending.set(host, task);

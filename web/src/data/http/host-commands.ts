@@ -2,7 +2,7 @@
 // Revision: 81439fab6a8ec5232161dc933fbd41bec41885fa
 // Retrieved: 2026-10-17
 // License: Apache-2.0
-// Deviations: Original live host credential lifecycle and discovery mapping. M14 host maintenance and availability; accept hub-validated operator image overrides.
+// Deviations: Original live host credential lifecycle and discovery mapping. M14 host maintenance and availability; accept hub-validated operator image overrides. M64 typed removal refusal and run release.
 
 import { discardResponse } from "./identity-reads";
 import { runtimeResponseError } from "./runtime-mapping";
@@ -22,7 +22,7 @@ type Discovery = components["schemas"]["EnvironmentHubDiscovery"];
 const IMAGE_REFERENCE = /^(?:\[[0-9A-Fa-f:.]+\](?::\d{1,5})?\/)?[A-Za-z0-9][A-Za-z0-9._/:-]*(?:@sha256:[a-f0-9]{64})?$/;
 
 export function createHostCommands(baseUrl: string, client: CsrfClient, requireCapability: (operation: string) => Promise<void>, changed: () => void, capability?: (operation: string, ref: ResourceRef) => Promise<CapabilityDescriptor>, generation: () => number = () => 0): Pick<HostsApi, "registerHost" | "issueAgentToken" | "removeHost" | "updateHost"> & HubApi {
-  async function request<T>(path: string, method = "GET", body?: object): Promise<T> {
+  async function request<T>(path: string, method = "GET", body?: object, problem?: (payload: unknown, status: number) => Error | undefined): Promise<T> {
     const owner = generation();
     const response = await client.fetch(`${baseUrl}${path}`, {
       method, credentials: "same-origin", cache: "no-store",
@@ -36,7 +36,7 @@ export function createHostCommands(baseUrl: string, client: CsrfClient, requireC
     }
     const payload = await response.json();
     if (owner !== generation()) throw new CancelledError();
-    if (!response.ok) throw runtimeResponseError(payload, response.status);
+    if (!response.ok) throw problem?.(payload, response.status) ?? runtimeResponseError(payload, response.status);
     if (payload.success !== true || !payload.data) throw new Error("hosts.invalid-response");
     return payload.data;
   }
@@ -84,10 +84,10 @@ export function createHostCommands(baseUrl: string, client: CsrfClient, requireC
       changed();
       return issued;
     },
-    async removeHost(hostId) {
+    async removeHost(hostId, releaseRuns) {
       await access("removeHost");
       if (hostId === "0" || !hostId) throw new Error("hosts.invalid-host");
-      await request(`/environments/${encodeURIComponent(hostId)}`, "DELETE");
+      await request(`/environments/${encodeURIComponent(hostId)}`, "DELETE", releaseRuns?.length ? { releaseRuns: { runIds: [...releaseRuns], acknowledged: true } } : undefined, removalBlocked);
       changed();
     },
     async discoverHub() {
@@ -102,6 +102,33 @@ export function createHostCommands(baseUrl: string, client: CsrfClient, requireC
       return { detectedAt: discovery.detectedAt, agentImage: discovery.agentImage, candidates: discovery.candidates, containerDetection: detection, container: hubContainerInternal(discovery.container), interfaces: [], hostAddresses: [], simulated: false };
     },
   };
+}
+
+type RemovalBlocked = components["schemas"]["EnvironmentEnvironmentRemovalBlocked"];
+export type HostRemovalRun = NonNullable<RemovalBlocked["runs"]>[number];
+const REMOVAL_STATES: readonly string[] = ["outcome-unknown", "running", "dispatching"] satisfies HostRemovalRun["state"][];
+
+/** The hub refused a host removal over unsettled runs; `releasable` runs can be released with the removal. */
+export class HostRemovalBlockedError extends Error {
+  readonly code: RemovalBlocked["code"];
+  readonly runs: readonly HostRemovalRun[];
+  constructor(code: RemovalBlocked["code"], runs: readonly HostRemovalRun[]) {
+    super(code);
+    this.name = "HostRemovalBlockedError";
+    this.code = code;
+    this.runs = runs;
+  }
+  /** Confirmable only when every listed run is releasable (environment.runs-unsettled). */
+  get releasable(): boolean { return this.code === "environment.runs-unsettled"; }
+}
+
+/** Only a complete, well-formed removal refusal becomes a typed error; anything else stays a coded outcome. */
+function removalBlocked(payload: unknown, status: number): HostRemovalBlockedError | undefined {
+  const value = (payload ?? {}) as Partial<RemovalBlocked>;
+  if (status !== 409 || (value.code !== "environment.runs-unsettled" && value.code !== "run.busy") || !Array.isArray(value.runs) || value.runs.length > 256) return undefined;
+  const runs = value.runs.filter((run) => run && typeof run.runId === "string" && typeof run.type === "string" && typeof run.target === "string" && REMOVAL_STATES.includes(run.state) && typeof run.releasable === "boolean");
+  if (runs.length !== value.runs.length || (value.code === "environment.runs-unsettled") !== runs.every((run) => run.releasable)) return undefined;
+  return new HostRemovalBlockedError(value.code, runs.map(({ runId, type, target, state, releasable }) => ({ runId, type, target, state, releasable })));
 }
 
 const NETWORK_MODES = ["host", "macvlan", "ipvlan"] as const;

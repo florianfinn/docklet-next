@@ -209,7 +209,7 @@ func agentRefusal(err error) (string, bool) {
 
 var refusalCodes = map[string]bool{
 	"host.busy": true, "update.invalid-target": true, "update.check-unavailable": true, "update.system-version-unknown": true, "feature-disabled": true,
-	core.CodeNotCompose: true, core.CodeLayout: true, core.CodeCustom: true, core.CodeHub: true,
+	core.CodeNotCompose: true, core.CodeLayout: true, core.CodeFileUnreadable: true, core.CodeCustom: true, core.CodeHub: true,
 }
 
 func (s *Service) resumeRemote(key string) {
@@ -250,8 +250,8 @@ func (s *Service) advanceRemote(ctx context.Context, store *core.Store) (bool, e
 		if outcome == "healthy" && reply.Version == op.TargetVersion {
 			return true, s.finishRemote(ctx, store, *op, "healthy", "")
 		}
-		if outcome == "failed-pre-effect" && reply.Operation.Code == core.CodeLayout {
-			return true, s.finishRemote(ctx, store, *op, outcome, core.CodeLayout)
+		if outcome == "failed-pre-effect" && (reply.Operation.Code == core.CodeLayout || reply.Operation.Code == core.CodeFileUnreadable) {
+			return true, s.finishRemote(ctx, store, *op, outcome, reply.Operation.Code)
 		}
 		if outcome == "failed-health" || outcome == "failed-pre-effect" {
 			return true, s.finishRemote(ctx, store, *op, outcome, core.CodeFailed)

@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Durable trusted registration; binding changes never release held work. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: agent preparation record under the hub key.
+// Deviations: Durable trusted registration; binding changes never release held work. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: agent preparation record under the hub key. M64 #533: parent warning, echo and unreadable .env reason for hubs at contract 35.
 
 package activity
 
@@ -139,7 +139,7 @@ func runtimeMetadataHTTPInternal(receiver *RuntimeReceiver, ctx huma.Context) {
 			runtimeHTTPErrorInternal(ctx, 409, "Hub update required")
 			return
 		}
-		result, err = receiver.Resolve(ctx.Context(), request)
+		result, err = receiver.Resolve(runtimeHubContractContext(ctx), request)
 	}
 	if err != nil {
 		var problem *imageDTO.OperationError
@@ -148,6 +148,12 @@ func runtimeMetadataHTTPInternal(receiver *RuntimeReceiver, ctx huma.Context) {
 			ctx.SetStatus(problem.Status)
 			if !runtimePeerHubCapable(ctx) {
 				problem = runtimePeerLegacyProblem(problem)
+			}
+			if problem.Problem.Unreadable != nil && !runtimeHubContractAtLeast(ctx, imageDTO.UnreadableContractVersion) {
+				// Hubs below contract 35 reject the unknown member; they keep the bare code.
+				legacy := *problem
+				legacy.Problem.Unreadable = nil
+				problem = &legacy
 			}
 			_ = json.MarshalWrite(ctx.BodyWriter(), problem)
 			return
@@ -183,10 +189,14 @@ func (r *RuntimeReceiver) Resolve(ctx context.Context, request activitytypes.Run
 		return activitytypes.RuntimeTargetMetadata{}, err
 	}
 	resolved, err := resolveRuntimeAcknowledged(ctx, r.prepare, request.Target, digest)
+	if problem := runtimeEnvUnreadable(err); problem != nil && runtimeHubContract35(ctx) {
+		return activitytypes.RuntimeTargetMetadata{}, problem
+	}
 	if err != nil {
 		return activitytypes.RuntimeTargetMetadata{}, err
 	}
 	out := activitytypes.RuntimeTargetMetadata{PeerOverrides: resolved.PeerOverrides, Target: resolved.Target, ComposeManaged: resolved.ComposeManaged, Origin: resolved.Origin, ComposeProjectLabel: resolved.ComposeProjectLabel, Protected: resolved.Protected}
+	runtimeParentMetadata(ctx, &out, resolved.Parent)
 	if request.Lifecycle != nil {
 		adapter, ok := r.service.localExecution.Executor.(*RuntimeServiceAdapter)
 		if !ok || resolved.Target.Kind != "stack" {

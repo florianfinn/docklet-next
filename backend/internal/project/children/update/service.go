@@ -681,15 +681,8 @@ func EnsureProjectEnvReadable(ctx context.Context, projectsDirectory, projectPat
 	if cfgErr == nil || !cfgErr.BlocksOperations {
 		return nil
 	}
-	return common.Classify(
-		common.ErrProjectEnvUnreadable,
-		fmt.Errorf(
-			"%s is not readable by the runtime user (uid %d, gid %d); fix its ownership/read permission or set PUID/PGID to a user that can read it",
-			cfgErr.Path,
-			cfgErr.UID,
-			cfgErr.GID,
-		),
-	)
+	slog.WarnContext(ctx, "Project .env is not readable by the runtime user", "path", cfgErr.Path, "uid", cfgErr.UID, "gid", cfgErr.GID)
+	return common.NewProjectEnvUnreadable(cfgErr.UID, cfgErr.GID)
 }
 
 // ImageChanges discovers newer image tags allowed by each service's update

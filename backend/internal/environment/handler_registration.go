@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories; functional cut: removed S3 backup destinations; typed host edit validation; pairing confirms without a status write; #573 tailnet route at creation and node observation at pairing.
+// Deviations: Local module namespace; functional cut: removed GitOps and saved Git repositories; functional cut: removed S3 backup destinations; typed host edit validation; pairing confirms without a status write; #573 tailnet route at creation and node observation at pairing; M64 removal releases unsettled runs.
 
 package environment
 
@@ -24,6 +24,7 @@ import (
 	"go.getarcane.app/kit/pkg/mapping"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strings"
 )
 
@@ -283,10 +284,40 @@ func (h *EnvironmentHandler) applyEdgeRuntimeStateInternal(ctx context.Context, 
 	h.environmentService.ApplyHostRuntimeState(ctx, env)
 }
 
-// DeleteEnvironment deletes an environment.
-func (h *EnvironmentHandler) DeleteEnvironment(ctx context.Context, input *DeleteEnvironmentInput) (*handlerutil.Out[base.MessageResponse], error) {
+// deleteEnvironmentInput carries the optional release of unsettled runs.
+type deleteEnvironmentInput struct {
+	ID   string                                 `path:"id" doc:"Environment ID"`
+	Body *environment.EnvironmentRemovalRequest `doc:"Release the unsettled runs a previous refusal listed"`
+}
+
+// documentEnvironmentRemoval adds the typed removal refusal to the DELETE operation,
+// which RegisterEnvironments adds after this hook is installed.
+func documentEnvironmentRemoval(api huma.API) {
+	blocked := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[environment.EnvironmentRemovalBlocked](), true, "")
+	api.OpenAPI().OnAddOperation = append(api.OpenAPI().OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
+		if op.OperationID != "deleteEnvironment" {
+			return
+		}
+		generic := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
+		if op.Responses == nil {
+			op.Responses = map[string]*huma.Response{}
+		}
+		op.Responses["409"] = &huma.Response{Description: "Unsettled runs or a generic conflict", Content: map[string]*huma.MediaType{"application/problem+json": {Schema: &huma.Schema{AnyOf: []*huma.Schema{generic, blocked}}}}}
+	})
+}
+
+// DeleteEnvironment deletes an environment. A body releases exactly the listed
+// unsettled runs in the removal transaction; any other unsettled state refuses with 409.
+func (h *EnvironmentHandler) DeleteEnvironment(ctx context.Context, input *deleteEnvironmentInput) (*handlerutil.Out[base.MessageResponse], error) {
 	if input.ID == localDockerEnvironmentID {
 		return nil, huma.Error400BadRequest("Cannot delete local environment")
+	}
+	var release []string
+	if input.Body != nil && input.Body.ReleaseRuns != nil {
+		if !input.Body.ReleaseRuns.Acknowledged || len(input.Body.ReleaseRuns.RunIDs) == 0 {
+			return nil, huma.Error400BadRequest("Releasing runs requires an acknowledged run list")
+		}
+		release = input.Body.ReleaseRuns.RunIDs
 	}
 
 	user, _ := userctx.CurrentUserFromContext(ctx)
@@ -295,10 +326,14 @@ func (h *EnvironmentHandler) DeleteEnvironment(ctx context.Context, input *Delet
 		userID = new(user.ID)
 		username = new(user.Username)
 	}
-	if err := h.environmentService.DeleteEnvironment(ctx, input.ID, userID, username); err != nil {
+	if err := h.environmentService.DeleteEnvironmentReleasing(ctx, input.ID, release, userID, username); err != nil {
+		var blocked *environment.EnvironmentRemovalBlocked
+		if errors.As(err, &blocked) {
+			return nil, blocked
+		}
 		var refusal *common.APIError
-		if errors.As(err, &refusal) && refusal.HTTPStatus() == 409 {
-			return nil, huma.Error409Conflict(refusal.Message)
+		if errors.As(err, &refusal) && refusal.HTTPStatus() >= 400 && refusal.HTTPStatus() < 500 {
+			return nil, huma.NewError(refusal.HTTPStatus(), refusal.Message)
 		}
 		return nil, huma.Error500InternalServerError("Failed to delete environment: " + err.Error())
 	}

@@ -16,6 +16,7 @@ import (
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"net/http"
+	"reflect"
 )
 
 type PointInput struct {
@@ -128,4 +129,27 @@ func registerRestorePointRoutes(api huma.API, s *UpdaterService) {
 		result, err := s.deps.Projects.ImageUpdateEligibility(ctx, in.ProjectID)
 		return &handlerutil.Out[dto.UpdateEligibility]{Body: base.ApiResponse[dto.UpdateEligibility]{Success: err == nil, Data: result}}, err
 	})
+	// The host holding the project edits only the env-write label lines, revision-checked (#853).
+	middleware.RegisterWithPermission(api, huma.Operation{OperationID: "set-project-env-write", Method: http.MethodPut, Path: "/environments/{id}/projects/{projectId}/env-write", DefaultStatus: http.StatusNoContent, Tags: []string{"Projects"}, Summary: "Switch the env-write label of services",
+		Description: "Edit only the docklet.update.env-write label of every listed service in the primary Compose file, all or none. 409 compose.revision-conflict when the saved inputs changed since expectedRevision; 422 compose.label-edit-unsupported when the layout cannot be edited safely."}, authz.PermProjectsUpdate, func(ctx context.Context, in *envWriteInput) (*struct{}, error) {
+		if s == nil || s.deps.Projects == nil {
+			return nil, imageDTO.Failure("update.check-unavailable", 503)
+		}
+		actor, err := handlerutil.RequireUser(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.deps.Projects.SetEnvWriteLabel(ctx, in.ProjectID, in.Body, *actor)
+	})
+	errorModel := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[imageDTO.OperationError](), true, "")
+	operation := api.OpenAPI().Paths["/environments/{id}/projects/{projectId}/env-write"].Put
+	for status, description := range map[string]string{"409": "The saved inputs changed (compose.revision-conflict)", "422": "The layout cannot be edited safely (compose.label-edit-unsupported)"} {
+		operation.Responses[status] = &huma.Response{Description: description, Content: map[string]*huma.MediaType{"application/json": {Schema: errorModel}}}
+	}
+}
+
+type envWriteInput struct {
+	EnvironmentID string `path:"id"`
+	ProjectID     string `path:"projectId"`
+	Body          dto.EnvWriteRequest
 }

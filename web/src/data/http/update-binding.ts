@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original typed binding and read-only eligibility decoders; #735 outside-project path; M60 variable binding metadata. M60 #841: optional effective strategy and source decoding.
+// Deviations: Original typed binding and read-only eligibility decoders; #735 outside-project path; M60 variable binding metadata. M60 #841: optional effective strategy and source decoding. M64 #853: optional saved revision.
 
 import type { components } from "@/api/generated/schema";
 import { IMAGE_BINDING_KEYS } from "../wire-catalogue-update";
@@ -42,5 +42,8 @@ export function updateEligibility(value: unknown): UpdateEligibility {
   });
   const project = o.project === undefined ? undefined : imageBinding(o.project);
   if (project && project.scope !== "project") throw invalidUpdate();
-  return { services, ...(project ? { project } : {}) };
+  // The env-write switch echoes this revision (#853); agents below contract 35 omit it.
+  const savedRevision = o.savedRevision === undefined ? undefined : id(o.savedRevision);
+  if (savedRevision !== undefined && !/^[a-f0-9]{64}$/.test(savedRevision)) throw invalidUpdate();
+  return { services, ...(project ? { project } : {}), ...(savedRevision ? { savedRevision } : {}) };
 }

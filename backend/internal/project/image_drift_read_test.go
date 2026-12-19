@@ -140,7 +140,7 @@ func TestImageDriftAttributionParity(t *testing.T) {
 			drift, err := svc.imageDrift(ctx, p, model)
 			require.NoError(t, err)
 			require.Equal(t, wantDrift, len(drift) > 0)
-			err = svc.requireImageDriftAccepted(ctx, p.ID, nil, nil)
+			err = svc.requireImageDriftAccepted(ctx, p.ID, nil, nil, "")
 			if wantDrift {
 				lifecycleCode(t, err, "compose.image-drift")
 			} else {

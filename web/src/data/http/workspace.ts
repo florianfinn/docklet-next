@@ -7,6 +7,7 @@
 import type { WorkspaceGesture, WorkspaceTree, WorkspaceContent } from "@/data/api";
 import { BackupError, backupCodeKey } from "@/data/backup-error";
 import { AdapterOutcomeError, unavailable, type CapabilityDescriptor, type ResourceRef } from "@/data/capability";
+import { projectEnvUnreadable } from "@/data/project-env-problem";
 import type { CsrfClient } from "./csrf-client";
 import { splitInventoryId } from "./inventory-mapping";
 import { MAINTENANCE_CODE } from "./problem-code";
@@ -87,8 +88,12 @@ export function createWorkspaceTransport({ baseUrl, client, capability, generati
     catch (error) { if (error instanceof AdapterOutcomeError || error instanceof WorkspaceError) throw error; throw new WorkspaceError(body ? "unknown" : "unavailable"); }
     if (generation() !== owner) { await result.body?.cancel(); throw new WorkspaceError("unavailable"); }
     if (!result.ok) {
-      let code: string | undefined;
-      try { code = (await result.json() as { code?: string }).code; } catch { /* HTTP status remains authoritative. */ }
+      let problem: unknown;
+      try { problem = await result.json(); } catch { /* HTTP status remains authoritative. */ }
+      const raw = problem !== null && typeof problem === "object" ? (problem as { code?: unknown }).code : undefined;
+      const code = typeof raw === "string" ? raw : undefined;
+      const envUnreadable = projectEnvUnreadable(problem, result.status);
+      if (envUnreadable) throw envUnreadable;
       if (code?.startsWith("agent.") || code === MAINTENANCE_CODE) throw new AdapterOutcomeError({ kind: "error", code, status: result.status });
       if (code?.startsWith("volume.bind.") && backupCodeKey(code)) throw new BackupError({code: code as ConstructorParameters<typeof BackupError>[0]["code"]}, result.status);
       if (result.status === 409) throw new WorkspaceConflictError();

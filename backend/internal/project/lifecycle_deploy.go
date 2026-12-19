@@ -59,10 +59,11 @@ func (s *ProjectService) PrepareDeployPointWithOptions(ctx context.Context, id, 
 		return ctx, err
 	}
 	var accepted []projectDTO.ImageDriftAcceptance
+	unavailableAccepted := ""
 	if options != nil {
-		accepted = options.ImageDriftAccepted
+		accepted, unavailableAccepted = options.ImageDriftAccepted, options.DriftUnavailableAccepted
 	}
-	if err := s.requireImageDriftAccepted(ctx, id, nil, accepted); err != nil {
+	if err := s.requireImageDriftAccepted(ctx, id, nil, accepted, unavailableAccepted); err != nil {
 		return ctx, err
 	}
 	result := dto.LifecycleResult{RunID: run}

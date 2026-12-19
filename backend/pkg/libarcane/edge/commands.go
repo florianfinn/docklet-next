@@ -106,6 +106,7 @@ var commandRoutes = withVulnerabilityRoutes([]commandRoute{
 	{Method: http.MethodGet, PathPattern: "/api/environments/{id}/projects/{projectId}/workspace/file", CommandName: "project.workspace.read_file"},
 	{Method: http.MethodGet, PathPattern: "/api/environments/{id}/projects/{projectId}/workspace/file/download", CommandName: "project.workspace.download"},
 	{Method: http.MethodPut, PathPattern: "/api/environments/{id}/projects/{projectId}/workspace", CommandName: "project.workspace.update"},
+	{Method: http.MethodPut, PathPattern: "/api/environments/{id}/projects/{projectId}/env-write", CommandName: "project.env_write"},
 	{Method: http.MethodPost, PathPattern: "/api/environments/{id}/projects/{projectId}/redeploy", CommandName: "project.redeploy"},
 	{Method: http.MethodDelete, PathPattern: "/api/environments/{id}/projects/{projectId}/destroy", CommandName: "project.destroy"},
 	{Method: http.MethodPut, PathPattern: "/api/environments/{id}/projects/{projectId}", CommandName: "project.update"},

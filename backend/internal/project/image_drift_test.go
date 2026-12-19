@@ -117,12 +117,14 @@ func TestImageDriftProducer(t *testing.T) {
 		require.NoError(t, err)
 		f.service.dockerService = nil
 		_, err = f.service.imageDrift(t.Context(), f.project, model)
-		lifecycleCode(t, err, "compose.env-attribution-unavailable")
+		var unavailable *driftUnavailableError
+		require.ErrorAs(t, err, &unavailable)
+		require.Equal(t, "containers", unavailable.Reason)
 	})
 	t.Run("list error fails guard", func(t *testing.T) {
 		f := driftFixture(t)
 		f.listFails = true
-		require.Error(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, nil))
+		require.Error(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, nil, ""))
 	})
 	t.Run("inspect error fails guard", func(t *testing.T) {
 		f := driftFixture(t)
@@ -130,7 +132,7 @@ func TestImageDriftProducer(t *testing.T) {
 		w.SummaryImage = lifecycleOldID
 		f.workloads["app"] = w
 		f.containerInspectFails = true
-		require.Error(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, nil))
+		require.Error(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, nil, ""))
 	})
 }
 func TestImageDriftReferenceNormalization(t *testing.T) {
@@ -142,13 +144,13 @@ func TestImageDriftReferenceNormalization(t *testing.T) {
 func TestImageDriftAcceptance(t *testing.T) {
 	f := driftFixture(t)
 	accepted := []projectDTO.ImageDriftAcceptance{{Service: "app", RunningImageRefs: []string{"registry.example.com/external:2"}}}
-	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, accepted))
+	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, accepted, ""))
 	w := f.workloads["app"]
 	w.Reference = "registry.example.com/external:3"
 	f.workloads["app"] = w
-	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, accepted), "compose.image-drift")
+	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, accepted, ""), "compose.image-drift")
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource+"  sibling:\n    image: registry.example.com/side:1\n"), 0600))
-	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil))
+	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil, ""))
 }
 func TestImageDriftRefusesBeforeEffects(t *testing.T) {
 	for _, op := range []string{"deploy", "update", "services", "source-edit"} {
@@ -235,12 +237,12 @@ func TestImageDriftScopeFollowsComposeRecreation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := driftFixture(t)
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
-			lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil), "compose.image-drift")
+			lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil, ""), "compose.image-drift")
 		})
 	}
 	f := driftFixture(t)
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(driftSource+"  sibling:\n    image: registry.example.com/side:1\n"), 0600))
-	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil), "an unrelated sibling stays updatable")
+	require.NoError(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"sibling"}, nil, ""), "an unrelated sibling stays updatable")
 }
 
 func TestImageDriftPreservesOtherServiceMerge(t *testing.T) {
@@ -268,7 +270,7 @@ func TestImageDriftSelectedProfileGuard(t *testing.T) {
 	f := driftFixture(t)
 	source := "services:\n  app:\n    profiles: [optional]\n    image: ${DRIFT_IMAGE:-registry.example.com/app:1.0.0}\n  sibling:\n    image: registry.example.com/side:1\n"
 	require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte(source), 0600))
-	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"app"}, nil), "compose.image-drift")
+	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"app"}, nil, ""), "compose.image-drift")
 }
 
 func TestImageDriftTruncatedConsentRefuses(t *testing.T) {
@@ -281,7 +283,7 @@ func TestImageDriftTruncatedConsentRefuses(t *testing.T) {
 	}
 	row := readDrift(t, f)["app"]
 	require.True(t, row.Truncated)
-	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"app"}, []projectDTO.ImageDriftAcceptance{{Service: "app", RunningImageRefs: row.References}}), "compose.image-drift")
+	lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, []string{"app"}, []projectDTO.ImageDriftAcceptance{{Service: "app", RunningImageRefs: row.References}}, ""), "compose.image-drift")
 }
 
 // A stack deployed outside Docklet has no baseline; its update still names the drift first.

@@ -5,7 +5,7 @@
 // Deviations: Original browser self-update model and frozen DTO validation; M21 R1 version comparison. M40 #615 #616: version badge model and host update anchors.
 
 import type { components } from "@/api/generated/schema";
-import { SELF_UPDATE_CODE_KEYS, SELF_UPDATE_STATE_KEYS, SELF_UPDATE_PHASE_KEYS, SELF_UPDATE_OUTCOME_KEYS } from "@/data/wire-catalogue-self-update";
+import { SELF_UPDATE_CODE_KEYS, SELF_UPDATE_STATE_KEYS, SELF_UPDATE_PHASE_KEYS, SELF_UPDATE_OUTCOME_KEYS, FLEET_CODE_KEYS } from "@/data/wire-catalogue-self-update";
 import { HOST_CODE_KEYS, IMAGE_ERROR_KEYS, ACCESS_CODE_KEYS } from "@/data/wire-catalogue-errors";
 import { wireKey } from "@/data/wire-catalogue";
 import type { ResourceRef } from "@/data/capability";
@@ -20,7 +20,7 @@ export const selfUpdateState = (check?: SelfUpdateCheck): SelfUpdateState => che
 // /api/app-version reports "v1.2.3" while the release feed target is "1.2.3".
 export const sameProductVersion = (a?: string, b?: string): boolean => !!a && !!b && a.replace(/^v/, "") === b.replace(/^v/, "");
 export const canSelfUpdate = (state: SelfUpdateState): boolean => state.state === "available" && !!state.candidate?.version;
-export const selfUpdateCodeKey = (code: string | undefined) => wireKey(SELF_UPDATE_CODE_KEYS, code) ?? wireKey(HOST_CODE_KEYS, code) ?? wireKey(IMAGE_ERROR_KEYS, code) ?? wireKey(ACCESS_CODE_KEYS, code);
+export const selfUpdateCodeKey = (code: string | undefined) => wireKey(SELF_UPDATE_CODE_KEYS, code) ?? wireKey(HOST_CODE_KEYS, code) ?? wireKey(IMAGE_ERROR_KEYS, code) ?? wireKey(ACCESS_CODE_KEYS, code) ?? wireKey(FLEET_CODE_KEYS, code);
 
 export function validSelfUpdateCheck(value: SelfUpdateCheck): boolean {
   const e = value?.eligibility, op = value?.operation;

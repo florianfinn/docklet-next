@@ -81,7 +81,7 @@ func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activ
 			return activity.RuntimeResolvedTarget{}, err
 		}
 		metadata, err := sender.Resolve(ctx, activitytypes.RuntimeTargetRequest{Registration: identity, Target: target, AcknowledgedUncertainty: digest})
-		return activity.RuntimeResolvedTarget{PeerOverrides: metadata.PeerOverrides, Target: metadata.Target, ComposeManaged: metadata.ComposeManaged, Origin: metadata.Origin, ComposeProjectLabel: metadata.ComposeProjectLabel, Protected: metadata.Protected}, err
+		return activity.RuntimeResolvedTarget{PeerOverrides: metadata.PeerOverrides, Parent: activity.RuntimeParentFromMetadata(metadata), Target: metadata.Target, ComposeManaged: metadata.ComposeManaged, Origin: metadata.Origin, ComposeProjectLabel: metadata.ComposeProjectLabel, Protected: metadata.Protected}, err
 	}
 	runtime = activity.NewRuntimeService(service, activity.RuntimeAcknowledgedResolverFunc(func(ctx context.Context, target activity.RuntimeTarget, digest string) (activity.RuntimeResolvedTarget, error) {
 		return resolve(ctx, activity.RuntimeEnvironmentFromContext(ctx), target, digest)
@@ -163,7 +163,7 @@ func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activ
 	if err != nil {
 		return runtimeResult{}, err
 	}
-	environments.SetRuntimeRemoval(runtime.RemoveEnvironment)
+	environments.SetRuntimeRemoval(runtime.RemoveEnvironmentReleasing)
 	environments.SetRuntimeRecovery(func(ctx context.Context, id string) error {
 		if held, err := remote.HasHeldTarget(ctx, id); err != nil || !held {
 			return err

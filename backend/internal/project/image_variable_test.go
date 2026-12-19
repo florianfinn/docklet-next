@@ -131,7 +131,7 @@ func TestImageVariableRefusedShapeStillGuardsDrift(t *testing.T) {
 			f := driftFixture(t)
 			require.Equal(t, "variable-shape", referenceBindingFailure("app", source).Problem.Binding.Reason)
 			require.NoError(t, os.WriteFile(filepath.Join(f.project.Path, "compose.yaml"), []byte("services:\n  app:\n    image: "+source+"\n"), 0600))
-			lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, nil), "compose.image-drift")
+			lifecycleCode(t, f.service.requireImageDriftAccepted(t.Context(), f.project.ID, nil, nil, ""), "compose.image-drift")
 		})
 	}
 }

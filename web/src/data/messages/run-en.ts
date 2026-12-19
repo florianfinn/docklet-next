@@ -1,5 +1,6 @@
 export const enRunMessages = {
   "envAttributionUnavailable": "Docklet could not read this stack''s containers to find the env files it was started with. Nothing was changed; try again.",
+  "driftUnavailable": "Docklet could not check whether the running images differ from the Compose file. Nothing was changed; confirm to deploy anyway.",
   activityTitles: {
     "hubUpdate": "Hub update",
     "agentUpdate": "Agent update",
@@ -352,6 +353,7 @@ export const enRunMessages = {
     },
     host: {
       "busy": "Host is busy",
+      "backup-state-unknown": "The agent could not read whether a backup or restore is running on this host, so it did not restart.",
       "restarting": "Agent is restarting",
       "name-invalid": "Enter a host name with 1–40 characters",
       "name-taken": "Host name already exists",

@@ -2,7 +2,7 @@
 // Revision: d4229b124f079376c959142b63235f6a739be2a9711e0228ec5a63ab552f8cf0
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Runtime service adapter with frozen stack image intent and fresh target preflight. M18 prepare deploy points before deploy/redeploy and preserve point hints through baseline capture; standalone image update and restore safety. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts. M25 system workload protection.
+// Deviations: Runtime service adapter with frozen stack image intent and fresh target preflight. M18 prepare deploy points before deploy/redeploy and preserve point hints through baseline capture; standalone image update and restore safety. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts. M25 system workload protection. M64 #533: confirmable unparented container start, stop and restart.
 
 package activity
 
@@ -98,13 +98,14 @@ func (a *RuntimeServiceAdapter) ResolveAcknowledgedRuntimeTarget(ctx context.Con
 		if composeName, managed := inspect.Config.Labels["com.docker.compose.project"]; managed {
 			resolved.ComposeManaged = true
 			if composeName != "" {
-				ref, found, used, err := a.resolveProjectIdentity(ctx, "", composeName, digest)
-				resolved.PeerOverrides = used
+				ref, found, unreadable, scanned, err := a.resolveParentIdentity(ctx, composeName, digest)
 				if err != nil {
 					return RuntimeResolvedTarget{}, err
 				}
 				if found {
 					resolved.Target.ParentProjectID = &ref.ID
+				} else if warning := imageDTO.NewRuntimeParentWarning(inspect.ID, composeName, unreadable); scanned && warning != nil {
+					resolved.Parent = &RuntimeParentState{Warning: *warning, Acknowledged: digest != "" && digest == warning.Digest}
 				}
 			}
 		}
@@ -140,7 +141,7 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 			return
 		}
 		var problem *imageDTO.OperationError
-		if errors.As(resultErr, &problem) && (problem.Problem.Code == "compose.env-attribution-unavailable" || problem.Problem.Code == "compose.image-drift") {
+		if errors.As(resultErr, &problem) && (problem.Problem.Code == "compose.env-attribution-unavailable" || problem.Problem.Code == "compose.drift-unavailable" || problem.Problem.Code == "compose.image-drift") {
 			evidence := updaterDTO.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: problem.Status}
 			if _, observed := runtimeObservedExecution(command); observed {
 				evidence.Recovery = &updaterDTO.RecoveryResult{Outcome: "not-needed"}
@@ -181,7 +182,8 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 	if err != nil {
 		return refuse("runtime.target-unavailable", 503, err)
 	}
-	if resolved.ComposeManaged && resolved.Target.ParentProjectID == nil {
+	// A waived parent still meets the comparisons below: an owner that now resolves is a changed target.
+	if runtimeParentRefusal(command.Operation, resolved) != nil {
 		return refuse("runtime.parent-unresolved", 409, nil)
 	}
 	if resolved.Target.Kind != command.Target.Kind || resolved.Target.ID != command.Target.ID ||
@@ -313,6 +315,19 @@ func (a *RuntimeServiceAdapter) prepareDeployPoint(ctx context.Context, command 
 		return port.PrepareDeployPoint(merged, command.Target.ID, command.ProposedRunID, command.Store.RegistrationID)
 	}
 	return merged, nil
+}
+
+// resolveParentIdentity reports scanned=false for a port that cannot list unreadable
+// rows; such a target keeps the hard refusal.
+func (a *RuntimeServiceAdapter) resolveParentIdentity(ctx context.Context, name, digest string) (projecttypes.Reference, bool, []imageDTO.RuntimeIdentityPeer, bool, error) {
+	if port, ok := a.projects.(interface {
+		ResolveRuntimeParentIdentity(context.Context, string) (projecttypes.Reference, bool, []imageDTO.RuntimeIdentityPeer, error)
+	}); ok {
+		ref, found, unreadable, err := port.ResolveRuntimeParentIdentity(ctx, name)
+		return ref, found, unreadable, true, err
+	}
+	ref, found, _, err := a.resolveProjectIdentity(ctx, "", name, digest)
+	return ref, found, nil, false, err
 }
 
 func (a *RuntimeServiceAdapter) resolveProjectIdentity(ctx context.Context, id, name, digest string) (projecttypes.Reference, bool, *imageDTO.RuntimePeerOverrides, error) {

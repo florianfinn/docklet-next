@@ -23,6 +23,10 @@ const (
 	CodeHub        = "update.requires-hub-update"
 	CodeFailed     = "update.self-failed"
 	CodeUnknown    = "update.outcome-unknown"
+
+	// CodeFileUnreadable is a read failure of an existing Compose input; unlike
+	// CodeLayout it is never remembered, so a fixed permission is eligible again.
+	CodeFileUnreadable = "update.self-file-unreadable"
 )
 
 type Problem struct {

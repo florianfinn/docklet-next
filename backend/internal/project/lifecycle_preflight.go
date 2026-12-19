@@ -101,8 +101,13 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 		}
 	} else if p, e := s.getMutableProject(ctx, id); e == nil {
 		baseline, _, e := s.lifecycleStore().Baseline(ctx, &life.Snapshot{TargetID: id, TargetIdentity: targetLifecycleIdentity(p), RegistrationID: registration})
-		if e == nil && s.checkLifecycleExternal(ctx, baseline) != nil {
-			return nil, lifecycleFailure("update.config-drift")
+		if e == nil {
+			// An unreadable input keeps its honest code; anything else is drift from the baseline.
+			if e = s.checkLifecycleExternal(ctx, baseline); lifecycleUnreadableProblem(e) {
+				return nil, e
+			} else if e != nil {
+				return nil, lifecycleFailure("update.config-drift")
+			}
 		}
 	}
 	_, current, err := s.lifecycleCurrent(ctx, id, registration)
@@ -126,7 +131,7 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	// A whole-stack update deploys the full model with forced recreation, so every drifted
 	// service counts (empty selection).
 	if request.PointID == "" {
-		if err := s.requireImageDriftAccepted(ctx, id, services, nil); err != nil {
+		if err := s.requireImageDriftAccepted(ctx, id, services, nil, request.DriftUnavailableAccepted); err != nil {
 			return nil, err
 		}
 	}
@@ -307,7 +312,9 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			return nil, err
 		}
 	}
-	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error { return s.requireImageDriftAccepted(ctx, id, services, nil) })
+	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error {
+		return s.requireImageDriftAccepted(ctx, id, services, nil, intent.Request.DriftUnavailableAccepted)
+	})
 	if err != nil {
 		return nil, err
 	}

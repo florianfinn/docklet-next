@@ -13,11 +13,13 @@ const (
 	CodeDeployHealthWaitSkipped       Code = "deploy.health-wait-skipped"
 	CodeRuntimeHealthWaitSkipAccepted Code = "runtime.health-wait-skip-accepted"
 	CodeRuntimePeerAcknowledged       Code = "runtime.peer-acknowledged"
+	CodeRuntimeParentAcknowledged     Code = "runtime.parent-acknowledged"
 	CodeRuntimeInvalidAcknowledgement Code = "runtime.invalid-acknowledgement"
 	CodeProxyReleased                 Code = "proxy.operation.released"
 	CodeSelfUpdateFailed              Code = "update.self-failed"
 	CodeSelfUpdateLayout              Code = "update.self-unsupported-layout"
 	CodeSelfUpdateUnknown             Code = "update.outcome-unknown"
+	CodeSelfUpdateFileUnreadable      Code = "update.self-file-unreadable"
 	CodeLoadSustained                 Code = "load.sustained"
 	CodeConditionDown                 Code = "container.condition.down"
 	CodeConditionUnhealthy            Code = "container.condition.unhealthy"
@@ -147,7 +149,7 @@ func Values() []Code {
 		CodeRuntimeTargetRemoved,
 		CodeRuntimeTargetChanged,
 		CodeRuntimeTargetUnavailable,
-		CodeRuntimeInvalidAcknowledgement, CodeRuntimePeerAcknowledged,
+		CodeRuntimeInvalidAcknowledgement, CodeRuntimePeerAcknowledged, CodeRuntimeParentAcknowledged,
 
 		CodeRunStarted,
 		CodeRunJoined,
@@ -252,6 +254,7 @@ func Values() []Code {
 		CodeAutoHealInterrupted,
 		CodeNotificationDeliveryFailed,
 		CodeLoadSustained, CodeConditionDown, CodeConditionUnhealthy, CodeConditionRestartLoop, CodeConditionRunningAgain, CodeSelfUpdateFailed, CodeSelfUpdateLayout, CodeSelfUpdateUnknown, CodeProxyReleased,
+		CodeSelfUpdateFileUnreadable,
 	}
 }
 

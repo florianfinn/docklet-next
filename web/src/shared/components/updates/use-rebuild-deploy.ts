@@ -2,14 +2,14 @@
 // Revision: c39877be55dd2f7c4a0987ee15f6a3fbf13a8b6b
 // Retrieved: 2026-12-08
 // License: Apache-2.0
-// Deviations: Original shared rebuild confirmation and action guards.
+// Deviations: Original shared rebuild confirmation and action guards. M64 #533: drift-unavailable consent.
 
 import { useTranslations } from "use-intl";
 import { useCapability } from "@/data/use-capability";
 import { useStackRunLock, type StackSource } from "@/features/stacks/run-lock";
 import type { Stack } from "@/domain/model";
 import type { StackDeployOptions } from "@/data/adapter";
-import { driftServices, requestImageDriftConfirmation } from "./image-drift-request";
+import { needsDriftConfirmation, requestImageDriftConfirmation } from "./image-drift-request";
 
 export interface RebuildRequest { stack: Stack; source: StackSource; options: StackDeployOptions; execute?: (options: StackDeployOptions) => Promise<string | undefined> }
 export const requestRebuild = (request: RebuildRequest) => window.dispatchEvent(new CustomEvent("docklet:rebuild", { detail: request }));
@@ -22,7 +22,7 @@ export function useRebuildDeploy(stack: Stack, source: StackSource = "stack", ex
   return { blocked: () => !stack.hasBuildDirective || disabled || lock.blocked(), visible: stack.hasBuildDirective === true, disabled, title: capability.reason, label: t("action"),
     start: () => {
       if (!stack.hasBuildDirective || disabled || lock.blocked()) return;
-      if (driftServices(stack).length) requestImageDriftConfirmation({ stack, command: "redeploy", options: { pullPolicy: "build" }, onAccepted: options => { requestRebuild({ stack, source, options, execute }); } });
+      if (needsDriftConfirmation(stack)) requestImageDriftConfirmation({ stack, command: "redeploy", options: { pullPolicy: "build" }, onAccepted: options => { requestRebuild({ stack, source, options, execute }); } });
       else requestRebuild({ stack, source, options: { pullPolicy: "build" }, execute });
     } };
 }

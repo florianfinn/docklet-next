@@ -164,7 +164,7 @@ export const enActivity = {
     busy: "Target busy", cancellingConflict: "Still cancelling",
     mismatch: "The request key does not match this caller or intent. No replacement command was sent.",
     ambiguous: "The result could not be confirmed. Check Activities and the actual state of the target before trying again. Nothing is resent automatically.",
-    parentUnresolved: "The server could not confirm the Compose parent. No command was admitted.", targetRemoved: "The target registration was removed. No command was sent.", targetChanged: "The target identity changed. Refresh its state before another deliberate action.",
+    parentUnresolved: "No readable Docklet stack owns this container''s Compose project. No command was admitted.", envUnreadable: "Docklet (uid {uid}, gid {gid}) cannot read {file}, which this stack needs. Fix its permissions or set PUID/PGID.", targetRemoved: "The target registration was removed. No command was sent.", targetChanged: "The target identity changed. Refresh its state before another deliberate action.",
     volumeExists: "A volume with this name already exists on this host.",
     releaseInvalid: "Enter a recovery reason and confirm that the executor is stopped and Docker state was checked.", signIn: "Sign in again to access this action.", denied: "You do not have permission for this action.", requestFailed: "The request could not be completed. No successful execution is claimed.", openRun: "Open run",
   },

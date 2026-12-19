@@ -44,7 +44,7 @@ var adapterOperationIDs = []string{
 	"setContainerAutoUpdate", "setContainerOrigin", "setScanEnabled", "setStackLabels",
 	"subscribeActions", "subscribeChanges", "subscribeContainerLogs", "subscribeLogs",
 	"subscribeMetrics", "updateHost", "uploadFile", "selfUpdate",
-	"writeFile", "downloadFile", "getProjectWorkspace", "readProjectFile", "downloadProjectFile", "updateProjectWorkspace",
+	"writeFile", "downloadFile", "getProjectWorkspace", "readProjectFile", "downloadProjectFile", "updateProjectWorkspace", "setEnvWrite",
 }
 
 type GetCapabilitiesInput struct {
@@ -259,11 +259,11 @@ func getCapabilities(ctx context.Context, input *GetCapabilitiesInput) (*handler
 			} else {
 				descriptors[i].DisabledReasonCode = "capability.unavailable"
 			}
-		case "getProjectWorkspace", "readProjectFile", "downloadProjectFile", "updateProjectWorkspace":
+		case "getProjectWorkspace", "readProjectFile", "downloadProjectFile", "updateProjectWorkspace", "setEnvWrite":
 			ref := descriptors[i].ResourceRef
 			env, raw, scoped := strings.Cut(ref.ID, "~")
 			grant := authz.PermProjectsRead
-			if descriptors[i].OperationID == "updateProjectWorkspace" {
+			if descriptors[i].OperationID == "updateProjectWorkspace" || descriptors[i].OperationID == "setEnvWrite" {
 				grant = authz.PermProjectsUpdate
 			}
 			valid := ref.Kind == "stack" && scoped && env != "" && raw != "" && !strings.Contains(raw, "~") && permissions.Allows(grant, env)

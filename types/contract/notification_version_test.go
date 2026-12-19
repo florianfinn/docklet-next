@@ -14,9 +14,9 @@ import (
 )
 
 func TestNotificationAutoHealBoundaryVersion(t *testing.T) {
-	require.Equal(t, 34, AgentHubVersion)
+	require.Equal(t, 35, AgentHubVersion)
 	require.Equal(t, 18, MinimumAgentVersion)
-	b, e := os.ReadFile("testdata/agent-hub-v34.json")
+	b, e := os.ReadFile("testdata/agent-hub-v35.json")
 	require.NoError(t, e)
 	var fixture struct {
 		Minimum int `json:"minimumAgentContractVersion"`

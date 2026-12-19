@@ -2,7 +2,7 @@
 // Revision: d4229b124f079376c959142b63235f6a739be2a9711e0228ec5a63ab552f8cf0
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Durable-first admission, parent arbitration and atomic coded evidence; transactional host restart exclusion. M24 recovery evidence, validation and reason contracts.
+// Deviations: Durable-first admission, parent arbitration and atomic coded evidence; transactional host restart exclusion. M24 recovery evidence, validation and reason contracts. M64 #533: acknowledged unparented container admissions.
 
 package activity
 
@@ -44,6 +44,9 @@ func (s *RuntimeService) Admit(ctx context.Context, command RuntimeCommand) (Run
 	// Give the resolver a separate copy of nullable fields as well.
 	target.ParentProjectID, target.Name = copyPtrInternal(target.ParentProjectID), copyPtrInternal(target.Name)
 	resolved, err := resolveRuntimeAcknowledged(context.WithValue(ctx, runtimeEnvironmentContextKey{}, command.Store.EnvironmentID), s.resolver, target, canonical.command.Options.AcknowledgedUncertainty)
+	if problem := runtimeEnvUnreadable(err); problem != nil {
+		return RuntimeAdmissionResult{}, &RuntimeTargetError{Code: problem.Problem.Code, Cause: problem}
+	}
 	if err != nil {
 		return RuntimeAdmissionResult{}, &RuntimeTargetError{Code: "runtime.target-unavailable", Cause: err}
 	}
@@ -59,8 +62,8 @@ func (s *RuntimeService) Admit(ctx context.Context, command RuntimeCommand) (Run
 			return RuntimeAdmissionResult{}, err
 		}
 	}
-	if resolved.ComposeManaged && resolved.Target.ParentProjectID == nil {
-		return RuntimeAdmissionResult{}, &RuntimeTargetError{Code: string(activitytypes.CodeRuntimeParentUnresolved)}
+	if err := runtimeParentRefusal(command.Operation, resolved); err != nil {
+		return RuntimeAdmissionResult{}, err
 	}
 	if !runtimeTargetValidInternal(resolved.Target) || resolved.Target.Kind != target.Kind || resolved.Target.ID != target.ID ||
 		!runtimeEqualInternal(resolved.Target.ParentProjectID, canonical.command.Target.ParentProjectID) {
@@ -69,6 +72,9 @@ func (s *RuntimeService) Admit(ctx context.Context, command RuntimeCommand) (Run
 	canonical.command.Target.Name = copyPtrInternal(resolved.Target.Name)
 	canonical.replacementRunID = resolved.ReplacementRunID
 	canonical.command.PeerOverrides = resolved.PeerOverrides
+	if runtimeParentWaived(command.Operation, resolved) {
+		canonical.parent = resolved.Parent
+	}
 	result, _, err = s.admissionPassInternal(ctx, canonical, true)
 	return result, err
 }
@@ -149,6 +155,9 @@ func (s *RuntimeService) admissionPassInternal(ctx context.Context, c runtimeCan
 					return err
 				}
 				if err := runtimePeerEvidenceTx(tx, now, row.RunID, c.command.Options.AcknowledgedUncertainty, c.command.PeerOverrides); err != nil {
+					return err
+				}
+				if err := runtimeParentEvidenceTx(tx, now, row.RunID, c.parent); err != nil {
 					return err
 				}
 				if c.command.Operation == RuntimeRecreateContainer {
@@ -232,6 +241,9 @@ func runtimeActiveConflictTxInternal(tx *gorm.DB, c runtimeCanonicalCommandInter
 	} else if target.ParentProjectID != nil {
 		predicate += " OR (target_kind = 'stack' AND target_id = ?)"
 		args = append(args, *target.ParentProjectID)
+	} else if extra, values := runtimeParentScopeArgs(c); extra != "" {
+		predicate += extra
+		args = append(args, values...)
 	}
 	var rows []RuntimeReceipt
 	err := tx.Where("kind = 'receipt' AND settled_at IS NULL AND environment_id = ?", c.command.Store.EnvironmentID).

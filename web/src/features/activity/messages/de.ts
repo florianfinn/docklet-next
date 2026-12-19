@@ -165,7 +165,7 @@ export const deActivity: typeof enActivity = {
     busy: "Ziel belegt", cancellingConflict: "Abbruch läuft noch",
     mismatch: "Der Anfrageschlüssel passt nicht zu diesem Aufrufer oder Vorhaben. Es wurde kein Ersatzbefehl gesendet.",
     ambiguous: "Das Ergebnis konnte nicht bestätigt werden. Prüfe unter Aktivitäten und am tatsächlichen Zustand des Ziels, was passiert ist, bevor du es erneut versuchst. Es wird nichts automatisch erneut gesendet.",
-    parentUnresolved: "Der Server konnte den übergeordneten Compose-Stack nicht bestätigen. Kein Befehl wurde angenommen.", targetRemoved: "Die Zielregistrierung wurde entfernt. Kein Befehl wurde gesendet.", targetChanged: "Die Zielidentität hat sich geändert. Vor einer weiteren bewussten Aktion den Zustand aktualisieren.",
+    parentUnresolved: "Kein lesbarer Docklet-Stack besitzt das Compose-Projekt dieses Containers. Kein Befehl wurde angenommen.", envUnreadable: "Docklet (UID {uid}, GID {gid}) kann {file} nicht lesen, die dieser Stack braucht. Korrigiere die Berechtigungen oder setze PUID/PGID.", targetRemoved: "Die Zielregistrierung wurde entfernt. Kein Befehl wurde gesendet.", targetChanged: "Die Zielidentität hat sich geändert. Vor einer weiteren bewussten Aktion den Zustand aktualisieren.",
     volumeExists: "Ein Volume mit diesem Namen existiert bereits auf diesem Host.",
     releaseInvalid: "Einen Grund eingeben und bestätigen, dass der Executor gestoppt und der Docker-Zustand geprüft wurde.", signIn: "Für diese Aktion erneut anmelden.", denied: "Für diese Aktion fehlt die Berechtigung.", requestFailed: "Die Anfrage konnte nicht abgeschlossen werden. Eine erfolgreiche Ausführung wird nicht bestätigt.", openRun: "Lauf öffnen",
   },

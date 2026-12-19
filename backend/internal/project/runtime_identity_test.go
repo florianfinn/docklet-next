@@ -8,11 +8,13 @@ package project
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
@@ -426,4 +428,33 @@ func TestProjectIdentityStoredEmptyDefaultDoesNotRetryDirectory(t *testing.T) {
 	require.False(t, found)
 	svc.refreshComposeProjectName(t.Context(), row)
 	require.Equal(t, "", row.Name)
+}
+
+// M64 A8: a target whose env_file the runtime user cannot read refuses with that file named
+// (stack-relative inside the stack, the bare name beside it), never the host path.
+func TestRuntimeIdentityNamesAnUnreadableEnvFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission bits are ignored when running as root")
+	}
+	for _, place := range []string{"inside", "beside"} {
+		t.Run(place, func(t *testing.T) {
+			svc, root := runtimeIdentityFixture(t)
+			ref, want := "./config/side.env", "config/side.env"
+			if place == "beside" {
+				ref, want = "../m64-side.env", "m64-side.env"
+			}
+			row := runtimeIdentityProject(t, svc, root, "example-"+place, place, "name: "+place+"_stack\nservices:\n  app:\n    image: registry.example.com/app:1\n    env_file: "+ref+"\n")
+			file := filepath.Join(row.Path, ref)
+			require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
+			require.NoError(t, os.WriteFile(file, []byte("SYNTHETIC=1\n"), 0o600))
+			require.NoError(t, os.Chmod(file, 0o000))
+			t.Cleanup(func() { _ = os.Chmod(file, 0o600) })
+			_, _, err := svc.ResolveRuntimeProjectIdentity(t.Context(), row.ID, "")
+			require.ErrorIs(t, err, common.ErrProjectEnvUnreadable)
+			named, ok := errors.AsType[*common.ProjectEnvUnreadableError](err)
+			require.True(t, ok)
+			require.Equal(t, want, named.FileName())
+			require.NotContains(t, named.Error(), root)
+		})
+	}
 }

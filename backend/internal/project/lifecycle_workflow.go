@@ -104,7 +104,9 @@ func (s *ProjectService) ExecuteImageLifecycle(ctx context.Context, id, run, reg
 	if !intent.Request.VerifiedService() {
 		return result, lifecycleFailure("update.invalid-target")
 	}
-	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error { return s.requireImageDriftAccepted(ctx, id, services, nil) })
+	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error {
+		return s.requireImageDriftAccepted(ctx, id, services, nil, intent.Request.DriftUnavailableAccepted)
+	})
 	if err != nil {
 		return result, err
 	}
