@@ -28,8 +28,8 @@ stays accepted for agents and modules. No migration. Design:
   owners and stack actions stay hard. A stack action refused because a file the stack needs is
   unreadable names that file with the runtime uid and gid.
 - **Host removal with unsettled runs (S3, W4).** The removal dialog lists runs with an unknown outcome
-  and releases them with one confirmation, in one transaction with the removal. A run proven running
-  on a reachable host keeps blocking.
+  and releases them with one confirmation, in one transaction with the removal. A run that is proven
+  running or still dispatching on a reachable host keeps blocking.
 - **Agent restart with an unreadable backup state (S4, W5).** The restart offers "Restart anyway"; a
   proven running backup or restore stays `host.busy`.
 - **Honest unreadable reasons (S5, E1 and E2).** Stack update and restore name an unreadable input
