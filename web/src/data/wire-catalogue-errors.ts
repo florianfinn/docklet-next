@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M21 #437: advisory detail.
+// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M21 #437: advisory detail. M64 host removal refusal codes and run states.
 
 import type { components } from "@/api/generated/schema";
 import type { CatalogueKey } from "./wire-catalogue";
@@ -206,6 +206,17 @@ export const HOST_CODE_KEYS = {
 } satisfies Record<NonNullable<
   | Schema["EnvironmentHostProblem"]["code"]
 >, CatalogueKey>;
+
+export const HOST_REMOVAL_CODE_KEYS = {
+  "environment.runs-unsettled": "hosts.card.removeRunsUnsettled",
+  "run.busy": "hosts.card.removeRunsBusy",
+} satisfies Record<Schema["EnvironmentEnvironmentRemovalBlocked"]["code"], CatalogueKey>;
+
+export const HOST_REMOVAL_STATE_KEYS = {
+  "outcome-unknown": "hosts.card.removeRunState.outcome-unknown",
+  running: "hosts.card.removeRunState.running",
+  dispatching: "hosts.card.removeRunState.dispatching",
+} satisfies Record<Schema["EnvironmentEnvironmentRemovalRun"]["state"], CatalogueKey>;
 
 export const ACCESS_CODE_KEYS = {
   "access.not-found": "containers.operationReasons.accessNotFound",

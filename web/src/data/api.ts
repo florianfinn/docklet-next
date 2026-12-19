@@ -139,7 +139,8 @@ export interface HostsApi {
   registerHost(input: RegisterHostInput): Promise<{ host: Host; token: string; tailnetAuthKey?: string; tailnetManagerUrl?: string }>;
   /** Connects the agent and returns the connection run's action id. */
   connectHost(hostId: string): Promise<string | HostCheckResult>;
-  removeHost(hostId: string): Promise<void>;
+  /** `releaseRuns` repeats the run list of a HostRemovalBlockedError to release them with the removal. */
+  removeHost(hostId: string, releaseRuns?: readonly string[]): Promise<void>;
   /**
    * Docklet's own components per host; they never appear in stack or container lists. `attempt` is the caller's fetch
    * signal: it identifies the attempt for its freshness boundary only and never aborts the read.

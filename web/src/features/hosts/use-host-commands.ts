@@ -11,6 +11,7 @@ import { useAdapter } from "@/data/use-adapter";
 import { queueDemoFailure } from "@/runtime";
 import type { ActionKind } from "@/domain/model";
 import { useBusyAction } from "@/shared/components/use-busy-action";
+import { HostRemovalBlockedError } from "@/data/http/host-commands";
 import { useHostError } from "./use-host-error";
 import { forgetUnraidDetection } from "./unraid-detection";
 import { preferencesStore } from "@/shared/preferences/preferences-store";
@@ -42,9 +43,15 @@ export function useHostCommands() {
     }),
     reconnect: (hostId: string) => guard(async () => { const result = await adapter.reconnectHost(hostId); if (typeof result === "string") return result; toast.success(t(result.status === "online" ? "checkOnline" : "checkStandbyOpened")); }),
     restartAgent: (hostId: string) => guard(() => adapter.restartAgent(hostId)),
-    remove: (hostId: string) =>
+    /** A removal refused over unsettled runs resolves to the typed refusal for the dialog, never a toast. */
+    remove: (hostId: string, releaseRuns?: readonly string[]) =>
       guard(async () => {
-        await adapter.removeHost(hostId);
+        try {
+          await adapter.removeHost(hostId, releaseRuns);
+        } catch (e) {
+          if (e instanceof HostRemovalBlockedError) return e;
+          throw e;
+        }
         // A filter that only listed the removed host would hide everything.
         // A confirmed removal is the only time a remembered Unraid choice for the host is dropped.
         preferencesStore.set((p) => ({ ...p, hostSelection: p.hostSelection.filter((id) => id !== hostId), unraidHidden: p.unraidHidden.filter((id) => id !== hostId) }));

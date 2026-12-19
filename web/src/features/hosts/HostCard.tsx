@@ -26,6 +26,10 @@ import { SystemMetadata } from "./SystemMetadata";
 import { AgentReportSection } from "./AgentReportSection";
 import { HostSettingsDialog } from "./HostSettingsDialog";
 import { useHostAction, useHostCommands } from "./use-host-commands";
+import { useHostError } from "./use-host-error";
+import { HostRemovalBlockedError } from "@/data/http/host-commands";
+import { HOST_REMOVAL_STATE_KEYS } from "@/data/wire-catalogue-errors";
+import { openActionDialog } from "@/features/activity/action-dialog-store";
 import { useHostDetails } from "./use-host-details";
 import { unraidDetected } from "./unraid-detection";
 import { identityLifetime } from "@/data/identity-lifetime";
@@ -131,6 +135,9 @@ export function HostCard({ host, system, stacks, containers, unraid, allIds, onF
   const connection = useCapability("connectHost", { kind: "host", id: host.id });
   const selection = useHostSelection();
   const [confirm, setConfirm] = useState(false);
+  const [blocked, setBlocked] = useState<HostRemovalBlockedError>();
+  const errorText = useHostError();
+  const all = useTranslations();
   const [settings, setSettings] = useState(false);
   const visible = isHostVisible(selection, host.id);
   const remove = useCapability("removeHost");
@@ -266,13 +273,35 @@ export function HostCard({ host, system, stacks, containers, unraid, allIds, onF
       <HostSettingsDialog host={host} component={system} open={settings} onOpenChange={setSettings} />
       <ConfirmDialog
         open={confirm}
-        onOpenChange={setConfirm}
+        onOpenChange={(open) => { setConfirm(open); setBlocked(undefined); }}
         title={t("card.removeTitle", { name: host.name })}
         description={`${t("card.removeCounts", { stacks: isHostAvailable(host) && !host.inventory?.stale ? String(stacks ?? t("card.unknown")) : t("card.unknown"), containers: isHostAvailable(host) && !host.inventory?.stale ? String(containers ?? t("card.unknown")) : t("card.unknown") })} ${t("card.removeBody")}`}
-        confirmLabel={t("card.removeConfirm")}
+        confirmLabel={blocked?.releasable ? t("card.removeRelease") : t("card.removeConfirm")}
+        confirmDisabled={blocked !== undefined && !blocked.releasable}
+        formatError={errorText}
         destructive
-        onConfirm={async () => (await cmd.remove(host.id)) ?? false}
-      />
+        onConfirm={async () => {
+          // Only the exact list of a confirmable refusal is released; any change refuses again with a fresh list.
+          const result = await cmd.remove(host.id, blocked?.releasable ? blocked.runs.map((run) => run.runId) : undefined);
+          if (result instanceof HostRemovalBlockedError) {
+            setBlocked(result);
+            throw result;
+          }
+          return result ?? false;
+        }}
+      >
+        {blocked && blocked.runs.length > 0 && (
+          <ul data-removal-runs className="flex flex-col gap-1 text-sm">
+            {blocked.runs.map((run) => (
+              <li key={run.runId} data-run={run.runId} className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{run.target}</span>
+                <span className="text-muted-foreground">{all(HOST_REMOVAL_STATE_KEYS[run.state])}</span>
+                <Button type="button" size="sm" variant="link" className="h-auto p-0" onClick={() => openActionDialog(run.runId)}>{t("card.removeOpenRun")}</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </ConfirmDialog>
     </Card>
   );
 }

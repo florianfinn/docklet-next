@@ -27,6 +27,8 @@ type restartAgentRunInput struct {
 }
 
 func registerHostRestart(api huma.API, h *EnvironmentHandler) {
+	// Runs before RegisterEnvironments adds DELETE /environments/{id}.
+	documentEnvironmentRemoval(api)
 	huma.Register(api, huma.Operation{OperationID: "restartEnvironmentAgent", Method: "POST", Path: "/environments/{id}/agent/restart", Summary: "Restart a remote agent once", DefaultStatus: 202, Tags: []string{"Environments"}, Security: handlerutil.DefaultOperationSecurity(), Middlewares: middleware.RequireGlobalAdmin(api)}, h.RestartAgent)
 	handlerutil.HostProblemResponses(api, api.OpenAPI().Paths["/environments/{id}/agent/restart"].Post, "409", "502")
 	// The static latest route wins over {runId}; both stay hub-local (management path rule).

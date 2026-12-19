@@ -163,7 +163,7 @@ func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activ
 	if err != nil {
 		return runtimeResult{}, err
 	}
-	environments.SetRuntimeRemoval(runtime.RemoveEnvironment)
+	environments.SetRuntimeRemoval(runtime.RemoveEnvironmentReleasing)
 	environments.SetRuntimeRecovery(func(ctx context.Context, id string) error {
 		if held, err := remote.HasHeldTarget(ctx, id); err != nil || !held {
 			return err

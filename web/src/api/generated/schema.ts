@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 9df78382fb9fbafd368b5dd92ec3e557f30f951f9ec41f884b3546b0600b6ac0
+// Revision: d2253cbe6eaafb5aac70cb0c7d6c201a739416fe53857a0042ef22b3c8075d69
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -10693,6 +10693,34 @@ export interface components {
             status: string;
             tailnet?: components["schemas"]["TailnetHostPeer"];
         };
+        EnvironmentEnvironmentRemovalBlocked: {
+            /** @enum {string} */
+            code: "environment.runs-unsettled" | "run.busy";
+            runs: components["schemas"]["EnvironmentEnvironmentRemovalRun"][] | null;
+            /** Format: int64 */
+            status: number;
+        };
+        EnvironmentEnvironmentRemovalRelease: {
+            acknowledged: boolean;
+            runIds: string[] | null;
+        };
+        EnvironmentEnvironmentRemovalRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/EnvironmentEnvironmentRemovalRequest.json
+             */
+            readonly $schema?: string;
+            releaseRuns?: components["schemas"]["EnvironmentEnvironmentRemovalRelease"];
+        };
+        EnvironmentEnvironmentRemovalRun: {
+            releasable: boolean;
+            runId: string;
+            /** @enum {string} */
+            state: "outcome-unknown" | "running" | "dispatching";
+            target: string;
+            type: string;
+        };
         EnvironmentHostProblem: {
             /** @enum {string} */
             code: "agent.restart-unsupported" | "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unconfirmed" | "agent.restart-interrupted" | "host.busy" | "host.restarting" | "host.name-invalid" | "host.name-taken" | "host.unreachable" | "edge.heartbeat-stale" | "agent.ui-configuration-disabled" | "settings.ui-configuration-disabled";
@@ -20220,7 +20248,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentEnvironmentRemovalRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -20238,6 +20270,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestProblem"];
+                };
+            };
+            /** @description Unsettled runs or a generic conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"] | components["schemas"]["EnvironmentEnvironmentRemovalBlocked"];
                 };
             };
             /** @description Error */
