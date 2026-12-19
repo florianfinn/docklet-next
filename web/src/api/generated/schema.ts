@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: ea6f62bd9f6bad5fca0a08d63b6628cfeac3a78cf88add8f0a6dc22facb4493d
+// Revision: 3eb8d052fb7ee3e8b538e0d5381358d7e605ebc1634523ea1cc0d762970328bf
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -13978,7 +13978,7 @@ export interface components {
         SystemSelfUpdateEligibility: {
             candidate?: components["schemas"]["SystemSelfUpdateCandidate"];
             /** @enum {string} */
-            code?: "feature-disabled" | "update.check-unavailable" | "host.busy" | "update.self-not-compose" | "update.self-unsupported-layout" | "update.self-file-unreadable" | "update.self-custom-image" | "update.requires-hub-update" | "update.self-failed" | "update.outcome-unknown" | "update.invalid-target" | "update.system-version-unknown" | "agent.unavailable";
+            code?: "feature-disabled" | "update.check-unavailable" | "host.busy" | "update.self-not-compose" | "update.self-unsupported-layout" | "update.self-custom-image" | "update.requires-hub-update" | "update.self-failed" | "update.outcome-unknown" | "update.invalid-target" | "update.system-version-unknown" | "agent.unavailable";
             manual: string[] | null;
             /** @enum {string} */
             state: "available" | "current" | "checking" | "not-eligible" | "unavailable";
@@ -14015,7 +14015,7 @@ export interface components {
             readonly $schema?: string;
             accepted: boolean;
             /** @enum {string} */
-            code?: "feature-disabled" | "update.check-unavailable" | "host.busy" | "update.self-not-compose" | "update.self-unsupported-layout" | "update.self-file-unreadable" | "update.self-custom-image" | "update.requires-hub-update" | "update.self-failed" | "update.outcome-unknown" | "update.invalid-target" | "update.system-version-unknown" | "agent.unavailable";
+            code?: "feature-disabled" | "update.check-unavailable" | "host.busy" | "update.self-not-compose" | "update.self-unsupported-layout" | "update.self-custom-image" | "update.requires-hub-update" | "update.self-failed" | "update.outcome-unknown" | "update.invalid-target" | "update.system-version-unknown" | "agent.unavailable";
             opId: string;
             /** @enum {string} */
             phase: "reserved" | "helper-started" | "settled";

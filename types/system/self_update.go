@@ -29,7 +29,7 @@ type SelfUpdateResponse struct {
 	OpID     string `json:"opId"`
 	Accepted bool   `json:"accepted"`
 	Phase    string `json:"phase" enum:"reserved,helper-started,settled"`
-	Code     string `json:"code,omitempty" enum:"feature-disabled,update.check-unavailable,host.busy,update.self-not-compose,update.self-unsupported-layout,update.self-file-unreadable,update.self-custom-image,update.requires-hub-update,update.self-failed,update.outcome-unknown,update.invalid-target,update.system-version-unknown,agent.unavailable"`
+	Code     string `json:"code,omitempty" enum:"feature-disabled,update.check-unavailable,host.busy,update.self-not-compose,update.self-unsupported-layout,update.self-custom-image,update.requires-hub-update,update.self-failed,update.outcome-unknown,update.invalid-target,update.system-version-unknown,agent.unavailable"`
 	RunID    string `json:"runId,omitempty"`
 }
 
@@ -51,7 +51,7 @@ type SelfUpdateCandidate struct {
 type SelfUpdateEligibility struct {
 	State     string               `json:"state" enum:"available,current,checking,not-eligible,unavailable"`
 	Candidate *SelfUpdateCandidate `json:"candidate,omitempty"`
-	Code      string               `json:"code,omitempty" enum:"feature-disabled,update.check-unavailable,host.busy,update.self-not-compose,update.self-unsupported-layout,update.self-file-unreadable,update.self-custom-image,update.requires-hub-update,update.self-failed,update.outcome-unknown,update.invalid-target,update.system-version-unknown,agent.unavailable"`
+	Code      string               `json:"code,omitempty" enum:"feature-disabled,update.check-unavailable,host.busy,update.self-not-compose,update.self-unsupported-layout,update.self-custom-image,update.requires-hub-update,update.self-failed,update.outcome-unknown,update.invalid-target,update.system-version-unknown,agent.unavailable"`
 	Manual    []string             `json:"manual"`
 }
 

@@ -11,6 +11,7 @@ import { runtimeResponseError } from "./http/runtime-mapping";
 import { mapActivityDetail } from "./http/map-dto";
 import { LifecycleUnreadableError } from "./lifecycle-unreadable";
 import { renderRun } from "./message-code";
+import { selfUpdateCodeKey } from "@/domain/self-update";
 
 afterEach(() => setAppLocale("de"));
 const body = (code: string, unreadable: unknown) => ({ success: false, error: { code, message: "The operation could not be completed.", unreadable } });
@@ -33,4 +34,9 @@ it.each(["en-US", "de"] as const)("renders a settled update.self-file-unreadable
   const at = "2026-12-19T00:00:00Z";
   const run = mapActivityDetail({ activity: { id: "example", type: "system_upgrade", environmentId: "0", status: "failed", messageCode: "update.self-file-unreadable", startedAt: at, createdAt: at, endedAt: at }, messages: [], output: [], stepTrace: [], outputTruncated: false });
   expect(renderRun(run, locale).error).toBe(catalogs[locale].images.errors["update_self-file-unreadable"]);
+});
+
+// The settings card resolves the settled operation code through selfUpdateCodeKey.
+it("resolves the self-update operation code for the settings card", () => {
+  expect(selfUpdateCodeKey("update.self-file-unreadable")).toBe("images.errors.update_self-file-unreadable");
 });
