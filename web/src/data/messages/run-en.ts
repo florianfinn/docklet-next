@@ -352,6 +352,7 @@ export const enRunMessages = {
     },
     host: {
       "busy": "Host is busy",
+      "backup-state-unknown": "The agent could not read whether a backup or restore is running on this host, so it did not restart.",
       "restarting": "Agent is restarting",
       "name-invalid": "Enter a host name with 1–40 characters",
       "name-taken": "Host name already exists",

@@ -272,7 +272,6 @@ export const enHosts = {
     restart: "Restart agent",
     restartTitle: "Restart agent on {name}?",
     restartBody: "The agent container restarts. Runtime actions on this host are locked until a new agent instance connects. Agent-local backups may be interrupted.",
-    restartBackupUnknown: "The agent could not read whether a backup or restore is running on this host, so it did not restart.",
     restartAnyway: "Restart anyway",
     restartAnywayTitle: "Restart agent on {name} anyway?",
     restartAnywayBody: "The agent could not read whether a backup or restore is running. Restarting interrupts one if it runs. A running backup or restore still refuses the restart.",

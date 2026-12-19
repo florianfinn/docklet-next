@@ -196,7 +196,7 @@ export const HOST_CODE_KEYS = {
   "agent.restart-unconfirmed": "runMessages.codes.agent.restart-unconfirmed",
   "agent.restart-interrupted": "runMessages.codes.agent.restart-interrupted",
   "host.busy": "runMessages.codes.host.busy",
-  "host.backup-state-unknown": "hosts.settings.restartBackupUnknown",
+  "host.backup-state-unknown": "runMessages.codes.host.backup-state-unknown",
   "host.restarting": "runMessages.codes.host.restarting",
   "host.name-invalid": "runMessages.codes.host.name-invalid",
   "host.name-taken": "runMessages.codes.host.name-taken",

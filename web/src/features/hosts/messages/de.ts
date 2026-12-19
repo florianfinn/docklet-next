@@ -273,7 +273,6 @@ export const deHosts: typeof enHosts = {
     restart: "Agent neu starten",
     restartTitle: "Agent auf {name} neu starten?",
     restartBody: "Der Agent-Container wird neu gestartet. Laufzeitaktionen dieses Hosts bleiben gesperrt, bis eine neue Agent-Instanz verbunden ist. Agent-lokale Sicherungen können unterbrochen werden.",
-    restartBackupUnknown: "Der Agent konnte nicht lesen, ob auf diesem Host eine Sicherung oder Wiederherstellung läuft, und hat nicht neu gestartet.",
     restartAnyway: "Trotzdem neu starten",
     restartAnywayTitle: "Agent auf {name} trotzdem neu starten?",
     restartAnywayBody: "Der Agent konnte nicht lesen, ob eine Sicherung oder Wiederherstellung läuft. Läuft eine, wird sie durch den Neustart unterbrochen. Eine laufende Sicherung oder Wiederherstellung verhindert den Neustart weiterhin.",

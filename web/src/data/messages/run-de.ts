@@ -352,6 +352,7 @@ export const deRunMessages = {
     },
     host: {
       "busy": "Host ist beschäftigt",
+      "backup-state-unknown": "Der Agent konnte nicht lesen, ob auf diesem Host eine Sicherung oder Wiederherstellung läuft, und hat nicht neu gestartet.",
       "restarting": "Agent wird neu gestartet",
       "name-invalid": "Gib einen Host-Namen mit 1–40 Zeichen ein",
       "name-taken": "Host-Name ist bereits vergeben",
