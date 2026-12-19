@@ -25,10 +25,10 @@ const running: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", 
   hub: { environmentId: "0", opId: "hub", state: "settled", outcome: "healthy" },
   agents: [{ environmentId: "alpha", opId: "a", state: "reserved" }, { environmentId: "beta", opId: "b", state: "skipped", outcome: "skipped", code: "agent.unavailable" }, { environmentId: "gamma", opId: "c", state: "pending" }] };
 const follow = (principalId = "operator") => followFleet({ fleetId: "fleet", principalId });
-function mount(status: FleetStatus | (() => Promise<FleetStatus>), locale: "de" | "en-US" = "de", before?: React.ReactNode) {
+function mount(status: FleetStatus | (() => Promise<FleetStatus>), locale: "de" | "en-US" = "de", before?: React.ReactNode, currentUser: () => Promise<never> = async () => ({ id: "operator", isAdmin: true }) as never) {
   const listeners = new Set<() => void>(); let epoch = 0;
   const adapter = { ...createDisconnectedAdapter(), kind: "http" as const,
-    getCurrentUser: vi.fn(async () => ({ id: "operator", isAdmin: true }) as never),
+    getCurrentUser: vi.fn(currentUser),
     listHosts: vi.fn(async () => hosts), getFleetUpdate: vi.fn(typeof status === "function" ? status : async () => status) };
   registerIdentityLifetime(adapter.subscribeChanges, { active: () => true, version: () => epoch, listen: f => { listeners.add(f); return () => listeners.delete(f); } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); cleanups.push(() => client.clear());
@@ -39,8 +39,10 @@ const t = catalogs.de.settings.updates.fleet, run = catalogs.de.runMessages;
 const rows = () => within(screen.getByRole("list", { name: t.targets })).getAllByRole("listitem").map(row => [row.textContent, row.getAttribute("data-state"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""]);
 
 it("shows the followed update full-screen with colour, truthful version evidence and state, and returns focus when it runs in the background", async () => {
-  follow(); mount(running, "de", <button type="button">Vorher</button>);
+  // Started in this tab: the marker appears after the page is up and focused.
+  const f = mount(running, "de", <button type="button">Vorher</button>);
   screen.getByRole("button", { name: "Vorher" }).focus();
+  await waitFor(() => expect(f.adapter.getCurrentUser).toHaveBeenCalled()); act(() => follow());
   expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }) !== null).toBe(true);
   await waitFor(() => expect(rows()).toEqual([
     [`HubHub1.1.0${run.fleet.settled} · ${run.selfUpdate.healthy}`, "settled", "rgb(1, 1, 1)"],
@@ -125,10 +127,25 @@ it("closes when the marker expires, even without another render", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog") !== null).toBe(false), { timeout: 2000 });
 });
 it("returns focus to the main content when the previous element was disabled meanwhile", async () => {
-  follow(); mount(running, "de", <><div id="main-content" tabIndex={-1}>Inhalt</div><button type="button">Vorher</button></>);
+  const f = mount(running, "de", <><div id="main-content" tabIndex={-1}>Inhalt</div><button type="button">Vorher</button></>);
   const before = screen.getByRole("button", { name: "Vorher" }); before.focus();
+  await waitFor(() => expect(f.adapter.getCurrentUser).toHaveBeenCalled()); act(() => follow());
   await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" });
   before.setAttribute("disabled", "");
   await userEvent.click(screen.getByRole("button", { name: t.background }));
   await waitFor(() => expect(document.activeElement?.id).toBe("main-content"));
+});
+
+it("keeps the loading screen up while the reloaded tab still reads its user, without reading the plan", async () => {
+  let signIn!: (value: never) => void;
+  follow(); const f = mount(running, "de", undefined, () => new Promise<never>(resolve => { signIn = resolve; }));
+  expect(screen.getByRole("heading", { name: t.agentsLoading }) !== null).toBe(true);
+  expect(f.adapter.getFleetUpdate).not.toHaveBeenCalled();
+  await act(async () => { signIn({ id: "operator", isAdmin: true } as never); });
+  expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }) !== null).toBe(true);
+});
+it("drops the loading screen when the reloaded tab belongs to another administrator", async () => {
+  follow("someone-else"); mount(running);
+  expect(screen.getByRole("heading", { name: t.agentsLoading }) !== null).toBe(true);
+  await waitFor(() => expect(screen.queryByRole("dialog") === null).toBe(true));
 });

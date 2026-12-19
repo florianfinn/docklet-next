@@ -2,7 +2,7 @@
 // Revision: daa574018beaea5d453da1f4572ad473bf51ad59
 // Retrieved: 2026-12-06
 // License: Apache-2.0
-// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line.
+// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo.
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
@@ -13,14 +13,13 @@ import { wireKey } from "@/data/wire-catalogue";
 import type { FleetTarget } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
 import { compareProductVersion } from "@/domain/product-version";
-import { BrandLoader } from "@/shared/brand/BrandLoader";
-import { BrandLogo } from "@/shared/brand/BrandLogo";
+import { BrandProgress } from "@/shared/brand/BrandProgress";
 import { HostChip } from "@/shared/components/host-chip";
 import { ToneBadge } from "@/shared/components/tone";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { useHubUpdate } from "@/shared/components/hub-update/use-hub-update";
-import { followFleet, useFollowedFleet } from "./fleet-follow";
+import { followFleet, useFollowedFleet, useHasFleetMarker } from "./fleet-follow";
 import { useFleetProgress } from "./use-fleet-progress";
 
 /** Version evidence per row: an update only for a reported version below the target, the target once updated, otherwise what the host reports. */
@@ -66,9 +65,11 @@ export function FleetUpdateOverlay() {
   const unreported = !!followed && !matching && status !== undefined;
   // The hub update screen owns the view until the hub is done and the page reloaded.
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;
-  const visible = !!followed && !hubBusy && !(matching && status?.phase === "hub");
+  // Right after the reload from the hub update the user is not read yet; a stored marker keeps the loading screen up meanwhile.
+  const booting = useHasFleetMarker() && !followed && user.isPending;
+  const visible = (!!followed || booting) && !hubBusy && !(matching && status?.phase === "hub");
   // Until the followed plan is read (a failed read after the hub restart included), keep reading it.
-  const waiting = visible && !matching, refetch = progress.refetch;
+  const waiting = visible && !!followed && !matching, refetch = progress.refetch;
   useEffect(() => {
     if (!waiting) return;
     // A slow read is not cancelled by the next tick; its answer may be the one that reports the plan.
@@ -87,7 +88,7 @@ export function FleetUpdateOverlay() {
   };
   return <Dialog open modal>
     <DialogContent aria-modal="true" showCloseButton={false} data-fleet-update-overlay="" className="inset-0 top-0 left-0 z-[110] h-svh w-screen max-w-none grid-cols-[minmax(0,1fr)] translate-x-0 translate-y-0 place-content-center justify-items-center overflow-y-auto rounded-none border-0 bg-background p-6 text-center sm:max-w-none" onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
-      {done ? <BrandLogo size={48} motion={false} /> : <BrandLoader size={48} />}
+      <BrandProgress done={done} />
       <DialogTitle className="max-w-xl text-2xl">{!matching ? t("agentsLoading") : done ? all(FLEET_OUTCOME_KEYS[status!.outcome!]) : t("agentsRunning", { version })}</DialogTitle>
       <DialogDescription className="max-w-xl">{!matching ? t(unreported ? "agentsUnreportedHelp" : "agentsLoadingHelp") : done ? t("agentsDoneHelp", { version }) : t("agentsRunningHelp")}</DialogDescription>
       {matching && <ul aria-label={t("targets")} className="flex w-full max-w-xl flex-col divide-y rounded-lg border">

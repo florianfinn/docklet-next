@@ -112,18 +112,20 @@ it("B6 closing progress restores the connected previous focus target", async () 
   expect(document.activeElement === trigger).toBe(true);
 });
 
-it.each(["en-US", "de"] as const)("combined update done copy in %s preserves the single-update text", async locale => {
+it.each(["en-US", "de"] as const)("a followed combined update in %s reloads into the agent progress without a done state", async locale => {
   followFleet({ fleetId: "fleet", principalId: "operator" }); cleanups.push(() => followFleet(undefined));
   const f = mount({ phase: "idle" }, locale);
   f.healthy();
   await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" }), { combined: true }); });
   await f.tick(0);
-  expect(screen.getByRole("dialog").textContent).toContain(catalogs[locale].settings.updates.fleet.doneHelp);
-  expect(screen.getByRole("dialog").textContent).not.toContain(catalogs[locale].common.hubUpdate.doneHelp);
+  const dialog = screen.getByRole("dialog"), fleet = catalogs[locale].settings.updates.fleet, hub = catalogs[locale].common.hubUpdate;
+  expect([dialog.textContent?.includes(fleet.agentsRunning.replace("{version}", "1.0.1")), dialog.textContent?.includes(fleet.agentsRunningHelp), dialog.textContent?.includes(hub.done.replace("{version}", "1.0.1")), screen.queryByRole("button", { name: hub.open }) === null, dialog.querySelector('[data-slot="brand-progress"]')?.hasAttribute("data-done")]).toEqual([true, true, false, true, false]);
+  expect(f.reload).toHaveBeenCalledTimes(1);
+  await f.tick(10_000); expect(f.reload).toHaveBeenCalledTimes(1);
   act(() => f.session.clear());
   await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" })); });
   await f.tick(0);
-  expect(screen.getByRole("dialog").textContent).toContain(catalogs[locale].common.hubUpdate.doneHelp);
+  expect(screen.getByRole("dialog").textContent).toContain(hub.doneHelp);
 });
 it.each([["en-US", "none"], ["de", "none"], ["en-US", "previous administrator"], ["de", "previous administrator"]] as const)("a combined update this tab does not follow (%s, %s marker) points to the settings instead of a hand-off here", async (locale, marker) => {
   followFleet(marker === "none" ? undefined : { fleetId: "old", principalId: "someone-else" }); cleanups.push(() => followFleet(undefined));
@@ -132,7 +134,7 @@ it.each([["en-US", "none"], ["de", "none"], ["en-US", "previous administrator"],
   await act(async () => { await f.session.start("1.0.1", async () => ({ accepted: true, opId: "operation", phase: "reserved" }), { combined: true }); });
   await f.tick(0);
   const text = screen.getByRole("dialog").textContent ?? "";
-  expect([text.includes(catalogs[locale].settings.updates.fleet.doneHelpElsewhere), text.includes(catalogs[locale].settings.updates.fleet.doneHelp)]).toEqual([true, false]);
+  expect([text.includes(catalogs[locale].settings.updates.fleet.doneHelpElsewhere), text.includes(catalogs[locale].settings.updates.fleet.agentsRunningHelp), screen.queryByRole("button", { name: catalogs[locale].common.hubUpdate.open }) !== null, f.reload.mock.calls.length]).toEqual([true, false, true, 0]);
 });
 it.each([["en-US", "Docklet could not read one of the files of its own Compose project. Fix their permissions and try again."], ["de", "Docklet konnte eine Datei seines eigenen Compose-Projekts nicht lesen. Korrigiere die Berechtigungen und versuche es erneut."]] as const)("M64 %s names an unreadable Compose file without the layout guide", async (locale, text) => {
   mount({ phase: "failed", target: "1.0.1", runId: "update-run", code: "update.self-file-unreadable", authenticated: true }, locale);
