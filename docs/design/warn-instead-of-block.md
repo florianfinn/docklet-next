@@ -104,8 +104,8 @@ observation as `Details.driftUnavailable`. Digest: `SHA-256("drift-unavailable/v
 identity + "\n" + reason + "\n" + file)`. At admission and again at execution:
 
 - the re-read succeeds → normal drift rules; the echoed digest waives nothing;
-- the re-read fails with the same digest → proceed without the drift check; the run output names the
-  skipped check and the reason;
+- the re-read fails with the same digest → proceed without the drift check; the confirmation is part
+  of the run's intent digest and the executing host logs the skipped check with its reason;
 - otherwise → `compose.drift-unavailable` with the fresh reason; the dialog reopens.
 
 The recorded `--env-file` attribution (`compose.env-attribution-unavailable`) runs first and stays a hard
@@ -338,7 +338,7 @@ Sandbox H (hub-local), D (Direct agent), E (Edge agent) with the kit; standard r
 
 | Cell | Behaviour | Hosts | Runner observes |
 |---|---|---|---|
-| A1 | W1: a stack with an interpolated image (`image: app:${TAG}`) whose stored baseline payload is corrupted in the host database (the drift check fails with reason `baseline`; the deploy needs no baseline): redeploy shows the reason, confirm runs it, output names the skipped check | H, D, E | dialog, run output |
+| A1 | W1: a stack with an interpolated image (`image: app:${TAG}`) whose stored baseline payload is corrupted in the host database (the drift check fails with reason `baseline`; the deploy needs no baseline): redeploy shows the reason, confirm runs it | H, D, E | dialog, run output |
 | A2 | W2: a service with more than four distinct running references confirms and redeploys | H, D | dialog, run |
 | A3 | W3: `docker compose -p ext up` container: start/stop/restart warn (external) and run after confirm; recreate refused | H, D, E | dialog, run, audit message |
 | A4 | W3: a second registered stack whose compose file is mode 000, plus an external `docker compose -p ext` container: the warning names that stack as possibly owning the project | H | dialog |
