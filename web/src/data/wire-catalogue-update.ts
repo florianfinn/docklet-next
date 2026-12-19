@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M63 #871 preparation states.
+// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M63 #871 preparation states. M64 #853: env-write label save codes.
 
 import type { components } from "@/api/generated/schema";
 import type { CatalogueKey } from "./wire-catalogue";
@@ -14,6 +14,8 @@ type Schema = components["schemas"];
 export const UPDATE_REASON_KEYS = {
   "compose.env-attribution-unavailable": IMAGE_ERROR_KEYS["compose.env-attribution-unavailable"],
   "compose.drift-unavailable": IMAGE_ERROR_KEYS["compose.drift-unavailable"],
+  "compose.revision-conflict": IMAGE_ERROR_KEYS["compose.revision-conflict"],
+  "compose.label-edit-unsupported": IMAGE_ERROR_KEYS["compose.label-edit-unsupported"],
  "runtime.invalid-acknowledgement": IMAGE_ERROR_KEYS["runtime.invalid-acknowledgement"],
   "update.unstable": IMAGE_ERROR_KEYS["update.unstable"],
   "update.auto-restored": IMAGE_ERROR_KEYS["update.auto-restored"],
