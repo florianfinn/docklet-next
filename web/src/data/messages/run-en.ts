@@ -1,5 +1,6 @@
 export const enRunMessages = {
   "envAttributionUnavailable": "Docklet could not read this stack''s containers to find the env files it was started with. Nothing was changed; try again.",
+  "driftUnavailable": "Docklet could not check whether the running images differ from the Compose file. Nothing was changed; open the stack to confirm and deploy anyway.",
   activityTitles: {
     "hubUpdate": "Hub update",
     "agentUpdate": "Agent update",

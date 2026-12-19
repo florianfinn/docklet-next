@@ -17,6 +17,7 @@ export const REQUEST_CODE_KEYS = {
 
 export const IMAGE_ERROR_KEYS = {
   "compose.env-attribution-unavailable": "runMessages.envAttributionUnavailable",
+  "compose.drift-unavailable": "runMessages.driftUnavailable",
  "runtime.invalid-acknowledgement": "common.runtimePeers.invalid",
   "update.unstable": "images.errors.update_unstable",
   "update.auto-restored": "images.errors.update_auto-restored",

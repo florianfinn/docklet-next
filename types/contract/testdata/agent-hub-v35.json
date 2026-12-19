@@ -123,7 +123,7 @@
     "leaseScope": "image-mutation",
     "normalComposePullsTakeLease": false,
     "protectionReasons": ["in-use","system","restore-point","active-update"],
-    "errorCodes": ["compose.env-attribution-unavailable","agent.unavailable","container.origin-locked","container.recreate-ambiguous","container.recreate-recovered","deploy.point-unavailable","deploy.point-no-baseline","image.active-update-protected","image.busy","image.changed","image.in-use","image.invalid-archive","image.invalid-prune","image.invalid-reference","image.load-failed","image.not-found","image.prune-failed","image.pull-failed","image.remove-failed","image.reserved-reference","image.restore-point-protected","image.system-protected","image.tag-failed","image.usage-unavailable","registry.authentication-failed","registry.authentication-required","registry.credential-unavailable","registry.exists","registry.inline-credentials-not-allowed","registry.invalid-config","registry.not-found","registry.persistence-failed","registry.rate-limited","registry.sync-failed","registry.unavailable","runtime.target-unavailable","runtime.invalid-acknowledgement","restore.deploy-failed","restore.image-mismatch","restore.in-use","restore.not-found","restore.shared-reference","restore.unavailable","settings.invalid-time-zone","update.agent-local-job-disabled","update.auto-excluded","update.baseline-unavailable","update.check-unavailable","update.config-drift","update.deploy-failed","update.image-binding-unsupported","update.invalid-policy","update.invalid-target","update.path-retired","update.permission-denied","update.persistence-failed","update.policy-changed","update.requires-hub-update","update.schedule-hub-owned","update.schedule-owner-unset","update.service-coupled","update.snapshot-unavailable","update.system-version-unknown","update.candidate-changed","update.target-changed","update.target-not-found","update.unstable","update.auto-restored","update.auto-restore-failed","update.auto-restore-unavailable","update.interrupted","update.candidate-failed","update.minimum-age","restore.files-changed","container.auto-remove","compose.image-drift","deploy.rebuild-unsupported-agent"],
+    "errorCodes": ["compose.env-attribution-unavailable","compose.drift-unavailable","agent.unavailable","container.origin-locked","container.recreate-ambiguous","container.recreate-recovered","deploy.point-unavailable","deploy.point-no-baseline","image.active-update-protected","image.busy","image.changed","image.in-use","image.invalid-archive","image.invalid-prune","image.invalid-reference","image.load-failed","image.not-found","image.prune-failed","image.pull-failed","image.remove-failed","image.reserved-reference","image.restore-point-protected","image.system-protected","image.tag-failed","image.usage-unavailable","registry.authentication-failed","registry.authentication-required","registry.credential-unavailable","registry.exists","registry.inline-credentials-not-allowed","registry.invalid-config","registry.not-found","registry.persistence-failed","registry.rate-limited","registry.sync-failed","registry.unavailable","runtime.target-unavailable","runtime.invalid-acknowledgement","restore.deploy-failed","restore.image-mismatch","restore.in-use","restore.not-found","restore.shared-reference","restore.unavailable","settings.invalid-time-zone","update.agent-local-job-disabled","update.auto-excluded","update.baseline-unavailable","update.check-unavailable","update.config-drift","update.deploy-failed","update.image-binding-unsupported","update.invalid-policy","update.invalid-target","update.path-retired","update.permission-denied","update.persistence-failed","update.policy-changed","update.requires-hub-update","update.schedule-hub-owned","update.schedule-owner-unset","update.service-coupled","update.snapshot-unavailable","update.system-version-unknown","update.candidate-changed","update.target-changed","update.target-not-found","update.unstable","update.auto-restored","update.auto-restore-failed","update.auto-restore-unavailable","update.interrupted","update.candidate-failed","update.minimum-age","restore.files-changed","container.auto-remove","compose.image-drift","deploy.rebuild-unsupported-agent"],
     "edgeCommands": ["image.list","image.counts","image.inspect","image.pull","image.delete","image.prune","image.tag","image.upload","image_update.check","image_update.check_one","image_update.check_batch","image_update.check_all","image_update.summary","image_update.by_refs","container_registry.sync","system.upgrade.run"],
     "registryPublicFields": ["id","url","description?","insecure","enabled","registryType","repositoryNames","awsRegion?","createdAt","updatedAt","hasCredential"],
     "updateStates": ["unchecked","current","version","rebuild","local","unknown","error"],
@@ -165,7 +165,7 @@
             "binding": {"$ref":"#/components/schemas/ImageBinding"},
             "blocker": {"$ref":"#/components/schemas/ImageRuntimeIdentityBlocker"},
             "code": {
-              "enum": ["compose.env-attribution-unavailable","agent.unavailable","container.origin-locked","container.recreate-ambiguous","container.recreate-recovered","deploy.point-unavailable","deploy.point-no-baseline","image.active-update-protected","image.busy","image.changed","image.in-use","image.invalid-archive","image.invalid-prune","image.invalid-reference","image.load-failed","image.not-found","image.prune-failed","image.pull-failed","image.remove-failed","image.reserved-reference","image.restore-point-protected","image.system-protected","image.tag-failed","image.usage-unavailable","registry.authentication-failed","registry.authentication-required","registry.credential-unavailable","registry.exists","registry.inline-credentials-not-allowed","registry.invalid-config","registry.not-found","registry.persistence-failed","registry.rate-limited","registry.sync-failed","registry.unavailable","runtime.target-unavailable","runtime.invalid-acknowledgement","restore.deploy-failed","restore.image-mismatch","restore.in-use","restore.not-found","restore.shared-reference","restore.unavailable","settings.invalid-time-zone","update.agent-local-job-disabled","update.auto-excluded","update.baseline-unavailable","update.check-unavailable","update.config-drift","update.deploy-failed","update.image-binding-unsupported","update.invalid-policy","update.invalid-target","update.path-retired","update.permission-denied","update.persistence-failed","update.policy-changed","update.requires-hub-update","update.schedule-hub-owned","update.schedule-owner-unset","update.service-coupled","update.snapshot-unavailable","update.system-version-unknown","update.candidate-changed","update.target-changed","update.target-not-found","update.unstable","update.auto-restored","update.auto-restore-failed","update.auto-restore-unavailable","update.interrupted","update.candidate-failed","update.minimum-age","restore.files-changed","container.auto-remove","compose.image-drift","deploy.rebuild-unsupported-agent"],
+              "enum": ["compose.env-attribution-unavailable","compose.drift-unavailable","agent.unavailable","container.origin-locked","container.recreate-ambiguous","container.recreate-recovered","deploy.point-unavailable","deploy.point-no-baseline","image.active-update-protected","image.busy","image.changed","image.in-use","image.invalid-archive","image.invalid-prune","image.invalid-reference","image.load-failed","image.not-found","image.prune-failed","image.pull-failed","image.remove-failed","image.reserved-reference","image.restore-point-protected","image.system-protected","image.tag-failed","image.usage-unavailable","registry.authentication-failed","registry.authentication-required","registry.credential-unavailable","registry.exists","registry.inline-credentials-not-allowed","registry.invalid-config","registry.not-found","registry.persistence-failed","registry.rate-limited","registry.sync-failed","registry.unavailable","runtime.target-unavailable","runtime.invalid-acknowledgement","restore.deploy-failed","restore.image-mismatch","restore.in-use","restore.not-found","restore.shared-reference","restore.unavailable","settings.invalid-time-zone","update.agent-local-job-disabled","update.auto-excluded","update.baseline-unavailable","update.check-unavailable","update.config-drift","update.deploy-failed","update.image-binding-unsupported","update.invalid-policy","update.invalid-target","update.path-retired","update.permission-denied","update.persistence-failed","update.policy-changed","update.requires-hub-update","update.schedule-hub-owned","update.schedule-owner-unset","update.service-coupled","update.snapshot-unavailable","update.system-version-unknown","update.candidate-changed","update.target-changed","update.target-not-found","update.unstable","update.auto-restored","update.auto-restore-failed","update.auto-restore-unavailable","update.interrupted","update.candidate-failed","update.minimum-age","restore.files-changed","container.auto-remove","compose.image-drift","deploy.rebuild-unsupported-agent"],
               "type": "string"
             },
             "message": {"type":"string"}
@@ -185,7 +185,7 @@
     "ageObservationSchemas": {
       "ImageUpdateInfo": {"sha256":"66449b10b596176b9adb64a9043a258c8e3a2990e410ef796fb95678b5ff4329"},
       "ImageupdateResponse": {"sha256":"a13b29f47456441093001e1a8a49e4591ae0f212ea8df916bd828615184ec6c9"},
-      "ProjectServiceUpdateInfo": {"sha256":"28ec9de9521ce822288cafee4c8ba58c0beefb12831d63675efa069430c58e49"},
+      "ProjectServiceUpdateInfo": {"sha256":"5f78671238db5f3076dfc986a68a3c46ce4b1a154841f09982d7f0908eed0528"},
       "SettingsUpdate": {"sha256":"ba089ccf8904f6e4fdc210f564884c1280d65130e48c1fa33f1db47648022e65"}
     },
     "updateInfoGraph": {
@@ -237,18 +237,18 @@
     ],
     "schemas": {
       "UpdaterContainerImageRequest": {"sha256":"67272ba15d7f67a393ce7636e5002fae320ca48f4da5996c684f92f7776a41a6"},
-      "UpdaterLifecycleRequest": {"sha256":"81d118c72a03eb22e41c3e0920939f6397d364276215221bf712b7afdd2cafba"},
+      "UpdaterLifecycleRequest": {"sha256":"85483b0a4d01da0de0f5632b7cf91f14e903e3e5343b4ecc5b90eece3388db8f"},
       "UpdaterLifecycleIntent": {"sha256":"2f4ccaff689610b693669796e51662a00fe1c5411dee2b9124e97265687bf396"},
       "UpdaterPolicyBinding": {"sha256":"3a29f641245fe6bbdb5a429063c78924998d9662c6724ca1a74dcfe3c1ade250"},
       "UpdaterExpectedCandidate": {"sha256":"e5a7746d59a7d155e7cb29a97a4c0b756feb283ee583bb20fa15122ef9a45398"},
       "UpdaterImageSelection": {"sha256":"bafcb6906dff24c4e7ad9df5bc930991979ee412d335c9eb6869102d920f52df"},
-      "UpdaterLifecycleResult": {"sha256":"cd113b08df5ec34287470a10eb2a8dabae21de741c4883f7f1160215d7746b5e"},
-      "UpdaterRecoveryResult": {"sha256":"8c74e1aef83a6b16e1edc073c0ee729b298a282790546713de6d6cf7b0e46634"},
+      "UpdaterLifecycleResult": {"sha256":"648ec34f13f50803d703f601260158edcba755b414b66f36aec85ae12f372740"},
+      "UpdaterRecoveryResult": {"sha256":"ad61c590c761c4ca88726e5f7f121fceb3ec9e3973b23872795d51e2963bdc56"},
       "UpdaterAppliedCandidate": {"sha256":"acd32f4de0bb1719afdbfe1c745ace4655e2d0bbcfd47d94388d25ce40a416f7"},
       "UpdaterVerifiedImageRequest": {"sha256":"cf9be04bafeb96d4c5b21610891e4e665ae0f92a70d2609102d75cc074ca084e"},
-      "UpdaterRestorePoint": {"sha256":"f436d231489dc431d3fc7cf52ef524671ce7df3c923e5c11fff19027ff042e53"},
+      "UpdaterRestorePoint": {"sha256":"87413ead5a81c49b5b306a13447b8ad012fa44dc21946e346fab16d937385926"},
       "UpdaterPointImage": {"sha256":"d6b87f8a92b5310b7860c3706ea4ea9298249c4e70760122be31079509d44d2c"},
-      "UpdaterBaselineStatus": {"sha256":"0c3b6d93d8f8f1db2c1016336111b7c65c9f5dbefe2a479ba6f9b9b9355b4c54"},
+      "UpdaterBaselineStatus": {"sha256":"a0099fc87100dfdd47471559b95f825e6f22fcfedc71cd98223c535e779812c4"},
       "ActivityRuntimeOptions": {"sha256":"d54e409ac0c5eb716ac8bae5cc881539c2c955de3785b084e4f1487a2298f6a0"},
       "ActivityRuntimeTargetRequest": {"sha256":"0b91c3d854c26f9700fbd3413114e31b17bc1320a8d6fe6b7617115665179a61"},
       "ActivityRuntimeTargetMetadata": {"sha256":"c1e10f1c412b25190daac0d5762385ddc6428f37809ebcbf7db0e3533fb99bf7"},
@@ -298,17 +298,17 @@
       {"method":"POST","path":"/updater/check-all","operationId":"check-all-updates","sha256":"65c2203466ccbd4dbdaa3f41472c7e3996d517a212a11213ad04287a4984c06f"}
     ],
     "schemas": {
-      "ProjectUpdateInfo": {"sha256":"d981c711ed982b498a32d52bf4c6c4db6fb191c0a7e9e194d777599e92b30da0"},
-      "UpdaterAutoUpdatePolicy": {"sha256":"e82da2221b9c4ad6a56693c265effcca48c253556c941cc665994a5600e9ce43"},
+      "ProjectUpdateInfo": {"sha256":"3df33fbacd50724ab729feb2f5c1df1b1aad8d0727593f149b47bcd0280400ad"},
+      "UpdaterAutoUpdatePolicy": {"sha256":"56fb083746649a2c2ec5d5c8968449f38b3a8ff8e26a3af5c929964d95834d6c"},
       "UpdaterUpdatePolicyInput": {"sha256":"e54f737d56de5444a206bb01f8b0e0bea1786ec4ec4f6638eb12d015604ea89a"},
       "UpdaterUpdateCandidate": {"sha256":"b2f7cc4ea0f5ade7bf00dd779c10565e1554c5fe757bc9dfced09fda82dd79eb"},
       "UpdaterUpdateWindow": {"sha256":"b8ae73b91921d6e6e93b0f0a8e8220c326d36ca708c5100b0a32719348ece58b"},
       "JobscheduleConfig": {"sha256":"23a7234d30089bddfec1e1c54d930f4bda6ff18f0c017f2f4584a10c3a6e1dcf"},
       "JobscheduleUpdate": {"sha256":"aa0bd775c121a870f849c2201f770b20fe58f4497ac1c54f1b384f432a16cf1e"},
-      "JobscheduleJobStatus": {"sha256":"f18ac7ab8685f2e18de7b9d2958caa7f998a349b7fcf75af65a341cfca01a7fb"},
-      "SchedulerOutcome": {"sha256":"21607114a333203318f695cade7a32cd1d32e1234b47c1750beba4d20401e302"},
-      "SchedulerTargetOutcome": {"sha256":"061c40899652ea1c9f471754a846928ec07210efd0416713d64db27d424ed1e3"},
-      "UpdaterSystemImageHint": {"sha256":"ed4cf80f75734f93cd77603cf4cb569bf4c48edbd71f52f55bf0e51083002954"},
+      "JobscheduleJobStatus": {"sha256":"aa767e239827339fbb4ea28011f4cf992f9c9006ae313d338a1d7507a7a2ac11"},
+      "SchedulerOutcome": {"sha256":"a7c48539bbc701ff5e764b24912b0c61b3fe862ee5a3a77855eda4d201a1669f"},
+      "SchedulerTargetOutcome": {"sha256":"65e703e214ad97056f26da62b6f7ce5a505edc529bd508ee913dfcf270b552d7"},
+      "UpdaterSystemImageHint": {"sha256":"f76037f352ab841040c17058125924d108905e9a1b7db3d55313faacf7b51db9"},
       "UpdaterSystemImageHints": {"sha256":"1d1b3c851b9360e8d781cb08ec30c9a6b62f314546b27178072ef74dd80294ef"},
       "VersionInfo": {"sha256":"5291d2f09c3fd953fccf20c069d078fce17e963c280581f7324768fd71698712"},
       "VersionOnboardingChecks": {"sha256":"09172c1c98307a160e07869766a1678ea44df1721da560b429a1ebf49f109e00"}
@@ -978,8 +978,8 @@
       "ImageRuntimeUncertainty": {"sha256":"075075eb082292d43ec4063aee2182ba1354c466618db788b62ceca8748c1762"},
       "ImageRuntimeIdentityPeer": {"sha256":"5305745cf9fd34c2a3e236f44ee84da48127e5b41436107f812100f35eaee79c"},
       "ActivityRuntimePeerAdmissionRequest": {"sha256":"130e3591a429eb62bfa1089beaa6c3458d7c309031d41f18c09d492c60ea5fcc"},
-      "ActivityRuntimeDeployAdmissionRequest": {"sha256":"7492fdae45e40209c796df3b1684af0e7f571b6633d46a5ada01e58145bca38a"},
-      "ActivityRuntimeLifecycleAdmissionRequest": {"sha256":"a7c2c4b902852a61d131bb6f37484c5d9794309bf28b0e053f565b31ec161f65"}
+      "ActivityRuntimeDeployAdmissionRequest": {"sha256":"653bbe7d9e9c2cab1d2699fa69b34d823297532ef2a552a21ce6d96f993ce47a"},
+      "ActivityRuntimeLifecycleAdmissionRequest": {"sha256":"f3b571da9a61452af3542b4b30e3f3bdfeea57ce923b0263ee6446954c8798a5"}
     }
   },
   "healthWaitControl": {"minimumContract":30,"agentRoute":"90d3cc85ce52543a72e3f64bf8ae4206dfbdeba30bd9c87c69bfcffa35a514d8","hubRoute":"af3309efa25aff953ef4406ad78c4e6f2754214aaad5bf3d864af35717d81f69","requestGraph":"2e9725bbb4203d1dc4c082d15dd1e886163c9082017339c20f339e75a64fc2e6","responseGraph":"0d6750610e5387edbc4988ea42b02738e7e700cc56fa92b668c965b0d1c42191","edgeCommand":"runtime.skip_health_wait"}

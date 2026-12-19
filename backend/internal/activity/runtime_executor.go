@@ -140,7 +140,7 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 			return
 		}
 		var problem *imageDTO.OperationError
-		if errors.As(resultErr, &problem) && (problem.Problem.Code == "compose.env-attribution-unavailable" || problem.Problem.Code == "compose.image-drift") {
+		if errors.As(resultErr, &problem) && (problem.Problem.Code == "compose.env-attribution-unavailable" || problem.Problem.Code == "compose.drift-unavailable" || problem.Problem.Code == "compose.image-drift") {
 			evidence := updaterDTO.LifecycleResult{RunID: command.ProposedRunID, Code: problem.Problem.Code, HTTPStatus: problem.Status}
 			if _, observed := runtimeObservedExecution(command); observed {
 				evidence.Recovery = &updaterDTO.RecoveryResult{Outcome: "not-needed"}

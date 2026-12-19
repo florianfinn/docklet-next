@@ -10,6 +10,7 @@ import { deRunMessages } from "@/data/messages/run-de";
 
 export const deImageErrors = {
   "compose_env-attribution-unavailable": deRunMessages.envAttributionUnavailable,
+  "compose_drift-unavailable": deRunMessages.driftUnavailable,
  "runtime_invalid-acknowledgement": deCommon.runtimePeers.invalid,
   "runtime_stack-blocker": "Stack „{name}“ blockiert Laufzeitaktionen: {reason}. Repariere diesen Stack, um fortzufahren.",
   "runtime_archived-stack-blocker": "Der archivierte Stack „{name}“ blockiert Laufzeitaktionen: {reason}. Repariere diesen Stack, um fortzufahren.",

@@ -463,7 +463,7 @@ func (s *ProjectService) UpdateProjectServiceImages(ctx context.Context, project
 	for name := range changes {
 		selected = append(selected, name)
 	}
-	if err := s.requireImageDriftAccepted(ctx, projectID, selected, nil); err != nil {
+	if err := s.requireImageDriftAccepted(ctx, projectID, selected, nil, ""); err != nil {
 		return err
 	}
 	services, err := s.SaveProjectServiceImages(ctx, projectID, changes)

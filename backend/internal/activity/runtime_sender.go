@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation key only for agents at contract 34.
+// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation key only for agents at contract 34. M64 #533: drift confirmations only for agents at contract 35.
 
 package activity
 
@@ -25,6 +25,8 @@ import (
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	projecttypes "github.com/florianfinn/docklet-next/types/project"
+	updaterDTO "github.com/florianfinn/docklet-next/types/updater"
 )
 
 var ErrRuntimeTransport = errors.New("runtime outcome unavailable")
@@ -100,8 +102,37 @@ type runtimeMinimumContractKey struct{}
 // runtimeRebuildContract is the first agent contract that accepts the build deploy policy.
 const runtimeRebuildContract = 31
 
+// runtimeConfirmationContract is the first agent contract that accepts the M64 drift
+// confirmations; earlier agents reject the unknown fields, so the hub refuses first.
+const runtimeConfirmationContract = 35
+
+func runtimeDriftConfirmation(deploy *projecttypes.DeployOptions, lifecycle *updaterDTO.LifecycleRequest) bool {
+	if lifecycle != nil && lifecycle.DriftUnavailableAccepted != "" {
+		return true
+	}
+	if deploy == nil {
+		return false
+	}
+	if deploy.DriftUnavailableAccepted != "" {
+		return true
+	}
+	for _, entry := range deploy.ImageDriftAccepted {
+		if entry.RunningImageRefsDigest != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *RuntimeSender) Execute(ctx context.Context, envelope activitytypes.RuntimeExecutionEnvelope) (activitytypes.RuntimeExecutionOutcome, error) {
 	if s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion && envelope.Options.AcknowledgedUncertainty != "" {
+		return activitytypes.RuntimeExecutionOutcome{}, remenv.ErrAgentUpdateRequired
+	}
+	var lifecycle *updaterDTO.LifecycleRequest
+	if envelope.Options.Lifecycle != nil {
+		lifecycle = &envelope.Options.Lifecycle.Request
+	}
+	if s.target.AgentContractVersion < runtimeConfirmationContract && runtimeDriftConfirmation(envelope.Options.Deploy, lifecycle) {
 		return activitytypes.RuntimeExecutionOutcome{}, remenv.ErrAgentUpdateRequired
 	}
 	body, err := json.Marshal(envelope, json.FormatNilSliceAsNull(true))
@@ -272,6 +303,9 @@ func (s *RuntimeSender) Resolve(ctx context.Context, request activitytypes.Runti
 		request.PreparationKey = ""
 	}
 	if request.AcknowledgedUncertainty != "" && s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion {
+		return result, remenv.ErrAgentUpdateRequired
+	}
+	if s.target.AgentContractVersion < runtimeConfirmationContract && runtimeDriftConfirmation(nil, request.Lifecycle) {
 		return result, remenv.ErrAgentUpdateRequired
 	}
 	err := s.metadata(ctx, request.Lifecycle != nil, "/api/environments/0/runtime-target", request, &result)

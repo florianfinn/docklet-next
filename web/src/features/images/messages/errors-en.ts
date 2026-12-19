@@ -10,6 +10,7 @@ import { enRunMessages } from "@/data/messages/run-en";
 
 export const enImageErrors = {
   "compose_env-attribution-unavailable": enRunMessages.envAttributionUnavailable,
+  "compose_drift-unavailable": enRunMessages.driftUnavailable,
  "runtime_invalid-acknowledgement": enCommon.runtimePeers.invalid,
   "runtime_stack-blocker": "Runtime actions are blocked by stack “{name}”: {reason}. Fix that stack to continue.",
   "runtime_archived-stack-blocker": "Runtime actions are blocked by archived stack “{name}”: {reason}. Fix that stack to continue.",

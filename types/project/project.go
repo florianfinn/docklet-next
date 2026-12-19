@@ -166,6 +166,12 @@ type DeployOptions struct {
 	// Required: false
 	ImageDriftAccepted []ImageDriftAcceptance `json:"imageDriftAccepted,omitempty" maxItems:"32"`
 
+	// DriftUnavailableAccepted echoes UpdateInfo.DriftUnavailable.Digest: the operator confirmed
+	// deploying although the drift check could not be read. A changed digest refuses again.
+	//
+	// Required: false
+	DriftUnavailableAccepted string `json:"driftUnavailableAccepted,omitempty" pattern:"^[a-f0-9]{64}$"`
+
 	// ForceRecreate forces compose to recreate containers even when unchanged.
 	//
 	// Required: false
@@ -266,6 +272,9 @@ type ServiceUpdateInfo struct {
 	RunningImageRefs []string `json:"runningImageRefs,omitempty" maxItems:"4"`
 	// RunningImageRefsTruncated reports more than 4 distinct running references.
 	RunningImageRefsTruncated bool `json:"runningImageRefsTruncated,omitzero"`
+	// RunningImageRefsDigest is the SHA-256 over the full sorted distinct running set, so a
+	// truncated list can still be confirmed exactly.
+	RunningImageRefsDigest string `json:"runningImageRefsDigest,omitempty" pattern:"^[a-f0-9]{64}$"`
 	// DefinitionBuildHint reports, for a drifted service with a build section, that its
 	// definition image is missing on the host, so a deploy may build it from source (#855).
 	DefinitionBuildHint bool `json:"definitionBuildHint,omitzero"`
@@ -276,13 +285,25 @@ type ServiceUpdateInfo struct {
 type ImageDriftAcceptance struct {
 	Service          string   `json:"service" minLength:"1" maxLength:"128"`
 	RunningImageRefs []string `json:"runningImageRefs" minItems:"1" maxItems:"4"`
+	// RunningImageRefsDigest, when present, must equal the full-set digest instead of the list.
+	RunningImageRefsDigest string `json:"runningImageRefsDigest,omitempty" pattern:"^[a-f0-9]{64}$"`
+}
+
+// DriftUnavailable reports that the image drift check could not be read; Reason is
+// compose-file, baseline or containers, File is stack-relative (compose-file only).
+type DriftUnavailable struct {
+	Reason string `json:"reason" enum:"compose-file,baseline,containers"`
+	File   string `json:"file,omitempty" maxLength:"512"`
+	Digest string `json:"digest" pattern:"^[a-f0-9]{64}$"`
 }
 
 // UpdateInfo contains aggregated image update status for a project.
 type UpdateInfo struct {
 	// PolicyCode reports optional policy bookkeeping separately from the successful observation.
-	PolicyCode     imagetypes.ReasonCode        `json:"policyCode,omitempty" enum:"compose.env-attribution-unavailable,agent.unavailable,container.origin-locked,container.recreate-ambiguous,container.recreate-recovered,autoheal.interrupted,autoheal.limit-reached,autoheal.restart-failed,autoheal.restarted,backup.copy.insufficient-space,backup.copy.mount-failed,backup.copy.write-failed,deploy.point-unavailable,deploy.point-no-baseline,feature-disabled,history.invalid-range,history.sample-invalid,history.sample-too-large,history.unavailable,host.restarting,image.active-update-protected,image.busy,image.changed,image.in-use,image.invalid-archive,image.invalid-prune,image.invalid-reference,image.load-failed,image.not-found,image.prune-failed,image.pull-failed,image.remove-failed,image.reserved-reference,image.restore-point-protected,image.system-protected,image.tag-failed,image.usage-unavailable,job.skipped,preferences.invalid,preferences.no-user,preferences.too-large,preferences.unknown-section,registry.authentication-failed,registry.authentication-required,registry.credential-unavailable,registry.exists,registry.inline-credentials-not-allowed,registry.invalid-config,registry.not-found,registry.persistence-failed,registry.rate-limited,registry.sync-failed,registry.unavailable,restore.deploy-failed,restore.image-mismatch,restore.in-use,restore.not-found,restore.shared-reference,restore.unavailable,settings.invalid-time-zone,run.busy,run.cancelling,runtime.interrupted,runtime.outcome-unknown,runtime.parent-unresolved,runtime.target-changed,runtime.target-unavailable,runtime.invalid-acknowledgement,update.agent-local-job-disabled,update.auto-excluded,update.baseline-unavailable,update.check-unavailable,update.image-not-pulled,update.config-drift,update.deploy-failed,update.image-binding-unsupported,update.invalid-policy,update.invalid-target,update.path-retired,update.permission-denied,update.persistence-failed,update.policy-changed,update.requires-hub-update,update.schedule-hub-owned,update.schedule-owner-unset,update.service-coupled,update.snapshot-unavailable,update.system-version-unknown,update.candidate-changed,update.target-changed,update.target-not-found,volume.workspace-busy,vulnerability.agent-job-retired,vulnerability.busy,vulnerability.database-unavailable,vulnerability.dispatch-interrupted,vulnerability.dispatch-unknown,vulnerability.host-incompatible,vulnerability.host-offline,vulnerability.host-pending,vulnerability.image-not-found,vulnerability.image-removed,vulnerability.no-eligible-hosts,vulnerability.platform-unavailable,vulnerability.report-invalid,vulnerability.request-too-large,vulnerability.response-too-large,vulnerability.run-not-found,vulnerability.scan-cancelled,vulnerability.scan-failed,vulnerability.scan-interrupted,vulnerability.scan-timeout,vulnerability.scanner-unavailable,vulnerability.storage-full,candidate.deferred,candidate.unavailable,vulnerability.storage-unavailable,update.unstable,update.auto-restored,update.auto-restore-failed,update.auto-restore-unavailable,update.interrupted,update.candidate-failed,update.minimum-age,update.minimum-age-young,update.minimum-age-unknown,update.minimum-age-agent,restore.files-changed,container.auto-remove,compose.image-drift,deploy.rebuild-unsupported-agent"`
+	PolicyCode     imagetypes.ReasonCode        `json:"policyCode,omitempty" enum:"compose.env-attribution-unavailable,compose.drift-unavailable,agent.unavailable,container.origin-locked,container.recreate-ambiguous,container.recreate-recovered,autoheal.interrupted,autoheal.limit-reached,autoheal.restart-failed,autoheal.restarted,backup.copy.insufficient-space,backup.copy.mount-failed,backup.copy.write-failed,deploy.point-unavailable,deploy.point-no-baseline,feature-disabled,history.invalid-range,history.sample-invalid,history.sample-too-large,history.unavailable,host.restarting,image.active-update-protected,image.busy,image.changed,image.in-use,image.invalid-archive,image.invalid-prune,image.invalid-reference,image.load-failed,image.not-found,image.prune-failed,image.pull-failed,image.remove-failed,image.reserved-reference,image.restore-point-protected,image.system-protected,image.tag-failed,image.usage-unavailable,job.skipped,preferences.invalid,preferences.no-user,preferences.too-large,preferences.unknown-section,registry.authentication-failed,registry.authentication-required,registry.credential-unavailable,registry.exists,registry.inline-credentials-not-allowed,registry.invalid-config,registry.not-found,registry.persistence-failed,registry.rate-limited,registry.sync-failed,registry.unavailable,restore.deploy-failed,restore.image-mismatch,restore.in-use,restore.not-found,restore.shared-reference,restore.unavailable,settings.invalid-time-zone,run.busy,run.cancelling,runtime.interrupted,runtime.outcome-unknown,runtime.parent-unresolved,runtime.target-changed,runtime.target-unavailable,runtime.invalid-acknowledgement,update.agent-local-job-disabled,update.auto-excluded,update.baseline-unavailable,update.check-unavailable,update.image-not-pulled,update.config-drift,update.deploy-failed,update.image-binding-unsupported,update.invalid-policy,update.invalid-target,update.path-retired,update.permission-denied,update.persistence-failed,update.policy-changed,update.requires-hub-update,update.schedule-hub-owned,update.schedule-owner-unset,update.service-coupled,update.snapshot-unavailable,update.system-version-unknown,update.candidate-changed,update.target-changed,update.target-not-found,volume.workspace-busy,vulnerability.agent-job-retired,vulnerability.busy,vulnerability.database-unavailable,vulnerability.dispatch-interrupted,vulnerability.dispatch-unknown,vulnerability.host-incompatible,vulnerability.host-offline,vulnerability.host-pending,vulnerability.image-not-found,vulnerability.image-removed,vulnerability.no-eligible-hosts,vulnerability.platform-unavailable,vulnerability.report-invalid,vulnerability.request-too-large,vulnerability.response-too-large,vulnerability.run-not-found,vulnerability.scan-cancelled,vulnerability.scan-failed,vulnerability.scan-interrupted,vulnerability.scan-timeout,vulnerability.scanner-unavailable,vulnerability.storage-full,candidate.deferred,candidate.unavailable,vulnerability.storage-unavailable,update.unstable,update.auto-restored,update.auto-restore-failed,update.auto-restore-unavailable,update.interrupted,update.candidate-failed,update.minimum-age,update.minimum-age-young,update.minimum-age-unknown,update.minimum-age-agent,restore.files-changed,container.auto-remove,compose.image-drift,deploy.rebuild-unsupported-agent"`
 	ServiceUpdates map[string]ServiceUpdateInfo `json:"serviceUpdates,omitempty"`
+	// DriftUnavailable is set when the drift check failed; deploys need its digest to proceed.
+	DriftUnavailable *DriftUnavailable `json:"driftUnavailable,omitempty"`
 	// Status is the aggregate update status for the project.
 	//
 	// Values: has_update | up_to_date | not_pulled | unknown | error

@@ -2,12 +2,14 @@
 // Revision: f2294256644f7b252ebcf342c70f2c43a66761d0
 // Retrieved: 2026-12-08
 // License: Apache-2.0
-// Deviations: Original shared image drift producer and admission guard.
+// Deviations: Original shared image drift producer and admission guard. M64 #533: named drift-unavailable reasons, digest confirmation and full-set digests for truncated rows.
 
 package project
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"os"
@@ -31,6 +33,36 @@ import (
 type serviceImageDrift struct {
 	References []string
 	Truncated  bool
+	// Digest covers the full sorted distinct running set, before the display cut.
+	Digest string
+}
+
+// driftUnavailableError names why the drift observation failed (compose-file, baseline,
+// containers); File is stack-relative and only set for compose-file.
+type driftUnavailableError struct {
+	Reason, File string
+	err          error
+}
+
+func (e *driftUnavailableError) Error() string {
+	return "image drift observation failed (" + e.Reason + ")"
+}
+
+func (e *driftUnavailableError) Unwrap() error { return e.err }
+
+// digest binds a confirmation to the target and the exact unreadable fact, never to error text.
+func (e *driftUnavailableError) digest(p *Project) string {
+	sum := sha256.Sum256([]byte("drift-unavailable/v1\n" + targetLifecycleIdentity(p) + "\n" + e.Reason + "\n" + e.File))
+	return hex.EncodeToString(sum[:])
+}
+
+func (e *driftUnavailableError) detail(p *Project) *dto.DriftUnavailable {
+	return &dto.DriftUnavailable{Reason: e.Reason, File: e.File, Digest: e.digest(p)}
+}
+
+func runningRefsDigest(values []string) string {
+	sum := sha256.Sum256([]byte("running-image-refs/v1\n" + strings.Join(values, "\n")))
+	return hex.EncodeToString(sum[:])
 }
 
 func normalizedDriftReference(value string) string {
@@ -50,21 +82,30 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 			if ctx.Value(driftInventoryKey{}) != nil {
 				level = slog.LevelDebug
 			}
-			slog.Log(ctx, level, "image drift observation failed", "projectId", p.ID, "error", observationErr)
-			observationErr = imageDTO.Failure("compose.env-attribution-unavailable", 503)
+			logged := observationErr
+			if named, ok := observationErr.(*driftUnavailableError); ok {
+				logged = named.err
+			}
+			slog.Log(ctx, level, "image drift observation failed", "projectId", p.ID, "error", logged)
+			if _, named := observationErr.(*driftUnavailableError); !named {
+				observationErr = &driftUnavailableError{Reason: "containers", err: observationErr}
+			}
 		}
 	}()
+	composeFile := func(err error) error {
+		return &driftUnavailableError{Reason: "compose-file", File: runtimeMissingIdentityFile(p.Path, model.ComposeFiles[:1]), err: err}
+	}
 	result = map[string]serviceImageDrift{}
 	if model == nil || len(model.ComposeFiles) == 0 {
 		return result, nil
 	}
 	source, err := os.ReadFile(model.ComposeFiles[0])
 	if err != nil {
-		return nil, err
+		return nil, composeFile(err)
 	}
 	var document yaml.Node
 	if err = yaml.Unmarshal(source, &document); err != nil {
-		return nil, err
+		return nil, composeFile(err)
 	}
 	if len(document.Content) != 1 {
 		return result, nil
@@ -95,12 +136,12 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 		var row life.Baseline
 		err = s.db.WithContext(ctx).First(&row, "target_id = ?", p.ID).Error
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
+			return nil, &driftUnavailableError{Reason: "baseline", err: err}
 		}
 		if err == nil && row.TargetIdentity == targetLifecycleIdentity(p) {
 			saved, e := life.Open(row.Payload)
 			if e != nil {
-				return nil, e
+				return nil, &driftUnavailableError{Reason: "baseline", err: e}
 			}
 			for name, image := range saved.Services {
 				baseline[name] = normalizedDriftReference(image.Reference)
@@ -159,11 +200,12 @@ func (s *ProjectService) imageDrift(ctx context.Context, p *Project, model *comp
 			refs = append(refs, value)
 		}
 		slices.Sort(refs)
+		digest := runningRefsDigest(refs)
 		truncated := len(refs) > 4
 		if truncated {
 			refs = refs[:4]
 		}
-		result[name] = serviceImageDrift{refs, truncated}
+		result[name] = serviceImageDrift{refs, truncated, digest}
 	}
 	return result, nil
 }
@@ -184,7 +226,10 @@ func imageInterpolationLoaded(model *compose.Project, expression string) bool {
 	return true
 }
 
-func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id string, services []string, accepted []dto.ImageDriftAcceptance) error {
+// requireImageDriftAccepted refuses unconfirmed drift. A failed observation refuses with
+// compose.drift-unavailable unless unavailableAccepted equals the digest of the same failure,
+// re-read here; then the drift check is skipped. Unattended callers pass "".
+func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id string, services []string, accepted []dto.ImageDriftAcceptance, unavailableAccepted string) error {
 	// Project and Compose errors keep their own classified meaning.
 	p, err := s.getMutableProject(ctx, id)
 	if err != nil {
@@ -210,6 +255,14 @@ func (s *ProjectService) requireImageDriftAccepted(ctx context.Context, id strin
 	}
 	drift, err := s.imageDrift(ctx, p, model)
 	if err != nil {
+		var unavailable *driftUnavailableError
+		if errors.As(err, &unavailable) {
+			if unavailableAccepted != "" && unavailableAccepted == unavailable.digest(p) {
+				slog.InfoContext(ctx, "image drift check skipped by confirmation", "projectId", p.ID, "reason", unavailable.Reason)
+				return nil
+			}
+			return imageDTO.Failure("compose.drift-unavailable", 503)
+		}
 		return driftGuardFailure(err, "update.invalid-target", 400)
 	}
 	if len(services) > 0 {
@@ -228,6 +281,10 @@ func requireDriftRows(drift map[string]serviceImageDrift, services []string, acc
 		matched := false
 		for _, confirmation := range accepted {
 			if confirmation.Service != name {
+				continue
+			}
+			if confirmation.RunningImageRefsDigest != "" {
+				matched = confirmation.RunningImageRefsDigest == row.Digest
 				continue
 			}
 			values := slices.Clone(confirmation.RunningImageRefs)
@@ -281,6 +338,9 @@ func (s *ProjectService) imageDriftScope(ctx context.Context, model *compose.Pro
 func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model *compose.Project, summary **dto.UpdateInfo) {
 	ctx = context.WithValue(ctx, driftInventoryKey{}, true)
 	drift, err := s.imageDrift(ctx, p, model)
+	if unavailable := (*driftUnavailableError)(nil); errors.As(err, &unavailable) && *summary != nil {
+		(*summary).DriftUnavailable = unavailable.detail(p)
+	}
 	if err != nil || len(drift) == 0 || *summary == nil {
 		return
 	}
@@ -293,6 +353,7 @@ func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model
 		entry.UpdateInfo = nil
 		entry.RunningImageRefs = row.References
 		entry.RunningImageRefsTruncated = row.Truncated
+		entry.RunningImageRefsDigest = row.Digest
 		entry.DefinitionBuildHint = s.definitionBuildHint(ctx, model.Services[name])
 		value.ServiceUpdates[name] = entry
 	}
@@ -321,6 +382,7 @@ func (s *ProjectService) attachImageDrift(ctx context.Context, p *Project, model
 	fresh := buildUpdateInfoSummary(projectImageRefs(services), merged)
 	fresh.PolicyCode = value.PolicyCode
 	fresh.ServiceUpdates = value.ServiceUpdates
+	fresh.DriftUnavailable = value.DriftUnavailable
 	*summary = fresh
 }
 

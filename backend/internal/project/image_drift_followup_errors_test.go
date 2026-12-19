@@ -74,7 +74,7 @@ func TestImageDriftGuardKeepsPrerequisiteErrors(t *testing.T) {
 				_, _, want = f.service.loadComposeProjectForProject(t.Context(), f.project, nil, selection...)
 			}
 			require.Error(t, want)
-			got := f.service.requireImageDriftAccepted(t.Context(), id, selection, nil)
+			got := f.service.requireImageDriftAccepted(t.Context(), id, selection, nil, "")
 			require.Error(t, got)
 			require.Equal(t, want.Error(), got.Error())
 			if name == "archived" {

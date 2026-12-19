@@ -126,7 +126,7 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 	// A whole-stack update deploys the full model with forced recreation, so every drifted
 	// service counts (empty selection).
 	if request.PointID == "" {
-		if err := s.requireImageDriftAccepted(ctx, id, services, nil); err != nil {
+		if err := s.requireImageDriftAccepted(ctx, id, services, nil, request.DriftUnavailableAccepted); err != nil {
 			return nil, err
 		}
 	}
@@ -307,7 +307,9 @@ func (s *ProjectService) PrepareImageLifecycle(ctx context.Context, id, registra
 			return nil, err
 		}
 	}
-	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error { return s.requireImageDriftAccepted(ctx, id, services, nil) })
+	intent, err = filterLifecycleCandidates(ctx, current, intent, func(services []string) error {
+		return s.requireImageDriftAccepted(ctx, id, services, nil, intent.Request.DriftUnavailableAccepted)
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,7 @@ const HOST_CREDENTIAL_EVENT_TITLE = "runMessages.events.labels.environment_host_
 
 export const MESSAGE_CODE_KEYS = {
   "compose.env-attribution-unavailable": "runMessages.envAttributionUnavailable",
+  "compose.drift-unavailable": "runMessages.driftUnavailable",
   "compose.image-drift": "images.errors.compose_image-drift",
   "deploy.rebuild-unsupported-agent": "images.errors.deploy_rebuild-unsupported-agent",
  "runtime.peer-acknowledged": "common.runtimePeers.audit",

@@ -2,7 +2,7 @@
 // Revision: d4229b124f079376c959142b63235f6a739be2a9711e0228ec5a63ab552f8cf0
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Trusted command normalization shared by active HTTP admission and executor intake. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts.
+// Deviations: Trusted command normalization shared by active HTTP admission and executor intake. M21 #438: candidate scans and verified manifest binding. M24 recovery evidence, validation and reason contracts. M64 #533: drift-unavailable and full-set drift digests in the canonical intent.
 
 package activity
 
@@ -208,6 +208,9 @@ func runtimeCanonicalizeSemanticInternal(command RuntimeCommand) (runtimeCanonic
 			return invalid()
 		}
 		var owned = *command.Options.Lifecycle
+		if owned.Request.DriftUnavailableAccepted != "" && !runtimeHex64Internal(owned.Request.DriftUnavailableAccepted) {
+			return invalid()
+		}
 		if owned.Request.AutoRestore && (command.Operation != RuntimeUpdateProject || owned.Policy != nil) {
 			return invalid()
 		}
@@ -316,9 +319,15 @@ func runtimeCanonicalizeSemanticInternal(command RuntimeCommand) (runtimeCanonic
 					return invalid()
 				}
 			}
+			if entry.RunningImageRefsDigest != "" && !runtimeHex64Internal(entry.RunningImageRefsDigest) {
+				return invalid()
+			}
 			refs := slices.Clone(entry.RunningImageRefs)
 			slices.Sort(refs)
 			options.ImageDriftAccepted[i].RunningImageRefs = slices.Compact(refs)
+		}
+		if options.DriftUnavailableAccepted != "" && !runtimeHex64Internal(options.DriftUnavailableAccepted) {
+			return invalid()
 		}
 		slices.SortFunc(options.ImageDriftAccepted, func(a, b projecttypes.ImageDriftAcceptance) int { return strings.Compare(a.Service, b.Service) })
 		command.Options = RuntimeOptions{Deploy: &options}
@@ -356,13 +365,21 @@ func runtimeCanonicalizeSemanticInternal(command RuntimeCommand) (runtimeCanonic
 		options = command.Options.Lifecycle
 	} else if deploy := command.Options.Deploy; deploy != nil {
 		options = [4]any{deploy.PullPolicy, deploy.ForceRecreate, deploy.RemoveOrphans, deploy.RecreateVolumes}
-		// Drift consent is part of the intent; commands without it keep their earlier digest.
-		if len(deploy.ImageDriftAccepted) > 0 {
-			consent := make([][2]any, 0, len(deploy.ImageDriftAccepted))
+		// Drift consent is part of the intent; commands without it keep their earlier digest,
+		// and the M64 digest fields join only when present.
+		if len(deploy.ImageDriftAccepted) > 0 || deploy.DriftUnavailableAccepted != "" {
+			consent := make([]any, 0, len(deploy.ImageDriftAccepted))
 			for _, entry := range deploy.ImageDriftAccepted {
-				consent = append(consent, [2]any{entry.Service, entry.RunningImageRefs})
+				if entry.RunningImageRefsDigest != "" {
+					consent = append(consent, [3]any{entry.Service, entry.RunningImageRefs, entry.RunningImageRefsDigest})
+				} else {
+					consent = append(consent, [2]any{entry.Service, entry.RunningImageRefs})
+				}
 			}
 			options = [5]any{deploy.PullPolicy, deploy.ForceRecreate, deploy.RemoveOrphans, deploy.RecreateVolumes, consent}
+			if deploy.DriftUnavailableAccepted != "" {
+				options = [6]any{deploy.PullPolicy, deploy.ForceRecreate, deploy.RemoveOrphans, deploy.RecreateVolumes, consent, deploy.DriftUnavailableAccepted}
+			}
 		}
 	} else if command.Operation == RuntimeRestartProject {
 		services := command.Options.RestartServices
@@ -404,6 +421,18 @@ func runtimeSuppressedValid(values []updaterDTO.SuppressedCandidate) bool {
 	}
 	for _, value := range values {
 		if (value.Service != "" && !runtimeTextInternal(value.Service, 256)) || !runtimeTextInternal(value.Repository, 1024) || !runtimeTextInternal(value.Platform, 256) || !updaterDTO.ValidManifest(value.Manifest) {
+			return false
+		}
+	}
+	return true
+}
+
+func runtimeHex64Internal(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for _, c := range value {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
