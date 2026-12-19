@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M21 #437: advisory detail. M64 host removal refusal codes and run states.
+// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M21 #437: advisory detail. M64 host removal refusal codes and run states; unreadable backup state on restart.
 
 import type { components } from "@/api/generated/schema";
 import type { CatalogueKey } from "./wire-catalogue";
@@ -196,6 +196,7 @@ export const HOST_CODE_KEYS = {
   "agent.restart-unconfirmed": "runMessages.codes.agent.restart-unconfirmed",
   "agent.restart-interrupted": "runMessages.codes.agent.restart-interrupted",
   "host.busy": "runMessages.codes.host.busy",
+  "host.backup-state-unknown": "hosts.settings.restartBackupUnknown",
   "host.restarting": "runMessages.codes.host.restarting",
   "host.name-invalid": "runMessages.codes.host.name-invalid",
   "host.name-taken": "runMessages.codes.host.name-taken",

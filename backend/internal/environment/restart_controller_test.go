@@ -441,7 +441,7 @@ func TestRestartHubIntakeVersionGateZeroPost(t *testing.T) {
 	f.incompatible = true
 	f.c.service.restarts = f.c
 	h := NewHandler(f.c.service, nil, nil, nil, nil, nil)
-	_, err := h.RestartAgent(t.Context(), &restartAgentInput{ID: "example-host"})
+	_, err := h.RestartAgent(t.Context(), &restartAgentRequestInput{ID: "example-host"})
 	require.Error(t, err)
 	require.Zero(t, f.calls)
 	var n int64
@@ -571,7 +571,7 @@ func TestRestartActiveAnswersBusyBeforeProbingUnreachableAgent(t *testing.T) {
 	f.reserve(t)
 	f.unreachable = true
 	h := NewHandler(f.c.service, nil, nil, nil, nil, nil)
-	_, err := h.RestartAgent(t.Context(), &restartAgentInput{ID: "example-host"})
+	_, err := h.RestartAgent(t.Context(), &restartAgentRequestInput{ID: "example-host"})
 	var p *dto.HostProblem
 	require.ErrorAs(t, err, &p)
 	require.Equal(t, "host.busy", p.Code)

@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Actual environment handler deletion shares durable runtime exclusion and tombstones.
+// Deviations: Actual environment handler deletion shares durable runtime exclusion and tombstones; M64 typed refusal lists the running run.
 
 package activity_test
 
@@ -17,6 +17,7 @@ import (
 
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
+	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -58,12 +59,35 @@ func TestRuntimeActivationEnvironmentRemovalIsAtomicAndOffline(t *testing.T) {
 	}
 	status, text := remove()
 	require.Equal(t, 409, status, text)
-	require.NotContains(t, text, run, "removal refusal does not disclose a bound run")
+	// The global-admin refusal lists the executing run; the reachable executor answers, so it is running.
+	var blocked struct {
+		Code string `json:"code"`
+		Runs []struct {
+			RunID      string `json:"runId"`
+			State      string `json:"state"`
+			Releasable bool   `json:"releasable"`
+		} `json:"runs"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(text), &blocked))
+	require.Equal(t, "run.busy", blocked.Code)
+	require.Len(t, blocked.Runs, 1)
+	require.Equal(t, run, blocked.Runs[0].RunID)
+	require.Equal(t, "running", blocked.Runs[0].State)
+	require.False(t, blocked.Runs[0].Releasable)
 	var count int64
 	require.NoError(t, hub.services.db.Model(&activity.RuntimeRemovedTarget{}).Count(&count).Error)
 	require.Zero(t, count)
 	unblock()
 	activationJoinRun(t, hub, executor, env, run)
+	// The refusal probed the run, so the join's refresh may fall inside the query
+	// spacing; the follower settles the hub receipt before the executor goes away.
+	ref, found, err := hub.services.runtime.Reference(t.Context(), env, run)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Eventually(t, func() bool {
+		snapshot, err := hub.remote.Snapshot(t.Context(), ref)
+		return err == nil && snapshot.Status == activitytypes.StatusSuccess
+	}, 15*time.Second, 50*time.Millisecond)
 	before := executor.services.http.snapshot()
 	executor.server.Close()
 	require.NoError(t, hub.services.db.Exec("CREATE TRIGGER fixture_activation_delete BEFORE DELETE ON environments BEGIN SELECT RAISE(ABORT,'synthetic removal refusal'); END").Error)
@@ -71,7 +95,7 @@ func TestRuntimeActivationEnvironmentRemovalIsAtomicAndOffline(t *testing.T) {
 	require.Equal(t, 500, status, text)
 	require.NoError(t, hub.services.db.Model(&activity.RuntimeRemovedTarget{}).Count(&count).Error)
 	require.Zero(t, count, "failed row deletion rolls back tombstones")
-	_, err := hub.env.GetEnvironmentByID(t.Context(), env)
+	_, err = hub.env.GetEnvironmentByID(t.Context(), env)
 	require.NoError(t, err)
 	require.NoError(t, hub.services.db.Exec("DROP TRIGGER fixture_activation_delete").Error)
 	status, text = remove()

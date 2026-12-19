@@ -2,13 +2,15 @@
 // Revision: 1e13c0e4d6fc576a464fa92b145063016c27a1c2
 // Retrieved: 2026-10-31
 // License: Apache-2.0
-// Deviations: Original real receiver, Direct HTTP and Edge reconnect controller proofs; busy receiver toggle.
+// Deviations: Original real receiver, Direct HTTP and Edge reconnect controller proofs; busy receiver toggle; M64 backup-state read error, contract version and request capture.
 
 package system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -56,6 +58,13 @@ type restartTransportFixture struct {
 	busy      atomic.Bool
 	instance  atomic.Value
 	changes   <-chan struct{}
+	// busyErr is the backup-state read error; contract is the agent's announced version.
+	busyErr  atomic.Pointer[error]
+	contract atomic.Int32
+	// header and body record the last restart POST as the agent received it.
+	header, body atomic.Value
+	// holdHealth blocks the agent's health read until the request ends.
+	holdHealth atomic.Bool
 }
 
 func restartAPI(router *echo.Echo, title string) huma.API {
@@ -69,6 +78,7 @@ func newRestartTransportFixture(t *testing.T) *restartTransportFixture {
 	t.Helper()
 	f := &restartTransportFixture{release: make(chan struct{}), restarted: make(chan struct{}, 1)}
 	f.instance.Store("example-old")
+	f.contract.Store(contract.AgentHubVersion)
 	db, err := database.Initialize(t.Context(), sqlitestore.URL(filepath.Join(t.TempDir(), "hub.db")), database.MigrationOptions{})
 	require.NoError(t, err)
 	f.db = db
@@ -93,7 +103,12 @@ func newRestartTransportFixture(t *testing.T) *restartTransportFixture {
 	cfg := &config.Config{AgentMode: true, AgentToken: "example", AuthMode: "local"}
 	authService := auth.NewAuthService(nil, nil, nil, nil, cfg)
 	api.UseMiddleware(auth.NewHumaMiddleware(api, authService, nil, nil, nil, cfg))
-	h := &agentRestartHandler{appCtx: t.Context(), selfID: func() (string, error) { return "example-self", nil }, client: func(context.Context) (*client.Client, error) { return dockerClient, nil }, busy: func(context.Context) (bool, error) { return f.busy.Load(), nil }, wait: func(ctx context.Context, delay time.Duration) bool {
+	h := &agentRestartHandler{appCtx: t.Context(), selfID: func() (string, error) { return "example-self", nil }, client: func(context.Context) (*client.Client, error) { return dockerClient, nil }, busy: func(context.Context) (bool, error) {
+		if err := f.busyErr.Load(); err != nil {
+			return f.busy.Load(), *err
+		}
+		return f.busy.Load(), nil
+	}, wait: func(ctx context.Context, delay time.Duration) bool {
 		if delay != time.Second {
 			panic("wrong restart delay")
 		}
@@ -110,7 +125,11 @@ func newRestartTransportFixture(t *testing.T) *restartTransportFixture {
 	})
 	huma.Get(api, "/app-version", func(context.Context, *struct{}) (*struct{ Body version.Info }, error) {
 		f.versions.Add(1)
-		return &struct{ Body version.Info }{Body: version.Info{AgentContractVersion: contract.AgentHubVersion, AgentContractFingerprint: contract.AgentHubFingerprint}}, nil
+		fingerprint := contract.AgentHubFingerprint
+		if f.contract.Load() == 34 {
+			fingerprint = contract.AgentHubV34Fingerprint
+		}
+		return &struct{ Body version.Info }{Body: version.Info{AgentContractVersion: int(f.contract.Load()), AgentContractFingerprint: fingerprint}}, nil
 	})
 	huma.Head(api, "/environments/{id}/system/health", func(context.Context, *struct {
 		ID string `path:"id"`
@@ -120,6 +139,17 @@ func newRestartTransportFixture(t *testing.T) *restartTransportFixture {
 	f.agent = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/api/system/agent/restart" {
 			f.postCalls.Add(1)
+			var body []byte
+			if r.Body != nil {
+				body, _ = io.ReadAll(r.Body)
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			f.header.Store(r.Header.Get("X-Docklet-Hub-Contract"))
+			f.body.Store(string(body))
+		}
+		if r.URL.Path == "/api/health" && f.holdHealth.Load() {
+			<-r.Context().Done()
+			return
 		}
 		router.ServeHTTP(w, r)
 	})

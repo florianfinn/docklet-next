@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: d2253cbe6eaafb5aac70cb0c7d6c201a739416fe53857a0042ef22b3c8075d69
+// Revision: 0c0a1edf6cc45c2772e023c88d7dfbe96f0b18e50e6653af282f6eae097d26fc
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -10619,12 +10619,22 @@ export interface components {
             reportedAt: string;
             version: components["schemas"]["VersionInfo"];
         };
+        EnvironmentAgentRestartBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/EnvironmentAgentRestartBody.json
+             */
+            readonly $schema?: string;
+            /** @description Restart although the agent cannot read whether a backup or restore runs */
+            acknowledgeBackupStateUnknown?: boolean;
+        };
         EnvironmentAgentRestartResponse: {
             instanceId: string;
         };
         EnvironmentAgentRestartRun: {
             /** @enum {string} */
-            code?: "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unsupported" | "agent.restart-interrupted" | "agent.restart-unconfirmed" | "host.unreachable" | "host.busy";
+            code?: "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unsupported" | "agent.restart-interrupted" | "agent.restart-unconfirmed" | "host.unreachable" | "host.busy" | "host.backup-state-unknown";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -10723,7 +10733,7 @@ export interface components {
         };
         EnvironmentHostProblem: {
             /** @enum {string} */
-            code: "agent.restart-unsupported" | "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unconfirmed" | "agent.restart-interrupted" | "host.busy" | "host.restarting" | "host.name-invalid" | "host.name-taken" | "host.unreachable" | "edge.heartbeat-stale" | "agent.ui-configuration-disabled" | "settings.ui-configuration-disabled";
+            code: "agent.restart-unsupported" | "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unconfirmed" | "agent.restart-interrupted" | "host.busy" | "host.backup-state-unknown" | "host.restarting" | "host.name-invalid" | "host.name-taken" | "host.unreachable" | "edge.heartbeat-stale" | "agent.ui-configuration-disabled" | "settings.ui-configuration-disabled";
             /** Format: int64 */
             status: number;
         };
@@ -20540,7 +20550,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentAgentRestartBody"];
+            };
+        };
         responses: {
             /** @description Accepted */
             202: {

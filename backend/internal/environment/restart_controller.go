@@ -2,7 +2,7 @@
 // Revision: 1e13c0e4d6fc576a464fa92b145063016c27a1c2
 // Retrieved: 2026-10-31
 // License: Apache-2.0
-// Deviations: Original application-owned one-shot agent restart controller; share durable self-update admission.
+// Deviations: Original application-owned one-shot agent restart controller; share durable self-update admission; M64 in-memory backup-state acknowledgement.
 
 package environment
 
@@ -32,6 +32,11 @@ type restartController struct {
 	mu      sync.Mutex
 	workers sync.WaitGroup
 	stopped bool
+
+	// unreadable holds runs refused with host.backup-state-unknown. The durable
+	// row stores host.busy (its schema allows no other refusal code), so after a
+	// hub restart the run reads as host.busy and offers no acknowledgement.
+	unreadable map[string]bool
 }
 
 type restartOutcome struct {
@@ -40,8 +45,9 @@ type restartOutcome struct {
 	observedAt   time.Time
 }
 type restartPreparation struct {
-	env Environment
-	old string
+	env      Environment
+	old      string
+	contract int
 }
 
 type restartWork struct {
@@ -49,6 +55,8 @@ type restartWork struct {
 	row       AgentRestartRequest
 	recovered bool
 	pending   *restartOutcome
+	// acknowledge lives in memory only: a recovered run never carries it.
+	acknowledge bool
 }
 
 // StartAgentRestarts repairs persisted runs without replay before intake opens.
@@ -116,7 +124,7 @@ func (c *restartController) scan() error {
 	}
 	return nil
 }
-func (c *restartController) intake(ctx context.Context, id string) (AgentRestartRequest, error) {
+func (c *restartController) intake(ctx context.Context, id string, acknowledge bool) (AgentRestartRequest, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.stopped || c.ctx.Err() != nil {
@@ -124,7 +132,7 @@ func (c *restartController) intake(ctx context.Context, id string) (AgentRestart
 	}
 	row, err := c.reserve(ctx, id)
 	if err == nil {
-		c.launchLocked(&restartWork{row: row})
+		c.launchLocked(&restartWork{row: row, acknowledge: acknowledge})
 	}
 	return row, err
 }
@@ -184,6 +192,17 @@ func (c *restartController) reserve(ctx context.Context, id string) (AgentRestar
 		return AgentRestartRequest{}, err
 	}
 	return row, nil
+}
+
+// code returns the public code of a run: the remembered unreadable backup state
+// for a run stored as host.busy, else the stored code.
+func (c *restartController) code(runID, stored string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if stored == "host.busy" && c.unreadable[runID] {
+		return "host.backup-state-unknown"
+	}
+	return stored
 }
 
 // hasActive reports an unsettled restart of the host; a read-only check ahead of remote probes.
@@ -246,12 +265,12 @@ func (c *restartController) advance(ctx context.Context, w *restartWork) (bool, 
 		}
 
 		if w.prepared == nil {
-			old, observeErr := c.observe(ctx, w.row, *env)
+			old, contract, observeErr := c.observe(ctx, w.row, *env)
 			if observeErr != nil || old == "" {
 				w.pending = &restartOutcome{state: "failed", code: "host.unreachable"}
 				return c.advance(ctx, w)
 			}
-			w.prepared = &restartPreparation{env: *env, old: old}
+			w.prepared = &restartPreparation{env: *env, old: old, contract: contract}
 		}
 		sent, err := c.markSent(ctx, w, w.prepared.old)
 		if err != nil {
@@ -266,7 +285,8 @@ func (c *restartController) advance(ctx context.Context, w *restartWork) (bool, 
 		}
 		// The only send site follows the durable sent commit. Recovery enters below it.
 		sendCtx, cancelSend := context.WithTimeout(ctx, w.row.Deadline.Sub(c.now()))
-		response, sendErr := c.service.sendAgentRestart(sendCtx, w.prepared.env)
+		// The acknowledgement body goes only to agents that know it; the header always goes.
+		response, sendErr := c.service.sendAgentRestart(sendCtx, w.prepared.env, w.acknowledge && w.prepared.contract >= dto.BackupStateContract)
 		cancelSend()
 		outcome := &restartOutcome{state: "awaiting"}
 		if sendErr == nil && response != nil {
@@ -291,7 +311,7 @@ func (c *restartController) advance(ctx context.Context, w *restartWork) (bool, 
 		w.pending = &restartOutcome{state: state, code: code}
 		return c.advance(ctx, w)
 	}
-	instance, err := c.observe(ctx, w.row, *env)
+	instance, _, err := c.observe(ctx, w.row, *env)
 	if err == nil && instance != "" && instance != w.row.OldInstance {
 		// Capture the joined proof before any further binding I/O can fail.
 		w.pending = &restartOutcome{state: "connected", observedAt: c.now().UTC()}
@@ -310,7 +330,7 @@ func (c *restartController) advance(ctx context.Context, w *restartWork) (bool, 
 	return c.advance(ctx, w)
 }
 
-func (c *restartController) observe(ctx context.Context, row AgentRestartRequest, env Environment) (string, error) {
+func (c *restartController) observe(ctx context.Context, row AgentRestartRequest, env Environment) (string, int, error) {
 	remaining := row.Deadline.Sub(c.now())
 	if env.IsEdge && remaining > 0 {
 		// Tunnel demand is process-local and lost on a hub restart; a poll-mode
@@ -325,6 +345,7 @@ func (c *restartController) observe(ctx context.Context, row AgentRestartRequest
 // Every retry checks the tuple inside the transaction; joined outcomes survive a rollback.
 func (c *restartController) persist(ctx context.Context, w *restartWork, out *restartOutcome) error {
 	var next AgentRestartRequest
+	unreadable := false
 	err := c.service.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.First(&next, "run_id=?", w.row.RunID).Error; err != nil {
 			return err
@@ -345,7 +366,7 @@ func (c *restartController) persist(ctx context.Context, w *restartWork, out *re
 		if out.acknowledged != nil && out.acknowledged.Before(next.Deadline) {
 			next.AcknowledgedAt = out.acknowledged
 		}
-		refused := state == "failed" && (code == "agent.restart-unsupported" || code == "host.busy")
+		refused := state == "failed" && (code == "agent.restart-unsupported" || code == "host.busy" || code == "host.backup-state-unknown")
 		lateProof := (state == "connected" || refused) && !out.observedAt.Before(next.Deadline)
 		if lateProof || state == "awaiting" && !now.Before(next.Deadline) {
 			state, code = "unknown", "agent.restart-unconfirmed"
@@ -355,6 +376,10 @@ func (c *restartController) persist(ctx context.Context, w *restartWork, out *re
 		}
 		next.State = state
 		next.UpdatedAt = now
+		unreadable = code == "host.backup-state-unknown"
+		if unreadable {
+			code = "host.busy"
+		}
 		if state == "connected" || state == "failed" || state == "unknown" {
 			next.SettledAt = &now
 			if code != "" {
@@ -364,6 +389,14 @@ func (c *restartController) persist(ctx context.Context, w *restartWork, out *re
 		return tx.Model(&AgentRestartRequest{}).Where("run_id=? AND settled_at IS NULL", next.RunID).Updates(map[string]any{"state": next.State, "code": next.Code, "updated_at": next.UpdatedAt, "acknowledged_at": next.AcknowledgedAt, "settled_at": next.SettledAt}).Error
 	})
 	if err == nil {
+		if unreadable && next.SettledAt != nil {
+			c.mu.Lock()
+			if c.unreadable == nil || len(c.unreadable) >= 256 {
+				c.unreadable = map[string]bool{}
+			}
+			c.unreadable[next.RunID] = true
+			c.mu.Unlock()
+		}
 		w.row = next
 		c.service.NotifyRuntimeStateChanged()
 	}

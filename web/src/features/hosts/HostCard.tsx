@@ -27,7 +27,7 @@ import { AgentReportSection } from "./AgentReportSection";
 import { HostSettingsDialog } from "./HostSettingsDialog";
 import { useHostAction, useHostCommands } from "./use-host-commands";
 import { useHostError } from "./use-host-error";
-import { HostRemovalBlockedError } from "@/data/http/host-commands";
+import { HostRemovalBlockedError, type HostRemovalRun } from "@/data/http/host-commands";
 import { HOST_REMOVAL_STATE_KEYS } from "@/data/wire-catalogue-errors";
 import { openActionDialog } from "@/features/activity/action-dialog-store";
 import { useHostDetails } from "./use-host-details";
@@ -121,6 +121,23 @@ function HostVersion({ host, system }: { host: Host; system: SystemComponent | u
   return <VersionBadges model={model} variant="card" link={cap.available ? { href: hostUpdateHref(host.id), name: host.name } : undefined} />;
 }
 
+/** The unsettled runs of a refused host removal, each with its state and a link to the run. */
+export function HostRemovalRuns({ runs }: { runs: readonly HostRemovalRun[] }) {
+  const t = useTranslations("hosts");
+  const all = useTranslations();
+  return (
+    <ul data-removal-runs className="flex flex-col gap-1 text-sm">
+      {runs.map((run) => (
+        <li key={run.runId} data-run={run.runId} className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{run.target}</span>
+          <span className="text-muted-foreground">{all(HOST_REMOVAL_STATE_KEYS[run.state])}</span>
+          <Button type="button" size="sm" variant="link" className="h-auto p-0" onClick={() => openActionDialog(run.runId)}>{t("card.removeOpenRun")}</Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** One host with connection, directories, file IDs and actions; filter state stays visible. */
 export function HostCard({ host, system, stacks, containers, unraid, allIds, onFiles }: HostCardProps) {
   const unreadable = unreadableRows(host.inventory, ["stacks", "containers"]).count;
@@ -137,7 +154,6 @@ export function HostCard({ host, system, stacks, containers, unraid, allIds, onF
   const [confirm, setConfirm] = useState(false);
   const [blocked, setBlocked] = useState<HostRemovalBlockedError>();
   const errorText = useHostError();
-  const all = useTranslations();
   const [settings, setSettings] = useState(false);
   const visible = isHostVisible(selection, host.id);
   const remove = useCapability("removeHost");
@@ -290,17 +306,7 @@ export function HostCard({ host, system, stacks, containers, unraid, allIds, onF
           return result ?? false;
         }}
       >
-        {blocked && blocked.runs.length > 0 && (
-          <ul data-removal-runs className="flex flex-col gap-1 text-sm">
-            {blocked.runs.map((run) => (
-              <li key={run.runId} data-run={run.runId} className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{run.target}</span>
-                <span className="text-muted-foreground">{all(HOST_REMOVAL_STATE_KEYS[run.state])}</span>
-                <Button type="button" size="sm" variant="link" className="h-auto p-0" onClick={() => openActionDialog(run.runId)}>{t("card.removeOpenRun")}</Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {blocked && blocked.runs.length > 0 && <HostRemovalRuns runs={blocked.runs} />}
       </ConfirmDialog>
     </Card>
   );
