@@ -2,7 +2,7 @@
 // Revision: e65957900298136facdfc560c059b131bb523644
 // Retrieved: 2026-12-10
 // License: Apache-2.0
-// Deviations: Original bulk start/redeploy consent for drifted stacks.
+// Deviations: Original bulk start/redeploy consent for drifted stacks. M64 #533: a cancelled drift-unavailable consent skips with its code.
 
 import type { DockletAdapter } from "@/data/adapter";
 import { identityLifetime } from "@/data/identity-lifetime";
@@ -20,7 +20,7 @@ export function confirmDriftedBulk(adapter: DockletAdapter, action: "start" | "r
     requestImageDriftConfirmation({
       stack, command: action,
       onAccepted: (options) => { const started = runBulk(adapter, [item], action, undefined, new Map([[stack.id, options]])); resolve(started); return started; },
-      onCancelled: () => resolve([{ ...item, outcome: "skipped", code: "compose.image-drift" }]),
+      onCancelled: () => resolve([{ ...item, outcome: "skipped", code: stack.driftUnavailable ? "compose.drift-unavailable" : "compose.image-drift" }]),
     });
   }))).then((results) => (lifetime.active() && lifetime.version() === version ? results.flat() : undefined));
 }

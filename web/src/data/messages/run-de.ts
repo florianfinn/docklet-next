@@ -1,6 +1,6 @@
 export const deRunMessages = {
   "envAttributionUnavailable": "Docklet konnte die Container dieses Stacks nicht lesen, um die beim Start verwendeten Env-Dateien zu ermitteln. Es wurde nichts geändert; versuche es erneut.",
-  "driftUnavailable": "Docklet konnte nicht prüfen, ob die laufenden Images von der Compose-Datei abweichen. Es wurde nichts geändert; im Stack bestätigen und trotzdem deployen.",
+  "driftUnavailable": "Docklet konnte nicht prüfen, ob die laufenden Images von der Compose-Datei abweichen. Es wurde nichts geändert; zum trotzdem Deployen bestätigen.",
   activityTitles: {
     "hubUpdate": "Hub-Update",
     "agentUpdate": "Agent-Update",

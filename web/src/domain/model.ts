@@ -128,7 +128,7 @@ export type RebuildCompose = NonNullable<RebuildAdvice["compose"]>;
 
 export type UpdateLevel = "major" | "minor" | "patch";
 
-export type UpdateInfo = { runningImageRefs?: string[]; runningImageRefsTruncated?: boolean; definitionImage?: string; definitionBuildHint?: boolean; code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
+export type UpdateInfo = { runningImageRefs?: string[]; runningImageRefsTruncated?: boolean; runningImageRefsDigest?: string; definitionImage?: string; definitionBuildHint?: boolean; code?: string; authState?: string; stale?: boolean; incomplete?: boolean } & (
   | { state: "current"; current: ImageVersion; checkedAt: string; registry: string }
   | {
       state: "version";
@@ -240,7 +240,10 @@ export interface Stack {
   busyActionId?: string;
   /** Docker labels of the compose project; the system label marks Docklet's own agent. */
   dockerLabels?: Record<string, string>;
+  /** The drift check could not be read; a deploy proceeds only with this digest confirmed (#533). */
+  driftUnavailable?: DriftUnavailable;
 }
+export type DriftUnavailable = import("@/api/generated/schema").components["schemas"]["ProjectDriftUnavailable"];
 
 export type DeployStepKey = "validate" | "pull" | "build" | "create" | "stop" | "start" | "health" | "scan" | "collect" | "save" | "wait" | "connect" | "other";
 export type StepState = "pending" | "running" | "done" | "error" | "skipped";
