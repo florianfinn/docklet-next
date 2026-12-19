@@ -93,7 +93,7 @@ function ExistingStack({ stack, onRetry }: { stack: StackDetail; onRetry: () => 
     <>
       <InventoryNotice hosts={host ? [host] : []} items={[stack]} />
       {proposalConflict && <p role="alert">{updateText("envWriteDraftConflict")}</p>}
-      <StackHeader stack={stack} host={host} inline={tab === "deployments"} />
+      <StackHeader stack={stack} host={host} inline={tab === "deployments"} editorDirty={draft.dirty} />
       <Tabs value={tab} onValueChange={(v) => setParams((p) => ({ ...Object.fromEntries(p), tab: v }), { replace: true })}>
         <TabsList aria-label={t("tabsLabel")} className="mb-4 max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
           {TABS.map(({ id, icon: Icon }) => (

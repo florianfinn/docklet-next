@@ -2,7 +2,7 @@
 // Revision: 6365cc5cebd04f199d15fe5f53c006a127d0a669
 // Retrieved: 2026-11-01
 // License: Apache-2.0
-// Deviations: Original reduced stack details reusing the approved header, services, editor and log surfaces.
+// Deviations: Original reduced stack details reusing the approved header, services, editor and log surfaces. M64 #853: editor draft state for the env-write switch.
 
 import { useState } from "react";
 import { useSearchParams } from "react-router";
@@ -33,7 +33,7 @@ export function UserStack({ stack }: { stack: StackDetail }) {
   const updateText = useTranslations("common.stackUpdates");
   return <>
     {proposalConflict && <p role="alert">{updateText("envWriteDraftConflict")}</p>}
-    <StackHeader stack={stack} host={hosts.byId.get(stack.hostId)} />
+    <StackHeader stack={stack} host={hosts.byId.get(stack.hostId)} editorDirty={draft.dirty} />
     <Tabs value={tab} onValueChange={(value) => setParams({ tab: value }, { replace: true })}>
       <TabsList aria-label={t("tabsLabel")} className="mb-4 max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
         {(["overview", "editor", "logs"] as const).map((key) => <TabsTrigger key={key} value={key} disabled={key === "editor" && !edit.available} title={key === "editor" ? edit.reason : undefined}>{t(`tabs.${key}`)}</TabsTrigger>)}

@@ -2,15 +2,18 @@
 // Revision: 0adb89176b23c68a1cc47682301628808cdc4296
 // Retrieved: 2026-12-12
 // License: Apache-2.0
-// Deviations: Original M60 manual update hints and unsaved Compose label proposal.
+// Deviations: Original M60 manual update hints and unsaved Compose label proposal. M64 #853: direct revision-checked label save.
 
 import { useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "use-intl";
 import { isMap, isSeq, parseDocument } from "yaml";
 import type { ImageBinding } from "@/data/http/update-binding";
 import type { StackDetail } from "@/domain/model";
 import { useCapability } from "@/data/use-capability";
+import { useAdapter } from "@/data/use-adapter";
+import { AdapterOutcomeError } from "@/data/capability";
 import { editEnvWriteGroup, editEnvWriteLabel, ENV_WRITE_LABEL, ENV_WRITE_SNIPPET } from "@/domain/compose/env-write-label";
 import { Button } from "@/shared/ui/button";
 import { Switch } from "@/shared/ui/switch";
@@ -56,14 +59,34 @@ export function EnvWriteAction({ stack, service, binding, close }: { binding?: I
 }
 
 
-/** The switch reflects saved Compose. A gesture only opens a draft or reveals manual edits. */
-export function EnvWriteSwitchRow({ stack, services, allowed = false, conflict = false, children }: {
-  stack: DraftStack; services: readonly string[]; allowed?: boolean; conflict?: boolean; children: ReactNode;
+/** The switch reflects saved Compose. With a saved revision (`revision`) and the server's
+ * setEnvWrite descriptor, a gesture saves only the label lines on the host; otherwise it
+ * opens a draft. Both reveal the manual edit when the local splice refuses. */
+export function EnvWriteSwitchRow({ stack, services, allowed = false, conflict = false, revision, editorDirty = false, children }: {
+  stack: DraftStack; services: readonly string[]; allowed?: boolean; conflict?: boolean; revision?: string; editorDirty?: boolean; children: ReactNode;
 }) {
   const t = useTranslations("common.stackUpdates"), openDraft = useOpenEnvWriteDraft(stack);
+  const adapter = useAdapter(), queryClient = useQueryClient();
   const edit = useCapability("saveStackFiles", { kind: "stack", id: stack.id });
+  const direct = useCapability("setEnvWrite", { kind: "stack", id: stack.id });
+  const directSave = !!revision && direct.available && !!adapter.setEnvWrite;
   const controlId = useId();
   const [manualBase, setManualBase] = useState<string>(), [copied, setCopied] = useState(false);
+  const [saveError, setSaveError] = useState<"conflict" | "failed">();
+  const showManual = () => { setManualBase(stack.compose); setCopied(false); };
+  const save = useMutation({
+    mutationFn: (checked: boolean) => adapter.setEnvWrite!(stack.id, services, checked, revision!),
+    onError: (error) => {
+      const code = error instanceof AdapterOutcomeError && error.outcome.kind === "error" ? error.outcome.code : undefined;
+      // The server decides the layout; its refusal wins over the local splice.
+      if (code === "compose.label-edit-unsupported") showManual();
+      else setSaveError(code === "compose.revision-conflict" ? "conflict" : "failed");
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["stack", stack.id] }),
+  });
+  // The editor save has no revision check, so a dirty draft would overwrite the label or lose to it.
+  const dirtyBlock = directSave && editorDirty;
+  const describedBy = [conflict && `${controlId}-conflict`, saveError && `${controlId}-save`, dirtyBlock && `${controlId}-dirty`].filter(Boolean).join(" ") || undefined;
   const snippet = allowed ? ENV_WRITE_LABEL : ENV_WRITE_SNIPPET;
   const label = t(allowed ? "approvalAllowed" : "approvalSwitch");
   return (
@@ -71,19 +94,26 @@ export function EnvWriteSwitchRow({ stack, services, allowed = false, conflict =
       {children}
       <label htmlFor={controlId} className="col-start-2 row-start-1 flex items-start gap-2 text-right sm:col-start-4 sm:items-center">
         <span className="max-w-32">{label}</span>
-        <Switch id={controlId} checked={allowed} disabled={conflict || !edit.available || stack.filesUnavailable}
-          title={edit.reason} aria-describedby={conflict ? `${controlId}-conflict` : undefined}
+        <Switch id={controlId} checked={allowed} disabled={conflict || stack.filesUnavailable || save.isPending || dirtyBlock || (directSave ? false : !edit.available)}
+          title={directSave ? undefined : edit.reason} aria-describedby={describedBy}
           onCheckedChange={(checked) => {
+            setSaveError(undefined);
+            // The local splice is the pre-decision: a refused layout sends no request.
             const compose = editEnvWriteGroup(stack.compose, services, checked);
             if (compose === undefined) {
-              setManualBase(stack.compose);
-              setCopied(false);
+              showManual();
+              return;
+            }
+            if (directSave) {
+              save.mutate(checked);
               return;
             }
             openDraft(compose);
           }} />
       </label>
       {conflict && <p id={`${controlId}-conflict`} className="col-span-full text-muted-foreground">{t("approvalConflict")}</p>}
+      {saveError && <p id={`${controlId}-save`} role="status" className="col-span-full text-muted-foreground">{t(saveError === "conflict" ? "envWriteSaveConflict" : "envWriteSaveFailed")}</p>}
+      {dirtyBlock && <p id={`${controlId}-dirty`} className="col-span-full text-muted-foreground">{t("envWriteDraftDirty")}</p>}
       {manualBase === stack.compose && (
         <div role="status" className="col-span-full flex min-w-0 flex-col gap-2">
           {services.map((service) => (
