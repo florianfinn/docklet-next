@@ -2,10 +2,10 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service. M63 #871: per-service check states while the update prepares.
+// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service. M63 #871: per-service check states while the update prepares. M64 #533: drift-unavailable notice and consent.
 
 import { EnvWriteAction } from "./env-write-action";
-import { ImageDriftNotice, ImageDriftRows } from "./image-drift";
+import { DriftUnavailableText, ImageDriftNotice, ImageDriftRows } from "./image-drift";
 
 import { InfoHint } from "@/shared/components/info-hint";
 import { COMMAND_DIALOG_CONTENT } from "@/shared/components/dialog-layout";
@@ -26,7 +26,8 @@ import { PreparationRows } from "./preparation-rows";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/data/query-keys";
 import { useTranslations } from "use-intl";
 import { Link, useLocation } from "react-router";
 import { useAdapter } from "@/data/use-adapter";
@@ -76,10 +77,14 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const ackKey = revisionReady ? `${data!.targetIdentity}:${data!.savedRevision}` : undefined;
   const [ack, setAck] = useState(false), [ackFor, setAckFor] = useState(ackKey);
   if (ackFor !== ackKey) { setAckFor(ackKey); setAck(false); }
+  // An update without the drift check needs consent bound to the digest the stack read reported.
+  const client = useQueryClient(), unavailable = point ? undefined : stack.data?.driftUnavailable;
+  const [driftAck, setDriftAck] = useState(false), [driftAckFor, setDriftAckFor] = useState(unavailable?.digest);
+  if (driftAckFor !== unavailable?.digest) { setDriftAckFor(unavailable?.digest); setDriftAck(false); }
   const validPoint = !point || (point.available && !point.orphaned && point.holdState === "none" && point.targetIdentity === data?.targetIdentity);
   // An update needs a verified baseline; a restore point carries its own configuration.
   const blocked = !point && !!data && !data.available;
-  const canSend = !bindingBlocked && !eligibility.checking && read.available && write.available && (!point || points.available) && !!data && !blocked && revisionReady && validPoint && (!point || ack) && !action.busy;
+  const canSend = !bindingBlocked && !eligibility.checking && read.available && write.available && (!point || points.available) && !!data && !blocked && revisionReady && validPoint && (!point || ack) && (!unavailable || driftAck) && !action.busy;
   const heading = useRef<HTMLHeadingElement>(null);
   const close = () => { action.reset(); preparation.reset(); onClose(); };
   // Only this interactive update reads the progress of the attempt it sent; refusals stay synchronous.
@@ -115,11 +120,17 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     {wholeStackHint && <p role="status">{t("wholeStack")}</p>}
     {!point && <StackBindingNotice stackId={stackId} actions={false} selection={service} onSelectService={selectable ? select : undefined} submitBinding={action.binding} />}
     {stack.data && <><ImageDriftNotice stack={stack.data} /><ImageDriftRows stack={stack.data} /></>}
+    {unavailable && <><DriftUnavailableText value={unavailable} /><label className="flex min-w-0 items-start gap-2"><Checkbox checked={driftAck} onCheckedChange={(v) => setDriftAck(v === true)} /><span className="min-w-0 flex-1">{t("driftUnavailable.acknowledge")}</span></label></>}
     {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} rebuild={point !== undefined} />}
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}
     {!point && preparation.rows && <PreparationRows rows={preparation.rows} />}
     {action.error && !action.binding && <p role="alert">{action.error}</p>}
-    <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void action.run(() => point ? adapter.restoreRestorePoint(stackId, point.id, { expectedRevision: data!.savedRevision, replaceConfiguration: ack }) : install({ expectedRevision: data!.savedRevision, ...(autoRestore ? { autoRestore: true } : {}), ...(service === "*" ? {} : { services: [service] }) }), () => close(), (error) => setWholeStackHint(error instanceof AdapterOutcomeError && error.outcome.kind === "error" && ["update.service-coupled", "update.image-binding-unsupported"].includes(error.outcome.code)))}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
+    <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void action.run(() => point ? adapter.restoreRestorePoint(stackId, point.id, { expectedRevision: data!.savedRevision, replaceConfiguration: ack }) : install({ expectedRevision: data!.savedRevision, ...(autoRestore ? { autoRestore: true } : {}), ...(service === "*" ? {} : { services: [service] }), ...(unavailable && driftAck ? { driftUnavailableAccepted: unavailable.digest } : {}) }), () => close(), (error) => {
+      const code = error instanceof AdapterOutcomeError && error.outcome.kind === "error" ? error.outcome.code : undefined;
+      setWholeStackHint(!!code && ["update.service-coupled", "update.image-binding-unsupported"].includes(code));
+      // A drift-unavailable refusal carries a fresh reason and digest on the stack read.
+      if (code === "compose.drift-unavailable") void client.invalidateQueries({ queryKey: queryKeys.stack(stackId) });
+    })}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
   </DialogContent></Dialog>;
 }
 export function StackUpdateDialogController() {

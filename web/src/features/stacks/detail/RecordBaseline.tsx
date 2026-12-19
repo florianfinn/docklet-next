@@ -2,9 +2,9 @@
 // Revision: 6ff4ef6a5b6a41d3ee3607b0360b5cf259b2b318
 // Retrieved: 2026-11-22
 // License: Apache-2.0
-// Deviations: Original no-proof baseline action using ordinary no-pull deploy admission.; M36 #568: record baseline without pulling images.
+// Deviations: Original no-proof baseline action using ordinary no-pull deploy admission.; M36 #568: record baseline without pulling images. M64 #533: drift-unavailable consent.
 
-import { driftServices, rememberStackRequest, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
+import { needsDriftConfirmation, rememberStackRequest, requestImageDriftConfirmation } from "@/shared/components/updates/image-drift-request";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +31,7 @@ export function RecordBaseline({ stack, host, disabled, inline, actionOnly = fal
   if (!read.available || baseline.isError || !noProof || !running) return null;
   return <div className="flex flex-wrap items-center gap-3 text-sm">
     {!actionOnly && <span role="status">{t("noBaseline")}</span>}
-    <Button size="sm" variant="outline" disabled={disabled} onClick={() => driftServices(stack).length ? requestImageDriftConfirmation({stack,command:"start",options:{pullPolicy:"never"}}) : setConfirm(true)}>{t("recordBaseline")}</Button>
+    <Button size="sm" variant="outline" disabled={disabled} onClick={() => needsDriftConfirmation(stack) ? requestImageDriftConfirmation({stack,command:"start",options:{pullPolicy:"never"}}) : setConfirm(true)}>{t("recordBaseline")}</Button>
     <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={t("recordBaseline")} description={t("recordBaselineConfirm")} confirmLabel={t("recordBaseline")} formatError={errorText}
       onConfirm={async () => {
         if (disabled || !noProof) return false;

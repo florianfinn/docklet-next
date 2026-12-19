@@ -2,12 +2,12 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M24 recovery vocabulary classification. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy contract foundation (#473/#474). M36 tailnet route vocabulary (#573). M63 #871 preparation states. M64 host removal refusal.
+// Deviations: Original total catalogue maps for rendered contract enums. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M24 recovery vocabulary classification. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy contract foundation (#473/#474). M36 tailnet route vocabulary (#573). M63 #871 preparation states. M64 host removal refusal. M64 #533 drift-unavailable reason family.
 
 import {PROXY_ADOPTION_REASON_KEYS,PROXY_ADOPTION_OUTCOME_KEYS,PROXY_STATE_KEYS,PROXY_REASON_KEYS} from "./wire-catalogue-proxy";
 import { MODULE_CODE_KEYS } from "./wire-catalogue-modules";
 import { TAILNET_CODE_KEYS, TAILNET_CONNECTION_KEYS, TAILNET_PROVISIONING_KEYS, TAILNET_PEER_KEYS, TAILNET_TEST_STATE_KEYS } from "./wire-catalogue-tailnet";
-import { IMAGE_BINDING_KEYS, PREPARATION_STATE_KEYS, RECOVERY_OUTCOME_KEYS } from "./wire-catalogue-update";
+import { DRIFT_UNAVAILABLE_REASON_KEYS, IMAGE_BINDING_KEYS, PREPARATION_STATE_KEYS, RECOVERY_OUTCOME_KEYS } from "./wire-catalogue-update";
 import { ADVISORY_USAGE_CODE_KEYS, REQUEST_CODE_KEYS, IMAGE_ERROR_KEYS, CONTAINER_CODE_KEYS, HOST_CODE_KEYS, HOST_REMOVAL_CODE_KEYS, HOST_REMOVAL_STATE_KEYS, ACCESS_CODE_KEYS, NETWORK_CODE_KEYS, WIDGET_CODE_KEYS } from "./wire-catalogue-errors";
 import { BACKUP_CODE_KEYS, BACKUP_REASON_KEYS, VOLUME_COMMAND_KEYS } from "./wire-catalogue-backup";
 import { NOTIFICATION_CODE_KEYS, AUTOHEAL_CODE_KEYS, NOTIFICATION_TEST_KEYS, DELIVERY_REASON_KEYS, SETTINGS_CODE_KEYS } from "./wire-catalogue-settings";
@@ -39,6 +39,7 @@ export const GUARDED_WIRE_ENUMS = [
  {name:"MODULE_CODE_KEYS",keys:MODULE_CODE_KEYS,properties:["ModulesModuleProblem.code"]},
   { name: "RECOVERY_OUTCOME_KEYS", keys: RECOVERY_OUTCOME_KEYS, properties: ["UpdaterRecoveryResult.outcome"] },
   { name: "PREPARATION_STATE_KEYS", keys: PREPARATION_STATE_KEYS, properties: ["UpdaterPreparationService.state"] },
+  { name: "DRIFT_UNAVAILABLE_REASON_KEYS", keys: DRIFT_UNAVAILABLE_REASON_KEYS, properties: ["ProjectDriftUnavailable.reason"] },
   { name: "CANDIDATE_STATE_KEYS", keys: CANDIDATE_STATE_KEYS, properties: ["VulnerabilityCandidateResult.state"] },
   { name: "CANDIDATE_RUN_STATUS_KEYS", keys: CANDIDATE_RUN_STATUS_KEYS, properties: ["VulnerabilityCandidateRun.status"] },
   { name: "ADVISORY_USAGE_CODE_KEYS", keys: ADVISORY_USAGE_CODE_KEYS, properties: ["VulnerabilityAdvisoryUsage.code"] },
@@ -81,7 +82,6 @@ export const EXEMPT_WIRE_ENUMS = [
 
  { property: "ImageRuntimeIdentityPeer.reason", reason: "Validated by runtime-blocker.ts and rendered through common.runtimePeers reason texts by the confirmation dialog and audit mapper; runtime-peer-confirmation.test.tsx exercises both locales." },
  { property: "ProjectDetails.definitionReason", reason: "Rendered by use-stack-definition-hint.ts through common.runtimePeers reason texts; runtime identity marker and repair proofs retain the existing coverage limit." },
- { property: "ProjectDriftUnavailable.reason", reason: "Drift-unavailable reason category (M64 #533); the stack drift dialog renders it through its own per-reason keys, guarded by the dialog tests." },
  ...["ProxyOperation.phase", "ProxyInstance.kind", "ProxyDiscovery.kind", "ProxyCreateInstanceRequest.kind", "ProxySource.kind", "ProxyReference.kind"].map((property) => ({ property, reason: "S2 contract foundation has no production proxy page; S5 owns these rendered consumers and their render proofs. Total typed bilingual maps are frozen in wire-catalogue-proxy.ts. Outcome state/reason consumers already have guarded render proofs." })),
 {property:"EnvironmentHubAddressCandidate.kind",reason:"Address classification (ip or domain) read only by the discovery ranker and prefill; candidate labels come from their source, never from this wire value."},
 ...["ProxyApplyRequest.kind", "ProxyResolverEnvelope.kind", "ProxyResolverFile.kind", "ProxyResolverReplacement.kind"].map((property) => ({ property, reason: "M28 transport and journal discriminator between route and resolver payloads; no screen renders this selector." })),

@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Original guarded command and notification consumer for issues #126 and #110. M19 web consumer integration. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M63 #871: the actual attempt key of a stack update and its preparation progress read. M64 #533: one confirmed retry for unparented container actions; the unreadable .env reason of a refused stack action.
+// Deviations: Original guarded command and notification consumer for issues #126 and #110. M19 web consumer integration. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M63 #871: the actual attempt key of a stack update and its preparation progress read. M64 #533: one confirmed retry for unparented container actions; the unreadable .env reason of a refused stack action. M64 #533: drift-unavailable and full-set drift digest consent keys.
 
 import { readStackStopMode } from "./settings-core";
 import type { components } from "@/api/generated/schema";
@@ -230,7 +230,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     const task = (async () => {
       const operation = service ? "restartService" : recreate ? "recreateContainer" : imageOperation ? command === "update" ? "installStackUpdates" : "restoreRestorePoint" : kind === "container" && command === "update" ? "installContainerUpdate" : kind === "container" && command === "restore" ? "restoreContainerImage" : kind === "stack" ? command === "redeploy" ? "redeployStack" : "runStackCommand" : "runContainerCommand";
       if (imageOperation) {
-        if (!lifecycle || !/^[a-f0-9]{64}$/.test(lifecycle.expectedRevision) || (command === "restore" && !lifecycle.pointId)) throw runtimeError("runtime.invalid-target");
+        if (!lifecycle || !/^[a-f0-9]{64}$/.test(lifecycle.expectedRevision) || (command === "restore" && !lifecycle.pointId) || !digest(lifecycle.driftUnavailableAccepted)) throw runtimeError("runtime.invalid-target");
         for (const read of command === "restore" ? ["getUpdateBaseline", "listRestorePoints"] : ["getUpdateBaseline"]) { const cap = await capability(read, { kind: "stack", id: target }); check(version); if (!cap.available) throw unavailable(read, cap.resourceRef, cap.disabledReasonCode); }
       }
       const descriptor = await capability(operation, { kind, id: target }); check(version);
@@ -419,10 +419,12 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
   };
 }
 
+const digest = (value: unknown) => value === undefined || typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 export function validStackDeployOptions(value: StackDeployOptions): boolean {
  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
- if (Object.keys(value).some(key => !["pullPolicy","imageDriftAccepted"].includes(key))) return false;
+ if (Object.keys(value).some(key => !["pullPolicy","imageDriftAccepted","driftUnavailableAccepted"].includes(key))) return false;
  if (value.pullPolicy !== undefined && !["never","build"].includes(value.pullPolicy)) return false;
+ if (!digest(value.driftUnavailableAccepted)) return false;
  const rows=value.imageDriftAccepted;
- return rows === undefined || Array.isArray(rows) && rows.length<=32 && rows.every(row => !!row && typeof row === "object" && !Array.isArray(row) && Object.keys(row).every(key => ["service","runningImageRefs"].includes(key)) && typeof row.service === "string" && row.service.length>=1 && row.service.length<=128 && Array.isArray(row.runningImageRefs) && row.runningImageRefs.length>=1 && row.runningImageRefs.length<=4 && row.runningImageRefs.every(ref => typeof ref === "string" && !!ref));
+ return rows === undefined || Array.isArray(rows) && rows.length<=32 && rows.every(row => !!row && typeof row === "object" && !Array.isArray(row) && Object.keys(row).every(key => ["service","runningImageRefs","runningImageRefsDigest"].includes(key)) && typeof row.service === "string" && row.service.length>=1 && row.service.length<=128 && Array.isArray(row.runningImageRefs) && row.runningImageRefs.length>=1 && row.runningImageRefs.length<=4 && row.runningImageRefs.every(ref => typeof ref === "string" && !!ref) && digest(row.runningImageRefsDigest));
 }
