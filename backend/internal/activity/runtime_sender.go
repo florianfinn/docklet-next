@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation key only for agents at contract 34. M64 #533: drift confirmations only for agents at contract 35.
+// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation key only for agents at contract 34. M64 #533: drift confirmations, the parent warning and the unreadable .env reason only for agents at contract 35.
 
 package activity
 
@@ -313,6 +313,17 @@ func (s *RuntimeSender) Resolve(ctx context.Context, request activitytypes.Runti
 		(result.Target.ID != request.Target.ID && (request.Target.Kind != "container" || runtimeFullContainerID(request.Target.ID) || !runtimeFullContainerID(result.Target.ID)))) {
 		err = ErrRuntimeTransport
 	}
+	// The parent warning and echo come only from agents at contract 35; an echo
+	// answers an acknowledgement and never arrives together with a warning.
+	if err == nil && (result.Parent != nil || result.Unparented != nil) {
+		if s.target.AgentContractVersion < imageDTO.RuntimeParentContractVersion || result.Target.Kind != "container" || result.Parent != nil && result.Unparented != nil {
+			return activitytypes.RuntimeTargetMetadata{}, ErrRuntimeTransport
+		}
+		if u := result.Unparented; u != nil && (request.AcknowledgedUncertainty == "" || !imageDTO.ValidRuntimeParentEcho(u.Project, u.Reason)) {
+			return activitytypes.RuntimeTargetMetadata{}, ErrRuntimeTransport
+		}
+		result.Parent = imageDTO.SafeRuntimeParentWarning("runtime.parent-unresolved", result.Parent)
+	}
 	if err == nil && result.PeerOverrides != nil {
 		if request.AcknowledgedUncertainty == "" || imageDTO.SafeRuntimePeerOverrides(result.PeerOverrides) == nil {
 			return activitytypes.RuntimeTargetMetadata{}, ErrRuntimeTransport
@@ -340,6 +351,9 @@ func (s *RuntimeSender) metadata(ctx context.Context, lifecycle bool, path strin
 					refusal.Problem.Binding = problem.Problem.Binding
 				}
 				refusal.Problem.Unreadable = imageDTO.SafeUnreadable(problem.Problem.Code, problem.Problem.Unreadable)
+				if s.target.AgentContractVersion >= imageDTO.RuntimeParentContractVersion {
+					refusal.Problem.EnvUnreadable = imageDTO.SafeRuntimeEnvUnreadable(problem.Problem.Code, problem.Problem.EnvUnreadable)
+				}
 				if s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion {
 					refusal = runtimePeerLegacyProblem(refusal)
 				}

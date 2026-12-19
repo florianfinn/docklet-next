@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Legacy and stack image routes share durable admission and application-owned execution; a restarting host is refused before remote preparation. M19 #349 an unreachable agent is refused as agent.unavailable before admission. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation progress record for fresh interactive update preflights.
+// Deviations: Legacy and stack image routes share durable admission and application-owned execution; a restarting host is refused before remote preparation. M19 #349 an unreachable agent is refused as agent.unavailable before admission. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation progress record for fresh interactive update preflights. M64 #533: confirmable unparented container start, stop and restart.
 
 package activity
 
@@ -179,6 +179,9 @@ func (h *RuntimeHTTPService) admit(ctx context.Context, environmentID, key strin
 		} else {
 			resolved, err = h.ports.PrepareTarget(ctx, environmentID, target)
 		}
+		if problem := runtimeEnvUnreadable(err); problem != nil {
+			return empty, noRef, &RuntimeTargetError{Code: problem.Problem.Code, Cause: problem}
+		}
 		if err != nil {
 			return empty, noRef, runtimeTargetFailure(operation, err)
 		}
@@ -190,8 +193,8 @@ func (h *RuntimeHTTPService) admit(ctx context.Context, environmentID, key strin
 				return empty, noRef, err
 			}
 		}
-		if resolved.ComposeManaged && resolved.Target.ParentProjectID == nil {
-			return empty, noRef, &RuntimeTargetError{Code: string(activitytypes.CodeRuntimeParentUnresolved)}
+		if err := runtimeParentRefusal(operation, resolved); err != nil {
+			return empty, noRef, err
 		}
 		command.Target = resolved.Target
 		if runtimeImageOperation(operation) {

@@ -1,0 +1,31 @@
+{
+  "status": 409,
+  "body": {
+    "success": false,
+    "error": {
+      "code": "runtime.parent-unresolved",
+      "message": "The operation could not be completed.",
+      "parent": {
+        "project": "ext",
+        "reason": "compose.owner-unreadable",
+        "digest": "01e020331d740f88ecbf3838506edfa3e6f510db5292ee801c8b7a7f31cafeab",
+        "count": 2,
+        "peers": [
+          {
+            "peerId": "example-env",
+            "name": "Example env",
+            "reason": "compose.env-file-missing",
+            "archived": false,
+            "file": "config/app.env"
+          },
+          {
+            "peerId": "example-peer",
+            "name": "Example peer",
+            "reason": "compose.identity-unreadable",
+            "archived": false
+          }
+        ]
+      }
+    }
+  }
+}

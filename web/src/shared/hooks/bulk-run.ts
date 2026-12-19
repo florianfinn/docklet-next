@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original bounded bulk admission and captured result ownership. M19 web consumer integration.
+// Deviations: Original bounded bulk admission and captured result ownership. M19 web consumer integration. M64 #533: unparented containers are skipped as refused.
 
 import type { ImageBinding } from "@/data/http/update-binding";
 import type { UpdateInfo } from "@/domain/model";
@@ -45,7 +45,11 @@ export async function runBulk(adapter: DockletAdapter, selection: readonly BulkI
       const result = adapter.admitRuntimeCommand ? await adapter.admitRuntimeCommand(request, { quiet: true }) : { outcome: "started" as const, runId: item.kind === "container" ? await adapter.runContainerCommand(item.id, action as "start" | "stop" | "restart") : action === "update" ? await adapter.installStackUpdates(item.id, request.input) : await adapter.runStackCommand(item.id, action, request.deployOptions) };
       if (ended()) return fail("session.ended");
       return { ...item, ...result };
-    } catch (error) { return fail(ended() ? "session.ended" : bulkErrorCode(error), error); }
+    } catch (error) {
+      const code = ended() ? "session.ended" : bulkErrorCode(error);
+      // Bulk start/stop never asks for the unparented-container confirmation; the item is listed as refused.
+      return code === "runtime.parent-unresolved" ? { ...item, outcome: "skipped", code, error } : fail(code, error);
+    }
   });
 }
 export interface BulkUpdateItem { item: BulkItem; count: number; manual?: { binding: ImageBinding; update: UpdateInfo }[]; revision?: string; code?: string; error?: unknown }

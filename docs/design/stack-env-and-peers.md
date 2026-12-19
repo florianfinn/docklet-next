@@ -45,7 +45,10 @@ Docklet keeps only the checks that protect the action's own target.
 - **The target itself.**
   - A target whose own model cannot be read stays non-overridable.
   - Container actions on its containers keep `runtime.parent-unresolved`
-    (AUTO-2).
+    (AUTO-2), revised by M64 W3: start, stop and restart of a container whose
+    label no readable stack owns are confirmable; the warning lists the
+    unreadable stacks that might own it and the confirmation binds their IDs and
+    reasons (`runtime-control.md`). Recreate, redeploy and image actions stay hard.
 - **Pre-effect recheck.** `ExecuteRuntime` (`activity/runtime_executor.go`) calls
   the same resolver.
   - A newly appearing peer duplicate does not stop a project-ID action.

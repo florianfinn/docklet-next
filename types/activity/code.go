@@ -13,6 +13,7 @@ const (
 	CodeDeployHealthWaitSkipped       Code = "deploy.health-wait-skipped"
 	CodeRuntimeHealthWaitSkipAccepted Code = "runtime.health-wait-skip-accepted"
 	CodeRuntimePeerAcknowledged       Code = "runtime.peer-acknowledged"
+	CodeRuntimeParentAcknowledged     Code = "runtime.parent-acknowledged"
 	CodeRuntimeInvalidAcknowledgement Code = "runtime.invalid-acknowledgement"
 	CodeProxyReleased                 Code = "proxy.operation.released"
 	CodeSelfUpdateFailed              Code = "update.self-failed"
@@ -148,7 +149,7 @@ func Values() []Code {
 		CodeRuntimeTargetRemoved,
 		CodeRuntimeTargetChanged,
 		CodeRuntimeTargetUnavailable,
-		CodeRuntimeInvalidAcknowledgement, CodeRuntimePeerAcknowledged,
+		CodeRuntimeInvalidAcknowledgement, CodeRuntimePeerAcknowledged, CodeRuntimeParentAcknowledged,
 
 		CodeRunStarted,
 		CodeRunJoined,

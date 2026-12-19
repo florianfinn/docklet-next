@@ -18,6 +18,7 @@ export const MESSAGE_CODE_KEYS = {
   "compose.image-drift": "images.errors.compose_image-drift",
   "deploy.rebuild-unsupported-agent": "images.errors.deploy_rebuild-unsupported-agent",
  "runtime.peer-acknowledged": "common.runtimePeers.audit",
+ "runtime.parent-acknowledged": "common.runtimePeers.parentAudit",
  "runtime.invalid-acknowledgement": "common.runtimePeers.invalid",
 "proxy.operation.released":"runMessages.events.labels.proxy_operation_released",
   "update.self-failed": "images.errors.update_self-failed",
