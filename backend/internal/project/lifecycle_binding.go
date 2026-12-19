@@ -195,6 +195,8 @@ func (s *ProjectService) ImageUpdateEligibility(ctx context.Context, id string) 
 		}
 		return result, err
 	}
+	// The env-write switch echoes this revision; it belongs to the snapshot the rows come from.
+	result.SavedRevision = snapshot.SavedRevision
 	if err := s.preflightLifecycleWrites(ctx, p, snapshot); err != nil {
 		var problem *imageDTO.OperationError
 		if errors.As(err, &problem) && problem.Problem.Binding != nil {

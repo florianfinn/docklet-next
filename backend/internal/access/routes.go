@@ -356,6 +356,7 @@ var Routes = []Route{
 	{"PUT", "/environments/{id}/job-schedules", "update-job-schedules"},
 	{"PUT", "/environments/{id}/projects/{projectId}", "update-project"},
 	{"PUT", "/environments/{id}/projects/{projectId}/workspace", "update-project-workspace"},
+	{"PUT", "/environments/{id}/projects/{projectId}/env-write", "set-project-env-write"},
 	{"PUT", "/environments/{id}/settings", "update-settings"},
 	{"PUT", "/environments/{id}/updater/policies/{kind}/{targetId}", "set-auto-update-policy"},
 	{"PUT", "/environments/{id}/uploads/{kind}/{uploadId}/chunks/{index}", "upload-chunk"},

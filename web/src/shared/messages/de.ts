@@ -77,6 +77,10 @@ export const deCommon: typeof enCommon = {
     envWriteManualRemove: "Dieses Compose-Layout muss manuell bearbeitet werden. Entferne dieses Label aus Dienst {service} und speichere im Compose-Editor.",
     envWriteCopy: "Snippet kopieren",
     envWriteCopied: "Kopiert",
+    envWriteSaveConflict: "Die Compose-Datei hat sich geändert, nachdem diese Liste gelesen wurde. Es wurde nichts gespeichert. Prüfe die Datei und schalte dann erneut.",
+    envWriteUnsupported: "Dieses Compose-Layout lässt sich nicht sicher bearbeiten. Ändere das Label von Hand.",
+    envWriteDraftDirty: "Speichere oder verwirf zuerst deine Änderungen im Editor. Dieser Schalter speichert die Compose-Datei direkt.",
+    envWriteSaveFailed: "Das Label konnte nicht gespeichert werden. Versuche es erneut.",
 
     strategyTag: "Versionen und neue Builds",
     strategyDigest: "Nur neue Builds",

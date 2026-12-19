@@ -83,6 +83,16 @@ type RestorePoint struct {
 type UpdateEligibility struct {
 	Project  *image.Binding       `json:"project,omitempty"`
 	Services []ServiceEligibility `json:"services" maxItems:"256"`
+	// SavedRevision is the input revision of the snapshot the rows were computed from, the expectedRevision of
+	// an env-write label edit (#853); absent when the inputs could not be captured and from agents below contract 35.
+	SavedRevision string `json:"savedRevision,omitempty" pattern:"^[a-f0-9]{64}$"`
+}
+
+// EnvWriteRequest switches the env-write label of every listed service in the primary Compose file, all or none (#853).
+type EnvWriteRequest struct {
+	Services         []string `json:"services" minItems:"1" maxItems:"256" uniqueItems:"true"`
+	Enabled          bool     `json:"enabled"`
+	ExpectedRevision string   `json:"expectedRevision" pattern:"^[a-f0-9]{64}$"`
 }
 type ServiceEligibility struct {
 	Strategy     string `json:"strategy,omitempty" enum:"digest,tag"`

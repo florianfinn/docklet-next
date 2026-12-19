@@ -76,6 +76,10 @@ export const enCommon = {
     envWriteManualRemove: "This Compose layout requires a manual edit. Remove this label from service {service}, then save in the Compose editor.",
     envWriteCopy: "Copy snippet",
     envWriteCopied: "Copied",
+    envWriteSaveConflict: "The Compose file changed after this list was read. Nothing was saved. Check the file, then switch again.",
+    envWriteUnsupported: "This Compose layout cannot be edited safely. Change the label by hand.",
+    envWriteDraftDirty: "Save or discard your editor changes first. This switch saves the Compose file directly.",
+    envWriteSaveFailed: "The label could not be saved. Try again.",
 
     strategyTag: "Versions and rebuilds",
     strategyDigest: "Rebuilds only",

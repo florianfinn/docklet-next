@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 80b574d4cbcbca1bbd0169d5e134e68fad6825c380bf855da83e3514540905c8
+// Revision: 8d2aa93d24034ac4870033b0644b791f098903d512caebb44d1ac2d1496e7be6
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -3083,6 +3083,26 @@ export interface paths {
          * @description Bring down a Docker Compose project (docker-compose down) Runtime commands use durable admission; Prefer: respond-async returns 202 for a new run and 200 for a retained or joined run.
          */
         post: operations["down-project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{id}/projects/{projectId}/env-write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch the env-write label of services
+         * @description Edit only the docklet.update.env-write label of every listed service in the primary Compose file, all or none. 409 compose.revision-conflict when the saved inputs changed since expectedRevision; 422 compose.label-edit-unsupported when the layout cannot be edited safely.
+         */
+        put: operations["set-project-env-write"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11259,7 +11279,7 @@ export interface components {
             binding?: components["schemas"]["ImageBinding"];
             blocker?: components["schemas"]["ImageRuntimeIdentityBlocker"];
             /** @enum {string} */
-            code: "compose.env-attribution-unavailable" | "compose.drift-unavailable" | "agent.unavailable" | "container.origin-locked" | "container.recreate-ambiguous" | "container.recreate-recovered" | "deploy.point-unavailable" | "deploy.point-no-baseline" | "image.active-update-protected" | "image.busy" | "image.changed" | "image.in-use" | "image.invalid-archive" | "image.invalid-prune" | "image.invalid-reference" | "image.load-failed" | "image.not-found" | "image.prune-failed" | "image.pull-failed" | "image.remove-failed" | "image.reserved-reference" | "image.restore-point-protected" | "image.system-protected" | "image.tag-failed" | "image.usage-unavailable" | "registry.authentication-failed" | "registry.authentication-required" | "registry.credential-unavailable" | "registry.exists" | "registry.inline-credentials-not-allowed" | "registry.invalid-config" | "registry.not-found" | "registry.persistence-failed" | "registry.rate-limited" | "registry.sync-failed" | "registry.unavailable" | "runtime.target-unavailable" | "runtime.invalid-acknowledgement" | "restore.deploy-failed" | "restore.image-mismatch" | "restore.in-use" | "restore.not-found" | "restore.shared-reference" | "restore.unavailable" | "settings.invalid-time-zone" | "update.agent-local-job-disabled" | "update.auto-excluded" | "update.baseline-unavailable" | "update.check-unavailable" | "update.config-drift" | "update.deploy-failed" | "update.image-binding-unsupported" | "update.invalid-policy" | "update.invalid-target" | "update.path-retired" | "update.permission-denied" | "update.persistence-failed" | "update.policy-changed" | "update.requires-hub-update" | "update.schedule-hub-owned" | "update.schedule-owner-unset" | "update.service-coupled" | "update.snapshot-unavailable" | "update.system-version-unknown" | "update.candidate-changed" | "update.target-changed" | "update.target-not-found" | "update.unstable" | "update.auto-restored" | "update.auto-restore-failed" | "update.auto-restore-unavailable" | "update.interrupted" | "update.candidate-failed" | "update.minimum-age" | "restore.files-changed" | "container.auto-remove" | "compose.image-drift" | "deploy.rebuild-unsupported-agent";
+            code: "compose.env-attribution-unavailable" | "compose.drift-unavailable" | "compose.revision-conflict" | "compose.label-edit-unsupported" | "agent.unavailable" | "container.origin-locked" | "container.recreate-ambiguous" | "container.recreate-recovered" | "deploy.point-unavailable" | "deploy.point-no-baseline" | "image.active-update-protected" | "image.busy" | "image.changed" | "image.in-use" | "image.invalid-archive" | "image.invalid-prune" | "image.invalid-reference" | "image.load-failed" | "image.not-found" | "image.prune-failed" | "image.pull-failed" | "image.remove-failed" | "image.reserved-reference" | "image.restore-point-protected" | "image.system-protected" | "image.tag-failed" | "image.usage-unavailable" | "registry.authentication-failed" | "registry.authentication-required" | "registry.credential-unavailable" | "registry.exists" | "registry.inline-credentials-not-allowed" | "registry.invalid-config" | "registry.not-found" | "registry.persistence-failed" | "registry.rate-limited" | "registry.sync-failed" | "registry.unavailable" | "runtime.target-unavailable" | "runtime.invalid-acknowledgement" | "restore.deploy-failed" | "restore.image-mismatch" | "restore.in-use" | "restore.not-found" | "restore.shared-reference" | "restore.unavailable" | "settings.invalid-time-zone" | "update.agent-local-job-disabled" | "update.auto-excluded" | "update.baseline-unavailable" | "update.check-unavailable" | "update.config-drift" | "update.deploy-failed" | "update.image-binding-unsupported" | "update.invalid-policy" | "update.invalid-target" | "update.path-retired" | "update.permission-denied" | "update.persistence-failed" | "update.policy-changed" | "update.requires-hub-update" | "update.schedule-hub-owned" | "update.schedule-owner-unset" | "update.service-coupled" | "update.snapshot-unavailable" | "update.system-version-unknown" | "update.candidate-changed" | "update.target-changed" | "update.target-not-found" | "update.unstable" | "update.auto-restored" | "update.auto-restore-failed" | "update.auto-restore-unavailable" | "update.interrupted" | "update.candidate-failed" | "update.minimum-age" | "restore.files-changed" | "container.auto-remove" | "compose.image-drift" | "deploy.rebuild-unsupported-agent";
             message: string;
             unreadable?: components["schemas"]["ImageUnreadable"];
         };
@@ -14272,6 +14292,17 @@ export interface components {
             expectedManifest?: string;
             policy?: components["schemas"]["UpdaterPolicyBinding"];
         };
+        UpdaterEnvWriteRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/UpdaterEnvWriteRequest.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+            expectedRevision: string;
+            services: string[] | null;
+        };
         UpdaterExpectedCandidate: {
             manifest: string;
             service: string;
@@ -14470,6 +14501,7 @@ export interface components {
         };
         UpdaterUpdateEligibility: {
             project?: components["schemas"]["ImageBinding"];
+            savedRevision?: string;
             services: components["schemas"]["UpdaterServiceEligibility"][] | null;
         };
         UpdaterUpdatePolicyInput: {
@@ -29272,6 +29304,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityRuntimeFailureResponse"] | components["schemas"]["ErrorModel"] | components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    "set-project-env-write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdaterEnvWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestProblem"];
+                };
+            };
+            /** @description The saved inputs changed (compose.revision-conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description The layout cannot be edited safely (compose.label-edit-unsupported) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOperationError"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
         };
