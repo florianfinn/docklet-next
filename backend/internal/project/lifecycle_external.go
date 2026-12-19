@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -157,6 +158,25 @@ func lifecycleUnreadable(kind, file string) error {
 	problem := imageDTO.Failure("update.snapshot-unavailable", 409)
 	problem.Problem.Unreadable = imageDTO.SafeUnreadable(problem.Problem.Code, &imageDTO.Unreadable{Kind: kind, File: file})
 	return problem
+}
+
+// lifecycleLoadFailure is the refusal for a Compose load error. A file inside the
+// projects directory Docklet may not read (an env_file) is named: inside the stack as
+// an env file of this stack, stack-relative; beside it relative to the projects directory.
+func lifecycleLoadFailure(root, stack string, err error) error {
+	pathErr, ok := errors.AsType[*fs.PathError](err)
+	if !ok || !errors.Is(pathErr.Err, fs.ErrPermission) {
+		return lifecycleFailure("update.snapshot-unavailable")
+	}
+	if lifecyclePathWithin(stack, pathErr.Path) {
+		rel, _ := filepath.Rel(stack, pathErr.Path)
+		return lifecycleUnreadable("recorded-input", filepath.ToSlash(rel))
+	}
+	if lifecyclePathWithin(root, pathErr.Path) {
+		rel, _ := filepath.Rel(root, pathErr.Path)
+		return lifecycleUnreadable("beside-stack", filepath.ToSlash(rel))
+	}
+	return lifecycleFailure("update.snapshot-unavailable")
 }
 
 func lifecycleUnreadableProblem(err error) bool {
