@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original phase 2a stack update consumer for issue #231. M24 S6: observed recovery and update UI follow-ups.
+// Deviations: Original phase 2a stack update consumer for issue #231. M24 S6: observed recovery and update UI follow-ups. M64 #853: revision-checked env-write label transport.
 
 import { CancelledError, isCancelledError } from "@tanstack/react-query";
 import type { UpdatesApi, PolicyMode } from "@/domain/stack-updates";
@@ -15,6 +15,7 @@ import { runtimeResponseError } from "./runtime-mapping";
 import { updateEligibility } from "./update-binding";
 import { observation } from "./update-validation";
 import { MAINTENANCE_CODE } from "./problem-code";
+import { createEnvWrite } from "./env-write";
 interface Options { baseUrl: string; client: CsrfClient; capability: (operation: string, ref: ResourceRef) => Promise<CapabilityDescriptor>; generation: () => number; changed: () => void }
 export function createStackUpdates({ baseUrl, client, capability, generation, changed }: Options): Required<Omit<UpdatesApi, "checkHostUpdates" | "checkAllUpdates" | "restoreContainerImage" | "getContainerPreviousImage" | "getUpdateSettings" | "getUpdateCheckJob" | "getUpdateJobTargets">> {
   async function request(operation: string, ref: ResourceRef, suffix: string, method = "GET", body?: object, reads: string[] = []): Promise<unknown> {
@@ -44,6 +45,7 @@ export function createStackUpdates({ baseUrl, client, capability, generation, ch
   }
   const stack = (id: string) => { const [host, raw] = splitInventoryId(id); return { host, raw, ref: { kind: "stack" as const, id }, path: encodeURIComponent(raw) }; };
   return {
+    ...createEnvWrite({ baseUrl, client, capability, generation, changed }),
     async getUpdateEligibility(id) { const s = stack(id); return updateEligibility(await request("getUpdateBaseline", s.ref, `projects/${s.path}/update-eligibility`)); },
     async getUpdateBaseline(id) { const s = stack(id); return baseline(await request("getUpdateBaseline", s.ref, `projects/${s.path}/baseline`)); },
     async listHostRestorePoints(host) { return points(await request("listHostRestorePoints", { kind: "host", id: host }, "restore-points")); },

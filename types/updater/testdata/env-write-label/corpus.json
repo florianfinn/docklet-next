@@ -1,0 +1,328 @@
+[
+  {
+    "name": "map: add labels block",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: registry.example.com/app:${TAG}\n",
+    "output": "services:\n  app:\n    labels:\n      docklet.update.env-write: \"true\"\n    image: registry.example.com/app:${TAG}\n"
+  },
+  {
+    "name": "map: add beside other labels",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: app:${TAG}\n    labels:\n      example.one: keep # comment\n      example.two: \"2\"\n",
+    "output": "services:\n  app:\n    image: app:${TAG}\n    labels:\n      docklet.update.env-write: \"true\"\n      example.one: keep # comment\n      example.two: \"2\"\n"
+  },
+  {
+    "name": "map: change false in place",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels:\n      docklet.update.env-write: false # keep\n      example: x\n",
+    "output": "services:\n  app:\n    labels:\n      docklet.update.env-write: \"true\" # keep\n      example: x\n"
+  },
+  {
+    "name": "map: change single-quoted value",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels:\n      docklet.update.env-write: 'no'\n",
+    "output": "services:\n  app:\n    labels:\n      docklet.update.env-write: \"true\"\n"
+  },
+  {
+    "name": "map: remove one of several",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    labels:\n      example.one: a\n      docklet.update.env-write: \"true\"\n      example.two: b\n    image: app:${TAG}\n",
+    "output": "services:\n  app:\n    labels:\n      example.one: a\n      example.two: b\n    image: app:${TAG}\n"
+  },
+  {
+    "name": "map: remove the only label",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    image: app:${TAG}\n    labels:\n      docklet.update.env-write: \"true\"\n    restart: always\n",
+    "output": "services:\n  app:\n    image: app:${TAG}\n    restart: always\n"
+  },
+  {
+    "name": "map: already true",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels:\n      docklet.update.env-write: true\n",
+    "output": "services:\n  app:\n    labels:\n      docklet.update.env-write: true\n"
+  },
+  {
+    "name": "map: remove absent",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    image: app:${TAG}\n",
+    "output": "services:\n  app:\n    image: app:${TAG}\n"
+  },
+  {
+    "name": "list: add",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels:\n      - example=keep\n",
+    "output": "services:\n  app:\n    labels:\n      - docklet.update.env-write=true\n      - example=keep\n"
+  },
+  {
+    "name": "list: replace false",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels:\n      - example=keep\n      - docklet.update.env-write=false\n",
+    "output": "services:\n  app:\n    labels:\n      - example=keep\n      - docklet.update.env-write=true\n"
+  },
+  {
+    "name": "list: remove one of several",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    labels:\n      - docklet.update.env-write=true\n      - example=keep\n",
+    "output": "services:\n  app:\n    labels:\n      - example=keep\n"
+  },
+  {
+    "name": "list: remove the only label",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    labels:\n      - docklet.update.env-write=true\n    image: app:${TAG}\n",
+    "output": "services:\n  app:\n    image: app:${TAG}\n"
+  },
+  {
+    "name": "bytes: CRLF add",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "# head\r\nservices:\r\n  app:\r\n    image: app:${TAG}\r\n    labels:\r\n      example: keep\r\n",
+    "output": "# head\r\nservices:\r\n  app:\r\n    image: app:${TAG}\r\n    labels:\r\n      docklet.update.env-write: \"true\"\r\n      example: keep\r\n"
+  },
+  {
+    "name": "bytes: CRLF remove only",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\r\n  app:\r\n    labels:\r\n      docklet.update.env-write: \"true\"\r\n    image: app:${TAG}\r\n",
+    "output": "services:\r\n  app:\r\n    image: app:${TAG}\r\n"
+  },
+  {
+    "name": "bytes: BOM and comments",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "\ufeff# operator comment\nservices: # services\n  app:\n    # the image\n    image: app:${TAG} # tag\n",
+    "output": "\ufeff# operator comment\nservices: # services\n  app:\n    # the image\n    labels:\n      docklet.update.env-write: \"true\"\n    image: app:${TAG} # tag\n"
+  },
+  {
+    "name": "bytes: BOM remove first line neighbour",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "\ufeffservices:\n  app:\n    labels:\n      docklet.update.env-write: \"true\"\n      example: keep\n",
+    "output": "\ufeffservices:\n  app:\n    labels:\n      example: keep\n"
+  },
+  {
+    "name": "bytes: no trailing newline remove",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    image: app:${TAG}\n    labels:\n      example: keep\n      docklet.update.env-write: \"true\"",
+    "output": "services:\n  app:\n    image: app:${TAG}\n    labels:\n      example: keep\n"
+  },
+  {
+    "name": "bytes: no trailing newline add",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: app:${TAG}",
+    "output": "services:\n  app:\n    labels:\n      docklet.update.env-write: \"true\"\n    image: app:${TAG}"
+  },
+  {
+    "name": "bytes: four-space indent",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n    app:\n        image: app:${TAG}\n        labels:\n            - example=keep\n",
+    "output": "services:\n    app:\n        image: app:${TAG}\n        labels:\n            - docklet.update.env-write=true\n            - example=keep\n"
+  },
+  {
+    "name": "bytes: non-ASCII neighbours",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "# Gr\u00f6\u00dfe \u2713\nservices:\n  app:\n    labels:\n      beschreibung: \"Gr\u00fc\u00dfe\"\n",
+    "output": "# Gr\u00f6\u00dfe \u2713\nservices:\n  app:\n    labels:\n      docklet.update.env-write: \"true\"\n      beschreibung: \"Gr\u00fc\u00dfe\"\n"
+  },
+  {
+    "name": "group: two services",
+    "services": [
+      "app",
+      "worker"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: app:${TAG}\n  worker:\n    image: app:${TAG}\n    labels:\n      - example=keep\n",
+    "output": "services:\n  app:\n    labels:\n      docklet.update.env-write: \"true\"\n    image: app:${TAG}\n  worker:\n    image: app:${TAG}\n    labels:\n      - docklet.update.env-write=true\n      - example=keep\n"
+  },
+  {
+    "name": "refuse: flow services",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services: { app: { image: \"${IMAGE}\" } }",
+    "output": null
+  },
+  {
+    "name": "refuse: service anchor",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app: &base\n    image: ${IMAGE}\n",
+    "output": null
+  },
+  {
+    "name": "refuse: merge key",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "x-base: &base\n  restart: always\nservices:\n  app:\n    <<: *base\n",
+    "output": null
+  },
+  {
+    "name": "refuse: flow labels",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels: { example: keep }\n",
+    "output": null
+  },
+  {
+    "name": "refuse: extends",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    extends: base\n",
+    "output": null
+  },
+  {
+    "name": "refuse: include",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "include: other.yaml\nservices:\n  app:\n    image: ${IMAGE}\n",
+    "output": null
+  },
+  {
+    "name": "refuse: tab",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n\tapp:\n    image: ${IMAGE}\n",
+    "output": null
+  },
+  {
+    "name": "refuse: two documents",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: ${IMAGE}\n---\nservices: {}\n",
+    "output": null
+  },
+  {
+    "name": "refuse: multiline value",
+    "services": [
+      "app"
+    ],
+    "allow": false,
+    "input": "services:\n  app:\n    labels:\n      docklet.update.env-write: |\n        true\n    image: example.com/app:1\n",
+    "output": null
+  },
+  {
+    "name": "refuse: empty value",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: x\n    labels:\n      docklet.update.env-write:\n",
+    "output": null
+  },
+  {
+    "name": "refuse: alias inside service",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "x-env: &env\n  A: b\nservices:\n  app:\n    environment: *env\n",
+    "output": null
+  },
+  {
+    "name": "refuse: labels null",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    labels:\n    image: x\n",
+    "output": null
+  },
+  {
+    "name": "refuse: unknown service",
+    "services": [
+      "missing"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: x\n",
+    "output": null
+  },
+  {
+    "name": "refuse: invalid YAML",
+    "services": [
+      "app"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: [x\n",
+    "output": null
+  },
+  {
+    "name": "refuse: group second service unsupported",
+    "services": [
+      "app",
+      "worker"
+    ],
+    "allow": true,
+    "input": "services:\n  app:\n    image: app:${TAG}\n  worker:\n    image: app:${TAG}\n    labels: { example: keep }\n",
+    "output": null
+  }
+]

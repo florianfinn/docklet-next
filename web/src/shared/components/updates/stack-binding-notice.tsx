@@ -2,7 +2,7 @@
 // Revision: 48d8f45d867a7a41e571b59382b291c350d3ce42
 // Retrieved: 2026-11-24
 // License: Apache-2.0
-// Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions. M60 #841: strategy details use only the current successful eligibility read. M60 #840: env-write opt-in draft for proven variable bindings.
+// Deviations: Original contract-gated read-only binding explanations; the refusal reason for update actions. M60 #841: strategy details use only the current successful eligibility read. M60 #840: env-write opt-in draft for proven variable bindings. M64 #853: contract 35 direct env-write save.
 
 import { EnvWriteSwitchRow } from "./env-write-action";
 import { RebuildDeployButton } from "./rebuild-deploy";
@@ -35,6 +35,8 @@ export function useStackEligibility(stackId: string, enabled = true) {
   const read = useCapability("getUpdateBaseline", { kind: "stack", id: stackId });
   const host = hosts.data?.find((row) => row.id === hostId);
   const supported = hostId === "0" || (host?.componentVersion?.agentContractVersion ?? 0) >= 23;
+  // Only the hub itself and agents from contract 35 serve the revision-checked label save.
+  const labelSave = hostId === "0" || (host?.componentVersion?.agentContractVersion ?? 0) >= 35;
   const query = useQuery({ queryKey: ["stack", stackId, "update-eligibility"], queryFn: () => adapter.getUpdateEligibility!(stackId), enabled: adapter.kind === "http" && enabled && supported && read.available && !!adapter.getUpdateEligibility, staleTime: 0 });
   const stack = useStack(stackId), services = stack.data?.services;
   const updatable = services ? new Set(services.filter((service) => hasUpdate(service.update)).map((service) => service.name)) : undefined;
@@ -42,14 +44,14 @@ export function useStackEligibility(stackId: string, enabled = true) {
   // a version change to an agent without the read predicts nothing.
   const data = enabled && supported && read.available && query.status === "success" ? query.data : undefined;
   const bindings = data?.project ? [data.project] : (data?.services ?? []).flatMap((row) => row.binding ? [row.binding] : []);
-  return { ...query, data, bindings, updatable, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
+  return { ...query, data, bindings, updatable, envWriteRevision: labelSave ? data?.savedRevision : undefined, checking: enabled && !!adapter.getUpdateEligibility && read.available && ((hostId !== "0" && hosts.isPending) || supported && query.isPending) };
 }
 const listItem = (text: string) => ({ key: text, text });
 
 /** Dialog only: `selection` is the dialog's service selection; `onSelectService` switches the
  * whole-stack view to one variable-bound service, where its env-write action lives;
  * `submitBinding` is Install's refusal, whose rebuild action this notice owns. */
-export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false, selection = "*", onSelectService, submitBinding }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean; selection?: string; onSelectService?: (service: string) => void; submitBinding?: ImageBinding }) {
+export function StackBindingNotice({ stackId, enabled = true, actions = true, quietOnlyWithUpdates = false, selection = "*", onSelectService, submitBinding, editorDirty = false }: { stackId: string; enabled?: boolean; actions?: boolean; quietOnlyWithUpdates?: boolean; selection?: string; onSelectService?: (service: string) => void; submitBinding?: ImageBinding; editorDirty?: boolean }) {
   const eligibility = useStackEligibility(stackId, enabled);
   const stack = useStack(stackId).data;
   const driftText = useTranslations("stacks.imageDrift"), bindingText = useBindingText(), t = useTranslations("common.stackUpdates");
@@ -105,7 +107,7 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
         <div id={id} hidden={!expanded}>
           {expanded && <ul className="flex flex-col gap-2">
             {groups.map(group => (
-              <EnvWriteSwitchRow key={group.key} stack={stack} conflict={group.conflict} services={group.services}>
+              <EnvWriteSwitchRow key={group.key} stack={stack} conflict={group.conflict} services={group.services} revision={eligibility.envWriteRevision} editorDirty={editorDirty}>
                 <span className="col-start-1 row-start-1 min-w-0 break-all font-mono">
                   {group.variable}<small className="block text-muted-foreground">{group.path ?? t("approvalFileUnknown")}</small>
                 </span>
@@ -114,7 +116,7 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
               </EnvWriteSwitchRow>
             ))}
             {removable.map(([service, variable]) => (
-              <EnvWriteSwitchRow key={service} stack={stack} allowed services={[service]}>
+              <EnvWriteSwitchRow key={service} stack={stack} allowed services={[service]} revision={eligibility.envWriteRevision} editorDirty={editorDirty}>
                 <span className="col-start-1 row-start-1 break-all font-mono">{variable}</span>
                 <span className="col-start-1 row-start-2 break-all text-muted-foreground sm:col-start-3 sm:row-start-1">{service}</span>
               </EnvWriteSwitchRow>

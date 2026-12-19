@@ -23,6 +23,8 @@ const laterOperations = new Map([
   // M63 preparation progress of a pending stack update: hub read and agent receiver read (#871).
   ["GET /environments/{id}/updater/projects/{projectId}/update-preparation/{key}", "get-update-preparation"],
   ["GET /environments/0/runtime-target/progress/{key}", "get-runtime-target-progress"],
+  // M64 revision-checked env-write label edit on the host holding the project (#853).
+  ["PUT /environments/{id}/projects/{projectId}/env-write", "set-project-env-write"],
   // M47: hub-only host container lanes (#693).
   ["GET /environments/{id}/history/containers", "get-host-container-history"],
   // M29 first-run claim and stored sign-in policy (#518).

@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original phase 2a stack update consumer for issue #231. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.
+// Deviations: Original phase 2a stack update consumer for issue #231. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups. M64 #853: revision-checked env-write label save port.
 
 export interface UpdateBaseline {
   targetIdentity: string; savedRevision: string; observedRevision: string;
@@ -61,6 +61,8 @@ export type UpdateEligibility = Omit<WireEligibility, "services"> & { services: 
 export interface UpdateCheckResult { hasUpdate: boolean; version?: string; state?: import("./model").UpdateInfo["state"] }
 export interface UpdatesApi {
   getUpdateEligibility?(stackId: string): Promise<UpdateEligibility>;
+  /** Switches the env-write label of the services on the host holding the stack, revision-checked (#853). */
+  setEnvWrite?(stackId: string, services: readonly string[], enabled: boolean, expectedRevision: string): Promise<void>;
   checkContainerUpdate?(id: string): Promise<UpdateCheckResult>;
   getUpdateCheckJob?(hostId: string): Promise<{ enabled: boolean; schedule: string; nextRun?: string }>;
   getUpdateJobTargets?(hostId: string, jobId: string, runId: string): Promise<UpdateJobTarget[]>;

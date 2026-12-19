@@ -153,7 +153,7 @@ const IMPLEMENTED = new Set<string>([
   "runStackCommand",
   "runContainerCommand",
   "deployStack",
-  "saveStackFiles",
+  "saveStackFiles", "setEnvWrite",
   "setStackLabels",
   "convertDockerRun",
   "restartAgent", "selfUpdate", "getSelfUpdate", "getFleetUpdate", "updateEverything",

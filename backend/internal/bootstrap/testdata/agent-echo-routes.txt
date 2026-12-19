@@ -222,6 +222,7 @@ PUT /api/environments/:id/auto-heal
 PUT /api/environments/:id/containers/:containerId/auto-update
 PUT /api/environments/:id/job-schedules
 PUT /api/environments/:id/projects/:projectId
+PUT /api/environments/:id/projects/:projectId/env-write
 PUT /api/environments/:id/projects/:projectId/workspace
 PUT /api/environments/:id/settings
 PUT /api/environments/:id/updater/policies/:kind/:targetId

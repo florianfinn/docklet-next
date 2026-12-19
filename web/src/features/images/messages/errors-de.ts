@@ -2,7 +2,7 @@
 // Revision: 4b115b750db13ed0934695adb071d6d4eb374310
 // Retrieved: 2026-10-25
 // License: Apache-2.0
-// Deviations: Original production image and registry UI implementation for issue #230; M17 shared history and preference reason catalogue keys. M24 recovery evidence, validation and reason contracts. #833: older agents refuse a subfolder Compose base.
+// Deviations: Original production image and registry UI implementation for issue #230; M17 shared history and preference reason catalogue keys. M24 recovery evidence, validation and reason contracts. #833: older agents refuse a subfolder Compose base. M64 #853: env-write label save codes.
 
 import { deCommon } from "@/shared/messages/de";
 import { deBackend } from "@/data/messages/de";
@@ -11,6 +11,8 @@ import { deRunMessages } from "@/data/messages/run-de";
 export const deImageErrors = {
   "compose_env-attribution-unavailable": deRunMessages.envAttributionUnavailable,
   "compose_drift-unavailable": deRunMessages.driftUnavailable,
+  "compose_revision-conflict": deCommon.stackUpdates.envWriteSaveConflict,
+  "compose_label-edit-unsupported": deCommon.stackUpdates.envWriteUnsupported,
  "runtime_invalid-acknowledgement": deCommon.runtimePeers.invalid,
   "runtime_stack-blocker": "Stack „{name}“ blockiert Laufzeitaktionen: {reason}. Repariere diesen Stack, um fortzufahren.",
   "runtime_archived-stack-blocker": "Der archivierte Stack „{name}“ blockiert Laufzeitaktionen: {reason}. Repariere diesen Stack, um fortzufahren.",

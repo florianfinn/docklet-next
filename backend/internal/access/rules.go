@@ -392,6 +392,7 @@ var Rules = map[string]Rule{
 	"update-project-services":                      Rule{Kind: App, Ref: ProjectPath, Level: Full},
 	"update-project-tag":                           Rule{Kind: App, Ref: ProjectPath, Level: Full},
 	"update-project-workspace":                     Rule{Kind: App, Ref: ProjectPath, Level: Full},
+	"set-project-env-write":                        Rule{Kind: App, Ref: ProjectPath, Level: Full},
 	"update-role":                                  Rule{Kind: Admin},
 	"update-settings":                              Rule{Kind: Admin},
 	"update-system-backup-policies":                Rule{Kind: Admin},

@@ -2,10 +2,20 @@
 // Revision: 0adb89176b23c68a1cc47682301628808cdc4296
 // Retrieved: 2026-12-12
 // License: Apache-2.0
-// Deviations: Original M60 manual update hints and unsaved Compose label proposal.
+// Deviations: Original M60 manual update hints and unsaved Compose label proposal. M64 #853: shared Go and web corpus.
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { editEnvWriteLabel, ENV_WRITE_LABEL as label } from "./env-write-label";
+import { editEnvWriteGroup, editEnvWriteLabel, ENV_WRITE_LABEL as label } from "./env-write-label";
+
+// B6.9: the server splice (backend/internal/project/lifecycle_env_label_test.go) reads the same corpus.
+type CorpusCase = { name: string; services: string[]; allow: boolean; input: string; output: string | null };
+const corpus = JSON.parse(readFileSync(resolve(process.cwd(), "../types/updater/testdata/env-write-label/corpus.json"), "utf8")) as CorpusCase[];
+it("covers the shared corpus", () => expect(corpus.length >= 30).toBe(true));
+it.each(corpus.map(c => [c.name, c] as const))("agrees with the shared corpus: %s", (_name, c) => {
+  expect(editEnvWriteGroup(c.input, c.services, c.allow) ?? null).toBe(c.output);
+});
 
 it.each(["\n", "\r\n"])("edits only map/list label lines and preserves %j", eol => {
   const lines = (s: string) => s.replaceAll("\n", eol);

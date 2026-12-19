@@ -27,6 +27,7 @@ var userCapabilityOperations = map[string]string{
 	"readProjectFile": "get-project-workspace-file", "downloadProjectFile": "download-project-workspace-file", "updateProjectWorkspace": "update-project-workspace",
 	"getAutoUpdatePolicy": "get-auto-update-policy", "setAutoUpdate": "set-auto-update-policy",
 	"checkUpdates": "check-project-updates", "installStackUpdates": "update-project-images", "getUpdateBaseline": "get-update-baseline",
+	"setEnvWrite": "set-project-env-write",
 }
 
 func userCapabilities(ctx context.Context, in *GetCapabilitiesInput, ps *authz.PermissionSet) (*handlerutil.Out[[]capability.Descriptor], error) {

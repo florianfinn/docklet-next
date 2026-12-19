@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M21 #437: advisory detail. M64 host removal refusal codes and run states; unreadable backup state on restart.
+// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M21 #437: advisory detail. M64 host removal refusal codes and run states; unreadable backup state on restart. M64 #853: env-write label save codes.
 
 import type { components } from "@/api/generated/schema";
 import type { CatalogueKey } from "./wire-catalogue";
@@ -18,6 +18,8 @@ export const REQUEST_CODE_KEYS = {
 export const IMAGE_ERROR_KEYS = {
   "compose.env-attribution-unavailable": "runMessages.envAttributionUnavailable",
   "compose.drift-unavailable": "runMessages.driftUnavailable",
+  "compose.revision-conflict": "common.stackUpdates.envWriteSaveConflict",
+  "compose.label-edit-unsupported": "common.stackUpdates.envWriteUnsupported",
  "runtime.invalid-acknowledgement": "common.runtimePeers.invalid",
   "update.unstable": "images.errors.update_unstable",
   "update.auto-restored": "images.errors.update_auto-restored",
