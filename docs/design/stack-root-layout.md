@@ -61,7 +61,11 @@ Containers match by their Compose project label (a top-level `name:` gives the s
 to `docker compose`). The inventory's directory fallback stays an exact match on the stack root, so an
 unrelated stack in a subfolder never joins the parent; a stack's details also accept the base file's
 directory. Without `name:` and with a different stored name, containers started by the CLI are not
-attributed (project-name precedence is unchanged).
+attributed. The stack detail shows the name observed at the selected subfolder when there is no
+explicit Compose name, just one differing label and no other registered owner for that name.
+Set `name:` in the Compose file or `COMPOSE_PROJECT_NAME` in the root `.env` to align the names.
+Existing containers keep their name: the hint says to stop them with `docker compose -p <observed> down`
+before the stack starts again, so the two sets of containers do not clash.
 
 ## Lifecycle and restore
 
@@ -72,7 +76,8 @@ and include/extends refusals are unchanged.
 
 ## Compatibility
 
-No wire field, contract version or migration changes. Agents before #833 still refuse such a stack with
+The optional `composeProjectHint` detail field carries the observed project name and Docklet's default.
+Older agent responses omit it. Agents before #833 still refuse such a stack with
 `update.image-binding-unsupported` (binding reason `nested-compose-file`); the hub keeps relaying that
 refusal for image updates and restores, so a mixed fleet shows the older agent's answer until it is
 updated.

@@ -160,6 +160,8 @@ export interface DockletAdapter extends LogsApi, VulnerabilityCandidatesApi, Vul
 
   runStackCommand(stackId: string, command: StackCommand, deployOptions?: StackDeployOptions): Promise<string>;
   installStackUpdates(stackId: string, input?: LifecycleInput): Promise<string>;
+  /** Per-service check states of the attempt `installStackUpdates(stackId, input)` sent; undefined before a key exists. */
+  readUpdatePreparation?(stackId: string, input: LifecycleInput | undefined, signal?: AbortSignal): Promise<import("./http/update-preparation").UpdatePreparationRead | undefined>;
   checkUpdates(scope: { stackId?: string; containerId?: string }): Promise<string>;
   deployStack(input: DeployInput): Promise<{ actionId: string; stackId: string }>;
   saveStackFiles(stackId: string, compose: string, env: string): Promise<void>;

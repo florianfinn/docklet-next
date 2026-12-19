@@ -172,3 +172,11 @@ it.each(["header", "dialog", "updates"] as const)("keeps the refused version vis
  }
  expect(f.writes()).toHaveLength(0);
 });
+
+// shared-image-anchor covers merge keys, aliases to the service and anchored images (S4-R2): the remedy names all of them.
+it("names merge keys and aliases in the shared YAML source refusal in both languages", () => {
+  for (const text of [catalogs["en-US"].images.errors["binding_shared-image-anchor"], catalogs.de.images.errors["binding_shared-image-anchor"]]) {
+    expect(text.includes("<<")).toBe(true);
+    expect(/alias/i.test(text)).toBe(true);
+  }
+});

@@ -102,10 +102,11 @@ lifecycle in [images and updates](images-updates.md).
    Preflight validates every name against the current model (`update.invalid-target`, 400) and
    decides only on the selected services; the observation refresh may cover the whole stack, and an
    unselected service's failed observation never blocks the update.
-2. **Shared source.** The version rewrite is per service (`lifecycle_inputs.go:201-212`), so other
-   services with the same literal reference are not changed. If the selected service's image field
-   is a YAML alias/anchor shared with another service, the update is refused with
-   `update.image-binding-unsupported` (narrow, rare; whole-stack update remains).
+2. **Shared source.** The version rewrite edits only the selected service's image scalar.
+   It refuses anchored or aliased images, ambiguous keys or merges on the image path,
+   and aliases to the image or its enclosing mappings with `update.image-binding-unsupported`
+   and the service reason `shared-image-anchor`. Unrelated anchors, aliases and merges
+   stay byte-identical. An update that writes only to `.env` skips this rewrite.
 3. **Point.** The restore point remains a whole-stack snapshot (unchanged code path).
 4. **Deploy scope.** The deploy model is reduced to the selected services (like `deployLifecycle`
    already drops absent services and their `depends_on` entries), deployed with force recreate and

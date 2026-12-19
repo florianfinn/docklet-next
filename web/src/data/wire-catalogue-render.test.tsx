@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums; M21 #438 candidate and manifest-refusal render proofs. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy outcome render proofs (#473/#474).
+// Deviations: Original total catalogue maps for rendered contract enums; M21 #438 candidate and manifest-refusal render proofs. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy outcome render proofs (#473/#474). M63 #871 preparation state render proof.
 
 import { FleetProgressCard } from "@/shared/components/updates/fleet-progress";
 import { BindingRefusal } from "@/shared/components/updates/binding-refusal";
@@ -18,6 +18,7 @@ import { catalogs } from "@/app/i18n/catalog";
 import { useCommandError } from "./use-command-error";
 import recoveryFixture from "./http/testdata/update-recovery.json";
 import { UpdateRecovery } from "@/shared/components/updates/update-recovery";
+import { PreparationRows } from "@/shared/components/updates/preparation-rows";
 import { renderWithApp } from "@/test/render";
 import { CandidateState, CandidateRunStatus } from "@/features/security/CandidateChecks";
 import { readFileSync } from "node:fs";
@@ -125,6 +126,7 @@ const proofs = [
   { property: "VulnerabilityScanRun.status", member: "interrupted", key: "security.historyStatus.interrupted", render: () => scanStatus() },
   { property: "UpdaterSystemImageHint.state", member: "available", key: "common.stackUpdates.hint.available", render: () => systemHint() },
   { property: "UpdaterSystemImageHint.kind", member: "tools", key: "hosts.components.tools", render: () => systemHint() },
+  { property: "UpdaterPreparationService.state", member: "failed", key: "common.stackUpdates.preparationFailed", render: () => render(<IntlProvider locale="de" messages={catalogs.de}><PreparationRows rows={[{ name: "app", state: "failed" }]} /></IntlProvider>).container.textContent ?? "" },
  ] as const;
 
 it.each(proofs)("renders $property / $member through its real consumer in German", async (proof) => {

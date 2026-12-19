@@ -41,19 +41,45 @@ func healthcheckDeclared(check *bool) any {
 	return *check
 }
 
-// BindImage ties an image pull to a service when the pulled reference differs
-// from the Compose image, as for digest pins. Bindings survive rebinding.
-func (r *DeployReporter) BindImage(service, ref string) {
-	if r == nil || service == "" || ref == "" {
+type deployPinBinding struct {
+	service, ref string
+}
+
+// FailPull ends the service's current pin pull attempt without a download: the daemon can
+// send frames (such as "Already exists" for the image digest) before the pull fails.
+func (r *DeployReporter) FailPull(service string) {
+	if r == nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.bindings[service]; !exists && len(r.bindings) >= 512 {
+	layers, ok := r.pinPull.images[service]
+	if !ok {
 		return
 	}
-	r.bindings[service] = ref
+	r.pinPull.layers -= len(layers)
+	delete(r.pinPull.images, service)
 	r.dirty = true
+	r.flushLocked(true)
+}
+
+// BindImage starts a pin pull attempt and returns its frame observer. The
+// binding survives a later Compose model configuration.
+func (r *DeployReporter) BindImage(service, ref string) func([]byte) {
+	if r == nil || service == "" || ref == "" {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	pin := &deployPinBinding{service: service, ref: ref}
+	if _, exists := r.bindings[service]; exists || len(r.bindings) < 512 {
+		r.bindings[service] = pin
+		r.pinPull.layers -= len(r.pinPull.images[service])
+		delete(r.pinPull.images, service)
+		delete(r.imageOutcomes, service)
+		r.dirty = true
+	}
+	return func(frame []byte) { r.observePull(ref, pin, frame) }
 }
 
 // Build records a deploy-time image build of one service.
@@ -207,8 +233,8 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 		slices.SortFunc(services, func(a, b deployService) int { return strings.Compare(a.name, b.name) })
 	}
 	pinned := make(map[string]bool, len(r.bindings))
-	for _, ref := range r.bindings {
-		pinned[ref] = true
+	for _, pin := range r.bindings {
+		pinned[pin.ref] = true
 	}
 	rows := make([]map[string]any, 0, len(services))
 	for _, service := range services {
@@ -229,18 +255,22 @@ func (r *DeployReporter) servicesLocked() map[string]any {
 			row["check"] = check
 		}
 		image := service.image
-		bound, own := r.bindings[service.name]
-		if own {
-			image = bound
+		var layers map[string]*deployLayer
+		incomplete := r.pull.incomplete
+		if pin := r.bindings[service.name]; pin != nil {
+			image = pin.ref
+			layers = r.pinPull.images[service.name]
+			incomplete = incomplete || r.pinPull.incomplete
+		} else if image != "" && !pinned[image] {
+			layers = r.pull.images[image]
 		}
 		if outcome := r.imageOutcomes[service.name]; outcome.ref == image && outcome.value != "" {
 			row["image"] = string(outcome.value)
 		}
-		// A pin pull's layers belong to its bound service, not to other rows naming the same reference.
-		if layers, ok := r.images[image]; ok && image != "" && len(layers) > 0 && (own || !pinned[image]) {
+		if len(layers) > 0 {
 			done, current, total, known := deployLayerSum(layers)
 			pull := map[string]any{"layersDone": done, "layersTotal": len(layers)}
-			if known && !r.incomplete {
+			if known && !incomplete {
 				pull["bytesDone"], pull["bytesTotal"] = current, total
 			}
 			row["pull"] = pull

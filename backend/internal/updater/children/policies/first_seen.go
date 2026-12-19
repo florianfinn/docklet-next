@@ -74,7 +74,7 @@ func (s Store) AgeCandidates(ctx context.Context, source []dto.UpdateCandidate, 
 		if found.Error != nil {
 			return nil, found.Error
 		}
-		if found.RowsAffected == 0 {
+		if found.RowsAffected == 0 || row.FirstSeenAt.IsZero() {
 			out[i].Manifest = ""
 			continue
 		}

@@ -22,11 +22,23 @@ func ObservePull(ctx context.Context, ref string, source io.Reader) io.Reader {
 	return source
 }
 
+// ObservePullFrames observes the daemon lines with the caller's pull-attempt callback.
+func ObservePullFrames(source io.Reader, observe func([]byte)) io.Reader {
+	if observe == nil {
+		return source
+	}
+	return &composePullReader{source: source, reporter: pullFrameObserver(observe)}
+}
+
+type pullFrameObserver func([]byte)
+
+func (observe pullFrameObserver) ObservePull(_ string, frame []byte) { observe(frame) }
+
 // composePullReader observes bounded daemon JSON lines before the renderer reads
 // them. It returns exactly the source bytes and errors to preserve raw output.
 type composePullReader struct {
 	source    io.Reader
-	reporter  *projects.DeployReporter
+	reporter  interface{ ObservePull(string, []byte) }
 	image     string
 	pending   []byte
 	oversized bool

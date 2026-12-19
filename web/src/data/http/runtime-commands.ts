@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Original guarded command and notification consumer for issues #126 and #110. M19 web consumer integration. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images.
+// Deviations: Original guarded command and notification consumer for issues #126 and #110. M19 web consumer integration. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups.; M36 #568: record baseline without pulling images. M63 #871: the actual attempt key of a stack update and its preparation progress read.
 
 import { readStackStopMode } from "./settings-core";
 import type { components } from "@/api/generated/schema";
@@ -20,6 +20,7 @@ import { mapRuntime, object, runtimeError, runtimeResponseError, type RuntimeDet
 import { pausableTimeout } from "./deadline-pause";
 import { confirmRuntimePeers } from "../runtime-peer-confirmation";
 import { MAINTENANCE_CODE } from "./problem-code";
+import { readUpdatePreparation, type UpdatePreparationRead } from "./update-preparation";
 
 export const COMMAND_RETRY_MS = 10 * 60_000;
 export const RIGHTS_MAX_AGE_MS = 30_000;
@@ -50,6 +51,9 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
   const pending = new Map<string, Promise<RuntimeAdmission>>();
   const ambiguous = new Set<string>();
   const recreateKeys = new Map<string, string>();
+  // Idempotency key of the latest network attempt per stack update input; kept after settling for a final progress read.
+  const updateAttempts = new Map<string, string>();
+  const attemptScope = (target: string, lifecycle?: LifecycleInput) => `${target}\n${JSON.stringify(lifecycle ?? null)}`;
   const runs = new Map<string, RuntimeRun>();
   const attempts = new Map<string, number>();
   const reads = new Map<string, Promise<RuntimeRun>>();
@@ -215,6 +219,9 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
  const scope = `${kind}:${target}`, key = `${scope}:${command}:${acknowledgedUncertainty}:${deployOptions ? JSON.stringify(deployOptions) : service ? JSON.stringify(service) : recreate ? JSON.stringify(recreate) : imageOperation ? JSON.stringify(lifecycle) : verified ? JSON.stringify(verified) : ""}`;
     if (ambiguous.has(scope) && (!recreate?.key || recreateKeys.get(scope) !== recreate.key)) return Promise.reject(runtimeError("runtime.admission-unknown"));
     const existing = pending.get(key); if (existing) return existing.then((result) => ({ ...result, outcome: "joined" }));
+    // A new attempt forgets the previous attempt's key first, so a refusal never reads older progress.
+    const attempt = kind === "stack" && command === "update" ? attemptScope(target, lifecycle) : undefined;
+    if (attempt) updateAttempts.delete(attempt);
     if (ambiguous.size + pending.size + [...runs.values()].filter(active).length >= LIMIT) return Promise.reject(runtimeError("runtime.pending-limit"));
     const version = generation;
     const task = (async () => {
@@ -231,6 +238,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
       let idempotencyKey: string;
       try { idempotencyKey = recreate?.key ?? uuid();
         if (recreate) recreateKeys.set(scope, idempotencyKey); } catch { throw runtimeError("runtime.key-unavailable"); }
+      if (attempt) { updateAttempts.set(attempt, idempotencyKey); if (updateAttempts.size > 32) updateAttempts.delete(updateAttempts.keys().next().value!); }
       const began = now();
       let uncertainSend = false;
       const controller = new AbortController(); controllers.add(controller);
@@ -348,6 +356,15 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     installContainerUpdate: (id: string, input?: { expectedManifest?: string; autoRestore?: boolean }) => command("container", id, "update", undefined, undefined, undefined, input),
     restoreContainerImage: (id: string) => command("container", id, "restore"),
     installStackUpdates: (id: string, input?: LifecycleInput) => command("stack", id, "update", input),
+    /** Progress of the attempt a stack update with this input actually sent (joined calls share it). */
+    readUpdatePreparation: async (id: string, input: LifecycleInput | undefined, signal?: AbortSignal): Promise<UpdatePreparationRead | undefined> => {
+      const key = updateAttempts.get(attemptScope(id, input));
+      if (!key) return undefined;
+      const version = generation;
+      const preparation = await readUpdatePreparation(baseUrl, client, id, key, signal);
+      check(version);
+      return { key, preparation };
+    },
     restoreRestorePoint: (id: string, point: string, input?: LifecycleInput) => command("stack", id, "restore", input ? { ...input, pointId: point } : undefined),
     restartService: (id: string, name: string) => command("stack", id, "restart", undefined, undefined, { restartServices: [name] }),
     runStackCommand: (id: string, action: StackCommand, deployOptions?: StackDeployOptions) => command("stack", id, action, undefined, undefined, undefined, undefined, "", undefined, deployOptions),
@@ -380,7 +397,7 @@ export function createRuntimeCommands({ baseUrl, client, capability, publish, un
     reset(retainOwners = false) {
       ++generation; for (const controller of controllers) controller.abort(); controllers.clear();
       if (timer) clearTimeout(timer); timer = undefined; rights = undefined;
-      runs.clear(); pending.clear(); ambiguous.clear(); recreateKeys.clear(); reads.clear(); attempts.clear(); sequences.clear(); if (!retainOwners) detailOwners.clear(); explicitFollows.clear();
+      runs.clear(); pending.clear(); ambiguous.clear(); recreateKeys.clear(); updateAttempts.clear(); reads.clear(); attempts.clear(); sequences.clear(); if (!retainOwners) detailOwners.clear(); explicitFollows.clear();
     },
   };
 }

@@ -30,9 +30,15 @@ stay removed.
   a host below the minimum agent contract (read explicitly, because the update recovery routes
   answer older agents too), a manual or custom installation, a host on the target or a newer
   version, a replaced registration and a host the starting administrator may no longer update are
-  skipped with their code. Authorization is checked right before each reservation. A busy
-  host is retried every 15 seconds for up to five minutes, then skipped with `host.busy`. The
-  reservation compares the frozen credential revision and registration time in its transaction.
+  skipped with their code. A busy host or a failed agent image registry lookup is retried every
+  15 seconds against one five-minute budget starting at the first wait. The last retry is due
+  by the budget deadline. If the check still fails, the current cause determines the skip code
+  (`host.busy` or `update.check-unavailable`). The pending target stores the first wait and next
+  retry as absolute times under CAS. A restart honours both times, including time spent offline.
+  The driver rechecks identity on each attempt and authorization right before each reservation.
+  The reservation compares the frozen credential revision and registration time in its transaction.
+  This uses plan schema 1. On downgrade, the older driver honours the stored next retry time and
+  may skip the agent immediately if that lookup fails.
 - **At most once.** Only the caller that moves an agent operation from reserved to helper-started
   sends its single request. An operation still reserved after a restart is observed, never sent; it
   settles as unknown at its deadline. A lost reply after the request is observed, never repeated.
@@ -57,10 +63,13 @@ stay removed.
   settles, then shows the outcome. It can keep running in the background; other tabs and later
   visits show the progress card in Settings → Updates.
 - **Lost start reply.** The plan stores the request ID before the reply. After an ambiguous reply
-  (network error, timeout, 502–504) the tab reads the plan again 3 seconds after each read, at most
-  ten times and starting no read after 30 seconds, and adopts only a complete plan for the confirmed target that
-  echoes its own request ID, also when it already settled; otherwise the original error stays. A plan another tab started
-  with the same target is never adopted; there is no second POST.
+  (network error, timeout, 502–504) the tab reads the plan again three seconds after each read for
+  up to 60 seconds total from the ambiguous reply, including time spent on the reads. The control
+  stays disabled during recovery. The tab adopts a complete plan for the confirmed target that
+  echoes its own request ID, including one that already settled. When recovery expires, the
+  original error is shown and the normal control conditions apply. Another tab's active plan
+  disables the control through normal progress polling. Recovery sends only reads and ends on
+  identity change.
 - **Current-hub offer.** A current hub offers the action only for an agent whose own check reports an
   update, that is not below the minimum contract, and that the admission preview names. The agent
   check does not probe the contract, so a stale online status alone never offers a run the hub

@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries.
+// Deviations: Original total catalogue maps for rendered contract enums. M24 recovery reason catalogue entries. M63 #871 preparation states.
 
 import type { components } from "@/api/generated/schema";
 import type { CatalogueKey } from "./wire-catalogue";
@@ -20,6 +20,9 @@ export const UPDATE_REASON_KEYS = {
   "update.auto-restore-unavailable": IMAGE_ERROR_KEYS["update.auto-restore-unavailable"],
   "update.interrupted": IMAGE_ERROR_KEYS["update.interrupted"],
   "update.minimum-age": IMAGE_ERROR_KEYS["update.minimum-age"],
+  "update.minimum-age-young": IMAGE_ERROR_KEYS["update.minimum-age-young"],
+  "update.minimum-age-unknown": IMAGE_ERROR_KEYS["update.minimum-age-unknown"],
+  "update.minimum-age-agent": IMAGE_ERROR_KEYS["update.minimum-age-agent"],
   "update.candidate-failed": IMAGE_ERROR_KEYS["update.candidate-failed"],
   "restore.files-changed": IMAGE_ERROR_KEYS["restore.files-changed"],
   "container.auto-remove": IMAGE_ERROR_KEYS["container.auto-remove"],
@@ -173,6 +176,14 @@ export const IMAGE_BINDING_KEYS = {
   "unparsable": "images.errors.binding_unparsable",
   "file-missing": "images.errors.binding_file-missing",
 } satisfies Record<Schema["ImageBinding"]["reason"], CatalogueKey>;
+
+export const PREPARATION_STATE_KEYS = {
+  "waiting": "common.stackUpdates.preparationWaiting",
+  "checking": "common.stackUpdates.preparationChecking",
+  "update": "common.stackUpdates.preparationUpdate",
+  "current": "common.stackUpdates.preparationCurrent",
+  "failed": "common.stackUpdates.preparationFailed",
+} satisfies Record<Schema["UpdaterPreparationService"]["state"], CatalogueKey>;
 
 // The dependent detail renderer uses this frozen recovery vocabulary.
 export const RECOVERY_OUTCOME_KEYS = {

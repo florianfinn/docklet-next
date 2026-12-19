@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
+// Deviations: Bounded remote runtime implementation, active in production since #125. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: preparation key only for agents at contract 34.
 
 package activity
 
@@ -267,6 +267,9 @@ func (s *RuntimeSender) Resolve(ctx context.Context, request activitytypes.Runti
 	// Earlier executors keep digest defaults and reject unknown metadata fields.
 	if s.target.AgentContractVersion < 32 {
 		request.Scheduled = false
+	}
+	if s.target.AgentContractVersion < runtimePreparationContract {
+		request.PreparationKey = ""
 	}
 	if request.AcknowledgedUncertainty != "" && s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion {
 		return result, remenv.ErrAgentUpdateRequired

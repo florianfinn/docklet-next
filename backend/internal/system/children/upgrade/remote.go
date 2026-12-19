@@ -246,9 +246,12 @@ func (s *Service) advanceRemote(ctx context.Context, store *core.Store) (bool, e
 		reply, err = s.readRemote(ctx, env)
 	}
 	if err == nil && reply.Operation != nil && reply.Operation.OpID == op.OpID && reply.Operation.Phase == "settled" {
-		outcome, code := reply.Operation.Outcome, reply.Operation.Code
+		outcome := reply.Operation.Outcome
 		if outcome == "healthy" && reply.Version == op.TargetVersion {
 			return true, s.finishRemote(ctx, store, *op, "healthy", "")
+		}
+		if outcome == "failed-pre-effect" && reply.Operation.Code == core.CodeLayout {
+			return true, s.finishRemote(ctx, store, *op, outcome, core.CodeLayout)
 		}
 		if outcome == "failed-health" || outcome == "failed-pre-effect" {
 			return true, s.finishRemote(ctx, store, *op, outcome, core.CodeFailed)
@@ -256,7 +259,6 @@ func (s *Service) advanceRemote(ctx context.Context, store *core.Store) (bool, e
 		if outcome == "unknown" {
 			return true, s.finishRemote(ctx, store, *op, "unknown", core.CodeUnknown)
 		}
-		_ = code
 	}
 	now := time.Now()
 	if !now.Before(op.Deadline) {

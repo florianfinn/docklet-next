@@ -62,6 +62,7 @@ export function LiveUpdatesSelfUpdate({ hostId, name, host }: { hostId: string; 
     release.current?.(); release.current = target ? keepInView(target) : undefined;
   }, [hostId, location.hash, location.key, query.isPending, enabled, cap.pending, cap.available]);
   useEffect(() => () => release.current?.(), []);
+  const layoutRefused = !query.isError && state.state === "not-eligible" && state.code === "update.self-unsupported-layout";
   const codeKey = selfUpdateCodeKey(state.code), opCodeKey = selfUpdateCodeKey(op?.code);
   const runId = started ?? op?.runId;
   const title = hostId === "0" ? t("hub") : name ? t("agentOn", { name }) : t("agent");
@@ -81,10 +82,17 @@ export function LiveUpdatesSelfUpdate({ hostId, name, host }: { hostId: string; 
     {!cap.available ? <p role="status">{cap.reason}</p> : <>
       <p role="status" className={stateLine ? undefined : "text-sm text-muted-foreground empty:hidden"}>{stateLine && (waitsForHub ? t(atHub ? "atHub" : "noneUpToHub") : all(SELF_UPDATE_STATE_KEYS[shownState]))}{checkedAt && !rechecking && <span className="text-muted-foreground">{stateLine && " · "}{t("checkedAt", { time: format.dateTime(checkedAt, { timeStyle: "short" }) })}</span>}</p>
       {waitsForHub && state.candidate?.version ? <p>{t("afterHub", { version: state.candidate.version })}</p> : codeKey && <p>{all(codeKey)}</p>}
+      {layoutRefused && <div className="space-y-2">
+        <p>{t("layoutUnavailable")}</p>
+        <p>{t("layoutImageLine")}</p>
+        <code className="block break-all rounded bg-muted px-2 py-1 text-sm">{t("layoutImageCode", { variable: hostId === "0" ? "HUB_IMAGE" : "DOCKLET_AGENT_IMAGE", placeholder: t("layoutImagePlaceholder") })}</code>
+        {hostId === "0" && <p>{t("layoutRecreateHub")}</p>}
+        <a href="https://github.com/florianfinn/docklet-next/blob/main/docs/upgrade.md#upgrade-manually" target="_blank" rel="noreferrer" className="text-primary-text underline">{t("manualGuide")}</a>
+      </div>}
       {query.isError && <p role="alert">{errorText(query.error)}</p>}
-      {op && <p>{all(SELF_UPDATE_PHASE_KEYS[op.phase])}{op.outcome && <> · {all(SELF_UPDATE_OUTCOME_KEYS[op.outcome])}</>}{opCodeKey && <> · {all(opCodeKey)}</>}</p>}
+      {op && <p>{all(SELF_UPDATE_PHASE_KEYS[op.phase])}{op.outcome && <> · {all(SELF_UPDATE_OUTCOME_KEYS[op.outcome])}</>}{opCodeKey && (!layoutRefused || opCodeKey !== codeKey) && <> · {all(opCodeKey)}</>}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button ref={button} type="button" variant={enabled ? "default" : "outline"} disabled={!enabled} aria-label={title} onClick={() => setConfirm(state.candidate!.version)}>{t(hostId === "0" ? "hub" : "agent")}</Button>
+        {!layoutRefused && <Button ref={button} type="button" variant={enabled ? "default" : "outline"} disabled={!enabled} aria-label={title} onClick={() => setConfirm(state.candidate!.version)}>{t(hostId === "0" ? "hub" : "agent")}</Button>}
         <Button type="button" variant="outline" disabled={query.isFetching || rechecking} aria-label={name ? t("checkFor", { name }) : undefined} onClick={() => { void recheck(); }}>{rechecking && <Spinner data-icon="inline-start" />}{t("check")}</Button>
         {runId && <Button type="button" variant="ghost" onClick={() => openActivity(runId)}>{t("viewRun")}</Button>}
       </div>

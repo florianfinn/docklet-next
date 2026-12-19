@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service.
+// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service. M63 #871: per-service check states while the update prepares.
 
 import { EnvWriteAction } from "./env-write-action";
 import { ImageDriftNotice, ImageDriftRows } from "./image-drift";
@@ -20,6 +20,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { BindingRefusal } from "./binding-refusal";
 import { StackBindingNotice, blockingBindings, useStackEligibility } from "./stack-binding-notice";
 import { useUpdateAction } from "./use-update-action";
+import { useUpdatePreparation } from "./use-update-preparation";
+import { PreparationRows } from "./preparation-rows";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 
 import { useEffect, useRef, useState } from "react";
@@ -29,7 +31,7 @@ import { Link, useLocation } from "react-router";
 import { useAdapter } from "@/data/use-adapter";
 import { useCapability } from "@/data/use-capability";
 import { identityLifetime } from "@/data/identity-lifetime";
-import type { UpdateEligibility, UpdatePoint } from "@/domain/stack-updates";
+import type { LifecycleInput, UpdateEligibility, UpdatePoint } from "@/domain/stack-updates";
 import { Loader2Icon } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -53,6 +55,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const redeploy = useCapability("redeployStack", { kind: "stack", id: stackId }), commands = useStackCommands();
   const baseline = useQuery({ queryKey: ["stack", stackId, "update-baseline"], queryFn: () => adapter.getUpdateBaseline!(stackId), enabled: read.available && !!adapter.getUpdateBaseline, staleTime: 0 });
   const action = useUpdateAction(`${stackId}:${baseline.data?.targetIdentity}:${baseline.data?.savedRevision}:${service}`);
+  const preparation = useUpdatePreparation();
   const data = baseline.data;
   const eligibility = useStackEligibility(stackId, !point);
   const bindingBlocked = !point && blockingBindings(eligibility.bindings, service, eligibility.updatable).length > 0;
@@ -71,10 +74,17 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const blocked = !point && !!data && !data.available;
   const canSend = !bindingBlocked && !eligibility.checking && read.available && write.available && (!point || points.available) && !!data && !blocked && revisionReady && validPoint && (!point || ack) && !action.busy;
   const heading = useRef<HTMLHeadingElement>(null);
-  const close = () => { action.reset(); onClose(); };
+  const close = () => { action.reset(); preparation.reset(); onClose(); };
+  // Only this interactive update reads the progress of the attempt it sent; refusals stay synchronous.
+  const install = (input: LifecycleInput) => {
+    const watch = preparation.start(stackId, input);
+    const started = adapter.installStackUpdates(stackId, input);
+    started.then(() => watch.stop(false), () => watch.stop(true));
+    return started;
+  };
   // The service picker and the notice's service shortcut share one gate and one handler.
   const selectable = !point && !blocked && !projectRefused;
-  const select = (value: string) => { setService(value); setWholeStackHint(false); action.reset(); };
+  const select = (value: string) => { setService(value); setWholeStackHint(false); action.reset(); preparation.reset(); };
   useEffect(() => identityLifetime(adapter).listen(onClose), [adapter, onClose]);
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}><DialogContent
     className={COMMAND_DIALOG_CONTENT}
@@ -100,8 +110,9 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     {stack.data && <><ImageDriftNotice stack={stack.data} /><ImageDriftRows stack={stack.data} /></>}
     {action.binding && <BindingRefusal binding={action.binding} stack={stack.data} rebuild={point !== undefined} />}
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}
+    {!point && preparation.rows && <PreparationRows rows={preparation.rows} />}
     {action.error && !action.binding && <p role="alert">{action.error}</p>}
-    <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void action.run(() => point ? adapter.restoreRestorePoint(stackId, point.id, { expectedRevision: data!.savedRevision, replaceConfiguration: ack }) : adapter.installStackUpdates(stackId, { expectedRevision: data!.savedRevision, ...(autoRestore ? { autoRestore: true } : {}), ...(service === "*" ? {} : { services: [service] }) }), () => close(), (error) => setWholeStackHint(error instanceof AdapterOutcomeError && error.outcome.kind === "error" && ["update.service-coupled", "update.image-binding-unsupported"].includes(error.outcome.code)))}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
+    <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void action.run(() => point ? adapter.restoreRestorePoint(stackId, point.id, { expectedRevision: data!.savedRevision, replaceConfiguration: ack }) : install({ expectedRevision: data!.savedRevision, ...(autoRestore ? { autoRestore: true } : {}), ...(service === "*" ? {} : { services: [service] }) }), () => close(), (error) => setWholeStackHint(error instanceof AdapterOutcomeError && error.outcome.kind === "error" && ["update.service-coupled", "update.image-binding-unsupported"].includes(error.outcome.code)))}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
   </DialogContent></Dialog>;
 }
 export function StackUpdateDialogController() {

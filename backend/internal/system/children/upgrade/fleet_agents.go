@@ -23,7 +23,7 @@ import (
 // agentStep is the decision for one pending agent in one driver round.
 type agentStep struct {
 	skip    string // terminal skip code
-	busy    bool
+	wait    string // retryable reason, used if the shared wait budget expires
 	ref     string // resolved target reference to store before reserving
 	join    *core.Operation
 	created *core.Operation
@@ -60,8 +60,8 @@ func (s *Service) advanceAgents(ctx context.Context, plan core.FleetPlan) error 
 			return err
 		}
 	}
-	now := time.Now().UTC()
 	for _, agent := range plan.Agents {
+		now := time.Now().UTC()
 		if agent.State != core.TargetPending || inflight >= fleetParallel || (agent.NextTry != nil && now.Before(*agent.NextTry)) {
 			continue
 		}
@@ -72,7 +72,7 @@ func (s *Service) advanceAgents(ctx context.Context, plan core.FleetPlan) error 
 		if step.created != nil || step.join != nil {
 			inflight++
 		}
-		if err := s.applyAgentStep(ctx, plan, agent, step, now); err != nil {
+		if err := s.applyAgentStep(ctx, plan, agent, step, time.Now().UTC()); err != nil {
 			return err
 		}
 		if step.created != nil {
@@ -107,14 +107,18 @@ func (s *Service) applyAgentStep(ctx context.Context, plan core.FleetPlan, agent
 			target.State, target.RunID = core.TargetReserved, step.created.RunID
 		case step.ref != "":
 			target.TargetRef = step.ref
-		case step.busy:
+		case step.wait != "":
 			if target.BusySince == nil {
 				target.BusySince = &now
 			}
-			if now.Sub(*target.BusySince) >= fleetBusyLimit {
-				return skipTx(tx, p, target, "host.busy")
+			deadline := target.BusySince.Add(fleetWaitLimit)
+			if !now.Before(deadline) {
+				return skipTx(tx, p, target, step.wait)
 			}
-			next := now.Add(fleetBusyRetry)
+			next := now.Add(fleetWaitRetry)
+			if next.After(deadline) {
+				next = deadline
+			}
 			target.NextTry = &next
 		case step.skip != "":
 			return skipTx(tx, p, target, step.skip)
@@ -174,7 +178,7 @@ func (s *Service) agentStep(ctx context.Context, plan core.FleetPlan, agent core
 	switch check.Eligibility.State {
 	case "not-eligible":
 		if check.Eligibility.Code == "host.busy" {
-			return agentStep{busy: true}, nil
+			return agentStep{wait: "host.busy"}, nil
 		}
 		return agentStep{skip: firstCode(check.Eligibility.Code, "update.invalid-target")}, nil
 	case "unavailable":
@@ -183,7 +187,7 @@ func (s *Service) agentStep(ctx context.Context, plan core.FleetPlan, agent core
 	if agent.TargetRef == "" {
 		ref, err := s.resolve(ctx, repository("agent"), plan.TargetVersion, s.transport)
 		if err != nil {
-			return agentStep{skip: "update.check-unavailable"}, nil
+			return agentStep{wait: "update.check-unavailable"}, nil
 		}
 		return agentStep{ref: ref}, nil
 	}
@@ -196,7 +200,7 @@ func (s *Service) agentStep(ctx context.Context, plan core.FleetPlan, agent core
 	var problem *core.Problem
 	switch {
 	case core.HasCode(err, "host.busy") || hostBusy(err):
-		return agentStep{busy: true}, nil
+		return agentStep{wait: "host.busy"}, nil
 	case core.HasCode(err, core.CodeUnknown):
 		return agentStep{skip: dto.FleetTargetChanged}, nil
 	case errors.As(err, &problem):

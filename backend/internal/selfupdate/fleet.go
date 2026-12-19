@@ -31,8 +31,9 @@ const (
 	TargetSettled  = "settled"
 )
 
-// FleetTarget is one host of the plan. Identity fields are frozen at admission;
-// State, Outcome, Code, RunID, TargetRef and BusySince advance by CAS.
+// FleetTarget is one host of the plan. Identity fields are frozen at admission.
+// Mutable fields advance by CAS. BusySince and NextTry track the shared wait
+// for a busy host or a registry failure.
 type FleetTarget struct {
 	EnvironmentID      string     `json:"environmentId"`
 	CredentialRevision int64      `json:"credentialRevision,omitempty"`

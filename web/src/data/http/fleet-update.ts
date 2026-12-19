@@ -19,17 +19,16 @@ interface Options {
   capability: (operation: string, ref: { kind: "hub"; id: string }) => Promise<{ available: boolean; disabledReasonCode?: string }>;
   hubSession: HubUpdateSession;
 }
-/** A lost start reply is matched by its request id: at most this many reads, none started after the window; the plan was stored before the reply. */
-export const RECOVERY_ATTEMPTS = 10, RECOVERY_DELAY = 3000, RECOVERY_WINDOW = 30_000;
+const REQUEST_TIMEOUT = 15_000, RECOVERY_DELAY = 3000, RECOVERY_WINDOW = 60_000;
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function createFleetUpdates({ baseUrl, client, generation, capability, hubSession }: Options) {
   let pending: Promise<FleetResponse> | undefined, pendingOwner: number | undefined;
   const fence = (owner: number) => { if (owner !== generation()) throw new CancelledError(); };
-  async function request(path = "", payload?: { targetVersion: string; requestId: string }): Promise<unknown> {
+  async function request(path = "", payload?: { targetVersion: string; requestId: string }, timeoutMs = REQUEST_TIMEOUT): Promise<unknown> {
     const owner = generation(), controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new TypeError("timeout")); }, 15_000); });
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new TypeError("timeout")); }, timeoutMs); });
     try {
       return await Promise.race([(async () => {
         const response = await client.fetch(`${baseUrl}/system/upgrade/all${path}`, { method: payload === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", signal: controller.signal,
@@ -49,21 +48,27 @@ export function createFleetUpdates({ baseUrl, client, generation, capability, hu
       })(), timeout]);
     } finally { clearTimeout(timer); fence(owner); }
   }
-  async function getFleetUpdate(): Promise<FleetStatus> {
-    const row = await request() as FleetStatus;
+  async function readFleetStatus(timeoutMs?: number): Promise<FleetStatus> {
+    const row = await request("", undefined, timeoutMs) as FleetStatus;
     if (!validFleetStatus(row)) throw runtimeError("http.invalid-response");
     return row;
   }
+  const getFleetUpdate = () => readFleetStatus();
   hubSession.readFleetHub(async () => (await getFleetUpdate()).hub);
   /** Reads the plan this request stored, retrying for a bounded time; another tab's plan is never adopted. */
   async function recover(requestId: string, targetVersion: string, owner: number): Promise<FleetStatus | undefined> {
-    const deadline = Date.now() + RECOVERY_WINDOW;
-    for (let attempt = 0; attempt < RECOVERY_ATTEMPTS; attempt++) {
-      if (attempt) { await new Promise(resolve => setTimeout(resolve, RECOVERY_DELAY)); fence(owner); if (Date.now() >= deadline) break; }
-      const status = await getFleetUpdate().catch(error => { if (error instanceof CancelledError) throw error; return undefined; }); fence(owner);
+    const deadline = performance.now() + RECOVERY_WINDOW;
+    for (let remaining = RECOVERY_WINDOW; remaining > 0; remaining = deadline - performance.now()) {
+      fence(owner);
+      const status = await readFleetStatus(Math.min(remaining, REQUEST_TIMEOUT)).catch(error => { if (error instanceof CancelledError) throw error; return undefined; });
+      fence(owner);
+      remaining = deadline - performance.now();
+      if (remaining <= 0) break;
       // Only a complete plan for the confirmed target ends recovery; anything else is read again.
       if (status?.requestId === requestId && status.fleetId && status.runId && status.phase && sameProductVersion(status.targetVersion, targetVersion)) return status;
+      await new Promise(resolve => setTimeout(resolve, Math.min(RECOVERY_DELAY, remaining)));
     }
+    fence(owner);
     return undefined;
   }
   return {

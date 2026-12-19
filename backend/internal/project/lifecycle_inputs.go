@@ -261,10 +261,16 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	return snapshot, nil
 }
+
+// lifecycleYAMLHas reads an alias key as its anchored scalar, as the Compose loader does.
 func lifecycleYAMLHas(n *yaml.Node, key string) bool {
 	if n.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
+			k := n.Content[i]
+			if k.Kind == yaml.AliasNode && k.Alias != nil {
+				k = k.Alias
+			}
+			if k.Value == key {
 				return true
 			}
 		}
@@ -377,70 +383,10 @@ func lifecycleVersionFiles(snapshot *life.Snapshot, selections []dto.ImageSelect
 	if err != nil {
 		return nil, err
 	}
-	changes := map[string]updatertypes.ServiceImageChange{}
-	validations := map[string]updatertypes.ServiceImageChange{}
-	for _, sel := range selections {
-		if envSelections[sel.Service] {
-			continue
+	if len(envSelections) < len(selections) {
+		if err := lifecycleComposeVersionFiles(snapshot, &desired, selections, envSelections); err != nil {
+			return nil, err
 		}
-		svc, ok := snapshot.Model.Services[sel.Service]
-		if !ok {
-			return nil, bindingFailure(sel.Service, "unparsable")
-		}
-		if svc.Build != nil {
-			return nil, bindingFailure(sel.Service, "build-service")
-		}
-		if refusal := referenceBindingFailure(sel.Service, sel.SourceReference); refusal != nil {
-			return nil, refusal
-		}
-		if refusal := modelBindingFailure(snapshot, sel.Service); refusal != nil {
-			return nil, refusal
-		}
-		// Rebuilds are validated against the literal field as well, but never saved.
-		validations[sel.Service] = updatertypes.ServiceImageChange{ExpectedRef: sel.SourceReference, TargetRef: sel.SourceReference}
-		if sel.Kind == "version" {
-			changes[sel.Service] = updatertypes.ServiceImageChange{ExpectedRef: sel.SourceReference, TargetRef: sel.Reference}
-		}
-	}
-	primary := lifecyclePrimaryPath(snapshot)
-	found := false
-	for i, f := range desired.Files {
-		if f.Path == primary {
-			// The resolved model cannot prove an interpolated source was literal. Only the
-			// selected services are written; an unselected interpolated image stays as it is.
-			var document yaml.Node
-			if yaml.Unmarshal(f.Content, &document) != nil {
-				return nil, bindingFailure("", "unparsable")
-			}
-			serviceMap := lifecycleYAMLField(document.Content[0], "services", 0)
-			if serviceMap != nil {
-				for j := 0; j+1 < len(serviceMap.Content); j += 2 {
-					if _, selected := validations[serviceMap.Content[j].Value]; !selected {
-						continue
-					}
-					image := lifecycleYAMLField(serviceMap.Content[j+1], "image", 0)
-					if image != nil && strings.Contains(image.Value, "$") {
-						return nil, referenceBindingFailure(serviceMap.Content[j].Value, image.Value)
-					}
-				}
-			}
-			_, _, err := edits.PrepareProjectServiceImages(f.Content, snapshot.Model, validations)
-			if err != nil {
-				return nil, writerBindingFailure(err)
-			}
-			updated := f.Content
-			if len(changes) > 0 {
-				updated, _, err = edits.PrepareProjectServiceImages(f.Content, snapshot.Model, changes)
-			}
-			if err != nil {
-				return nil, writerBindingFailure(err)
-			}
-			desired.Files[i].Content = updated
-			found = true
-		}
-	}
-	if !found {
-		return nil, bindingFailure("", "file-missing")
 	}
 	for _, sel := range selections {
 		if sel.Kind == "version" {
@@ -451,13 +397,70 @@ func lifecycleVersionFiles(snapshot *life.Snapshot, selections []dto.ImageSelect
 	}
 	return &desired, nil
 }
+
+// Only selections with a literal Compose source need the primary-file writer.
+func lifecycleComposeVersionFiles(snapshot, desired *life.Snapshot, selections []dto.ImageSelection, envSelections map[string]bool) error {
+	document, err := lifecyclePrimaryDocument(snapshot)
+	if err != nil {
+		return err
+	}
+	changes := map[string]updatertypes.ServiceImageChange{}
+	validations := map[string]updatertypes.ServiceImageChange{}
+	for _, sel := range selections {
+		if envSelections[sel.Service] {
+			continue
+		}
+		svc, ok := snapshot.Model.Services[sel.Service]
+		if !ok {
+			return bindingFailure(sel.Service, "unparsable")
+		}
+		if svc.Build != nil {
+			return bindingFailure(sel.Service, "build-service")
+		}
+		if refusal := referenceBindingFailure(sel.Service, sel.SourceReference); refusal != nil {
+			return refusal
+		}
+		if err := modelBindingFailureIn(snapshot, document, sel.Service); err != nil {
+			return err
+		}
+		change := updatertypes.ServiceImageChange{ExpectedRef: sel.SourceReference, TargetRef: sel.SourceReference}
+		if sel.Kind == "version" {
+			change.TargetRef = sel.Reference
+			changes[sel.Service] = change
+		} else {
+			// Rebuilds must prove the literal field, but have no Compose writeback.
+			validations[sel.Service] = change
+		}
+	}
+	primary := lifecyclePrimaryPath(snapshot)
+	for i, file := range desired.Files {
+		if file.Path != primary {
+			continue
+		}
+		if len(validations) > 0 {
+			if _, _, err := edits.PrepareProjectServiceImages(file.Content, snapshot.Model, validations); err != nil {
+				return writerBindingFailure(err)
+			}
+		}
+		if len(changes) > 0 {
+			updated, _, err := edits.PrepareProjectServiceImages(file.Content, snapshot.Model, changes)
+			if err != nil {
+				return writerBindingFailure(err)
+			}
+			desired.Files[i].Content = updated
+		}
+		return nil
+	}
+	return bindingFailure("", "file-missing")
+}
+
 func lifecycleFilesEqual(a, b *life.Snapshot) bool {
 	return bytes.Equal(mustLifecycleJSON(a.Files), mustLifecycleJSON(b.Files))
 }
 func mustLifecycleJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 
-// Resolve only image source identity here. The existing literal-field writer
-// remains responsible for proving that a selected field can be rewritten.
+// Refuse an image source shared across services before a scoped operation.
+// The literal-field writer owns edit-path validation.
 func lifecycleSharedImageSource(snapshot *life.Snapshot, services []string) error {
 	if len(services) == 0 {
 		return nil
@@ -481,8 +484,11 @@ func lifecycleSharedImageSource(snapshot *life.Snapshot, services []string) erro
 // lifecycleSharedImageSourceIn checks an already parsed primary document.
 func lifecycleSharedImageSourceIn(document *yaml.Node, services []string) error {
 	serviceMap := lifecycleYAMLField(document.Content[0], "services", 0)
+	if serviceMap != nil && serviceMap.Kind == yaml.AliasNode {
+		serviceMap = serviceMap.Alias
+	}
 	if serviceMap == nil || serviceMap.Kind != yaml.MappingNode {
-		return bindingFailure("", "unparsable")
+		return nil
 	}
 	images := map[string]*yaml.Node{}
 	for i := 0; i+1 < len(serviceMap.Content); i += 2 {
@@ -541,7 +547,14 @@ func lifecycleYAMLField(node *yaml.Node, key string, depth int) *yaml.Node {
 func writerBindingFailure(err error) *imageDTO.OperationError {
 	var local *edits.ServiceSourceError
 	if errors.As(err, &local) {
-		return bindingFailure(local.Service, "unparsable")
+		switch local.Reason {
+		case "shared-image-anchor":
+			return bindingFailure(local.Service, "shared-image-anchor")
+		case "include-extends":
+			return bindingFailure(local.Service, "include-extends")
+		default:
+			return bindingFailure(local.Service, "unparsable")
+		}
 	}
 	return bindingFailure("", "unparsable")
 }

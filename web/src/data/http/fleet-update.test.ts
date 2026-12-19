@@ -6,7 +6,7 @@
 
 import { afterEach, expect, it, vi } from "vitest";
 import { CancelledError } from "@tanstack/react-query";
-import { createFleetUpdates, RECOVERY_ATTEMPTS, RECOVERY_DELAY } from "./fleet-update";
+import { createFleetUpdates } from "./fleet-update";
 import { createHubUpdateSession } from "./hub-update-session";
 import type { FleetStatus } from "@/domain/fleet-update";
 
@@ -54,17 +54,20 @@ it.each([502, 503, 504, "network", "timeout"])("follows its own plan after a los
   expect([posts(f), f.fetcher.mock.calls.length]).toEqual([1, 5]);
   expect(f.start).toHaveBeenCalledTimes(1);
 });
-it("follows its own plan that already settled before the reply was read", async () => {
+it("follows its own settled plan first read after 30 seconds, with one POST", async () => {
   vi.useFakeTimers(); const f = fixture();
-  lost(f, 503, 1, requestId => ({ ...active, requestId, active: false, phase: "settled", outcome: "success", hub: { ...active.hub!, state: "settled", outcome: "healthy" } }));
-  const task = f.api.updateEverything("1.0.1"); await vi.advanceTimersByTimeAsync(10_000);
-  await expect(task).resolves.toMatchObject({ fleetId: "fleet", hubPhase: "current" }); expect(f.start).not.toHaveBeenCalled();
+  lost(f, 503, 11, requestId => ({ ...active, requestId, active: false, phase: "settled", outcome: "success", hub: { ...active.hub!, state: "settled", outcome: "healthy" } }));
+  const task = f.api.updateEverything("1.0.1").then(row => ({ row }), error => ({ error }));
+  await vi.advanceTimersByTimeAsync(33_000);
+  expect(await task).toMatchObject({ row: { fleetId: "fleet", hubPhase: "current" } });
+  expect(posts(f)).toBe(1);
+  expect(f.start).not.toHaveBeenCalled();
 });
 it.each([["another tab's plan with the same target", { ...active, requestId: "other-tab" }], ["a plan without a request id", active]] as const)("does not adopt %s after a lost reply", async (_, status) => {
   vi.useFakeTimers(); const f = fixture(); lost(f, 503, 0, () => status);
   const task = f.api.updateEverything("1.0.1"); const settled = expect(task).rejects.toMatchObject({ outcome: { status: 503 } });
-  await vi.advanceTimersByTimeAsync(RECOVERY_ATTEMPTS * RECOVERY_DELAY); await settled;
-  expect([posts(f), f.fetcher.mock.calls.length]).toEqual([1, 1 + RECOVERY_ATTEMPTS]); expect(f.start).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(60_000); await settled;
+  expect([posts(f), f.fetcher.mock.calls.length]).toEqual([1, 21]); expect(f.start).not.toHaveBeenCalled();
 });
 it("an incomplete or other-target plan with its request id does not end recovery; the next complete read does", async () => {
   vi.useFakeTimers(); const f = fixture(); let reads = 0;
@@ -75,15 +78,44 @@ it("an incomplete or other-target plan with its request id does not end recovery
 it("keeps the original error when its request id only ever reports an incomplete plan", async () => {
   vi.useFakeTimers(); const f = fixture(); lost(f, 503, 0, requestId => ({ active: false, agents: [], requestId }) as FleetStatus);
   const task = f.api.updateEverything("1.0.1"); const settled = expect(task).rejects.toMatchObject({ outcome: { code: "http.error", status: 503 } });
-  await vi.advanceTimersByTimeAsync(RECOVERY_ATTEMPTS * RECOVERY_DELAY); await settled;
+  await vi.advanceTimersByTimeAsync(60_000); await settled;
 });
-it("starts no recovery read after the 30 second window, also when each read runs into its timeout", async () => {
+it("ends recovery at 60 seconds with the original error even when reads hang", async () => {
   vi.useFakeTimers(); const f = fixture();
-  f.fetcher.mockImplementation((_url, init) => init?.method === "POST" ? Promise.resolve(new Response("", { status: 503 })) : new Promise<Response>(() => {}));
-  const task = f.api.updateEverything("1.0.1"); const settled = expect(task).rejects.toMatchObject({ outcome: { status: 503 } });
-  await vi.advanceTimersByTimeAsync(120_000); await settled;
-  // Reads at 0 s and 18 s each time out after 15 s; the next would start at 36 s.
-  expect(f.fetcher.mock.calls.length).toBe(3);
+  const failure = new TypeError("lost reply");
+  const started: number[] = [];
+  f.fetcher.mockImplementation((_url, init) => {
+    if (init?.method === "POST") return Promise.reject(failure);
+    started.push(performance.now());
+    return new Promise<Response>(() => {});
+  });
+  const completed = vi.fn();
+  const task = f.api.updateEverything("1.0.1").catch(completed);
+  await vi.advanceTimersByTimeAsync(59_999);
+  expect(completed).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(completed).toHaveBeenCalledExactlyOnceWith(failure);
+  expect(f.fetcher.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(started).toEqual([0, 18_000, 36_000, 54_000]);
+  expect(posts(f)).toBe(1);
+  await task;
+});
+it("fences an in-flight recovery read after identity replacement", async () => {
+  const f = fixture();
+  let answer!: (value: Response) => void;
+  let requestId = "";
+  f.fetcher.mockImplementation((_url, init) => {
+    if (init?.method === "POST") { requestId = JSON.parse(String(init.body)).requestId; return Promise.reject(new TypeError("lost reply")); }
+    return new Promise(resolve => { answer = resolve; });
+  });
+  const task = f.api.updateEverything("1.0.1");
+  await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+  f.identity();
+  answer(json({ ...active, requestId }));
+  await expect(task).rejects.toBeInstanceOf(CancelledError);
+  expect(f.fetcher).toHaveBeenCalledTimes(2);
+  expect(f.start).not.toHaveBeenCalled();
 });
 it("reads the admission preview and rejects a malformed one", async () => {
   const f = fixture(); f.fetcher.mockResolvedValueOnce(json({ targetVersion: "1.0.1", below: ["alpha"] }));

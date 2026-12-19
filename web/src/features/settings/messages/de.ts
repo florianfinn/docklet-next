@@ -265,6 +265,7 @@ export const deSettings: typeof enSettings = {
   updates: {
     minimumAge: "Mindestalter von Images (Tage)",
     minimumAgeHelp: "Geplante Updates warten, bis Docklet ein neues Image seit so vielen Tagen kennt (0–90; 0 deaktiviert die Wartezeit). Manuelle Updates werden nicht verzögert. Auch Sicherheitsupdates müssen warten.",
+    minimumAgeSavedInvalid: "Das gespeicherte Mindestalter ist ungültig. Geplante Updates warten wie bei einem Mindestalter von 90 Tagen. Gib einen Wert von 0 bis 90 ein, um deine Änderungen zu speichern.",
     fleet: {"heading": "Docklet-Version", "title": "Hub und Agenten aktualisieren", "confirmHub": "Zuerst wird der Hub auf {version} aktualisiert, danach folgen die Agenten automatisch.", "confirmCurrent": "Der Hub läuft bereits mit {version}. Die Agenten werden auf diese Version aktualisiert.", "targets": "Zu aktualisierende Hosts", "hub": "Hub", "rowCurrent": "aktuell", "rowSkip": "wird übersprungen", "rowUnknown": "Version unbekannt", "skipNote": "Jeder Agent wird beim Start erneut geprüft. Nicht erreichbare oder zu alte Agenten werden übersprungen und im Ergebnis genannt.", "progress": "Hub und Agenten aktualisieren · {version}", "dismiss": "Ausblenden", "doneHelp": "Der Hub ist aktualisiert. Nach dem Neuladen zeigt Docklet hier den Fortschritt der Agenten.", "doneHelpElsewhere": "Der Hub ist aktualisiert. Die Agenten werden im Anschluss automatisch aktualisiert; den Fortschritt zeigt Einstellungen → Updates.", "agentsRunning": "Agenten werden auf {version} aktualisiert", "agentsRunningHelp": "Der Hub ist aktualisiert. Docklet aktualisiert jetzt die Agenten; das kann einige Minuten dauern.", "agentsDoneHelp": "Ergebnis des Updates auf {version}. Übersprungene oder fehlgeschlagene Hosts nennen ihren Grund.", "agentsLoading": "Fortschritt der Agenten wird geladen", "agentsLoadingHelp": "Docklet liest den Stand des Updates, sobald der Hub wieder antwortet.", "agentsUnreportedHelp": "Der Hub meldet diesen Lauf gerade nicht. Docklet fragt weiter nach; den aktuellen Stand zeigt auch Einstellungen → Updates.", "versionUnknown": "Version unbekannt", "background": "Im Hintergrund weiterlaufen lassen", "finish": "Fertig"},
     selfUpdate: {
       noneUpToHub: "Kein neueres Release bis zur Hub-Version",
@@ -274,6 +275,12 @@ export const deSettings: typeof enSettings = {
       agent: "Agent aktualisieren",
       agentOn: "Agent auf {name} aktualisieren",
       checkFor: "Für {name} erneut prüfen",
+      layoutUnavailable: "Für diese Installation sind keine automatischen Updates möglich.",
+      layoutImageLine: "Wenn die Compose-Datei das Image direkt festlegt, verwende stattdessen diese Zeile, damit spätere Updates automatisch laufen:",
+      layoutImageCode: "image: $'{'{variable}:-<{placeholder}>'}'",
+      layoutImagePlaceholder: "aktuelle Image-Referenz",
+      layoutRecreateHub: "Erstelle den Hub-Container nach einer Änderung der Installation neu, damit Docklet sie erneut prüft.",
+      manualGuide: "Anleitung zum manuellen Upgrade öffnen",
       manualCommands: "{count, plural, one {Manueller Befehl} other {# manuelle Befehle}}",
       check: "Erneut prüfen",
       checkedAt: "zuletzt geprüft {time}",

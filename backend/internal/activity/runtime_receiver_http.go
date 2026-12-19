@@ -2,7 +2,7 @@
 // Revision: 230a4a3cb92c59cc15e1f6767abd18f017e05ca4b83835524aa8c20e50a89e46
 // Retrieved: 2026-10-19
 // License: Apache-2.0
-// Deviations: Bounded remote runtime implementation with shared production route registration.
+// Deviations: Bounded remote runtime implementation with shared production route registration. M63 #871: agent preparation progress read.
 
 package activity
 
@@ -26,6 +26,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
+	updaterDTO "github.com/florianfinn/docklet-next/types/updater"
 )
 
 // NewRuntimeReceiverHTTP builds a standalone agent-only Huma adapter. Production
@@ -86,6 +87,10 @@ func runtimeReceiverHTTPInternal(receiver *RuntimeReceiver, ctx huma.Context) {
 	}
 	if ctx.Operation().OperationID == "register-runtime-executor" || ctx.Operation().OperationID == "resolve-runtime-target" {
 		runtimeMetadataHTTPInternal(receiver, ctx)
+		return
+	}
+	if ctx.Operation().OperationID == "get-runtime-target-progress" {
+		runtimePreparationHTTPInternal(receiver, ctx)
 		return
 	}
 	var result RuntimeReceiverResult
@@ -213,6 +218,7 @@ func RegisterRuntimeReceiverRoutes(api huma.API, receiver *RuntimeReceiver, pref
 		{http.MethodPost, "/environments/0/runtime-runs/{runId}/skip-health-wait", "skip-runtime-health-wait", reflect.TypeFor[activitytypes.RuntimeCancellation](), reflect.TypeFor[activitytypes.RuntimeHealthSkip]()},
 		{http.MethodPost, "/environments/0/runtime-registration", "register-runtime-executor", reflect.TypeFor[activitytypes.RuntimeRegistration](), reflect.TypeFor[activitytypes.RuntimeExecutorIdentity]()},
 		{http.MethodPost, "/environments/0/runtime-target", "resolve-runtime-target", reflect.TypeFor[activitytypes.RuntimeTargetRequest](), reflect.TypeFor[activitytypes.RuntimeTargetMetadata]()},
+		{http.MethodGet, "/environments/0/runtime-target/progress/{key}", "get-runtime-target-progress", nil, reflect.TypeFor[updaterDTO.UpdatePreparation]()},
 	} {
 		op := &huma.Operation{OperationID: route.operation, Method: route.method, Path: prefix + route.path, Tags: []string{"Runtime"}, Security: []map[string][]string{{"AgentCredential": {}}}, MaxBodyBytes: activitytypes.RuntimeMaxBodyBytes}
 		if route.input != nil {
@@ -236,7 +242,12 @@ func RegisterRuntimeReceiverRoutes(api huma.API, receiver *RuntimeReceiver, pref
 		if strings.Contains(route.path, "{runId}") {
 			op.Parameters = append(op.Parameters, &huma.Param{Name: "runId", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}})
 		}
-		if route.method == http.MethodGet {
+		if route.operation == "get-runtime-target-progress" {
+			op.Parameters = append(op.Parameters, &huma.Param{Name: "key", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}})
+			for _, name := range []string{"managerId", "registrationId", "executorGeneration", "targetId"} {
+				op.Parameters = append(op.Parameters, &huma.Param{Name: name, In: "query", Required: true, Schema: &huma.Schema{Type: "string"}})
+			}
+		} else if route.method == http.MethodGet {
 			for _, name := range []string{"managerId", "registrationId", "executorGeneration", "requestDigest"} {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: name, In: "query", Required: true, Schema: &huma.Schema{Type: "string"}})
 			}

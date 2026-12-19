@@ -62,7 +62,8 @@ export function UpdateEverything() {
     const owner = identityLifetime(adapter).version(), version = confirmation.version;
     submitting.current = true; setBusy(true); setError(undefined); setConfirmation(undefined);
     try { const row = await adapter.updateEverything(version); if (owner === identityLifetime(adapter).version()) { followFleet(user.data?.id ? { fleetId: row.fleetId, principalId: user.data.id } : undefined); await progress.refetch(); } }
-    catch (e) { if (owner === identityLifetime(adapter).version()) setError(e); }
+    // A failed or ambiguous start may still have admitted a plan: read progress once more.
+    catch (e) { if (owner === identityLifetime(adapter).version()) { setError(e); void progress.refetch(); } }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };
   return <>

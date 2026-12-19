@@ -14,7 +14,12 @@ brand colours and hub addresses are local only.
   answering: the helper still checks health for up to 120 seconds, and there is no automatic
   rollback once the new container runs. Results are done (reload after 10 seconds or on "Open
   Docklet"), failed (also when the new version runs but is unhealthy), unknown (the helper ended
-  without a result) and sign-in required (no claim about the result).
+  without a result) and sign-in required (no claim about the result). A
+  pre-effect Compose layout refusal shows its specific reason and links the
+  [manual upgrade guide](../upgrade.md#upgrade-manually). The run carries that
+  reason even when the update view must fall back to reading the run. The hub
+  settings card offers manual guidance for the refused container. A recreated
+  container is checked again using its own installation details.
 - **Other tabs.** Only the tab that started the update, or a tab opened or reloaded during it,
   shows the view. Other tabs show the gate screen with automatic retry during the restart.
 - **Navigation hint.** Confirmed administrators see a badge at Settings and at the Updates

@@ -381,6 +381,7 @@ export interface RestorePoint {
 }
 
 export interface StackDetail extends Stack {
+  composeProjectHint?: { observed: string; stored: string };
   compose: string;
   env: string;
   /** compose.yaml and .env could not be read; the empty draft must not be written. */

@@ -86,6 +86,7 @@ export const deStacks: typeof enStacks = {
     never: "noch nie",
     hostOffline: "{host} ist nicht verbunden – Werte sind veraltet, Aktionen schlagen fehl.",
     tabs: { overview: "Übersicht", editor: "Editor", logs: "Logs", health: "Health", deployments: "Deployments" },
+    composeProjectHint: "Container in diesem Compose-Verzeichnis verwenden den Projektnamen <code>{observed}</code>. Docklet verwendet <code>{stored}</code>. Setze <code>name: {stored}</code> in der Compose-Datei oder <code>COMPOSE_PROJECT_NAME</code> in der <code>.env</code> im Stack-Stammverzeichnis, damit beide denselben Namen verwenden. Bestehende Container behalten ihren Namen: Stoppe sie mit <code>docker compose -p {observed} down</code>, bevor du den Stack erneut startest, sonst kollidieren die beiden Container-Sätze.",
     tabsLabel: "Bereiche des Stacks",
     redeployMenu: "Weitere Deploy-Optionen",
     redeployConfirm: { title: "Pull & Redeploy für {name}?", description: "Docklet lädt die Images und erstellt die Container dieses Stacks neu. Laufende Services starten neu." },

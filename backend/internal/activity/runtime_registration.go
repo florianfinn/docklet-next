@@ -2,7 +2,7 @@
 // Revision: f0447218f504f481d9e941df04bb6a19716ed6d7203060744204c44c3cc7cda8
 // Retrieved: 2026-10-20
 // License: Apache-2.0
-// Deviations: Durable trusted registration; binding changes never release held work. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence.
+// Deviations: Durable trusted registration; binding changes never release held work. M60 #841: stable version defaults, explicit automatic version eligibility and regression evidence. M63 #871: agent preparation record under the hub key.
 
 package activity
 
@@ -175,7 +175,7 @@ func (r *RuntimeReceiver) Resolve(ctx context.Context, request activitytypes.Run
 	if request.Registration.ManagerID != r.store.ManagerID || request.Registration.RegistrationID != r.store.RegistrationID || request.Registration.ExecutorGeneration != r.store.ExecutorGeneration {
 		return activitytypes.RuntimeTargetMetadata{}, &runtimeConflictInternal{}
 	}
-	if !runtimeTargetValidInternal(request.Target) || (request.Target.Kind != "stack" && request.Target.Kind != "container") {
+	if !runtimeTargetValidInternal(request.Target) || (request.Target.Kind != "stack" && request.Target.Kind != "container") || (request.PreparationKey != "" && (request.Lifecycle == nil || !runtimePreparationKey(request.PreparationKey))) {
 		return activitytypes.RuntimeTargetMetadata{}, errRuntimeInvalidInternal
 	}
 	digest, err := runtimeAcknowledgement(request.AcknowledgedUncertainty)
@@ -195,7 +195,9 @@ func (r *RuntimeReceiver) Resolve(ctx context.Context, request activitytypes.Run
 		if request.Scheduled {
 			ctx = updaterDTO.WithObservedExecution(ctx, updaterDTO.ObservedExecution{Mode: "scheduled"})
 		}
+		ctx, progress := r.beginPreparationInternal(ctx, request, resolved.Target.ID)
 		out.Lifecycle, err = adapter.PrepareImageLifecycle(ctx, resolved.Target.ID, r.store.RegistrationID, *request.Lifecycle)
+		progress.Finish()
 	}
 	return out, err
 }

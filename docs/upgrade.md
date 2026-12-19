@@ -59,7 +59,7 @@ replayable Compose installation. The main reasons are:
 | --- | --- |
 | `update.self-not-compose` | Required Compose project, service or file labels are missing. Use the installation's manual method. |
 | `update.self-custom-image` | The current repository or tag is not the official stable release matching the binary version. Update the custom image manually. Prerelease and development images are also ineligible. |
-| `update.self-unsupported-layout` | The recorded Compose layout or mounts cannot be replayed. Use the recorded manual inputs. |
+| `update.self-unsupported-layout` | The recorded Compose layout or mounts cannot be replayed. Follow the [manual upgrade steps](#upgrade-manually) using the recorded inputs. |
 | `update.requires-hub-update` | The proposed agent version exceeds the hub; update the hub first. |
 | `host.busy` | Another host operation is active; let it finish. |
 | `feature-disabled` | Release checks are disabled by `UPDATE_CHECK_DISABLED`. |
@@ -79,6 +79,21 @@ bind-mounted Unix Docker socket and writable mounted application data; TCP/TLS
 daemon endpoints and socket proxies do not meet this profile. Full file/layout
 validation runs in the helper before the env pin is changed, so a later
 validation failure can still occur after the button was enabled.
+
+For example, a Compose service with a literal hub image cannot be updated in
+the app. Use `image: ${HUB_IMAGE:-<current hub image reference>}` in its place,
+with the repository and version of your running hub as the fallback. Agent
+services use `DOCKLET_AGENT_IMAGE` in place of `HUB_IMAGE`.
+
+When the helper refuses this layout before any change, the run and update
+view report `update.self-unsupported-layout`. Hub settings also replace the
+update button with manual instructions for that container. After correcting
+the file, recreate the hub container with Compose for the live check to
+evaluate the installation again. If only the image line changed and `.env`
+still names the same reference, Compose sees no change; recreate explicitly with
+`docker compose up -d --force-recreate --no-deps hub`. Both the running hub and the target helper
+need to support the specific refusal code. Older pairs report
+`update.self-failed`.
 
 ## Upgrade manually
 

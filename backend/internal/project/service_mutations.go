@@ -570,6 +570,12 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 		composeSelection = nil
 	}
 	resp.ComposeFiles = projectdetails.ComposeSelectionRelativePaths(proj.Path, composeSelection)
+	if len(composeSelection) > 0 {
+		resp.ComposeProjectHint = projectdetails.StackRootProjectHint(ctx, projectsDir, projectRecord(*proj), func(ctx context.Context) ([]projecttypes.Record, error) {
+			_, registered, err := s.projectComposeOwners(ctx)
+			return registered, err
+		})
+	}
 	resp.ConfigurationError = projects.CheckProjectEnvAccess(ctx, projectsDir, proj.Path)
 
 	if opts.IncludeComposeContent {

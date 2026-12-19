@@ -13,6 +13,7 @@ import { catalogs } from "@/app/i18n/catalog";
 import { AdapterContext } from "@/data/use-adapter";
 import { createDisconnectedAdapter } from "@/data/disconnected-adapter";
 import { registerIdentityLifetime } from "@/data/identity-lifetime";
+import { AdapterOutcomeError } from "@/data/capability";
 import type { SelfUpdateCheck } from "@/domain/self-update";
 import type { FleetPreview, FleetStatus } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
@@ -65,6 +66,43 @@ it("confirms the shown target once with no-rollback and backup link", async () =
   await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
   // This tab follows the started update full-screen, across the reload after the hub update.
   await waitFor(() => expect(JSON.parse(sessionStorage.getItem("docklet.fleet-follow") ?? "{}")).toMatchObject({ fleetId: "fleet", principalId: "operator" }));
+});
+it.each([false, true])("holds the control throughout start recovery, then shows the error (another plan active: %s)", async otherActive => {
+  const f = mount();
+  let rejectStart!: (error: unknown) => void;
+  f.adapter.updateEverything.mockImplementationOnce(() => new Promise((_, reject) => { rejectStart = reject; }));
+  await confirmDialog();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
+  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Hub und Agenten aktualisieren" });
+  expect(button.disabled).toBe(true);
+  if (otherActive) {
+    f.adapter.getFleetUpdate.mockResolvedValue({ ...active, fleetId: "other", requestId: "other-tab" });
+    await act(async () => { await f.client.invalidateQueries({ queryKey: ["fleet-update"] }); });
+    await screen.findByText(/Example agent/);
+    expect(button.disabled).toBe(true);
+  }
+  expect(sessionStorage.getItem("docklet.fleet-follow")).toBeNull();
+  await act(async () => { rejectStart(new AdapterOutcomeError({ kind: "error", code: "http.error", status: 503 })); });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe(catalogs.de.common.commandErrors.failed);
+  expect(button.disabled).toBe(otherActive);
+  expect(sessionStorage.getItem("docklet.fleet-follow")).toBeNull();
+});
+it("rereads progress after a failed start, so a plan that runs meanwhile holds the control", async () => {
+  const f = mount();
+  let rejectStart!: (error: unknown) => void;
+  f.adapter.updateEverything.mockImplementationOnce(() => new Promise((_, reject) => { rejectStart = reject; }));
+  await confirmDialog();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: catalogs.de.settings.updates.selfUpdate.confirm }));
+  await waitFor(() => expect(f.adapter.updateEverything).toHaveBeenCalledExactlyOnceWith("1.0.1"));
+  const reads = f.adapter.getFleetUpdate.mock.calls.length;
+  f.adapter.getFleetUpdate.mockResolvedValue({ ...active, fleetId: "other", requestId: "other-tab" });
+  await act(async () => { rejectStart(new AdapterOutcomeError({ kind: "error", code: "http.error", status: 503 })); });
+  await screen.findByRole("alert");
+  await waitFor(() => expect(f.adapter.getFleetUpdate.mock.calls.length).toBeGreaterThan(reads));
+  await screen.findByText(/Example agent/);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Hub und Agenten aktualisieren" }).disabled).toBe(true);
 });
 const rowsOf = () => within(within(screen.getByRole("alertdialog")).getByRole("list", { name: catalogs.de.settings.updates.fleet.targets })).getAllByRole("listitem");
 const summary = (row: HTMLElement) => [row.textContent, row.getAttribute("data-status"), (row.querySelector("i") as HTMLElement | null)?.style.background ?? ""];
