@@ -135,7 +135,7 @@ func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life
 	}
 	model, envFiles, err := load()
 	if err != nil {
-		return nil, lifecycleFailure("update.snapshot-unavailable")
+		return nil, lifecycleLoadFailure(root, p.Path, err)
 	}
 	// Every selected Compose file must remain inside the stack root (#833: a subfolder is inside).
 	for _, selected := range model.ComposeFiles {
