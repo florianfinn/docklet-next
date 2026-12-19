@@ -109,6 +109,8 @@ service list without states (no attribution of a failing lookup). Out of scope: 
 - Row accumulation is keyed by bound service and pull attempt; run-wide pull totals stay keyed by
   reference; retention stays bounded (existing image and layer caps). Unbound rows keep the Compose
   reference lookup. The five positional segments are unchanged.
+- A failed pin pull attempt shows no completed download, also when the daemon sent frames (such as
+  "Already exists" for the image digest's short ID) before the error.
 - A successful pin pull without layer frames (cached, "Already exists", "Image is up to date") keeps
   meaning "new image" for that service; the row shows the correct outcome without invented layers.
 - The 1.19.1 hub-local observation (only the first row showed pin progress) is diagnosed from captured
@@ -121,6 +123,7 @@ service list without states (no attribution of a failing lookup). Out of scope: 
 | B2.1 | shared key | two services bound to one pin; first pull completes, second fails before frames | second row has no completed download segment; run totals by reference intact | reporter test from the issue | key rows by reference |
 | B2.2 | throttle | second bound pull emits frames within the throttle window | a patch with that row's progress is emitted before the final flush | patch-boundary test | first-pull-only bypass |
 | B2.3 | cached pin | pull succeeds without frames | row shows the new image, no fake progress | reporter test | treat no-frame pin as not pulled |
+| B2.5 | failed attempt | daemon sends "Already exists" for the image digest's short ID, then the pull fails (A3b candidate run) | a failed pin pull attempt shows no completed download | lifecycle test with the real frame sequence | drop the failure reset |
 | B2.4 | consumer | real second-attempt metadata into `deploy-services.ts` | row two shows only its own progress; five segments | web test from producer output | leak completed progress |
 
 ## S3 Self-update layout refusal (#515)

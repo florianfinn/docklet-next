@@ -45,6 +45,24 @@ type deployPinBinding struct {
 	service, ref string
 }
 
+// FailPull ends the service's current pin pull attempt without a download: the daemon can
+// send frames (such as "Already exists" for the image digest) before the pull fails.
+func (r *DeployReporter) FailPull(service string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	layers, ok := r.pinPull.images[service]
+	if !ok {
+		return
+	}
+	r.pinPull.layers -= len(layers)
+	delete(r.pinPull.images, service)
+	r.dirty = true
+	r.flushLocked(true)
+}
+
 // BindImage starts a pin pull attempt and returns its frame observer. The
 // binding survives a later Compose model configuration.
 func (r *DeployReporter) BindImage(service, ref string) func([]byte) {

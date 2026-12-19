@@ -105,3 +105,33 @@ func lifecycleUpdatePinPullRow(t *testing.T, trailer string) {
 	require.Equal(t, "pulled", rows[0]["image"])
 	require.NotContains(t, rows[0], "pull")
 }
+
+// A3b (candidate run): before a pin pull fails, the daemon can send "Already exists" for the
+// image digest's short ID with hidden counts. A failed attempt shows no completed download.
+func TestLifecycleFailedPinPullShowsNoCompletedDownload(t *testing.T) {
+	f, _ := observedStackFixture(t)
+	intent := observedStackIntent(t, f, "manual", "version")
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/images/create") {
+			_, _ = io.WriteString(w, `{"status":"Already exists","progressDetail":{"hidecounts":true},"id":"db10411e9a34"}`+"\n"+`{"errorDetail":{"message":"manifest unknown"},"error":"manifest unknown"}`+"\n")
+			return
+		}
+		f.serve(w, r)
+	}))
+	t.Cleanup(daemon.Close)
+	cli, err := client.New(client.WithHost(daemon.URL), client.WithAPIVersion("1.48"), client.WithHTTPClient(daemon.Client()))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cli.Close() })
+	f.daemon.Client = cli
+
+	var patch map[string]any
+	reporter := projects.NewDeployReporter(func(string, bool) {}, func(p map[string]any) { patch = p }, time.Now)
+	ctx := projects.WithDeployReporter(dto.WithObservedExecution(t.Context(), dto.ObservedExecution{Mode: "manual"}), reporter)
+	_, err = f.service.ExecuteImageLifecycle(ctx, f.project.ID, uuid.NewString(), f.registration, intent, user.Actor{ID: "operator", Username: "operator"})
+	require.Error(t, err)
+	reporter.Flush(true)
+	require.NotNil(t, patch)
+	rows := patch["deployServices"].(map[string]any)["services"].([]map[string]any)
+	require.Len(t, rows, 1)
+	require.NotContains(t, rows[0], "pull", "a failed pin pull attempt must not show a completed download")
+}

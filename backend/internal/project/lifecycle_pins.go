@@ -169,6 +169,7 @@ func (s *ProjectService) lifecycleSelectImages(ctx context.Context, run string, 
 				return nil
 			}()
 			if err != nil {
+				reporter.FailPull(sel.Service)
 				return err
 			}
 			// An update always switches the service's image, also when the target was already local
