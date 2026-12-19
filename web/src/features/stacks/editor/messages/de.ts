@@ -12,6 +12,7 @@ export const deEditor: typeof enEditor = {
   saved: "Projektdateien gespeichert – wirksam nach dem nächsten Deploy",
   createdNotDeployed: "Stack angelegt, aber der Deploy wurde nicht gestartet. Stack öffnen und erneut versuchen.",
   createdDeployUnknown: "Stack angelegt. Der Hub hat nicht bestätigt, ob der Deploy gestartet wurde; vor einem erneuten Deploy die Aktivität prüfen.",
+  envUnreadable: "Docklet (UID {uid}, GID {gid}) kann die .env dieses Stacks nicht lesen. Korrigiere ihre Berechtigungen oder setze PUID/PGID.",
   hostImmutable: "Der Host eines bestehenden Stacks lässt sich nicht ändern.",
   filesUnavailable: "compose.yaml und .env konnten nicht vom Host gelesen werden. Der Editor öffnet sich, sobald sie geladen sind.",
   filesStale: "compose.yaml und .env konnten nicht erneut gelesen werden. Dein Entwurf bleibt erhalten; Speichern und Deploy bleiben gesperrt, bis sie geladen sind.",

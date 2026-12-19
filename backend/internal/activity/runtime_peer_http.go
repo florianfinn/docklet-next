@@ -14,8 +14,13 @@ import (
 )
 
 func runtimePeerHubCapable(ctx huma.Context) bool {
+	return runtimeHubContractAtLeast(ctx, activitytypes.RuntimePeerContractVersion)
+}
+
+// runtimeHubContractAtLeast reports a canonical hub contract announcement of at least minimum.
+func runtimeHubContractAtLeast(ctx huma.Context, minimum int) bool {
 	version, err := strconv.Atoi(ctx.Header(activitytypes.RuntimeHubContractHeader))
-	return err == nil && strconv.Itoa(version) == ctx.Header(activitytypes.RuntimeHubContractHeader) && version >= activitytypes.RuntimePeerContractVersion
+	return err == nil && strconv.Itoa(version) == ctx.Header(activitytypes.RuntimeHubContractHeader) && version >= minimum
 }
 
 // Missing/invalid announcement selects the frozen three-field refusal, with

@@ -9,6 +9,7 @@ import type { CodedRuntimeActionRun } from "../adapter";
 import { imageBinding } from "./update-binding";
 import { runtimeBlocker } from "../runtime-blocker";
 import { AdapterOutcomeError } from "../capability";
+import { lifecycleUnreadable } from "../lifecycle-unreadable";
 import type { RuntimePresentation, RuntimeView } from "@/features/activity/runtime-presentation";
 import { mapActivityDetail } from "./map-dto";
 
@@ -26,6 +27,8 @@ export function runtimeResponseError(body: unknown, status: number): AdapterOutc
   if (status === 409 && (code === "run.busy" || code === "run.cancelling") && typeof data.activeRunId === "string" && data.activeRunId.trim()) {
     return new AdapterOutcomeError({ kind: "conflict", code, activeRunId: data.activeRunId });
   }
+  const unreadable = lifecycleUnreadable(code, object(envelope.error).unreadable, status);
+  if (unreadable) return unreadable;
   // The frozen conflict port requires an ID. Missing authorized IDs stay coded errors.
   return new AdapterOutcomeError({ kind: "error", code: typeof code === "string" ? code : "http.error", status, ...(code === "update.image-binding-unsupported" && object(envelope.error).binding !== undefined ? { binding: imageBinding(object(envelope.error).binding) } : {}), blocker: runtimeBlocker(code, object(envelope.error).blocker) });
 }

@@ -52,6 +52,7 @@ export const FLEET_CODE_KEYS = {
   "update.all-busy": "images.errors.update_all-busy",
   "update.current": "images.errors.update_current",
   "update.hub-failed": "images.errors.update_hub-failed",
+  "update.self-file-unreadable": "images.errors.update_self-file-unreadable",
   "update.newer-than-target": "images.errors.update_newer-than-target",
   "update.fleet-unreadable": "images.errors.update_fleet-unreadable",
   "update.permission-denied": IMAGE_ERROR_KEYS["update.permission-denied"],

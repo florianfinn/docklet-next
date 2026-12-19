@@ -42,6 +42,7 @@ export const enImageErrors = {
   "candidate_deferred": enBackend.errors.candidate.deferred,
   "update_candidate-changed": enBackend.errors.update["candidate-changed"],
   "update_self-not-compose": "This installation is not managed by Compose. Use the manual update commands.",
+  "update_self-file-unreadable": "Docklet could not read one of the files of its own Compose project. Fix their permissions and try again.",
   "update_self-unsupported-layout": "This Compose layout cannot be replayed safely. Use the manual update commands.",
   "update_self-custom-image": "This installation uses a custom or floating image. Update it manually.",
   "update_self-failed": "The update failed. Keep the previous configuration and recover manually.",

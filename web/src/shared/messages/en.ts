@@ -120,6 +120,13 @@ export const enCommon = {
     window: "Install window",
     service: "Update service {name}",
     deployNow: "Deploy now",
+    unreadable: {
+      "projects-directory": "Docklet could not read the projects directory. Fix its permissions and try again.",
+      "beside-stack": "Docklet could not read {file} beside this stack. Fix its permissions and try again.",
+      "beside-stack-unnamed": "Docklet could not read a file beside this stack. Fix its permissions and try again.",
+      "recorded-input": "Docklet could not read the env file {file} of this stack. Fix its permissions and try again.",
+      "recorded-input-unnamed": "Docklet could not read an env file of this stack. Fix its permissions and try again.",
+    },
     preparingUpdate: "The host is checking the images before the update starts.",
     preparingRestore: "The host is checking the restore point and the current images before the restore starts.",
     preparationList: "Image checks by service",

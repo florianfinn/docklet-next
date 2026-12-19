@@ -339,6 +339,7 @@ func (s *RuntimeSender) metadata(ctx context.Context, lifecycle bool, path strin
 				if problem.Problem.Code == "update.image-binding-unsupported" {
 					refusal.Problem.Binding = problem.Problem.Binding
 				}
+				refusal.Problem.Unreadable = imageDTO.SafeUnreadable(problem.Problem.Code, problem.Problem.Unreadable)
 				if s.target.AgentContractVersion < activitytypes.RuntimePeerContractVersion {
 					refusal = runtimePeerLegacyProblem(refusal)
 				}

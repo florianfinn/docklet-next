@@ -19,6 +19,7 @@ import (
 
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	dto "github.com/florianfinn/docklet-next/types/updater"
 	"go.getarcane.app/acfs"
 )
@@ -56,7 +57,7 @@ const lifecycleInputBudget = 4 << 20
 func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) (life.ExternalInput, int64, error) {
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
+		return life.ExternalInput{}, 0, lifecycleUnreadable("projects-directory", "")
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if errors.Is(err, os.ErrNotExist) && (lifecyclePathWithin(root, path) || lifecyclePathWithin(realRoot, path)) {
@@ -72,12 +73,15 @@ func lifecycleOutsideInput(ctx context.Context, root, path string, limit int64) 
 	rel, _ := filepath.Rel(realRoot, real)
 	reader, _, err := (acfs.Root{Path: realRoot}).OpenRead(ctx, "/"+filepath.ToSlash(rel), limit+1)
 	if err != nil {
-		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
+		return life.ExternalInput{}, 0, lifecycleUnreadable("beside-stack", filepath.ToSlash(rel))
 	}
 	defer func() { _ = reader.Close() }()
 	hash := sha256.New()
 	size, err := io.Copy(hash, reader)
-	if err != nil || size > limit {
+	if err != nil {
+		return life.ExternalInput{}, 0, lifecycleUnreadable("beside-stack", filepath.ToSlash(rel))
+	}
+	if size > limit {
 		return life.ExternalInput{}, 0, lifecycleFailure("update.snapshot-unavailable")
 	}
 	return life.ExternalInput{Path: path, SHA256: hex.EncodeToString(hash.Sum(nil))}, size, nil
@@ -111,18 +115,29 @@ func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots .
 		}
 		root, err := s.GetProjectsDirectory(ctx)
 		if err != nil {
-			return lifecycleFailure("update.target-changed")
+			return lifecycleUnreadable("projects-directory", "")
 		}
 		// Beside-stack files are never restored, so their current bytes must still match.
+		// A file Docklet cannot read is named; changed, missing or moved files are a change.
 		for _, want := range snapshot.Outside {
-			if got, _, err := lifecycleOutsideInput(ctx, root, want.Path, lifecycleInputBudget); err != nil || got != want {
+			got, _, err := lifecycleOutsideInput(ctx, root, want.Path, lifecycleInputBudget)
+			if lifecycleUnreadableProblem(err) {
+				return err
+			}
+			if err != nil || got != want {
 				return lifecycleFailure("update.target-changed")
 			}
 		}
-		input, err := projects.FreshComposeInputs(s.composeInputContext(ctx), root, projects.ModelStackRoot(snapshot.Model), false)
+		stack := projects.ModelStackRoot(snapshot.Model)
+		input, err := projects.FreshComposeInputs(s.composeInputContext(ctx), root, stack, false)
 		if err != nil {
 			if len(snapshot.External) == 0 && (input == nil || input.State == "none") {
 				continue
+			}
+			if input != nil && input.State == "invalid" {
+				if unreadable := lifecycleRecordedUnreadable(root, stack, snapshot.External); unreadable != nil {
+					return unreadable
+				}
 			}
 			return lifecycleFailure("update.target-changed")
 		}
@@ -133,6 +148,44 @@ func (s *ProjectService) checkLifecycleExternal(ctx context.Context, snapshots .
 		if !slices.Equal(current, snapshot.External) {
 			return lifecycleFailure("update.target-changed")
 		}
+	}
+	return nil
+}
+
+// lifecycleUnreadable is update.snapshot-unavailable naming the input it could not read.
+func lifecycleUnreadable(kind, file string) error {
+	problem := imageDTO.Failure("update.snapshot-unavailable", 409)
+	problem.Problem.Unreadable = imageDTO.SafeUnreadable(problem.Problem.Code, &imageDTO.Unreadable{Kind: kind, File: file})
+	return problem
+}
+
+func lifecycleUnreadableProblem(err error) bool {
+	problem, ok := errors.AsType[*imageDTO.OperationError](err)
+	return ok && problem.Problem.Unreadable != nil
+}
+
+// lifecycleRecordedUnreadable names the first recorded --env-file that still exists
+// inside the projects directory but cannot be opened or read. Missing inputs and
+// inputs outside the projects directory stay a change, so it returns nil for them.
+func lifecycleRecordedUnreadable(root, stack string, recorded []life.ExternalInput) error {
+	for _, entry := range recorded {
+		if !filepath.IsAbs(entry.Path) || !lifecyclePathWithin(root, entry.Path) {
+			continue
+		}
+		file, err := os.Open(entry.Path)
+		if err == nil {
+			_, err = io.Copy(io.Discard, io.LimitReader(file, lifecycleInputBudget))
+			_ = file.Close()
+		}
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		base := root
+		if lifecyclePathWithin(stack, entry.Path) {
+			base = stack
+		}
+		rel, _ := filepath.Rel(base, entry.Path)
+		return lifecycleUnreadable("recorded-input", filepath.ToSlash(rel))
 	}
 	return nil
 }

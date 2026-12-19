@@ -121,6 +121,13 @@ export const deCommon: typeof enCommon = {
     window: "Installationsfenster",
     service: "Dienst {name} aktualisieren",
     deployNow: "Jetzt bereitstellen",
+    unreadable: {
+      "projects-directory": "Docklet konnte das Projektverzeichnis nicht lesen. Korrigiere seine Berechtigungen und versuche es erneut.",
+      "beside-stack": "Docklet konnte {file} neben diesem Stack nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+      "beside-stack-unnamed": "Docklet konnte eine Datei neben diesem Stack nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+      "recorded-input": "Docklet konnte die Env-Datei {file} dieses Stacks nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+      "recorded-input-unnamed": "Docklet konnte eine Env-Datei dieses Stacks nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",
+    },
     preparingUpdate: "Der Host prüft die Images, bevor das Update startet.",
     preparingRestore: "Der Host prüft den Wiederherstellungspunkt und die aktuellen Images, bevor die Wiederherstellung startet.",
     preparationList: "Image-Prüfung je Service",

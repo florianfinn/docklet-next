@@ -85,6 +85,7 @@ const proofs = [
   { property: "UpdaterLifecycleResult.code", member: "update.candidate-changed", key: "images.errors.update_candidate-changed", render: () => imageError("update.candidate-changed") },
   { property: "VulnerabilityAdvisoryUsage.code", member: "image.usage-unavailable", key: "security.detail.usageUnavailable", render: () => advisoryUsage() },
   { property: "ActivityMessage.code", member: "runtime.wait-timeout", key: "runMessages.codes.runtime.wait-timeout", render: () => activityMessage("runtime.wait-timeout") },
+  { property: "ActivityRuntimeAdmission.code", member: "runtime.wait-timeout", key: "runMessages.codes.runtime.wait-timeout", render: () => activityMessage("runtime.wait-timeout") },
   { property: "UpdaterAutoUpdatePolicy.code", member: "registry.unavailable", key: "images.errors.registry_unavailable", render: () => imageError("registry.unavailable") },
   { property: "ImageProblem.code", member: "image.pull-failed", key: "images.errors.image_pull-failed", render: () => imageError("image.pull-failed") },
   { property: "ImagePruneItem.code", member: "image.busy", key: "images.errors.image_busy", render: () => imageError("image.busy") },

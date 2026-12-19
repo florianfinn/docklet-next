@@ -341,4 +341,17 @@ func registerProjectWorkspaceProblemResponses(api huma.API) {
 			op.Responses["422"] = &huma.Response{Description: "Workspace policy refusal or validation failure", Content: map[string]*huma.MediaType{"application/problem+json": {Schema: &huma.Schema{OneOf: []*huma.Schema{problem, generic}}}}}
 		}
 	}
+	// Stack writes and down refuse an unreadable stack .env with a typed 400.
+	env := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[projectDTO.EnvUnreadableProblem](), true, "")
+	for _, path := range []string{"/environments/{id}/projects/{projectId}", "/environments/{id}/projects/{projectId}/workspace", "/environments/{id}/projects/{projectId}/down"} {
+		item := api.OpenAPI().Paths[path]
+		if item == nil {
+			continue
+		}
+		for _, op := range []*huma.Operation{item.Post, item.Put} {
+			if op != nil {
+				op.Responses["400"] = &huma.Response{Description: "Unreadable stack .env or invalid request", Content: map[string]*huma.MediaType{"application/problem+json": {Schema: &huma.Schema{OneOf: []*huma.Schema{env, generic}}}}}
+			}
+		}
+	}
 }

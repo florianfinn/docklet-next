@@ -6,7 +6,10 @@
 
 package common
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 const (
 	// ConfigurationErrorCodeEnvFileUnreadable is the ConfigurationError code reported
@@ -107,3 +110,16 @@ var (
 	ErrUploadChunkInvalid                 = Classify(ErrValidation, errors.New("Invalid upload chunk"))
 	ErrUploadSessionInvalid               = Classify(ErrValidation, errors.New("Invalid upload session request"))
 )
+
+// ProjectEnvUnreadableError names the runtime identity that cannot read a stack
+// .env. Its text never carries the host path; producers log that separately.
+type ProjectEnvUnreadableError struct{ UID, GID int }
+
+func (e *ProjectEnvUnreadableError) Error() string {
+	return fmt.Sprintf(".env is not readable by the runtime user (uid %d, gid %d); fix its ownership/read permission or set PUID/PGID to a user that can read it", e.UID, e.GID)
+}
+
+// NewProjectEnvUnreadable classifies the error as ErrProjectEnvUnreadable.
+func NewProjectEnvUnreadable(uid, gid int) error {
+	return Classify(ErrProjectEnvUnreadable, &ProjectEnvUnreadableError{UID: uid, GID: gid})
+}

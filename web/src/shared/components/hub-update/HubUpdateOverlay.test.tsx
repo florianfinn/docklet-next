@@ -134,3 +134,8 @@ it.each([["en-US", "none"], ["de", "none"], ["en-US", "previous administrator"],
   const text = screen.getByRole("dialog").textContent ?? "";
   expect([text.includes(catalogs[locale].settings.updates.fleet.doneHelpElsewhere), text.includes(catalogs[locale].settings.updates.fleet.doneHelp)]).toEqual([true, false]);
 });
+it.each([["en-US", "Docklet could not read one of the files of its own Compose project. Fix their permissions and try again."], ["de", "Docklet konnte eine Datei seines eigenen Compose-Projekts nicht lesen. Korrigiere die Berechtigungen und versuche es erneut."]] as const)("M64 %s names an unreadable Compose file without the layout guide", async (locale, text) => {
+  mount({ phase: "failed", target: "1.0.1", runId: "update-run", code: "update.self-file-unreadable", authenticated: true }, locale);
+  expect(screen.getByRole("alert").textContent).toBe(text);
+  expect(screen.queryByRole("link") === null).toBe(true);
+});

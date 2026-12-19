@@ -11,6 +11,7 @@ export const enEditor = {
   saved: "Project files saved – effective after the next deploy",
   createdNotDeployed: "Stack created, but the deploy was not started. Open the stack to retry.",
   createdDeployUnknown: "Stack created. The hub did not confirm whether its deploy started; check Activity before deploying again.",
+  envUnreadable: "Docklet (uid {uid}, gid {gid}) cannot read .env in this stack. Fix its permissions or set PUID/PGID.",
   hostImmutable: "The host of an existing stack cannot be changed.",
   filesUnavailable: "compose.yaml and .env could not be read from the host. The editor opens once they load.",
   filesStale: "compose.yaml and .env could not be read again. Your draft is kept; saving and deploying stay disabled until they load.",

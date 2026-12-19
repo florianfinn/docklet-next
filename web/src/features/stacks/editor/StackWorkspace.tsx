@@ -24,6 +24,7 @@ import { ProjectFileActions } from "./ProjectFileActions";
 import { ProjectFileEditor } from "./ProjectFileEditor";
 import { useProjectWorkspace } from "./use-project-workspace";
 import { AdapterOutcomeError } from "@/data/capability";
+import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
 import { useRuntimeError } from "@/features/activity/use-runtime-error";
 import { useCapability } from "@/data/use-capability";
 import { useAdapter } from "@/data/use-adapter";
@@ -129,6 +130,7 @@ function StackWorkspaceBody({ draft, stack, hosts, labelSuggestions, mode, onMod
   const report = (e: unknown) => {
     if (!mounted.current) return;
     if (e instanceof WorkspaceConflictError || e instanceof WorkspaceError) { toast.error(tv(`workspaceErrors.${workspaceErrorKey(e)}`)); return; }
+    if (e instanceof ProjectEnvUnreadableError) { toast.error(t("envUnreadable", { uid: e.uid, gid: e.gid })); return; }
     const code = e instanceof AdapterOutcomeError && e.outcome.kind === "error" ? e.outcome.code : "";
     if (code === "stack.host-immutable") toast.error(t("hostImmutable"));
     else if (code.startsWith("stack.") && code.endsWith("-unknown")) toast.error(t("writeUnknown"));

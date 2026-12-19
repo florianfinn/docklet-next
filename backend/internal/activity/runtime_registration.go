@@ -149,6 +149,12 @@ func runtimeMetadataHTTPInternal(receiver *RuntimeReceiver, ctx huma.Context) {
 			if !runtimePeerHubCapable(ctx) {
 				problem = runtimePeerLegacyProblem(problem)
 			}
+			if problem.Problem.Unreadable != nil && !runtimeHubContractAtLeast(ctx, imageDTO.UnreadableContractVersion) {
+				// Hubs below contract 35 reject the unknown member; they keep the bare code.
+				legacy := *problem
+				legacy.Problem.Unreadable = nil
+				problem = &legacy
+			}
 			_ = json.MarshalWrite(ctx.BodyWriter(), problem)
 			return
 		}

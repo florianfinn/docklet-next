@@ -92,8 +92,8 @@ func (h Helper) Run(ctx context.Context, data, id string) (err error) {
 		return statErr
 	}
 	if _, err = request.Replay.DryRun(ctx); err != nil {
-		if HasCode(err, CodeLayout) {
-			result.Code = CodeLayout
+		if problem, ok := errors.AsType[*Problem](err); ok && (problem.Code == CodeLayout || problem.Code == CodeFileUnreadable) {
+			result.Code = problem.Code
 		}
 		_ = phase("failed-pre-effect")
 		return err

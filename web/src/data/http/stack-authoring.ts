@@ -8,6 +8,7 @@ import type { DeployInput, DockerRunConversion, DockletAdapter } from "../adapte
 import { StackCreatedError } from "../adapter";
 import { AdapterOutcomeError, unavailable, type CapabilityDescriptor, type ResourceRef } from "../capability";
 import { normalizeStackLabels } from "@/domain/stack-labels";
+import { projectEnvUnreadable } from "../project-env-problem";
 import type { CsrfClient } from "./csrf-client";
 import { inventoryId, splitInventoryId } from "./inventory-mapping";
 import { object, runtimeResponseError } from "./runtime-mapping";
@@ -50,7 +51,7 @@ export function createStackAuthoring({ baseUrl, client, capability, up, labels, 
     let body: unknown;
     try { body = await response.json(); } catch { throw failure(response.ok ? unknownCode : "http.error", response.status); }
     if (response.status === 401) unauthorized();
-    if (!response.ok) throw runtimeResponseError(body, response.status);
+    if (!response.ok) throw projectEnvUnreadable(body, response.status) ?? runtimeResponseError(body, response.status);
     if (object(body).success !== true) throw failure(unknownCode, response.status);
     return envelope ? object(object(body).data) : object(body);
   }

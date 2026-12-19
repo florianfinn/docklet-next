@@ -22,6 +22,7 @@ export const MESSAGE_CODE_KEYS = {
 "proxy.operation.released":"runMessages.events.labels.proxy_operation_released",
   "update.self-failed": "images.errors.update_self-failed",
   "update.self-unsupported-layout": "images.errors.update_self-unsupported-layout",
+  "update.self-file-unreadable": "images.errors.update_self-file-unreadable",
   "update.outcome-unknown": "images.errors.update_outcome-unknown",
   "container.recreate-recovered": "images.errors.container_recreate-recovered",
   "container.recreate-ambiguous": "images.errors.container_recreate-ambiguous",

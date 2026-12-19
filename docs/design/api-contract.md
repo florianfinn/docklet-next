@@ -407,7 +407,9 @@ code in `agent_restart_requests`. Details: [host maintenance](host-maintenance.m
 The unreleased v17 self-update recovery envelope is described in [in-app updates](app-updates.md).
 Terminal health failures use `update.self-failed`; a helper refusal of an unsupported
 Compose layout (a literal hub image) uses `update.self-unsupported-layout` from contract 34;
-an unconfirmed interrupted operation uses `update.outcome-unknown`. Both retain the existing failed activity
+an unconfirmed interrupted operation uses `update.outcome-unknown`. From contract 35 a Compose
+input the helper cannot read (permission or IO) uses `update.self-file-unreadable`; unlike the
+layout refusal it is not remembered, so a fixed permission is eligible again. Both retain the existing failed activity
 status and are separate from the immutable helper phase evidence.
 
 The proxy module records a confirmed administrator override as `proxy.operation.released`.
