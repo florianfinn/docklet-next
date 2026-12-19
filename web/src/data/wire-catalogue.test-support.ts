@@ -2,13 +2,13 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M24 recovery vocabulary classification. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy contract foundation (#473/#474). M36 tailnet route vocabulary (#573). M63 #871 preparation states.
+// Deviations: Original total catalogue maps for rendered contract enums. M21 #437: advisory detail. M21 #438: candidate checks and verified updates. M24 recovery vocabulary classification. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy contract foundation (#473/#474). M36 tailnet route vocabulary (#573). M63 #871 preparation states. M64 host removal refusal.
 
 import {PROXY_ADOPTION_REASON_KEYS,PROXY_ADOPTION_OUTCOME_KEYS,PROXY_STATE_KEYS,PROXY_REASON_KEYS} from "./wire-catalogue-proxy";
 import { MODULE_CODE_KEYS } from "./wire-catalogue-modules";
 import { TAILNET_CODE_KEYS, TAILNET_CONNECTION_KEYS, TAILNET_PROVISIONING_KEYS, TAILNET_PEER_KEYS, TAILNET_TEST_STATE_KEYS } from "./wire-catalogue-tailnet";
 import { IMAGE_BINDING_KEYS, PREPARATION_STATE_KEYS, RECOVERY_OUTCOME_KEYS } from "./wire-catalogue-update";
-import { ADVISORY_USAGE_CODE_KEYS, REQUEST_CODE_KEYS, IMAGE_ERROR_KEYS, CONTAINER_CODE_KEYS, HOST_CODE_KEYS, ACCESS_CODE_KEYS, NETWORK_CODE_KEYS, WIDGET_CODE_KEYS } from "./wire-catalogue-errors";
+import { ADVISORY_USAGE_CODE_KEYS, REQUEST_CODE_KEYS, IMAGE_ERROR_KEYS, CONTAINER_CODE_KEYS, HOST_CODE_KEYS, HOST_REMOVAL_CODE_KEYS, HOST_REMOVAL_STATE_KEYS, ACCESS_CODE_KEYS, NETWORK_CODE_KEYS, WIDGET_CODE_KEYS } from "./wire-catalogue-errors";
 import { BACKUP_CODE_KEYS, BACKUP_REASON_KEYS, VOLUME_COMMAND_KEYS } from "./wire-catalogue-backup";
 import { NOTIFICATION_CODE_KEYS, AUTOHEAL_CODE_KEYS, NOTIFICATION_TEST_KEYS, DELIVERY_REASON_KEYS, SETTINGS_CODE_KEYS } from "./wire-catalogue-settings";
 import { IMPORT_PROBLEM_KEYS } from "./wire-catalogue-import";
@@ -48,6 +48,8 @@ export const GUARDED_WIRE_ENUMS = [
   { name: "BACKUP_REASON_KEYS", keys: BACKUP_REASON_KEYS, properties: ["BackupProblem.reason", "VolumeRestoreRun.reason"] },
   { name: "CONTAINER_CODE_KEYS", keys: CONTAINER_CODE_KEYS, properties: ["ContainerProblem.code", "ContainerLogsDownloadProblem.code"] },
   { name: "HOST_CODE_KEYS", keys: HOST_CODE_KEYS, properties: ["EnvironmentHostProblem.code", "EnvironmentAgentRestartRun.code"] },
+  { name: "HOST_REMOVAL_CODE_KEYS", keys: HOST_REMOVAL_CODE_KEYS, properties: ["EnvironmentEnvironmentRemovalBlocked.code"] },
+  { name: "HOST_REMOVAL_STATE_KEYS", keys: HOST_REMOVAL_STATE_KEYS, properties: ["EnvironmentEnvironmentRemovalRun.state"] },
   { name: "ACCESS_CODE_KEYS", keys: ACCESS_CODE_KEYS, properties: ["UserAccessProblem.code"] },
   { name: "NETWORK_CODE_KEYS", keys: NETWORK_CODE_KEYS, properties: ["NetworkError.code"] },
   { name: "WIDGET_CODE_KEYS", keys: WIDGET_CODE_KEYS, properties: ["WidgetProblem.code"] },

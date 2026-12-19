@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original total catalogue maps for rendered contract enums; M21 #438 candidate and manifest-refusal render proofs. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy outcome render proofs (#473/#474). M63 #871 preparation state render proof.
+// Deviations: Original total catalogue maps for rendered contract enums; M21 #438 candidate and manifest-refusal render proofs. M21 #438: candidate checks and verified updates. M24 S6: observed recovery and update UI follow-ups; optional-module foundation (#472). M27 proxy outcome render proofs (#473/#474). M63 #871 preparation state render proof. M64 host removal refusal render proofs.
 
 import { FleetProgressCard } from "@/shared/components/updates/fleet-progress";
 import { BindingRefusal } from "@/shared/components/updates/binding-refusal";
@@ -35,6 +35,9 @@ import { mapActivityDetail } from "./http/map-dto";
 import { renderMessage, renderRun } from "./message-code";
 import { simulationStore } from "./demo/simulation";
 import { GUARDED_WIRE_ENUMS } from "./wire-catalogue.test-support";
+import { HostRemovalBlockedError } from "./http/host-commands";
+import { useHostError } from "@/features/hosts/use-host-error";
+import { HostRemovalRuns } from "@/features/hosts/HostCard";
 import { de, en, at, moduleError, advisoryUsage, imageError, commandError, volumeOrNetworkError, backupStatus, backupTargets, hubBackup, restartPhase, restartFailure, historyState, prune, scanStatus, systemHint, notificationResult } from "./wire-catalogue-render.test-support";
 
 beforeEach(() => { setAppLocale("de"); simulationStore.set((state) => ({ ...state, latency: "instant", live: false })); });
@@ -119,6 +122,8 @@ const proofs = [
   { property: "BackupTargetHostDelivery.state", member: "conflict", key: "settings.backups.deliveryConflict", render: () => backupTargets() },
   { property: "EnvironmentAgentRestartRun.state", member: "reserved", key: "hosts.restart.phases.reserved", render: () => restartPhase() },
   { property: "EnvironmentAgentRestartRun.code", member: "host.busy", key: "runMessages.restartRefused", render: () => restartFailure("host.busy") },
+  { property: "EnvironmentEnvironmentRemovalBlocked.code", member: "run.busy", key: "hosts.card.removeRunsBusy", render: () => hostRemovalError("run.busy") },
+  { property: "EnvironmentEnvironmentRemovalRun.state", member: "dispatching", key: "hosts.card.removeRunState.dispatching", render: () => render(<IntlProvider locale="de" messages={catalogs.de}><HostRemovalRuns runs={[{ runId: "example-run", type: "project_deploy", target: "Example stack", state: "dispatching", releasable: false }]} /></IntlProvider>).container.textContent ?? "" },
   { property: "RequestProblem.code", member: "request.path-encoded", key: "runMessages.pathEncoded", render: () => commandError("request.path-encoded") },
   { property: "HistoryBucket.state", member: "unhealthy", key: "history.states.unhealthy", render: () => historyState() },
   { property: "VolumePruneFailed.code", member: "volume.remove-failed", key: "volumes.prune.failedReasons.remove-failed", render: () => prune(true) },
@@ -129,6 +134,11 @@ const proofs = [
   { property: "UpdaterSystemImageHint.kind", member: "tools", key: "hosts.components.tools", render: () => systemHint() },
   { property: "UpdaterPreparationService.state", member: "failed", key: "common.stackUpdates.preparationFailed", render: () => render(<IntlProvider locale="de" messages={catalogs.de}><PreparationRows rows={[{ name: "app", state: "failed" }]} /></IntlProvider>).container.textContent ?? "" },
  ] as const;
+
+function hostRemovalError(code: "environment.runs-unsettled" | "run.busy") {
+  const { result } = renderHook(() => useHostError(), { wrapper: ({ children }) => <IntlProvider locale="de" messages={catalogs.de}>{children}</IntlProvider> });
+  return result.current(new HostRemovalBlockedError(code, []));
+}
 
 it.each(proofs)("renders $property / $member through its real consumer in German", async (proof) => {
   const text = await proof.render();

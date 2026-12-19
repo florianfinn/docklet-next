@@ -62,30 +62,11 @@ func (c *RuntimeRemoteCoordinator) Release(ctx context.Context, ref RuntimeRunRe
 	if !acknowledged || !runtimeTextInternal(reason, 2048) || !runtimeTextInternal(actor.ID, 256) {
 		return activitytypes.RuntimeSnapshot{}, errRuntimeInvalidInternal
 	}
-	c.mu.Lock()
-	if c.recovering[ref.RunID] {
-		c.mu.Unlock()
-		return activitytypes.RuntimeSnapshot{}, ErrRuntimeRecoveryInProgress
+	done, err := c.beginRecoveryInternal(ctx, []string{ref.RunID})
+	if err != nil {
+		return activitytypes.RuntimeSnapshot{}, err
 	}
-	c.recovering[ref.RunID] = true
-	var tasks []*runtimeRemoteTaskInternal
-	if task := c.dispatch[ref.RunID]; task != nil {
-		task.cancel()
-		tasks = append(tasks, task)
-	}
-	if task := c.queries[ref.RunID]; task != nil {
-		task.cancel()
-		tasks = append(tasks, task)
-	}
-	c.mu.Unlock()
-	defer func() { c.mu.Lock(); delete(c.recovering, ref.RunID); c.mu.Unlock() }()
-	for _, task := range tasks {
-		select {
-		case <-ctx.Done():
-			return activitytypes.RuntimeSnapshot{}, ctx.Err()
-		case <-task.done:
-		}
-	}
+	defer done()
 	s := c.service
 	s.activity.runningMu.Lock()
 	defer s.activity.runningMu.Unlock()
@@ -94,7 +75,7 @@ func (c *RuntimeRemoteCoordinator) Release(ctx context.Context, ref RuntimeRunRe
 	defer lock.Unlock()
 	var snapshot activitytypes.RuntimeSnapshot
 	var final *ActivityMessage
-	err := s.transactionInternal(ctx, func(tx *gorm.DB, now time.Time) error {
+	err = s.transactionInternal(ctx, func(tx *gorm.DB, now time.Time) error {
 		row, err := runtimeReferenceRowTxInternal(tx, ref)
 		if err != nil {
 			return err
@@ -103,19 +84,10 @@ func (c *RuntimeRemoteCoordinator) Release(ctx context.Context, ref RuntimeRunRe
 			snapshot, err = runtimeSnapshotTxInternal(tx, row)
 			return err
 		}
-		if (row.EnvironmentID == "0" && s.owners[row.RunID] != nil) || row.ExecutorSettledAt != nil || runtimeKnowledgeInternal(row).OutcomeState != activitytypes.RuntimeOutcomeUnknown || (row.EnvironmentID != "0" && *row.DispatchState == "pending") {
+		if releasable, err := s.releasableTxInternal(tx, row); err != nil {
+			return err
+		} else if !releasable {
 			return &runtimeConflictInternal{}
-		}
-		// A local recreate stays held until its journal is resolved; release would
-		// hide a renamed or stopped original from startup recovery.
-		if row.EnvironmentID == "0" {
-			unresolved, err := runtimeRecreateUnresolvedTxInternal(tx, row.RunID)
-			if err != nil {
-				return err
-			}
-			if unresolved {
-				return &runtimeConflictInternal{}
-			}
 		}
 		snapshot, final, err = runtimeHubDispositionTxInternal(tx, now, row, runtimeDispositionInternal{Disposition: "released", By: actor.ID, Reason: reason, ReleaseAcknowledged: true})
 		return err
@@ -128,6 +100,62 @@ func (c *RuntimeRemoteCoordinator) Release(ctx context.Context, ref RuntimeRunRe
 		s.activity.publishActivityInternal(snapshot.Activity)
 	}
 	return snapshot, nil
+}
+
+// beginRecoveryInternal marks the runs recovering, so no new dispatch or query
+// starts, then cancels and awaits their in-flight tasks. done clears the marks.
+func (c *RuntimeRemoteCoordinator) beginRecoveryInternal(ctx context.Context, runIDs []string) (func(), error) {
+	c.mu.Lock()
+	for _, id := range runIDs {
+		if c.recovering[id] {
+			c.mu.Unlock()
+			return nil, ErrRuntimeRecoveryInProgress
+		}
+	}
+	var tasks []*runtimeRemoteTaskInternal
+	for _, id := range runIDs {
+		c.recovering[id] = true
+		if task := c.dispatch[id]; task != nil {
+			task.cancel()
+			tasks = append(tasks, task)
+		}
+		if task := c.queries[id]; task != nil {
+			task.cancel()
+			tasks = append(tasks, task)
+		}
+	}
+	c.mu.Unlock()
+	done := func() {
+		c.mu.Lock()
+		for _, id := range runIDs {
+			delete(c.recovering, id)
+		}
+		c.mu.Unlock()
+	}
+	for _, task := range tasks {
+		select {
+		case <-ctx.Done():
+			done()
+			return nil, ctx.Err()
+		case <-task.done:
+		}
+	}
+	return done, nil
+}
+
+// releasableTxInternal is the Release predicate: an unsettled run whose outcome
+// is unknown and whose dispatch is no longer pending. Callers hold runningMu.
+func (s *RuntimeService) releasableTxInternal(tx *gorm.DB, row *RuntimeReceipt) (bool, error) {
+	if (row.EnvironmentID == "0" && s.owners[row.RunID] != nil) || row.ExecutorSettledAt != nil || runtimeKnowledgeInternal(row).OutcomeState != activitytypes.RuntimeOutcomeUnknown || (row.EnvironmentID != "0" && *row.DispatchState == "pending") {
+		return false, nil
+	}
+	// A local recreate stays held until its journal is resolved; release would
+	// hide a renamed or stopped original from startup recovery.
+	if row.EnvironmentID == "0" {
+		unresolved, err := runtimeRecreateUnresolvedTxInternal(tx, row.RunID)
+		return !unresolved && err == nil, err
+	}
+	return true, nil
 }
 
 // RemovalGuard returns durable recovery references, without modifying the target

@@ -2,14 +2,16 @@
 // Revision: 1e13c0e4d6fc576a464fa92b145063016c27a1c2
 // Retrieved: 2026-10-30
 // License: Apache-2.0
-// Deviations: Original agent-only Docker self restart receiver; refuses while local backup or restore work runs.
+// Deviations: Original agent-only Docker self restart receiver; refuses while local backup or restore work runs; M64 acknowledgeable unreadable backup state.
 
 package system
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,7 +36,7 @@ type agentRestartHandler struct {
 }
 
 func registerAgentRestart(api huma.API, dockerService *docker.DockerClientService, busy func(context.Context) (bool, error), appCtx context.Context) {
-	h := &agentRestartHandler{selfID: cgroup.CurrentContainerID, wait: waitAgentRestart, busy: busy, appCtx: appCtx}
+	h := &agentRestartHandler{selfID: cgroup.CurrentContainerID, wait: waitAgentRestart, busy: restartWorkRead(busy), appCtx: appCtx}
 	if dockerService != nil {
 		h.client = dockerService.GetClient
 	}
@@ -49,6 +51,33 @@ func (h *agentRestartHandler) register(api huma.API) {
 	handlerutil.HostProblemResponses(api, api.OpenAPI().Paths["/system/agent/restart"].Post, "409")
 }
 
+// restartWorkRead keeps a self-update problem as proven busy and turns any other
+// read error into (false, err): the backup state is unknown, not proven busy.
+func restartWorkRead(busy func(context.Context) (bool, error)) func(context.Context) (bool, error) {
+	if busy == nil {
+		return nil
+	}
+	return func(ctx context.Context) (bool, error) {
+		running, err := busy(ctx)
+		var problem *dto.HostProblem
+		if err != nil && !errors.As(err, &problem) {
+			return false, err
+		}
+		return running, err
+	}
+}
+
+type agentRestartInput struct {
+	HubContract string                `header:"X-Docklet-Hub-Contract" doc:"Hub contract version; from 35 an unreadable backup state answers host.backup-state-unknown"`
+	Body        *dto.AgentRestartBody `doc:"Acknowledge an unreadable backup state"`
+}
+
+// hubKnowsBackupState reports a canonical hub contract header at or above 35.
+func hubKnowsBackupState(header string) bool {
+	version, err := strconv.Atoi(header)
+	return err == nil && strconv.Itoa(version) == header && version >= dto.BackupStateContract
+}
+
 func waitAgentRestart(ctx context.Context, delay time.Duration) bool {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
@@ -60,7 +89,7 @@ func waitAgentRestart(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-func (h *agentRestartHandler) restart(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
+func (h *agentRestartHandler) restart(ctx context.Context, in *agentRestartInput) (*huma.StreamResponse, error) {
 	unsupported := &dto.HostProblem{Code: "agent.restart-unsupported", Status: 409}
 	if h.client == nil || h.selfID == nil {
 		return nil, unsupported
@@ -79,15 +108,24 @@ func (h *agentRestartHandler) restart(ctx context.Context, _ *struct{}) (*huma.S
 	if err != nil || inspected.Container.ID == "" {
 		return nil, unsupported
 	}
-	// A running backup or restore refuses the restart; an unreadable state is
-	// refused too (safe side). A backup admitted in the following second can
-	// still be interrupted (documented limit).
+	// A proven backup, restore or self-update always refuses. An unreadable state
+	// refuses with host.backup-state-unknown for hubs from contract 35, which may
+	// acknowledge it; older hubs keep host.busy. A backup admitted in the
+	// following second can still be interrupted (documented limit).
 	if h.busy != nil {
-		if busy, busyErr := h.busy(probeCtx); busy || busyErr != nil {
-			if busyErr != nil {
-				slog.WarnContext(ctx, "Agent restart refused: backup state unreadable", "error", busyErr)
-			}
+		busy, busyErr := h.busy(probeCtx)
+		switch {
+		case busy:
 			return nil, &dto.HostProblem{Code: "host.busy", Status: 409}
+		case busyErr == nil:
+		case !hubKnowsBackupState(in.HubContract):
+			slog.WarnContext(ctx, "Agent restart refused: backup state unreadable", "error", busyErr)
+			return nil, &dto.HostProblem{Code: "host.busy", Status: 409}
+		case in.Body == nil || !in.Body.AcknowledgeBackupStateUnknown:
+			slog.WarnContext(ctx, "Agent restart refused: backup state unreadable", "error", busyErr)
+			return nil, &dto.HostProblem{Code: "host.backup-state-unknown", Status: 409}
+		default:
+			slog.WarnContext(ctx, "Agent restart proceeds with an acknowledged unreadable backup state", "error", busyErr)
 		}
 	}
 	// Resolve once before acceptance; the delayed effect uses the inspected ID.

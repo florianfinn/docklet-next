@@ -434,6 +434,11 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, id string, u
 }
 
 func (s *EnvironmentService) DeleteEnvironment(ctx context.Context, id string, userID, username *string) error {
+	return s.DeleteEnvironmentReleasing(ctx, id, nil, userID, username)
+}
+
+// DeleteEnvironmentReleasing also releases the named unsettled runs in the removal transaction.
+func (s *EnvironmentService) DeleteEnvironmentReleasing(ctx context.Context, id string, release []string, userID, username *string) error {
 	// Get environment details before deletion
 	env, err := s.GetEnvironmentByID(ctx, id)
 	if err != nil {
@@ -464,7 +469,7 @@ func (s *EnvironmentService) DeleteEnvironment(ctx context.Context, id string, u
 	}
 	var deleteEnvironmentErr error
 	if s.runtimeRemoval != nil {
-		deleteEnvironmentErr = s.runtimeRemoval(ctx, id, remove)
+		deleteEnvironmentErr = s.runtimeRemoval(ctx, id, release, remove)
 	} else {
 		deleteEnvironmentErr = s.db.WithContext(ctx).Transaction(remove)
 	}

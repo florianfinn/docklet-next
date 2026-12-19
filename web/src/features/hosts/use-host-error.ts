@@ -2,7 +2,7 @@
 // Revision: fdb37e836f708bd9ff76f75075bbb3e60ae2f0b3
 // Retrieved: 2026-10-18
 // License: Apache-2.0
-// Deviations: Original host outcome localization. M14 host maintenance and availability.
+// Deviations: Original host outcome localization. M14 host maintenance and availability. M64 typed host removal refusal.
 
 import { TAILNET_CODE_KEYS } from "@/data/wire-catalogue-tailnet";
 import { wireKey } from "@/data/wire-catalogue";
@@ -11,6 +11,8 @@ import { useTranslations } from "use-intl";
 import { operationReasonKey } from "@/data/operation-reason";
 import { errorCode } from "@/data/api";
 import { AdapterOutcomeError } from "@/data/capability";
+import { HostRemovalBlockedError } from "@/data/http/host-commands";
+import { HOST_REMOVAL_CODE_KEYS } from "@/data/wire-catalogue-errors";
 
 /** Technical outcomes never become user-facing host error text. */
 export function useHostError() {
@@ -19,6 +21,7 @@ export function useHostError() {
   const t = useTranslations("hosts.errors");
   const capability = useTranslations("activity.capability");
   return (error: unknown): string => {
+    if (error instanceof HostRemovalBlockedError) return all(HOST_REMOVAL_CODE_KEYS[error.code]);
     if (error instanceof AdapterOutcomeError) {
       const outcome = error.outcome;
       const tailnet = wireKey(TAILNET_CODE_KEYS, outcome.kind === "not-available" ? outcome.reasonCode : outcome.code);

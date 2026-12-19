@@ -355,6 +355,8 @@ export interface ActionRun {
   startedAt: string;
   finishedAt?: string;
   error?: string;
+  /** Terminal code of an agent restart run; selects the restart-anyway offer. */
+  agentRestartCode?: string;
   log: string[];
   /** Peer stacks this run was confirmed to run despite (#531 audit). */
   peerAudit?: string;

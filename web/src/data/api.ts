@@ -134,12 +134,14 @@ export interface HostsApi {
   /** Renames or recolours a host; every view reads hosts from one query, so names and colours follow at once. */
   updateHost(hostId: string, input: UpdateHostInput): Promise<Host>;
   /** Restarts the host's own agent container and returns the action id. */
-  restartAgent(hostId: string): Promise<string>;
+  /** `acknowledgeBackupStateUnknown` repeats a restart that the agent refused with host.backup-state-unknown. */
+  restartAgent(hostId: string, acknowledgeBackupStateUnknown?: boolean): Promise<string>;
   /** Registers a host that waits for its agent (status "pending"). */
   registerHost(input: RegisterHostInput): Promise<{ host: Host; token: string; tailnetAuthKey?: string; tailnetManagerUrl?: string }>;
   /** Connects the agent and returns the connection run's action id. */
   connectHost(hostId: string): Promise<string | HostCheckResult>;
-  removeHost(hostId: string): Promise<void>;
+  /** `releaseRuns` repeats the run list of a HostRemovalBlockedError to release them with the removal. */
+  removeHost(hostId: string, releaseRuns?: readonly string[]): Promise<void>;
   /**
    * Docklet's own components per host; they never appear in stack or container lists. `attempt` is the caller's fetch
    * signal: it identifies the attempt for its freshness boundary only and never aborts the read.
