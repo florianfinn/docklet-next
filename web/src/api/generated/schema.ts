@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 0e73a529a42cec5d2c0f9ffd0ce46121928de9bbbb1211b66ac175d76efaa0a1
+// Revision: 15104c0c40a09914cbfd7ad8d3b0d65143c580a97eca2711c82a247974c6fa5d
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -11372,8 +11372,7 @@ export interface components {
         ImageRuntimeEnvUnreadable: {
             /** @enum {string} */
             code: "project.env-unreadable";
-            /** @enum {string} */
-            file: ".env";
+            file: string;
             /** Format: int64 */
             gid: number;
             /** Format: int64 */

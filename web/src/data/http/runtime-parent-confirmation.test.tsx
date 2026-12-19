@@ -110,7 +110,7 @@ it.each(["en-US", "de"] as const)("BE2.3: a stack action refused by an unreadabl
  expect(error instanceof ProjectEnvUnreadableError).toBe(true);
  render(<IntlProvider locale={locale} messages={catalogs[locale]}><Report error={error} /></IntlProvider>);
  const text = screen.getByRole("alert").textContent ?? "";
- expect(text).toBe(locale === "de" ? "Docklet (UID 1000, GID 1001) kann die .env dieses Stacks nicht lesen. Korrigiere ihre Berechtigungen oder setze PUID/PGID." : "Docklet (uid 1000, gid 1001) cannot read .env in this stack. Fix its permissions or set PUID/PGID.");
+ expect(text).toBe(locale === "de" ? "Docklet (UID 1000, GID 1001) kann .env nicht lesen, die dieser Stack braucht. Korrigiere die Berechtigungen oder setze PUID/PGID." : "Docklet (uid 1000, gid 1001) cannot read .env, which this stack needs. Fix its permissions or set PUID/PGID.");
  f.helper.reset();
 });
 

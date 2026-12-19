@@ -113,13 +113,31 @@ var (
 
 // ProjectEnvUnreadableError names the runtime identity that cannot read a stack
 // .env. Its text never carries the host path; producers log that separately.
-type ProjectEnvUnreadableError struct{ UID, GID int }
+// File is the stack-relative file or a bare file name; empty means the stack .env.
+type ProjectEnvUnreadableError struct {
+	UID, GID int
+	File     string
+}
 
 func (e *ProjectEnvUnreadableError) Error() string {
-	return fmt.Sprintf(".env is not readable by the runtime user (uid %d, gid %d); fix its ownership/read permission or set PUID/PGID to a user that can read it", e.UID, e.GID)
+	return fmt.Sprintf("%s is not readable by the runtime user (uid %d, gid %d); fix its ownership/read permission or set PUID/PGID to a user that can read it", e.FileName(), e.UID, e.GID)
+}
+
+// FileName is the named file, ".env" when none was recorded.
+func (e *ProjectEnvUnreadableError) FileName() string {
+	if e.File == "" {
+		return ".env"
+	}
+	return e.File
 }
 
 // NewProjectEnvUnreadable classifies the error as ErrProjectEnvUnreadable.
 func NewProjectEnvUnreadable(uid, gid int) error {
 	return Classify(ErrProjectEnvUnreadable, &ProjectEnvUnreadableError{UID: uid, GID: gid})
+}
+
+// NewProjectFileUnreadable names another file the stack needs (an env_file) that the
+// runtime user cannot read; file must already be stack-relative or a bare name.
+func NewProjectFileUnreadable(uid, gid int, file string) error {
+	return Classify(ErrProjectEnvUnreadable, &ProjectEnvUnreadableError{UID: uid, GID: gid, File: file})
 }

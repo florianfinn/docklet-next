@@ -144,11 +144,12 @@ export function createInventoryReader(baseUrl: string, fetcher: typeof fetch, ho
         const data = detail.body.data;
         if (!data || data.id !== projectId) throw new Error("get-project.invalid-detail");
         const loaded = files?.id === projectId && typeof files.composeContent === "string" ? files : undefined;
-        // Plain detail omits stored checks; the already-read list owns service/update projections.
+        // Plain detail omits stored checks; the already-read list owns service/update projections,
+        // including the drift-unavailable digest a deploy confirmation echoes (M64).
         // Build service names come only with the compose read; plain details omit them (#817).
         const buildServices = Array.isArray(loaded?.buildServices) ? loaded.buildServices.filter((name): name is string => typeof name === "string").slice(0, 64) : [];
         const composeFile = typeof loaded?.composeFileName === "string" && loaded.composeFileName.includes("/") ? loaded.composeFileName : undefined;
-        return { ...mapStack(data, hostId, batch.containers, detail.observation), ...projectHintFields(data), ...(buildServices.length ? { buildServices } : {}), ...(composeFile ? { composeFile } : {}), services: listed.services, compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
+        return { ...mapStack(data, hostId, batch.containers, detail.observation), ...projectHintFields(data), ...(buildServices.length ? { buildServices } : {}), ...(composeFile ? { composeFile } : {}), services: listed.services, ...(listed.driftUnavailable ? { driftUnavailable: listed.driftUnavailable } : {}), compose: loaded?.composeContent ?? "", env: loaded?.envContent ?? "", ...(loaded ? {} : { filesUnavailable: true }), deployments: [], restorePoints: [] };
       } catch { return fail("get-project.unreadable"); }
     },
   };

@@ -19,7 +19,7 @@ export function useRuntimeError() {
   const operation = useTranslations("containers.operationReasons");
   return useCallback((error: unknown, report: CommandFailure["error"] = toast.error): boolean => {
     if (!(error instanceof AdapterOutcomeError)) return false;
-    if (error instanceof ProjectEnvUnreadableError) { report(t("envUnreadable", { uid: error.uid, gid: error.gid })); return true; }
+    if (error instanceof ProjectEnvUnreadableError) { report(t("envUnreadable", { uid: error.uid, gid: error.gid, file: error.file })); return true; }
     const outcome = error.outcome;
     const code = outcome.kind === "conflict" || outcome.kind === "error" ? outcome.code : outcome.kind === "not-available" ? outcome.reasonCode : "unavailable";
     // Request problems have their own catalogue text in the command formatter.

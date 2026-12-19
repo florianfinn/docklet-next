@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AdapterOutcomeError } from "./capability";
 import { createStackAuthoring } from "./http/stack-authoring";
 import { createWorkspaceTransport, WorkspaceError } from "./http/workspace";
-import { ProjectEnvUnreadableError } from "./project-env-problem";
+import { ProjectEnvUnreadableError, projectEnvUnreadable } from "./project-env-problem";
 
 // The body of project.NewEnvUnreadableProblem (types/project/env_problem.go).
 const producer = { status: 400, title: "Bad Request", detail: "Docklet cannot read .env in this stack.", code: "project.env-unreadable", file: ".env", uid: 1000, gid: 1001 };
@@ -33,6 +33,7 @@ describe("unreadable stack .env refusal", () => {
 
   it.each([
     { ...producer, file: "/srv/example/.env" },
+    { ...producer, file: "../side.env" },
     { ...producer, uid: -1 },
     { ...producer, gid: "1001" },
     { ...producer, code: "project.other" },
@@ -44,5 +45,13 @@ describe("unreadable stack .env refusal", () => {
     const transport = createWorkspaceTransport({ baseUrl: "/api", client: { fetch: reply(body) as typeof fetch, token: async () => "t" }, capability });
     const applied = await transport.update("stack", "h1~p1", "tree-one", [{ kind: "create-file", path: "/notes.txt", content: "x" }]).catch((e: unknown) => e);
     expect(applied instanceof WorkspaceError).toBe(true);
+  });
+
+  // M64 A8: a runtime refusal may name another file the stack needs (an env_file), stack-relative or bare.
+  it("names an unreadable env_file from the runtime refusal", () => {
+    const named = projectEnvUnreadable({ ...producer, file: "config/side.env" }, 409);
+    expect(named instanceof ProjectEnvUnreadableError).toBe(true);
+    expect(named?.file).toBe("config/side.env");
+    expect(projectEnvUnreadable({ ...producer, file: "m64-side.env" }, 409)?.file).toBe("m64-side.env");
   });
 });

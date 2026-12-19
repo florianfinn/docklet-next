@@ -8,11 +8,15 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 
+	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
@@ -69,7 +73,7 @@ func (s *ProjectService) resolveRuntimeIdentity(ctx context.Context, projectID, 
 		name, file, err := s.runtimeComposeEvidence(ctx, row)
 		if err != nil {
 			if row.ID == projectID {
-				return empty, false, nil, fmt.Errorf("read runtime project identity: %w", err)
+				return empty, false, nil, fmt.Errorf("read runtime project identity: %w", runtimeUnreadableTargetFile(row.Path, err))
 			}
 			all = append(all, evidence{row: row})
 			peer := imageDTO.RuntimeIdentityPeer{PeerID: row.ID, Name: imageDTO.RuntimeDisplayName(row.Name, row.ID), Reason: "compose.identity-unreadable", Archived: row.IsArchived}
@@ -192,4 +196,25 @@ func runtimeMissingIdentityFile(root string, paths []string) string {
 		}
 	}
 	return ""
+}
+
+// runtimeUnreadableTargetFile names a file of the target stack the runtime user may not
+// read (an env_file), so the refusal says which file instead of a generic target error.
+// The name is stack-relative when it lies inside the stack, else the bare file name.
+func runtimeUnreadableTargetFile(root string, err error) error {
+	if errors.Is(err, common.ErrProjectEnvUnreadable) || !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	pathErr, ok := errors.AsType[*fs.PathError](err)
+	if !ok {
+		return err
+	}
+	file := runtimeMissingIdentityFile(root, []string{pathErr.Path})
+	if base := filepath.Base(pathErr.Path); file == "" && imageDTO.SafeRuntimeFile(base) {
+		file = base
+	}
+	if file == "" {
+		return err
+	}
+	return errors.Join(common.NewProjectFileUnreadable(os.Geteuid(), os.Getegid(), file), err)
 }

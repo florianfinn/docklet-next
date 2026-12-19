@@ -18,7 +18,7 @@ const volume: components["schemas"]["VolumeVolume"] = { id: "data", name: "data"
 const network: components["schemas"]["NetworkInspect"] = { id: "net", name: "front", driver: "bridge", scope: "local", created: at, ipam: { driver: "default", options: {}, config: [{ subnet: "192.0.2.0/24", gateway: "192.0.2.1" }] }, configFrom: { Network: "" }, containers: {}, options: {}, labels: { "com.docker.compose.project": "app" }, containersList: [], enableIPv4: true, enableIPv6: true, internal: true, attachable: false, ingress: false, configOnly: false };
 
 export function resourceFixture() {
-  const state = { isEdge: false, filesDown: false, reason: "", observedAt: at, status: "online", malformed: false, noSnapshot: false, bind: false, networks: [network], defaultNetworks: [] as string[], dynamicObservation: false, failureHost: "second", failure: "", hostIds: ["first", "second"], binds: undefined as components["schemas"]["VolumeBind"][] | undefined, registrationRevision: 1 };
+  const state = { isEdge: false, filesDown: false, reason: "", observedAt: at, status: "online", malformed: false, noSnapshot: false, bind: false, networks: [network], defaultNetworks: [] as string[], dynamicObservation: false, failureHost: "second", failure: "", hostIds: ["first", "second"], binds: undefined as components["schemas"]["VolumeBind"][] | undefined, registrationRevision: 1, listUpdateInfo: undefined as ProjectRow["updateInfo"] };
   const sockets = new Map<string, MetricsSocket>();
   const webSocket = vi.fn((url: string): MetricsSocket => {
     const socket: MetricsSocket = { onmessage: null, onclose: null, onerror: null, close: vi.fn() };
@@ -36,7 +36,7 @@ export function resourceFixture() {
       if (state.failure === "http") return json("docker.error", false, false, 500);
       if (state.failure === "mapping") return json([{ id: "malformed" }], true, true);
     }
-    if (url.pathname.endsWith("/projects")) return json([project], true, true);
+    if (url.pathname.endsWith("/projects")) return json([state.listUpdateInfo ? { ...project, updateInfo: state.listUpdateInfo } : project], true, true);
     // Like the hub, plain details omit file content; the compose read includes it.
     if (url.pathname.endsWith("/projects/project")) return json(project, false, true);
     // The hub classifies only plain details as inventory; the compose read has no observation headers.

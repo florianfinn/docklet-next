@@ -21,9 +21,9 @@ func runtimeEnvUnreadable(err error) *imageDTO.OperationError {
 	if !errors.Is(err, common.ErrProjectEnvUnreadable) {
 		return nil
 	}
-	uid, gid := os.Geteuid(), os.Getegid()
+	uid, gid, file := os.Geteuid(), os.Getegid(), ".env"
 	if identity, ok := errors.AsType[*common.ProjectEnvUnreadableError](err); ok {
-		uid, gid = identity.UID, identity.GID
+		uid, gid, file = identity.UID, identity.GID, identity.FileName()
 	}
-	return imageDTO.NewRuntimeEnvUnreadable(uid, gid)
+	return imageDTO.NewRuntimeEnvUnreadable(uid, gid, file)
 }
