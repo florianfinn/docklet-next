@@ -125,6 +125,7 @@ export const deCommon: typeof enCommon = {
     window: "Installationsfenster",
     service: "Dienst {name} aktualisieren",
     deployNow: "Jetzt bereitstellen",
+    envUnreadable: "Docklet (UID {uid}, GID {gid}) kann {file} nicht lesen, die dieser Stack braucht. Korrigiere die Berechtigungen oder setze PUID/PGID.",
     unreadable: {
       "projects-directory": "Docklet konnte das Projektverzeichnis nicht lesen. Korrigiere seine Berechtigungen und versuche es erneut.",
       "beside-stack": "Docklet konnte {file} neben diesem Stack nicht lesen. Korrigiere die Berechtigungen und versuche es erneut.",

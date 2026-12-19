@@ -2,7 +2,7 @@
 // Revision: 30948acfbeafd864883533e0caca514a9970e807
 // Retrieved: 2026-12-19
 // License: Apache-2.0
-// Deviations: Original M64 unreadable lifecycle input through the real HTTP decoder and the stack update dialog.
+// Deviations: Original M64 unreadable lifecycle input through the real HTTP decoder and the stack update dialog; delta-1 admission env_file refusal.
 
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -46,4 +46,22 @@ it("keeps the generic snapshot text when the detail is outside the contract", as
   await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
   await userEvent.click(send);
   expect((await screen.findByRole("alert")).textContent).toContain(catalogs.de.images.errors["update_snapshot-unavailable"]);
+});
+
+// M64 A8 (delta 1): an admission refused because a file the stack needs is unreadable names it in the dialog.
+const envRefusal = (file: string) => ({ success: false, error: { code: "runtime.target-unavailable", message: "The operation could not be completed.", envUnreadable: { code: "project.env-unreadable", file, uid: 65532, gid: 65532 } } });
+
+it.each([
+  ["en-US", "m64-side.env", "Docklet (uid 65532, gid 65532) cannot read m64-side.env, which this stack needs. Fix its permissions or set PUID/PGID."],
+  ["de", "config/side.env", "Docklet (UID 65532, GID 65532) kann config/side.env nicht lesen, die dieser Stack braucht. Korrigiere die Berechtigungen oder setze PUID/PGID."],
+] as const)("names an unreadable env_file from the admission refusal (%s)", async (locale, file, text) => {
+  setAppLocale(locale);
+  const f = updateFixture();
+  f.state.hold = (path: string) => path.endsWith("/update") ? Promise.resolve(response(envRefusal(file), 409)) : undefined;
+  await f.adapter.getCurrentUser();
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const send = await screen.findByRole("button", { name: catalogs[locale].common.stackUpdates.update });
+  await waitFor(() => expect(send.hasAttribute("disabled")).toBe(false));
+  await userEvent.click(send);
+  expect((await screen.findByRole("alert")).textContent).toBe(text);
 });

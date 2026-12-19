@@ -124,6 +124,7 @@ export const enCommon = {
     window: "Install window",
     service: "Update service {name}",
     deployNow: "Deploy now",
+    envUnreadable: "Docklet (uid {uid}, gid {gid}) cannot read {file}, which this stack needs. Fix its permissions or set PUID/PGID.",
     unreadable: {
       "projects-directory": "Docklet could not read the projects directory. Fix its permissions and try again.",
       "beside-stack": "Docklet could not read {file} beside this stack. Fix its permissions and try again.",

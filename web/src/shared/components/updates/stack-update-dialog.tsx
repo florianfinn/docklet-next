@@ -16,6 +16,7 @@ import { formatDateTime } from "@/domain/format";
 import { useStack } from "@/data/queries";
 import { AdapterOutcomeError } from "@/data/capability";
 import { LifecycleUnreadableError } from "@/data/lifecycle-unreadable";
+import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { BindingRefusal } from "./binding-refusal";
@@ -57,6 +58,8 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const redeploy = useCapability("redeployStack", { kind: "stack", id: stackId }), commands = useStackCommands();
   const baseline = useQuery({ queryKey: ["stack", stackId, "update-baseline"], queryFn: () => adapter.getUpdateBaseline!(stackId), enabled: read.available && !!adapter.getUpdateBaseline, staleTime: 0 });
   const action = useUpdateAction(`${stackId}:${baseline.data?.targetIdentity}:${baseline.data?.savedRevision}:${service}`, undefined, (error) => {
+    // A file the stack needs (its .env or an env_file) that Docklet cannot read refuses at admission (M64 A8).
+    if (error instanceof ProjectEnvUnreadableError) return t("envUnreadable", { uid: error.uid, gid: error.gid, file: error.file });
     if (!(error instanceof LifecycleUnreadableError)) return undefined;
     const { kind, file } = error.unreadable;
     if (kind === "projects-directory") return t("unreadable.projects-directory");
