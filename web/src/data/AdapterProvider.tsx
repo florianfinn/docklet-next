@@ -2,7 +2,7 @@
 // Revision: 8dcaf91635d017da67d2ad497797780c07348ef569f884d278f117e3dce3f929
 // Retrieved: 2026-10-13
 // License: Apache-2.0
-// Deviations: #69 connected identity and hub settings. Issue #77: session-bound closure and identity generation cleanup. R1: preserve the confirmed currentUser during active identity replacement and establishment. Production image/registry UI and validation for #230. M12 #284 live volume backup domain, transport, UI and regression coverage. M14 #314: invalidate capability queries with container, stack and host changes. M18 #341 #343 #342 #344 #250 #346 #319: v14 policies, explicit update/recovery gestures and shared scheduling rule. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). M23 #391: app query client with the hub maintenance retry policy (app-query-client.ts). M23 #435: bounded Dashboard events window and timeline slots. M26 #462: bounded shell counts and raw inventory ownership; optional-module foundation (#472). M29: public sign-in configuration survives identity changes.
+// Deviations: #69 connected identity and hub settings. Issue #77: session-bound closure and identity generation cleanup. R1: preserve the confirmed currentUser during active identity replacement and establishment. Production image/registry UI and validation for #230. M12 #284 live volume backup domain, transport, UI and regression coverage. M14 #314: invalidate capability queries with container, stack and host changes. M18 #341 #343 #342 #344 #250 #346 #319: v14 policies, explicit update/recovery gestures and shared scheduling rule. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). M23 #391: app query client with the hub maintenance retry policy (app-query-client.ts). M23 #435: bounded Dashboard events window and timeline slots. M26 #462: bounded shell counts and raw inventory ownership; optional-module foundation (#472). M29: public sign-in configuration survives identity changes. #880: container runs going terminal refresh the container list.
 
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -56,6 +56,11 @@ function ChangeBridge({ adapter }: { adapter: DockletAdapter }) {
           && (kind === "stack" && id === stackId || kind === "container" && typeof id === "string" && id.startsWith(`${hostId}~`)) });
         refresh(client, [queryKeys.stack(stackId)], [...capabilities.map((query) => query.queryKey), queryKeys.stacks, queryKeys.containers, queryKeys.images, queryKeys.volumes, queryKeys.topology, queryKeys.networks]);
       });
+      const offContainers = adapter.subscribeContainerTerminals?.(({ containerId }) => {
+        // The container's state and its own descriptors may change with the run (#880).
+        const capabilities = client.getQueryCache().findAll({ predicate: ({ queryKey: [root, , kind, id] }) => root === "capability" && kind === "container" && id === containerId });
+        refresh(client, [["container"]], [...capabilities.map((query) => query.queryKey), queryKeys.containers, queryKeys.navInventory]);
+      });
       // One notification refreshes each matching query once and never aborts a read in flight (refresh-owner.ts).
       const offChanges = adapter.subscribeChanges((topics) => {
         const capability = topics.some((topic) => topic === "containers" || topic === "stacks" || topic === "hosts") ? [["capability"]] : [];
@@ -65,7 +70,7 @@ function ChangeBridge({ adapter }: { adapter: DockletAdapter }) {
         if (topics.includes("registration")) void client.resetQueries({ queryKey: queryKeys.scanRunsRoot });
         refresh(client, [...capability, ...[...new Set(topics)].flatMap((topic) => TOPIC_KEYS[topic])]);
       });
-      return () => { offDemand(); offRecent(); offChanges(); offStacks?.(); };
+      return () => { offDemand(); offRecent(); offChanges(); offStacks?.(); offContainers?.(); };
     },
     [adapter, client, enabled],
   );

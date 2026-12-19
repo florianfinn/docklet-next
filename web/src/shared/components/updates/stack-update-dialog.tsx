@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service. M63 #871: per-service check states while the update prepares. M64 #533: drift-unavailable notice and consent.
+// Deviations: Original live update UI for issue #231. M24 S6: observed recovery and update UI follow-ups. M34 #546: one blocking reason and a deploy action. M35 #555: close on admission, revision-bound restore without hash text. A binding refusal replaces the generic baseline error and the service selection. M60 #841: effective per-service selection strategy and source. M60 #840: env-write opt-in draft for the selected service. M63 #871: per-service check states while the update prepares. M64 #533: drift-unavailable notice and consent. #880: the baseline read names an unreadable input.
 
 import { EnvWriteAction } from "./env-write-action";
 import { DriftUnavailableText, ImageDriftNotice, ImageDriftRows } from "./image-drift";
@@ -57,15 +57,17 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   const points = useCapability("listRestorePoints", { kind: "stack", id: stackId });
   const redeploy = useCapability("redeployStack", { kind: "stack", id: stackId }), commands = useStackCommands();
   const baseline = useQuery({ queryKey: ["stack", stackId, "update-baseline"], queryFn: () => adapter.getUpdateBaseline!(stackId), enabled: read.available && !!adapter.getUpdateBaseline, staleTime: 0 });
-  const action = useUpdateAction(`${stackId}:${baseline.data?.targetIdentity}:${baseline.data?.savedRevision}:${service}`, undefined, (error) => {
-    // A file the stack needs (its .env or an env_file) that Docklet cannot read refuses at admission (M64 A8).
+  // A file the stack needs (its .env or an env_file) that Docklet cannot read is named, both in
+  // the baseline read before a send and in the refusal after it (M64 A8, #880).
+  const unreadableText = (error: unknown) => {
     if (error instanceof ProjectEnvUnreadableError) return t("envUnreadable", { uid: error.uid, gid: error.gid, file: error.file });
     if (!(error instanceof LifecycleUnreadableError)) return undefined;
     const { kind, file } = error.unreadable;
     if (kind === "projects-directory") return t("unreadable.projects-directory");
     if (file === undefined) return t(kind === "beside-stack" ? "unreadable.beside-stack-unnamed" : "unreadable.recorded-input-unnamed");
     return t(kind === "beside-stack" ? "unreadable.beside-stack" : "unreadable.recorded-input", { file });
-  });
+  };
+  const action = useUpdateAction(`${stackId}:${baseline.data?.targetIdentity}:${baseline.data?.savedRevision}:${service}`, undefined, unreadableText);
   const preparation = useUpdatePreparation();
   const data = baseline.data;
   const eligibility = useStackEligibility(stackId, !point);
@@ -112,7 +114,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
         <InfoHint title={t("restoreHelpLabel")}>{t(autoRestore ? "updateWithCheckHelp" : "noData")}</InfoHint>
       </div>
     </DialogHeader>
-    {!read.available || !write.available || (point && !points.available) ? <UpdateUnavailable reason={read.reason ?? write.reason ?? points.reason} /> : baseline.isError ? !refusedByBinding && <p role="alert">{errorText(baseline.error)}</p> : !data ? <p>{t("loading")}</p> : <>
+    {!read.available || !write.available || (point && !points.available) ? <UpdateUnavailable reason={read.reason ?? write.reason ?? points.reason} /> : baseline.isError ? !refusedByBinding && <p role="alert">{unreadableText(baseline.error) ?? errorText(baseline.error)}</p> : !data ? <p>{t("loading")}</p> : <>
       {!data.available && <p role="status">{errorText(data.code ?? "update.baseline-unavailable")}</p>}
       {point && <><p>{t("point", { at: formatDateTime(point.createdAt) })}</p><p>{t(point.sourceState === "partial-source" ? "partial" : "snapshot")}</p>{revisionReady ? <label className="flex min-w-0 items-start gap-2"><Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} /><span className="min-w-0 flex-1">{t("replace")}</span></label> : <p role="status">{t("restoreNeedsRevision")}</p>}</>}
     </>}

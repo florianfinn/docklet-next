@@ -10,7 +10,9 @@ package image
 const UnreadableContractVersion = 35
 
 // Unreadable names the input an update.snapshot-unavailable refusal could not read.
-// File is stack-relative (beside-stack files: relative to the projects directory).
+// recorded-input is an env file of the stack (a recorded --env-file or an env_file
+// inside the stack). File is stack-relative (beside-stack files: relative to the
+// projects directory).
 type Unreadable struct {
 	Kind string `json:"kind" enum:"projects-directory,beside-stack,recorded-input"`
 	File string `json:"file,omitzero" maxLength:"255"`

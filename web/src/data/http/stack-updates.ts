@@ -2,7 +2,7 @@
 // Revision: 5cb649fa7d72146ff0a078f5d6c7ea5c5b3e8454
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Original phase 2a stack update consumer for issue #231. M24 S6: observed recovery and update UI follow-ups. M64 #853: revision-checked env-write label transport.
+// Deviations: Original phase 2a stack update consumer for issue #231. M24 S6: observed recovery and update UI follow-ups. M64 #853: revision-checked env-write label transport. #880: a named unreadable input keeps its typed refusal.
 
 import { CancelledError, isCancelledError } from "@tanstack/react-query";
 import type { UpdatesApi, PolicyMode } from "@/domain/stack-updates";
@@ -12,6 +12,7 @@ import { splitInventoryId } from "./inventory-mapping";
 import { record, list, choice, reason, id as requiredId, invalidUpdate } from "./update-validation";
 import { baseline, points, policy, hints, checkResult } from "./update-decoders";
 import { runtimeResponseError } from "./runtime-mapping";
+import { LifecycleUnreadableError } from "../lifecycle-unreadable";
 import { updateEligibility } from "./update-binding";
 import { observation } from "./update-validation";
 import { MAINTENANCE_CODE } from "./problem-code";
@@ -31,6 +32,8 @@ export function createStackUpdates({ baseUrl, client, capability, generation, ch
     if (!response.ok) {
       const error = runtimeResponseError(raw, response.status);
       if (method !== "GET" && (response.status === 502 || response.status === 504) && error.outcome.kind === "error" && error.outcome.code === "agent.unavailable") throw new AdapterOutcomeError({ kind: "error", code: "runtime.admission-unknown" });
+      // A named unreadable input keeps its typed refusal; the dialog shows the file (#880).
+      if (error instanceof LifecycleUnreadableError) throw error;
       if (error.outcome.kind === "error") throw new AdapterOutcomeError({ ...error.outcome, code: ["agent.unavailable", "agent.invalid-token", "agent.update-required", MAINTENANCE_CODE].includes(error.outcome.code) ? error.outcome.code : reason(error.outcome.code) ?? "http.error" });
       throw error;
     }
