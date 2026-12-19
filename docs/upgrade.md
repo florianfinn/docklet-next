@@ -691,6 +691,45 @@ the hub web interface only:
   dashboard fleet ring, and a crashed one counts as a runtime failure.
 - Overview lists switch reliably between table and cards after web fonts load.
 
+Upgrading to 1.21.0: 1.21.0 is a minor release with no migration and no
+environment variable since 1.20.0; databases stay at schema 10. The agent
+contract moves from 33 to 34; contract-33 agents stay compatible and the
+minimum stays 18; see [compatibility](compatibility.md). Back up as for 1.19.0
+before upgrading; to go back, restore those copies with the 1.20.0 image pins
+(not tested).
+
+Update the hub first, then every agent to 1.21.0. A 1.21.0 agent behind a
+1.20.0 hub is refused until the hub is updated. Update checks, the Compose
+image writer, pin pulls and the stack details run on the host that executes the
+stack, so a remote host gets these changes only with its 1.21.0 agent; until
+then its update dialog shows the general checking text:
+
+- While an update starts, the update dialog lists the selected services with
+  their check state (waiting, checking, update found, up to date, check
+  failed). Only the service whose own lookup failed is marked failed.
+- Pin downloads show progress per service: two services bound to one image no
+  longer share a completed download, and a failed pull shows no completed
+  download.
+- **Update Docklet** on a hub whose Compose file has a literal `image:` line
+  now ends with "This Compose layout cannot be replayed safely" instead of
+  "Unknown error"; an agent update refused for the same reason names it too.
+  Until the hub container is recreated, Settings › Updates shows a hint instead
+  of the button, with the `image: ${HUB_IMAGE:-…}` line the in-app update
+  needs.
+- YAML anchors, aliases and merge keys elsewhere in a Compose file no longer
+  block in-place image updates. An image whose own path uses an anchor, alias
+  or merge key is still refused for that service, with a text naming the
+  cause.
+- A stack whose root selects a Compose file in a subfolder shows a hint when
+  its containers run under a different Compose project name, with the remedy.
+- After a lost reply, **Update everything** stays disabled for up to 60 s while
+  the page looks for its own plan instead of offering a second start; an agent
+  whose registry lookup fails right after the hub restart is retried instead of
+  skipped.
+- Scheduled updates held back by the minimum image age name the cause (image
+  too young, age unknown, agent too old) where the hub knows it, and an invalid
+  stored minimum age no longer breaks Settings › Updates.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
