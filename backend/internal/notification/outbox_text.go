@@ -2,7 +2,7 @@
 // Revision: 8696c990fba68be0dd3ca9ac4de61434f6c56131
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original readable outbox notice templates; M21 container update failure subject and link; M24 scheduled recovery notices.
+// Deviations: Original readable outbox notice templates; M21 container update failure subject and link; M24 scheduled recovery notices; #901 healthcheck output and recovery notice.
 
 package notification
 
@@ -145,10 +145,18 @@ func outboxText(eventType, host string, payload database.JSON, linkBase string) 
 		lines = append(lines, fmt.Sprintf("High %s load on %s: %.0f%% above %.0f%% for %.0f min", metric, subject, num("percent"), num("threshold"), num("minutes")))
 	case "container_unhealthy":
 		container := str("container")
-		if str("reason") == "restart-loop" {
+		switch {
+		case str("outcome") == "recovered" && str("reason") == "restart-loop":
+			lines = append(lines, fmt.Sprintf("Container %s on %s is running again", container, host), fmt.Sprintf("Restarting stopped after %.0f min", num("minutes")))
+		case str("outcome") == "recovered":
+			lines = append(lines, fmt.Sprintf("Container %s on %s is healthy again", container, host), fmt.Sprintf("Healthcheck passing again after %.0f min", num("minutes")))
+		case str("reason") == "restart-loop":
 			lines = append(lines, fmt.Sprintf("Container %s on %s keeps restarting", container, host), fmt.Sprintf("%.0f restarts in 10 min", num("restarts")))
-		} else {
+		default:
 			lines = append(lines, fmt.Sprintf("Container %s on %s is unhealthy", container, host), fmt.Sprintf("Healthcheck failing for %.0f min", num("minutes")))
+			if output := str("output"); output != "" {
+				lines = append(lines, "Last check output: "+output)
+			}
 		}
 	default:
 		lines = append(lines, fmt.Sprintf("Docklet notice on %s", host))

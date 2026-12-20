@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original cancellation-bound, revision-fenced hub history sampler; M19 backend contracts and target identity integration.
+// Deviations: Original cancellation-bound, revision-fenced hub history sampler; M19 backend contracts and target identity integration. #901 health output reader seam.
 
 package history
 
@@ -48,11 +48,14 @@ type Service struct {
 	snapshots     snapshots
 	skipped       atomic.Uint64
 	beforePublish func()
+	// healthOutput reads the raw output of a container's newest healthcheck run.
+	healthOutput func(context.Context, environment.Environment, string) string
 }
 
 func NewService(db *database.DB, p *Producer, e *environment.EnvironmentService, s *settings.SettingsService, events *event.EventService) *Service {
 	h := &Service{db: db, producer: p, environments: e, settings: s, events: events, budget: 30 * time.Second, inFlight: map[string]bool{}, states: map[string]hostState{}}
 	h.fetch = h.fetchSample
+	h.healthOutput = h.readHealthOutput
 	return h
 }
 func hostRevision(h environment.Environment) string {
@@ -132,9 +135,18 @@ func (s *Service) SampleHost(ctx context.Context, host environment.Environment, 
 		return ctx.Err()
 	}
 	// Timeout is a down minute, but commit uses the parent context after the fetch joins.
-	return s.commit(ctx, host, now.Truncate(time.Minute), sample, fetchErr)
+	var outputs map[string]string
+	if fetchErr == nil {
+		outputs = s.healthOutputs(ctx, host, now.Truncate(time.Minute), sample)
+	}
+	return s.commitWithOutputs(ctx, host, now.Truncate(time.Minute), sample, fetchErr, outputs)
 }
 func (s *Service) commit(ctx context.Context, host environment.Environment, now time.Time, sample dto.Sample, fetchErr error) error {
+	return s.commitWithOutputs(ctx, host, now, sample, fetchErr, nil)
+}
+
+// commitWithOutputs writes one minute; outputs holds trimmed healthcheck output by container ID.
+func (s *Service) commitWithOutputs(ctx context.Context, host environment.Environment, now time.Time, sample dto.Sample, fetchErr error, outputs map[string]string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	revision := hostRevision(host)
@@ -193,7 +205,7 @@ func (s *Service) commit(ctx context.Context, host environment.Environment, now 
 			}
 		}
 		if fetchErr == nil {
-			if err := persistConditions(tx, host, now, sample, next); err != nil {
+			if err := persistConditions(tx, host, now, sample, next, outputs); err != nil {
 				return err
 			}
 		}

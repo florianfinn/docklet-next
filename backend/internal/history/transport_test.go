@@ -2,7 +2,7 @@
 // Revision: 14e11ba9c022d57c29bd36c8ed24780763327d0c
 // Retrieved: 2026-11-03
 // License: Apache-2.0
-// Deviations: Original real Direct and Edge history producer/receiver boundary tests; M19 backend contracts and target identity integration.
+// Deviations: Original real Direct and Edge history producer/receiver boundary tests; M19 backend contracts and target identity integration; #901 healthcheck output read.
 
 package history
 
@@ -27,6 +27,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
 	autohealDTO "github.com/florianfinn/docklet-next/types/autoheal"
 	"github.com/florianfinn/docklet-next/types/base"
 	dto "github.com/florianfinn/docklet-next/types/history"
@@ -50,6 +51,7 @@ type historyDocker struct {
 	mu                 sync.Mutex
 	id, state, started string
 	health             string
+	healthLog          []map[string]any
 	exit               int
 	failed             bool
 	statsCalls         atomic.Int32
@@ -75,7 +77,7 @@ func (f *historyDocker) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(listed)
 	case strings.HasSuffix(r.URL.Path, "/json"):
-		_ = json.NewEncoder(w).Encode(map[string]any{"Id": f.id, "Name": "/app", "Config": map[string]any{"Labels": map[string]string{}}, "State": map[string]any{"Status": f.state, "Running": f.state == "running", "StartedAt": f.started, "FinishedAt": "2026-11-03T12:00:00Z", "ExitCode": f.exit, "Health": map[string]any{"Status": f.health}}, "RestartCount": 0})
+		_ = json.NewEncoder(w).Encode(map[string]any{"Id": f.id, "Name": "/app", "Config": map[string]any{"Labels": map[string]string{}}, "State": map[string]any{"Status": f.state, "Running": f.state == "running", "StartedAt": f.started, "FinishedAt": "2026-11-03T12:00:00Z", "ExitCode": f.exit, "Health": map[string]any{"Status": f.health, "Log": f.healthLog}}, "RestartCount": 0})
 	case strings.HasSuffix(r.URL.Path, "/stats"):
 		f.statsCalls.Add(1)
 		if r.URL.Query().Get("stream") != "false" || r.URL.Query().Get("one-shot") != "true" {
@@ -169,6 +171,7 @@ func TestHB5HB8HB9ActualDirectAndEdgeSample(t *testing.T) {
 			api.UseMiddleware(auth.NewHumaMiddleware(api, &auth.AuthService{}, nil, nil, nil, cfg))
 			New(nil, producer).RegisterRoutes(api, true)
 			autoheal.New(setting, &environment.EnvironmentService{}, cfg).RegisterRoutes(api)
+			containerservice.RegisterContainers(api, containers, dockerService, setting, nil, handlerutil.NewActivityAppContext(t.Context()))
 			var oversized atomic.Bool
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/stop") {
@@ -294,8 +297,18 @@ func TestHB5HB8HB9ActualDirectAndEdgeSample(t *testing.T) {
 			fake.mu.Lock()
 			fake.state = "running"
 			fake.health = "unhealthy"
+			fake.healthLog = []map[string]any{{"Start": "2026-11-03T12:00:00Z", "ExitCode": 1, "Output": "older run"}, {"Start": "2026-11-03T12:00:30Z", "ExitCode": 1, "Output": "newest run\nsecond line\n"}}
 			fake.mu.Unlock()
+			// The newest healthcheck output crosses the real agent container read (Direct or Edge) and hub-local Docker.
+			agentRead := func(ctx context.Context, path string, out any) error {
+				return transport.JSON(proxyContext(), target, "GET", path, nil, out)
+			}
+			require.Equal(t, "newest run\nsecond line\n", agentHealthOutput(t.Context(), agentRead, "first"))
+			require.Equal(t, "newest run\nsecond line\n", (&Service{producer: producer}).readHealthOutput(t.Context(), environment.Environment{ID: "0"}, "first"))
 			hub, host, minute := samplerFixture(t)
+			hub.healthOutput = func(ctx context.Context, _ environment.Environment, id string) string {
+				return agentHealthOutput(ctx, agentRead, id)
+			}
 			delivered := make(chan struct{}, 2)
 			receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { delivered <- struct{}{}; w.WriteHeader(200) }))
 			defer receiver.Close()
@@ -305,9 +318,15 @@ func TestHB5HB8HB9ActualDirectAndEdgeSample(t *testing.T) {
 			require.NoError(t, hub.SampleHost(t.Context(), host, minute))
 			hub = NewService(hub.db, nil, nil, nil, nil)
 			hub.fetch = fetch
+			hub.healthOutput = func(ctx context.Context, _ environment.Environment, id string) string {
+				return agentHealthOutput(ctx, agentRead, id)
+			}
 			require.NoError(t, hub.SampleHost(t.Context(), host, minute.Add(7*time.Minute)))
 			require.NoError(t, hub.SampleHost(t.Context(), host, minute.Add(10*time.Minute)))
 			require.EqualValues(t, 1, noticeCount(t, hub))
+			var output string
+			require.NoError(t, hub.db.Raw("SELECT json_extract(payload,'$.output') FROM notification_outbox WHERE event='container_unhealthy'").Scan(&output).Error)
+			require.Equal(t, "newest run second line", output)
 			notifier := notification.NewNotificationService(hub.db, &config.Config{}, nil, nil)
 			require.NoError(t, notifier.DeliverPending(t.Context(), minute.Add(10*time.Minute)))
 			select {

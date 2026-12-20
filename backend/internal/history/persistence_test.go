@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original persistence, duration, quiet-period and revision regression guards.
+// Deviations: Original persistence, duration, quiet-period and revision regression guards; #901 counts unhealthy notices without recovery notices.
 
 package history
 
@@ -16,7 +16,7 @@ import (
 func noticeCount(t *testing.T, s *Service) int64 {
 	t.Helper()
 	var n int64
-	require.NoError(t, s.db.Table("notification_outbox").Where("event='container_unhealthy'").Count(&n).Error)
+	require.NoError(t, s.db.Table("notification_outbox").Where("event='container_unhealthy' AND json_extract(payload,'$.outcome') IS NULL").Count(&n).Error)
 	return n
 }
 func TestM19SeedBeforeClassificationAndInspectionGap(t *testing.T) {

@@ -95,8 +95,10 @@ One English text per outbox event; title, email subject and first line are the s
   "Auto Heal restart limit reached for {container} on {host}";
 - `sustained_load`: "High {metric} load on {host}: {percent}% above {threshold}% for {minutes} min";
 - `container_unhealthy`, see [unhealthy notice](unhealthy-cooldown.md): "Container {container} on
-  {host} is unhealthy (healthcheck failing for {minutes} min)" / "Container {container} on {host}
-  keeps restarting ({restarts} restarts in 10 min)".
+  {host} is unhealthy (healthcheck failing for {minutes} min)", followed by "Last check output:
+  {output}" when the last healthcheck run printed something / "Container {container} on {host}
+  keeps restarting ({restarts} restarts in 10 min)"; after a notified period ends: "Container
+  {container} on {host} is healthy again" / "… is running again" for a restart loop.
 
 Reason codes map to short phrases (`reasonPhrase`, one Go map with a test over every typed reason of
 these events); an unknown code renders "an unexpected error occurred". The code stays in the generic

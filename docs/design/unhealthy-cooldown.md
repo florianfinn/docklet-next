@@ -3,7 +3,7 @@ Source: docklet-next/issues/352
 Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 Retrieved: 2026-11-06
 License: Apache-2.0
-Deviations: Original container unhealthy notice, Auto Heal cooldown and validity hint rationale.
+Deviations: Original container unhealthy notice, Auto Heal cooldown and validity hint rationale; #901 healthcheck output and recovery notice.
 -->
 
 # "Container unhealthy" notice, Auto Heal cooldown and validity hint
@@ -66,6 +66,25 @@ with normally one administrator. Extends [Auto Heal](auto-heal.md) and
 - The event is opt-in per target (in the opt-in list next to `sustained_load`), so existing targets do
   not start receiving it after the upgrade. Texts are in
   [notification targets](notification-targets.md).
+
+### Healthcheck output and recovery notice (#901)
+
+- A notice for `Reason=health` carries the output of the newest healthcheck run (`State.Health.Log`)
+  in the payload field `output`. Before the minute transaction, `SampleHost` reads it only for
+  containers that report `unhealthy` and whose persisted row makes a notice due in this minute (same
+  rule as the notice: `unhealthyNoticeDue`). Hub-local hosts inspect through Docker; Direct and Edge
+  hosts read the agent's existing container read (`GET /api/environments/0/containers/{id}`), so the
+  agent contract is unchanged. The read has its own 10-second budget; a failure only omits the field.
+- The output is reduced to one line: control characters and whitespace runs become single spaces,
+  and text longer than 200 characters is cut to 199 plus an ellipsis. An empty result adds no field,
+  and the text then has no output line. The output is never stored outside the outbox row.
+- A container that received a notice in its current unhealthy period (`unhealthy_notified_at ≥
+  unhealthy_since`) and is classified `running` again gets one recovery notice on the same event and
+  subscription: payload `outcome=recovered`, the period's reason and its length in `minutes`, dedup key
+  `unhealthy:<host>:<container>:<unhealthy_since unix>:recovered`. A period without a notice (recovery
+  before 10 minutes, or within the quiet time) gets none, and so does a container that stops, goes
+  down or disappears first, since that clears `unhealthy_since`. The recovery notice does not move
+  `unhealthy_notified_at`.
 
 ### Persisted condition state (migration 019)
 
