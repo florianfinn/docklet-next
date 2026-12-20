@@ -2,7 +2,7 @@
 // Revision: 94ff3b632c90da82a96c28db8eefc0184a6adfd7
 // Retrieved: 2026-11-19
 // License: Apache-2.0
-// Deviations: Original statically loaded, modal hub update view and bounded visual estimate. M37 #580: wordmark loader while running. Combined hand-off text follows whether this tab follows the agents.
+// Deviations: Original statically loaded, modal hub update view and bounded visual estimate. M37 #580: wordmark loader while running. A followed combined update reloads straight into the agent progress without a done state; otherwise the hand-off text points to the settings. The loader cross-fades to the logo.
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -13,8 +13,7 @@ import { selfUpdateCodeKey } from "@/domain/self-update";
 import { FLEET_CODE_KEYS } from "@/data/wire-catalogue-self-update";
 import { wireKey } from "@/data/wire-catalogue";
 import { openActivity } from "@/features/activity/activity-store";
-import { BrandLoader } from "@/shared/brand/BrandLoader";
-import { BrandLogo } from "@/shared/brand/BrandLogo";
+import { BrandProgress } from "@/shared/brand/BrandProgress";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { useHubUpdate } from "./use-hub-update";
@@ -39,6 +38,16 @@ function Done({ session, reload }: { session: HubUpdateSession; reload: () => vo
   }, [session]);
   return <><Button onClick={open}>{t("open")}</Button><p role="status">{t("countdown", { seconds })}</p></>;
 }
+/** A followed combined update reloads into the agent progress at once; the screen keeps loading meanwhile. */
+function Handoff({ session, reload }: { session: HubUpdateSession; reload: () => void }) {
+  const reloaded = useRef(false);
+  useEffect(() => {
+    const snapshot = session.get();
+    if (reloaded.current || snapshot.state.phase !== "done" || snapshot.dismissed) return;
+    reloaded.current = true; reload();
+  }, [session, reload]);
+  return null;
+}
 export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => void }) {
   const adapter = useAdapter(), session = adapter.hubUpdateSession;
   const { state, dismissed } = useHubUpdate();
@@ -53,6 +62,8 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
   }, [state.phase]);
   if (!session || state.phase === "idle" || dismissed) return null;
   const progressing = state.phase === "starting" || state.phase === "running";
+  // A combined update this tab follows continues on the same screen: no done state between hub and agents.
+  const handoff = state.phase === "done" && session.isCombined() && following;
   const elapsed = progressing ? Math.max(0, now - state.startedAt) : 0;
   const canClose = state.phase === "failed" || state.phase === "unknown" || state.phase === "running" && elapsed >= UPDATE_CLOSE_AFTER;
   const runId = "runId" in state ? state.runId : undefined;
@@ -66,9 +77,9 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
       const target = previousFocus.current?.isConnected && previousFocus.current !== document.body ? previousFocus.current : document.querySelector<HTMLElement>("#hub-update button:not(:disabled)") ?? document.querySelector<HTMLElement>("#hub-update h4");
       target?.focus();
     }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
-      {progressing ? <BrandLoader size={48} /> : <BrandLogo size={48} motion={false} />}
-      <DialogTitle className="max-w-xl text-2xl">{state.phase === "starting" ? t("preparing") : t(state.phase === "running" ? "running" : state.phase, { version: state.target })}</DialogTitle>
-      <DialogDescription className="max-w-xl" role={layoutRefused ? "alert" : undefined}>{state.phase === "signin" ? t(mode.data === "proxy" ? "signinProxy" : "signinHelp", { version: state.versionSeen ?? t("versionUnknown") }) : state.phase === "unknown" ? t("unknownHelp") : progressing ? t("estimate") : state.phase === "done" ? (session.isCombined() ? all(following ? "settings.updates.fleet.doneHelp" : "settings.updates.fleet.doneHelpElsewhere") : t("doneHelp")) : layoutRefused && code ? all(code) : t("failedHelp")}</DialogDescription>
+      <BrandProgress done={!progressing && !handoff} />
+      <DialogTitle className="max-w-xl text-2xl">{handoff ? all("settings.updates.fleet.agentsRunning", { version: state.target }) : state.phase === "starting" ? t("preparing") : t(state.phase === "running" ? "running" : state.phase, { version: state.target })}</DialogTitle>
+      <DialogDescription className="max-w-xl" role={layoutRefused ? "alert" : undefined}>{state.phase === "signin" ? t(mode.data === "proxy" ? "signinProxy" : "signinHelp", { version: state.versionSeen ?? t("versionUnknown") }) : state.phase === "unknown" ? t("unknownHelp") : progressing ? t("estimate") : handoff ? all("settings.updates.fleet.agentsRunningHelp") : state.phase === "done" ? (session.isCombined() ? all("settings.updates.fleet.doneHelpElsewhere") : t("doneHelp")) : layoutRefused && code ? all(code) : t("failedHelp")}</DialogDescription>
       {progressing && <>
         <div role="progressbar" aria-label={t("progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={updateProgress(elapsed)} className="h-2 w-full max-w-md overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${updateProgress(elapsed)}%` }} /></div>
         <p role="status">{status && t(status)} · {t("elapsed", { time: `${Math.floor(elapsed / 60_000)}:${String(Math.floor(elapsed / 1000) % 60).padStart(2, "0")}` })}</p>
@@ -78,7 +89,7 @@ export function HubUpdateOverlay({ reload = reloadDocument }: { reload?: () => v
       {code && !layoutRefused && <p role="alert">{all(code)}</p>}
       {state.phase === "failed" && state.code && !code && <p role="alert">{t("errorCode", { code: state.code })}</p>}
       {state.phase === "unknown" && state.versionSeen && <p>{t("versionSeen", { version: state.versionSeen })}</p>}
-      {state.phase === "done" && <Done session={session} reload={reload} />}
+      {handoff ? <Handoff session={session} reload={reload} /> : state.phase === "done" && <Done session={session} reload={reload} />}
       {state.phase === "signin" && <Button onClick={reload}>{t(mode.data === "proxy" ? "reload" : "signinAction")}</Button>}
       {showRun && <Button variant="outline" onClick={() => { session.dismiss(); openActivity(runId); }}>{t("viewRun")}</Button>}
       {runId && canClose && <p className="max-w-xl break-all text-xs text-muted-foreground">{t("runId", { id: runId })}</p>}

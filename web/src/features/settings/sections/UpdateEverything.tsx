@@ -2,7 +2,7 @@
 // Revision: 99c1b0b8c4dfe56182c72749e092b08202436fa5
 // Retrieved: 2026-11-27
 // License: Apache-2.0
-// Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump; a current hub offers it only for agents its admission preview names (#797).
+// Deviations: Original combined update web control and progress; a started update is followed full-screen; the confirmation lists each host with its colour and version jump; a current hub offers it only for agents its admission preview names (#797); the offer is a highlighted card above the host cards.
 
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
@@ -66,8 +66,12 @@ export function UpdateEverything() {
     catch (e) { if (owner === identityLifetime(adapter).version()) { setError(e); void progress.refetch(); } }
     finally { if (owner === identityLifetime(adapter).version()) { submitting.current = false; setBusy(false); } }
   };
-  return <>
-    {progress.allowed && target && <Button type="button" variant="outline" disabled={disabled} onClick={() => setConfirmation({ version: target, hub: state === "available" })}>{t("title")}</Button>}
+  // The fleet action leads the per-host cards as a highlighted card of the same shape.
+  return <div className="flex flex-col gap-3 empty:hidden">
+    {progress.allowed && target && <div data-slot="fleet-update-offer" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
+      <div className="flex min-w-0 flex-col gap-1"><p className="flex flex-wrap items-center gap-2 font-semibold">{t("title")}<ToneBadge tone="orange" className="h-5 px-2 font-mono text-xs">{target}</ToneBadge></p><p className="text-sm text-muted-foreground">{t(state === "available" ? "offerHub" : "offerAgents", { version: target })}</p></div>
+      <Button type="button" disabled={disabled} onClick={() => setConfirmation({ version: target, hub: state === "available" })}>{t("title")}</Button>
+    </div>}
     {error !== undefined && <p role="alert">{errorText(error)}</p>}
     {progress.allowed && progress.isError && <QueryError error={progress.error} onRetry={() => void progress.refetch()} />}
     {progress.data?.fleetId && (progress.data.active || dismissed !== progress.data.fleetId) && <FleetProgressCard status={progress.data} hosts={hosts.data} dismiss={() => { const fleetId = progress.data!.fleetId!; dismissedPlans.set(adapter.subscribeChanges, { version: progress.version, fleetId }); setDismissed(fleetId); }} />}
@@ -82,7 +86,7 @@ export function UpdateEverything() {
         <AlertDialogFooter><AlertDialogCancel>{single("cancel")}</AlertDialogCancel><AlertDialogAction disabled={disabled} onClick={() => void submit()}>{single("confirm")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </>;
+  </div>;
 }
 
 type PreviewStatus = "update" | "current" | "skip" | "unknown";

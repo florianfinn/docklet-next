@@ -2,7 +2,7 @@
 // Revision: 172bb611b7211c9f5dab552a4aac07c6ec638d425ac499ba4b4c107f190a7201
 // Retrieved: 2026-11-23
 // License: Apache-2.0
-// Deviations: Motion plan only (SHA-256 of the study file above); it runs on the app logo from the vendored renderer instead of the study markup, uses palette colours from brand-logo.css instead of hex values, and stops for reduced motion and on unmount. The glint leaves past the bowl end instead of fading in place.
+// Deviations: Motion plan only (SHA-256 of the study file above); it runs on the app logo from the vendored renderer instead of the study markup, uses palette colours from brand-logo.css instead of hex values, and stops for reduced motion and on unmount. The glint leaves past the bowl end instead of fading in place; the bar rests and travels on `transform` only, so it leaves the track completely.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -101,7 +101,8 @@ export function BrandLoader({ size = 48, motion = true, label = "Docklet Next", 
       <span ref={host} aria-hidden data-slot="brand-logo" className="brand-logo" style={{ "--brand-logo-size": `${size}px` } as React.CSSProperties} dangerouslySetInnerHTML={markup} />
       {animated && (
         <span aria-hidden className="relative block h-0.5 w-40 overflow-hidden rounded-full bg-muted">
-          <i ref={bar} className="brand-loader-bar absolute inset-0 w-2/5 -translate-x-full" />
+          {/* The resting offset uses `transform`, the animated property; Tailwind's `translate` would add to it and park the bar visibly at the end. */}
+          <i ref={bar} className="brand-loader-bar absolute inset-0 w-2/5" style={{ transform: "translateX(-100%)" }} />
         </span>
       )}
     </span>
