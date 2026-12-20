@@ -25,11 +25,11 @@ const running: FleetStatus = { active: true, fleetId: "fleet", runId: "parent", 
   hub: { environmentId: "0", opId: "hub", state: "settled", outcome: "healthy" },
   agents: [{ environmentId: "alpha", opId: "a", state: "reserved" }, { environmentId: "beta", opId: "b", state: "skipped", outcome: "skipped", code: "agent.unavailable" }, { environmentId: "gamma", opId: "c", state: "pending" }] };
 const follow = (principalId = "operator") => followFleet({ fleetId: "fleet", principalId });
-function mount(status: FleetStatus | (() => Promise<FleetStatus>), locale: "de" | "en-US" = "de", before?: React.ReactNode, currentUser: () => Promise<never> = async () => ({ id: "operator", isAdmin: true }) as never) {
+function mount(status: FleetStatus | (() => Promise<FleetStatus>), locale: "de" | "en-US" = "de", before?: React.ReactNode, currentUser: () => Promise<never> = async () => ({ id: "operator", isAdmin: true }) as never, extra: object = {}) {
   const listeners = new Set<() => void>(); let epoch = 0;
   const adapter = { ...createDisconnectedAdapter(), kind: "http" as const,
     getCurrentUser: vi.fn(currentUser),
-    listHosts: vi.fn(async () => hosts), getFleetUpdate: vi.fn(typeof status === "function" ? status : async () => status) };
+    listHosts: vi.fn(async () => hosts), getFleetUpdate: vi.fn(typeof status === "function" ? status : async () => status), ...extra };
   registerIdentityLifetime(adapter.subscribeChanges, { active: () => true, version: () => epoch, listen: f => { listeners.add(f); return () => listeners.delete(f); } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); cleanups.push(() => client.clear());
   render(<QueryClientProvider client={client}><AdapterContext.Provider value={adapter}><IntlProvider locale={locale} messages={catalogs[locale]}>{before}<FleetUpdateOverlay /></IntlProvider></AdapterContext.Provider></QueryClientProvider>);
@@ -73,11 +73,13 @@ it("keeps reading after a failed first status read until the followed plan arriv
   expect(screen.getByRole("button", { name: t.background }) !== null).toBe(true);
   expect(await screen.findByRole("heading", { name: "Agenten werden auf 1.1.0 aktualisiert" }, { timeout: 5000 }) !== null).toBe(true);
 });
-it("stays hidden for another administrator's plan and during the hub phase; the same administrator's identity events keep following", async () => {
+it("stays hidden for another administrator's plan and during a hub phase whose screen was closed; the same administrator's identity events keep following", async () => {
   follow("someone-else"); const a = mount(running);
   await waitFor(() => expect(a.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("dialog") !== null).toBe(false);
-  cleanup(); follow(); const b = mount({ ...running, phase: "hub" });
+  const closedSnapshot = { state: { phase: "running", target: "1.1.0", opId: "hub", startedAt: Date.now(), online: true, targetSeen: false }, dismissed: true };
+  const closedHub = { hubUpdateSession: { subscribe: () => () => {}, get: () => closedSnapshot } };
+  cleanup(); follow(); const b = mount({ ...running, phase: "hub" }, "de", undefined, undefined, closedHub);
   await waitFor(() => expect(b.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
   expect(screen.queryByRole("dialog") !== null).toBe(false);
   // A reloaded adapter reports the same administrator as newly established; following must survive it.
@@ -160,4 +162,10 @@ it("a reloaded tab whose user is still pending closes the loading screen when th
   mount(running, "de", undefined, () => new Promise<never>(() => {}));
   expect(screen.getByRole("heading", { name: t.agentsLoading }) !== null).toBe(true);
   await waitFor(() => expect(screen.queryByRole("dialog") === null).toBe(true), { timeout: 2000 });
+});
+it("after the reload keeps the view while the plan still reports its hub phase, and opens without a fade", async () => {
+  follow(); const f = mount({ ...running, phase: "hub" });
+  await waitFor(() => expect(f.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
+  const dialog = screen.getByRole("dialog");
+  expect([dialog.textContent?.includes("Agenten werden auf 1.1.0 aktualisiert"), dialog.style.animation]).toEqual([true, "none"]);
 });
