@@ -2,7 +2,7 @@
 // Revision: daa574018beaea5d453da1f4572ad473bf51ad59
 // Retrieved: 2026-12-06
 // License: Apache-2.0
-// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo.
+// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo. The view opens without a fade and stays up while a reloaded tab still reads the plan in its hub phase.
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
@@ -67,7 +67,8 @@ export function FleetUpdateOverlay() {
   const hubBusy = !!adapter.hubUpdateSession && hubState.phase !== "idle" && !hubDismissed;
   // Right after the reload from the hub update the user is not read yet; a stored marker keeps the loading screen up meanwhile.
   const booting = useHasFleetMarker() && !followed && user.isPending;
-  const visible = (!!followed || booting) && !hubBusy && !(matching && status?.phase === "hub");
+  // A plan still reported in its hub phase after the reload keeps the view; only a hub screen closed by the administrator hands it back.
+  const visible = (!!followed || booting) && !hubBusy && !(matching && status?.phase === "hub" && hubDismissed);
   // Until the followed plan is read (a failed read after the hub restart included), keep reading it.
   const waiting = visible && !!followed && !matching, refetch = progress.refetch;
   useEffect(() => {
@@ -86,8 +87,9 @@ export function FleetUpdateOverlay() {
     // The dialog unmounts without a close transition; return focus once it is gone.
     setTimeout(() => back?.focus(), 0);
   };
+  // No enter fade: after the reload the view must cover the app's own loading screen from the first frame.
   return <Dialog open modal>
-    <DialogContent aria-modal="true" showCloseButton={false} data-fleet-update-overlay="" className="inset-0 top-0 left-0 z-[110] h-svh w-screen max-w-none grid-cols-[minmax(0,1fr)] translate-x-0 translate-y-0 place-content-center justify-items-center overflow-y-auto rounded-none border-0 bg-background p-6 text-center sm:max-w-none" onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
+    <DialogContent aria-modal="true" showCloseButton={false} data-fleet-update-overlay="" style={{ animation: "none" }} className="inset-0 top-0 left-0 z-[110] h-svh w-screen max-w-none grid-cols-[minmax(0,1fr)] translate-x-0 translate-y-0 place-content-center justify-items-center overflow-y-auto rounded-none border-0 bg-background p-6 text-center sm:max-w-none" onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       <BrandProgress done={done} />
       <DialogTitle className="max-w-xl text-2xl">{!matching ? t("agentsLoading") : done ? all(FLEET_OUTCOME_KEYS[status!.outcome!]) : t("agentsRunning", { version })}</DialogTitle>
       <DialogDescription className="max-w-xl">{!matching ? t(unreported ? "agentsUnreportedHelp" : "agentsLoadingHelp") : done ? t("agentsDoneHelp", { version }) : t("agentsRunningHelp")}</DialogDescription>

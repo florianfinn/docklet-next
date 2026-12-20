@@ -358,3 +358,35 @@ func TestPointOverlayTransportFailures(t *testing.T) {
 		})
 	}
 }
+
+// A remote baseline or point read refused for an unreadable input keeps the sanitised detail the dialog names (#880).
+func TestPointOverlayKeepsUnreadableDetail(t *testing.T) {
+	for _, isEdge := range []bool{false, true} {
+		t.Run(map[bool]string{false: "direct", true: "edge"}[isEdge], func(t *testing.T) {
+			for _, path := range []string{"/updater/projects/stack/baseline", "/updater/restore-points"} {
+				problem := imageDTO.Failure("update.snapshot-unavailable", 409)
+				problem.Problem.Unreadable = &imageDTO.Unreadable{Kind: "recorded-input", File: "inside.env"}
+				body, err := json.Marshal(problem)
+				require.NoError(t, err)
+				unsafe := imageDTO.Failure("update.snapshot-unavailable", 409)
+				unsafe.Problem.Unreadable = &imageDTO.Unreadable{Kind: "beside-stack", File: "/srv/host/secret.env"}
+				unsafeBody, err := json.Marshal(unsafe)
+				require.NoError(t, err)
+				for _, c := range []struct {
+					body []byte
+					want *imageDTO.Unreadable
+				}{{body, &imageDTO.Unreadable{Kind: "recorded-input", File: "inside.env"}}, {unsafeBody, &imageDTO.Unreadable{Kind: "beside-stack"}}} {
+					hold := dto.HoldNone
+					dbErr := false
+					deletes := 0
+					rec := pointCall(pointProxy(t, isEdge, &c.body, &hold, &dbErr, &deletes, 409), http.MethodGet, path)
+					require.Equal(t, 409, rec.Code, path)
+					var got imageDTO.OperationError
+					require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+					require.Equal(t, "update.snapshot-unavailable", got.Problem.Code)
+					require.Equal(t, c.want, got.Problem.Unreadable, path)
+				}
+			}
+		})
+	}
+}
