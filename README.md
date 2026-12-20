@@ -79,7 +79,7 @@ Installation und weitere Dokumentation folgen unten auf Englisch.
 
 ## 📦 Status
 
-**Status: 1.22.0.** A fresh hub opens first-run setup; complete it right after the first start. An upgraded hub keeps its completed setup; see the [upgrade guide](docs/upgrade.md) for older installations. Release images target linux/amd64.
+**Status: 1.22.1.** A fresh hub opens first-run setup; complete it right after the first start. An upgraded hub keeps its completed setup; see the [upgrade guide](docs/upgrade.md) for older installations. Release images target linux/amd64.
 The hub uses SQLite on local persistent storage; no database service or import of
 earlier docklet-hub, Arcane or pre-release data is supported.
 
@@ -108,7 +108,7 @@ name: docklet
 services:
   hub:
     # "Update Docklet" in the UI sets HUB_IMAGE in .env (in-place update).
-    image: ${HUB_IMAGE:-ghcr.io/florianfinn/docklet-next-hub:1.22.0}
+    image: ${HUB_IMAGE:-ghcr.io/florianfinn/docklet-next-hub:1.22.1}
     restart: unless-stopped
     stop_grace_period: 30s
     labels:

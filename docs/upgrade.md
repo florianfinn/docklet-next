@@ -765,6 +765,25 @@ until then it keeps the earlier refusals and the editor draft:
   variable directly: it writes only the `docklet.update.env-write` label line
   and shows a conflict if the file changed meanwhile.
 
+Upgrading to 1.22.1: 1.22.1 is a patch release with no migration, no
+environment variable and no contract change since 1.22.0; databases stay at
+schema 10 and the agent contract stays 35. Back up as for 1.19.0 before
+upgrading; to go back, restore those copies with the 1.22.0 image pins (not
+tested). Update the hub first, then every agent to 1.22.1.
+
+- The stack update dialog names an unreadable `env_file` before the update is
+  sent, relative to the stack or to the projects directory, instead of a
+  general restore-point error. The read runs on the host that holds the stack,
+  so a remote host names the file once its agent runs 1.22.1.
+- The container page leaves "Running" right after a stop or another container
+  action ends, without a reload.
+- Settings → Updates shows **Update hub and agents** as a highlighted card
+  above the host cards. A combined hub and agent update started in the browser
+  tab stays on one full-screen view until every agent has settled: the hub
+  step no longer ends on a done screen with a countdown. The loader bar leaves
+  its track completely, and the loader fades into the logo at the end. These
+  changes are in the hub web interface only.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
