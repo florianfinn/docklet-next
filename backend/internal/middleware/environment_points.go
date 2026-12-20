@@ -2,7 +2,7 @@
 // Revision: 839b98c10360da9b7beada6804d70d3da98ac8ed
 // Retrieved: 2026-10-26
 // License: Apache-2.0
-// Deviations: Advisory hub point holds and bounded agent-response validation for #229.
+// Deviations: Advisory hub point holds and bounded agent-response validation for #229. A remote snapshot refusal keeps its sanitised unreadable-input detail.
 
 package middleware
 
@@ -156,7 +156,10 @@ func writePointFailure(c *echo.Context, status int, body []byte) error {
 	}
 	validBody := json.Unmarshal(body, &failure) == nil && failure.Success != nil && !*failure.Success && failure.Problem != nil
 	if status >= 400 && status <= 599 && validBody && imageDTO.ValidProblemCode(failure.Problem.Code) {
-		return pointFailure(c, failure.Problem.Code, status)
+		// The unreadable-input detail is part of the schema; it stays sanitised like on the hub's own host.
+		problem := imageDTO.Failure(failure.Problem.Code, status)
+		problem.Problem.Unreadable = imageDTO.SafeUnreadable(failure.Problem.Code, failure.Problem.Unreadable)
+		return c.JSON(status, problem)
 	}
 	if validBody {
 		return lifecycleOutcomeUnknown(c)
