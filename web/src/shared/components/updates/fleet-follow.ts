@@ -42,8 +42,8 @@ function snapshot(): string | null {
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
-/** The followed update for this principal, unless the marker belongs to someone else or has expired. */
-export function useFollowedFleet(principalId: string | undefined): FollowedFleet | undefined {
+/** The stored, unexpired marker of any principal. */
+function useMarker(): FollowedFleet | undefined {
   const row = parse(useSyncExternalStore(subscribe, snapshot, () => null)), at = row?.at;
   // Expiry is a change too: notify readers when the marker ages out, even if nothing else renders.
   useEffect(() => {
@@ -51,12 +51,18 @@ export function useFollowedFleet(principalId: string | undefined): FollowedFleet
     const timer = setTimeout(() => listeners.forEach((listener) => listener()), Math.max(0, at + FOLLOW_TTL - Date.now()) + 1);
     return () => clearTimeout(timer);
   }, [at]);
+  return row;
+}
+
+/** The followed update for this principal, unless the marker belongs to someone else or has expired. */
+export function useFollowedFleet(principalId: string | undefined): FollowedFleet | undefined {
+  const row = useMarker();
   return row && principalId && row.principalId === principalId ? row : undefined;
 }
 
 /** Whether an unexpired marker exists, before the signed-in principal is known (the reload into the agent progress). */
 export function useHasFleetMarker(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => null) !== null;
+  return useMarker() !== undefined;
 }
 
 /** Whether this tab follows a combined update for this principal; the hub update screen words its hand-off by it. */

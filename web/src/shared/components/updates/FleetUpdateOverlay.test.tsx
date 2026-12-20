@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original regression tests for the full-screen agent progress.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { IntlProvider } from "use-intl";
@@ -16,7 +16,7 @@ import { registerIdentityLifetime } from "@/data/identity-lifetime";
 import type { FleetStatus } from "@/domain/fleet-update";
 import type { Host } from "@/domain/model";
 import { FleetUpdateOverlay } from "./FleetUpdateOverlay";
-import { FOLLOW_TTL, followFleet } from "./fleet-follow";
+import { FOLLOW_TTL, followFleet, useHasFleetMarker } from "./fleet-follow";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanup(); cleanups.splice(0).forEach(f => f()); followFleet(undefined); vi.useRealTimers(); });
@@ -148,4 +148,16 @@ it("drops the loading screen when the reloaded tab belongs to another administra
   follow("someone-else"); mount(running);
   expect(screen.getByRole("heading", { name: t.agentsLoading }) !== null).toBe(true);
   await waitFor(() => expect(screen.queryByRole("dialog") === null).toBe(true));
+});
+it("the unbound marker check also ends at expiry without another render", async () => {
+  sessionStorage.setItem("docklet.fleet-follow", JSON.stringify({ fleetId: "fleet", principalId: "operator", at: Date.now() - FOLLOW_TTL + 300 }));
+  const { result } = renderHook(() => useHasFleetMarker());
+  expect(result.current).toBe(true);
+  await waitFor(() => expect(result.current).toBe(false), { timeout: 2000 });
+});
+it("a reloaded tab whose user is still pending closes the loading screen when the marker expires", async () => {
+  sessionStorage.setItem("docklet.fleet-follow", JSON.stringify({ fleetId: "fleet", principalId: "operator", at: Date.now() - FOLLOW_TTL + 600 }));
+  mount(running, "de", undefined, () => new Promise<never>(() => {}));
+  expect(screen.getByRole("heading", { name: t.agentsLoading }) !== null).toBe(true);
+  await waitFor(() => expect(screen.queryByRole("dialog") === null).toBe(true), { timeout: 2000 });
 });
