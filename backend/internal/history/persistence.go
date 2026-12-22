@@ -2,7 +2,7 @@
 // Revision: b5068aff3da7eac11f208d1f4d8c9068d4a8c073
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original transactional condition persistence and delayed unhealthy notices.
+// Deviations: Original transactional condition persistence and delayed unhealthy notices; #901 healthcheck output and recovery notice.
 
 package history
 
@@ -62,8 +62,9 @@ func seedConditions(tx *gorm.DB, host, revision string, old *hostState) error {
 	return nil
 }
 
-// Conditions, restart evidence, quiet timestamps and notices commit with the minute and events.
-func persistConditions(tx *gorm.DB, host environment.Environment, now time.Time, sample dto.Sample, next hostState) error {
+// Conditions, restart evidence, quiet timestamps and notices commit with the minute and events;
+// outputs holds the trimmed last healthcheck output by container ID.
+func persistConditions(tx *gorm.DB, host environment.Environment, now time.Time, sample dto.Sample, next hostState, outputs map[string]string) error {
 	rows := []conditionRow{}
 	if err := tx.Where("host_id=?", host.ID).Find(&rows).Error; err != nil {
 		return err
@@ -111,15 +112,25 @@ func persistConditions(tx *gorm.DB, host environment.Environment, now time.Time,
 				since = *prior.UnhealthySince
 			}
 			row.UnhealthySince = &since
-			// One notice per unhealthy period; a notice of an earlier period starts the 60-minute quiet time.
-			earlier := prior.UnhealthyNotifiedAt == nil || (*prior.UnhealthyNotifiedAt < since && now.Unix()-*prior.UnhealthyNotifiedAt >= int64(time.Hour/time.Second))
-			if now.Unix()-since >= int64(10*time.Minute/time.Second) && earlier {
+			if unhealthyNoticeDue(prior.UnhealthyNotifiedAt, since, now.Unix()) {
 				payload := database.JSON{"host": host.Name, "container": c.Name, "stack": c.ProjectID, "reason": c.Reason, "minutes": (now.Unix() - since) / 60, "restarts": c.Restarts10m}
+				if output := outputs[id]; output != "" && c.Reason == "health" {
+					payload["output"] = output
+				}
 				if err := notificationoutbox.Insert(tx, notificationoutbox.Row{Event: "container_unhealthy", EnvironmentID: host.ID, DedupKey: fmt.Sprintf("unhealthy:%s:%s:%d", host.ID, id, since), Payload: payload, CreatedAt: now}); err != nil {
 					return err
 				}
 				notified := now.Unix()
 				row.UnhealthyNotifiedAt = &notified
+			}
+		}
+		// A container that got a notice in its unhealthy period and runs again gets one recovery notice.
+		if c.Kind == "container" && c.Condition == dto.Running && prior.Revision == next.revision && prior.UnhealthySince != nil && prior.UnhealthyNotifiedAt != nil && *prior.UnhealthyNotifiedAt >= *prior.UnhealthySince {
+			var was dto.Condition
+			_ = json.Unmarshal([]byte(prior.Condition), &was)
+			payload := database.JSON{"host": host.Name, "container": c.Name, "stack": c.ProjectID, "reason": was.Reason, "outcome": "recovered", "minutes": (now.Unix() - *prior.UnhealthySince) / 60}
+			if err := notificationoutbox.Insert(tx, notificationoutbox.Row{Event: "container_unhealthy", EnvironmentID: host.ID, DedupKey: fmt.Sprintf("unhealthy:%s:%s:%d:recovered", host.ID, id, *prior.UnhealthySince), Payload: payload, CreatedAt: now}); err != nil {
+				return err
 			}
 		}
 		if prior.Revision == row.Revision && sameCondition(prior.Condition, row.Condition) && prior.Restarts == row.Restarts && sameStamp(prior.UnhealthySince, row.UnhealthySince) && sameStamp(prior.UnhealthyNotifiedAt, row.UnhealthyNotifiedAt) {
