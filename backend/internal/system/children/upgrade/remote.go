@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; replace Arcane upgrader and fleet jobs with correlated Compose self-updates; fallback container search uses the Docklet system label (#235); combined hub-then-agents update (#682).
+// Deviations: Local module namespace; replace Arcane upgrader and fleet jobs with correlated Compose self-updates; fallback container search uses the Docklet system label (#235); combined hub-then-agents update (#682); a healthy agent update refreshes the version the host list shows (#906).
 
 package upgrade
 
@@ -248,7 +248,13 @@ func (s *Service) advanceRemote(ctx context.Context, store *core.Store) (bool, e
 	if err == nil && reply.Operation != nil && reply.Operation.OpID == op.OpID && reply.Operation.Phase == "settled" {
 		outcome := reply.Operation.Outcome
 		if outcome == "healthy" && reply.Version == op.TargetVersion {
-			return true, s.finishRemote(ctx, store, *op, "healthy", "")
+			if err := s.finishRemote(ctx, store, *op, "healthy", ""); err != nil {
+				return true, err
+			}
+			// The host list reads the version from the last compatibility probe; refresh it now
+			// instead of at the next health check. A failed probe leaves that check to retry.
+			_, _ = s.environments.CheckAgentCompatibility(ctx, env.ID)
+			return true, nil
 		}
 		if outcome == "failed-pre-effect" && (reply.Operation.Code == core.CodeLayout || reply.Operation.Code == core.CodeFileUnreadable) {
 			return true, s.finishRemote(ctx, store, *op, outcome, reply.Operation.Code)

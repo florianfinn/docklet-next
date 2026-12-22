@@ -171,10 +171,11 @@ func newUpdateTransportMode(t *testing.T, isEdge, onDemand bool) *updateTranspor
 	})
 	RegisterAgentRoutes(agentAPI, NewHandler(f.agent, nil, cfg, t.Context()))
 	huma.Get(agentAPI, "/app-version", func(context.Context, *struct{}) (*struct{ Body versionDTO.Info }, error) {
+		running := f.version.Load().(string)
 		if f.currentContract.Load() {
-			return &struct{ Body versionDTO.Info }{Body: versionDTO.Info{AgentContractVersion: contract.AgentHubVersion, AgentContractFingerprint: contract.AgentHubFingerprint}}, nil
+			return &struct{ Body versionDTO.Info }{Body: versionDTO.Info{CurrentVersion: running, AgentContractVersion: contract.AgentHubVersion, AgentContractFingerprint: contract.AgentHubFingerprint}}, nil
 		}
-		return &struct{ Body versionDTO.Info }{Body: versionDTO.Info{AgentContractVersion: contract.MinimumAgentVersion - 1, AgentContractFingerprint: "old-contract"}}, nil
+		return &struct{ Body versionDTO.Info }{Body: versionDTO.Info{CurrentVersion: running, AgentContractVersion: contract.MinimumAgentVersion - 1, AgentContractFingerprint: "old-contract"}}, nil
 	})
 	huma.Head(agentAPI, "/environments/{id}/system/health", func(context.Context, *struct {
 		ID string `path:"id"`

@@ -169,3 +169,18 @@ it("after the reload keeps the view while the plan still reports its hub phase, 
   const dialog = screen.getByRole("dialog");
   expect([dialog.textContent?.includes("Agenten werden auf 1.1.0 aktualisiert"), dialog.style.animation]).toEqual([true, "none"]);
 });
+it("says the hub is still finishing while the plan reports its hub phase, and that it is updated once the agents run", async () => {
+  const description = async () => { await screen.findByRole("list", { name: t.targets }); return screen.getByRole("dialog").querySelector("p")?.textContent; };
+  follow(); mount({ ...running, phase: "hub", hub: { environmentId: "0", opId: "hub", state: "reserved" } });
+  expect(await description()).toBe(t.agentsHubFinishingHelp);
+  cleanup(); follow(); mount(running);
+  expect(await description()).toBe(t.agentsRunningHelp);
+});
+it("keeps the loading text until the host list is read, so rows never show bare host IDs", async () => {
+  let resolve: (value: Host[]) => void = () => {};
+  follow(); const f = mount(running, "de", undefined, undefined, { listHosts: vi.fn(() => new Promise<Host[]>(r => { resolve = r; })) });
+  await waitFor(() => expect(f.adapter.getFleetUpdate).toHaveBeenCalled()); await act(async () => {});
+  expect([screen.getByRole("heading", { name: t.agentsLoading }) !== null, screen.queryByRole("list", { name: t.targets }) === null, screen.queryByText(t.versionUnknown) === null]).toEqual([true, true, true]);
+  await act(async () => resolve(hosts));
+  await waitFor(() => expect(rows().map(row => row[0]).slice(0, 2)).toEqual([`HubHub1.1.0${run.fleet.settled} · ${run.selfUpdate.healthy}`, `Alpha1.0.0→1.1.0${run.fleet.reserved}`]));
+});

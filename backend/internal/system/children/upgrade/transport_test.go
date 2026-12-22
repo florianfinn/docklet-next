@@ -21,6 +21,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 	core "github.com/florianfinn/docklet-next/backend/internal/selfupdate"
 	"github.com/florianfinn/docklet-next/backend/internal/version"
+	envDTO "github.com/florianfinn/docklet-next/types/environment"
 	dto "github.com/florianfinn/docklet-next/types/system"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -155,6 +156,8 @@ func TestLostReplyReservesOnceThenObservesDirectAndEdge(t *testing.T) {
 				// Stop automatic observers so the assertion owns the exact settlement barrier.
 				f.hub.Stop()
 				f.agent.Stop()
+				// A health check before the restart left the old version in the host list.
+				_, _ = f.hub.environments.CheckAgentCompatibility(t.Context(), f.remote.ID)
 				require.NoError(t, core.WriteJSON(core.ResultPath(f.agent.data, result.OpID), core.Result{OpID: result.OpID, TargetRef: request.TargetReference, Phase: "healthy"}))
 				f.version.Store("1.0.1")
 				done, err := f.agent.observer().Advance(t.Context())
@@ -165,6 +168,11 @@ func TestLostReplyReservesOnceThenObservesDirectAndEdge(t *testing.T) {
 				require.True(t, done)
 				require.NoError(t, f.db.First(&run, "id=?", result.RunID).Error)
 				require.Equal(t, "success", string(run.Status))
+				// The host list shows the new version right away, not only after the next health check.
+				shown := envDTO.Environment{ID: f.remote.ID}
+				f.hub.environments.ApplyHostRuntimeState(t.Context(), &shown)
+				require.NotNil(t, shown.AgentReport)
+				require.Equal(t, "1.0.1", shown.AgentReport.Version.CurrentVersion)
 				var count int64
 				require.NoError(t, f.db.Model(&activity.Activity{}).Where("type=?", "agent.update").Count(&count).Error)
 				require.EqualValues(t, 1, count)
