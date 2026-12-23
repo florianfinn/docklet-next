@@ -176,6 +176,11 @@ it("says the hub is still finishing while the plan reports its hub phase, and th
   cleanup(); follow(); mount(running);
   expect(await description()).toBe(t.agentsRunningHelp);
 });
+it("shows only the target for a waiting host that reports no version yet, and keeps \"version unknown\" for a skipped one", async () => {
+  const reconnecting = hosts.map(h => h.id === "alpha" || h.id === "beta" ? { ...h, agentVersion: "" } : h);
+  follow(); mount(running, "de", undefined, undefined, { listHosts: vi.fn(async () => reconnecting) });
+  await waitFor(() => expect(rows().map(row => row[0]).slice(1, 3)).toEqual([`Alpha→1.1.0${run.fleet.reserved}`, `Beta${t.versionUnknown}${run.fleet.skipped}${catalogs.de.images.errors["agent_unavailable" as keyof typeof catalogs.de.images.errors] ?? ""}`]));
+});
 it("keeps the loading text until the host list is read, so rows never show bare host IDs", async () => {
   let resolve: (value: Host[]) => void = () => {};
   follow(); const f = mount(running, "de", undefined, undefined, { listHosts: vi.fn(() => new Promise<Host[]>(r => { resolve = r; })) });

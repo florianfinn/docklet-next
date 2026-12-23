@@ -2,7 +2,7 @@
 // Revision: daa574018beaea5d453da1f4572ad473bf51ad59
 // Retrieved: 2026-12-06
 // License: Apache-2.0
-// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo. The view opens without a fade and stays up while a reloaded tab still reads the plan in its hub phase; its rows wait for the host list (#906).
+// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo. The view opens without a fade and stays up while a reloaded tab still reads the plan in its hub phase; its rows wait for the host list, and a waiting host without a reported version shows only its target (#906).
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
@@ -26,9 +26,12 @@ import { useFleetProgress } from "./use-fleet-progress";
 function VersionEvidence({ target, from, version }: { target: FleetTarget; from?: string; version: string }) {
   const t = useTranslations("settings.updates.fleet");
   if (target.state === "settled" && target.outcome === "healthy") return <ToneBadge tone="ok" className="h-5 px-2 font-mono">{version}</ToneBadge>;
+  const waiting = target.state === "pending" || target.state === "reserved";
+  // A waiting host without a reported version (an Edge agent still reconnecting after the hub restart) shows only its target.
+  if (!from && waiting) return <span className="flex items-center gap-1.5 font-mono"><span>→</span><ToneBadge tone="orange" className="h-5 px-2 font-semibold">{version}</ToneBadge></span>;
   if (!from) return <span className="text-muted-foreground">{t("versionUnknown")}</span>;
   const below = (compareProductVersion(from, version) ?? 0) < 0;
-  if ((target.state === "pending" || target.state === "reserved") && below) {
+  if (waiting && below) {
     return <span className="flex items-center gap-1.5 font-mono"><ToneBadge tone="gray" className="h-5 px-2">{from}</ToneBadge><span>→</span><ToneBadge tone="orange" className="h-5 px-2 font-semibold">{version}</ToneBadge></span>;
   }
   return <ToneBadge tone="gray" className="h-5 px-2 font-mono">{from}</ToneBadge>;
