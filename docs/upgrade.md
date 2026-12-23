@@ -784,6 +784,23 @@ tested). Update the hub first, then every agent to 1.22.1.
   its track completely, and the loader fades into the logo at the end. These
   changes are in the hub web interface only.
 
+Upgrading to 1.23.0: 1.23.0 has no migration, no environment variable and no
+contract change since 1.22.1; databases stay at schema 10 and the agent
+contract stays 35. Back up as for 1.19.0 before upgrading; to go back, restore
+those copies with the 1.22.1 image pins (not tested). Update the hub first,
+then every agent to 1.23.0.
+
+- The `container_unhealthy` notice for a failing healthcheck adds a line
+  `Last check output: …` with the trimmed output of the last check run (one
+  line, at most 200 characters). The hub reads it through the existing agent
+  container read, so agents need no update for it. A container whose unhealthy
+  period got a notice gets one recovery notice on the same subscription when it
+  runs again ("is healthy again" or "is running again").
+- The full-screen agent view of a combined hub and agent update waits for the
+  host list before it shows its rows, and while the plan still finishes the hub
+  step it says so. The host list shows an agent's new version right after a
+  healthy agent update instead of at the next health check.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
