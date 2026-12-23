@@ -2,7 +2,7 @@
 // Revision: daa574018beaea5d453da1f4572ad473bf51ad59
 // Retrieved: 2026-12-06
 // License: Apache-2.0
-// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo. The view opens without a fade and stays up while a reloaded tab still reads the plan in its hub phase.
+// Deviations: Original full-screen agent progress of the combined hub and agent update. The version stays on the host line. A stored marker shows the loading screen while the reloaded tab reads its user; the loader cross-fades to the logo. The view opens without a fade and stays up while a reloaded tab still reads the plan in its hub phase; its rows wait for the host list (#906).
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
@@ -78,7 +78,11 @@ export function FleetUpdateOverlay() {
     return () => clearInterval(timer);
   }, [waiting, refetch]);
   if (!visible) return null;
-  const done = matching && !status!.active, version = matching ? status!.targetVersion ?? "" : "";
+  // The plan rows wait for the host list too, so they never show bare host IDs without a version.
+  const shown = matching && !hosts.isPending;
+  const done = shown && !status!.active, version = shown ? status!.targetVersion ?? "" : "";
+  // A reload can arrive before the plan leaves its hub phase; the text then matches the hub row.
+  const running = status?.phase === "hub" ? "agentsHubFinishingHelp" : "agentsRunningHelp";
   const byId = new Map((hosts.data ?? []).map(h => [h.id, h]));
   const close = () => {
     const prior = previousFocus.current;
@@ -91,9 +95,9 @@ export function FleetUpdateOverlay() {
   return <Dialog open modal>
     <DialogContent aria-modal="true" showCloseButton={false} data-fleet-update-overlay="" style={{ animation: "none" }} className="inset-0 top-0 left-0 z-[110] h-svh w-screen max-w-none grid-cols-[minmax(0,1fr)] translate-x-0 translate-y-0 place-content-center justify-items-center overflow-y-auto rounded-none border-0 bg-background p-6 text-center sm:max-w-none" onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onEscapeKeyDown={event => event.preventDefault()} onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       <BrandProgress done={done} />
-      <DialogTitle className="max-w-xl text-2xl">{!matching ? t("agentsLoading") : done ? all(FLEET_OUTCOME_KEYS[status!.outcome!]) : t("agentsRunning", { version })}</DialogTitle>
-      <DialogDescription className="max-w-xl">{!matching ? t(unreported ? "agentsUnreportedHelp" : "agentsLoadingHelp") : done ? t("agentsDoneHelp", { version }) : t("agentsRunningHelp")}</DialogDescription>
-      {matching && <ul aria-label={t("targets")} className="flex w-full max-w-xl flex-col divide-y rounded-lg border">
+      <DialogTitle className="max-w-xl text-2xl">{!shown ? t("agentsLoading") : done ? all(FLEET_OUTCOME_KEYS[status!.outcome!]) : t("agentsRunning", { version })}</DialogTitle>
+      <DialogDescription className="max-w-xl">{!shown ? t(unreported ? "agentsUnreportedHelp" : "agentsLoadingHelp") : done ? t("agentsDoneHelp", { version }) : t(running)}</DialogDescription>
+      {shown && <ul aria-label={t("targets")} className="flex w-full max-w-xl flex-col divide-y rounded-lg border">
         {status!.hub && <TargetRow target={status!.hub} host={byId.get("0")} name={t("hub")} version={version} />}
         {(status!.agents ?? []).map(target => <TargetRow key={target.environmentId} target={target} host={byId.get(target.environmentId)} version={version} />)}
       </ul>}
