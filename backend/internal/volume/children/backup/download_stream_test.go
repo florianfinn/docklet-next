@@ -116,6 +116,14 @@ func newStreamRig(t *testing.T, proto string) *streamRig {
 		_, err := stdout.Write(r.archive[half:])
 		return err
 	}
+	agent := r.agent(&config.Config{AgentMode: true})
+	r.hub = proxyHub(t, streamServer(t, agent, proto), proto)
+	r.client, r.url = r.hub.Client(), r.hub.URL+"/api/environments/example-storage/volumes/backups/row/download"
+	return r
+}
+
+// agent serves the registered backup routes like an agent router.
+func (r *streamRig) agent(cfg *config.Config) http.Handler {
 	agent := echo.New()
 	agent.Use(echomiddleware.Recover())
 	api := humaecho.NewWithGroup(agent, agent.Group("/api"), huma.DefaultConfig("backup", "test"))
@@ -124,10 +132,8 @@ func newStreamRig(t *testing.T, proto string) *streamRig {
 		request = context.WithValue(request, user.CurrentUserContextKey{}, &user.SystemUser)
 		next(huma.WithContext(ctx, request))
 	})
-	RegisterRoutes(api, NewHandler(f.service, f.service.deps.Activity, nil, nil, t.Context(), &config.Config{AgentMode: true}))
-	r.hub = proxyHub(t, streamServer(t, agent, proto), proto)
-	r.client, r.url = r.hub.Client(), r.hub.URL+"/api/environments/example-storage/volumes/backups/row/download"
-	return r
+	RegisterRoutes(api, NewHandler(r.f.service, r.f.service.deps.Activity, nil, nil, r.t.Context(), cfg))
+	return agent
 }
 
 // proxyHub serves the hub's production Direct forwarding in front of agentServer.

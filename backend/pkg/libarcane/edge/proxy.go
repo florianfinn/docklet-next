@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Public log-download size and capability refusals (#379); Flush-aware terminal collection across tunnel close (#416); Local module namespace; bounded runtime response assembly and pending identity protection; heartbeat admission and typed refusal classification; optional-module foundation (#472).
+// Deviations: Public log-download size and capability refusals (#379); Flush-aware terminal collection across tunnel close (#416); Local module namespace; bounded runtime response assembly and pending identity protection; heartbeat admission and typed refusal classification; optional-module foundation (#472); streamed snapshot downloads (#486).
 
 package edge
 
@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	moduleDTO "github.com/florianfinn/docklet-next/types/modules"
 	"io"
 	"log/slog"
 	"net/http"
@@ -292,6 +291,10 @@ func ProxyHTTPRequest(c *echo.Context, tunnel *AgentTunnel, targetPath string) e
 		"bodyLength", len(body),
 	)
 
+	if streamedDownloadSupported(tunnel, req.Method, targetPath) {
+		return proxyStreamedDownload(c, tunnel, targetPath, headers)
+	}
+
 	status, respHeaders, respBody, err := ProxyRequest(proxyCtx, tunnel, req.Method, targetPath, req.URL.RawQuery, headers, body)
 	if err != nil {
 		// Expected refusals log one warning with the environment; other failures stay errors.
@@ -304,27 +307,10 @@ func ProxyHTTPRequest(c *echo.Context, tunnel *AgentTunnel, targetPath string) e
 			slog.WarnContext(ctx, "Edge agent requires an update for this request", "environmentId", tunnel.EnvironmentID, "method", req.Method, "path", targetPath)
 			return c.JSON(http.StatusServiceUnavailable, map[string]any{"success": false, "code": "agent.update-required"})
 		}
-		slog.ErrorContext(ctx, "Edge tunnel proxy failed",
-			"environmentId", tunnel.EnvironmentID,
-			"error", err,
-		)
-		if proxyCtx.Err() != nil {
-			return c.JSON(http.StatusGatewayTimeout, map[string]any{"success": false, "code": "agent.unavailable", "error": "request timed out"})
-		}
-
-		return c.JSON(http.StatusBadGateway, map[string]any{"success": false, "code": "agent.unavailable", "error": "failed to proxy request through tunnel"})
+		return writeTunnelProxyFailure(c, proxyCtx, tunnel, err)
 	}
 
-	if remenv.AgentAuthRejected(status) && !moduleDTO.DisabledRefusal(status, targetPath, respBody) {
-		return c.JSON(http.StatusBadGateway, map[string]any{"success": false, "code": remenv.ClassifyAgentRefusal(status, respBody)})
-	}
-	responseHeaders := make(http.Header)
-	for k, v := range respHeaders {
-		responseHeaders.Set(k, v)
-	}
-	CopyResponseHeaders(responseHeaders, c.Response().Header(), BuildHopByHopHeaders(responseHeaders))
-
-	return c.Blob(status, respHeaders["Content-Type"], respBody)
+	return writeTunnelResponse(c, targetPath, status, respHeaders, respBody)
 }
 
 // isHopByHopHeader returns true if the header should not be forwarded

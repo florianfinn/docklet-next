@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Cancelable finite log-download ingress (#379); M12 synchronous volume-backup cancellation reuses the existing request registry;  Local module namespace; extracted request handling with bounded runtime ingress and cancellation; M16 bind mounts and backup completion; aborted handlers send no response. M23 #435: active counts cancellation ingress.
+// Deviations: Cancelable finite log-download ingress (#379); M12 synchronous volume-backup cancellation reuses the existing request registry;  Local module namespace; extracted request handling with bounded runtime ingress and cancellation; M16 bind mounts and backup completion; aborted handlers send no response; streamed snapshot downloads (#486). M23 #435: active counts cancellation ingress.
 
 package edge
 
@@ -43,7 +43,9 @@ func (c *TunnelClient) messageLoop(ctx context.Context, conn TunnelConnection, w
 					workers.Go(func() { c.handleCommandRequest(ctx, conn, msg) })
 				}
 			case MessageTypeFileChunk:
-				c.handleCommandRequestChunkInternal(ctx, msg, workers)
+				if !c.creditStreamedDownload(conn, msg) {
+					c.handleCommandRequestChunkInternal(ctx, msg, workers)
+				}
 			case MessageTypeWebSocketStart:
 				c.handleWebSocketStart(ctx, conn, msg, workers)
 			case MessageTypeStreamOpen:
@@ -189,6 +191,11 @@ func (c *TunnelClient) handleCommandRequest(ctx context.Context, conn TunnelConn
 	}
 	if err := conn.Send(&TunnelMessage{ID: msg.ID, Type: MessageTypeCommandAck, Command: msg.Command}); err != nil {
 		slog.WarnContext(ctx, "Failed to acknowledge edge command", "id", msg.ID, "command", msg.Command, "error", err)
+		return
+	}
+
+	if credit := c.downloadCreditFor(msg.ID); credit != nil {
+		c.serveStreamedDownload(ctx, conn, msg, credit)
 		return
 	}
 

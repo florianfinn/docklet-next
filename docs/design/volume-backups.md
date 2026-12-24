@@ -145,13 +145,12 @@ A historical passing target test does not replace this per-operation witness.
 ## Transport and recovery boundaries
 
 Read operations have a 60-second deadline and an 8 MiB JSON/output limit. Browse
-is non-recursive and refuses more than 5,000 entries. Edge retains its buffered
-five-minute transport: downloads require a known snapshot size no greater than
-512 MiB, and the packaged archive is checked again against that cap. Preparation
-has a three-minute Edge budget; cancellation retains cleanup ownership.
+is non-recursive and refuses more than 5,000 entries. Other Edge commands keep the
+buffered five-minute transport.
 
-Hub-local and Direct downloads have no Edge byte cap and run in two phases on the owning
-engine:
+Downloads have no byte cap and run in two phases on the owning engine, on the hub, on
+Direct hosts and on Edge hosts whose agent and hub both support the
+[streamed body](edge-threat-review.md#streamed-snapshot-downloads):
 
 - **Admission** happens before any byte: backup row, snapshot identity, volume operation,
   download activity, repository and password. Every refusal stays a typed `BackupProblem`.
@@ -163,14 +162,14 @@ engine:
 - **Budgets:** the four-minute preparation budget covers repository and password
   resolution and the restore; when it expires the activity records
   `volume.backup.engine-timeout`. The transfer uses the request lifetime, bounded end to
-  end by the Direct proxy's 30-minute client limit.
+  end by 30 minutes on Direct and Edge.
 - **Failure after the `200`:** a restore, `tar` or copy failure aborts the response. The
   transfer is complete only when `tar` exited with status 0 and the stream, read entry by
   entry with each declared length, reaches its end-of-archive blocks; only zero padding may
   follow them.
   HTTP/1.1 clients get a truncated chunked body, HTTP/2 clients a reset stream. The
   browser marks the download failed and the activity records the reason. The hub's
-  Direct forwarding aborts the same way when the agent's body ends with an error. The end
+  Direct and Edge forwarding aborts the same way when the agent's body ends with an error. The end
   of an upstream body stays a normal end for every other forwarded response.
 - **Cleanup:** client cancellation and maintenance or owner cancellation stop restore or
   transfer. The helper is confirmed removed before the volume admission is released.
@@ -178,8 +177,11 @@ engine:
   and startup recovery removes the labelled helper and scratch volume; nothing replays
   the download.
 
-Edge downloads keep the bounded, fully prepared response, because the tunnel delivers
-one complete body.
+When either side of an Edge connection predates streaming, the download keeps the
+bounded, fully prepared response: a known snapshot size of at most 512 MiB, the packaged
+archive checked again against that cap, and a three-minute preparation budget. The web
+interface uses a browser download on every connection, so a refusal appears as a failed
+download.
 
 Hub-local workers register with the maintenance drain and settle their durable
 state before database replacement can proceed. Hub database archives are
@@ -226,8 +228,8 @@ Downloads remain activity-owned through streaming and confirmed helper removal,
 so hub maintenance cancels and drains them. Overview exposes the download activity
 ID while it owns the volume. Delete remains synchronous and observes request
 cancellation; accepted capture, restore and check workers are application-owned.
-Direct preparation has a four-minute budget; Edge preparation has three minutes.
-After preparation, Direct streaming follows the request lifetime. Delete permits
+Streamed preparation has a four-minute budget; buffered Edge preparation has three.
+After preparation, streaming follows the request lifetime. Delete permits
 four minutes on Edge and thirty minutes on other transports.
 
 Rustic JSON parser fixtures were recorded from the pinned v0.11.2 binary against

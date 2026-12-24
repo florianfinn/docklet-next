@@ -43,12 +43,24 @@ func (c *deliveryObservedConn) Receive() (*TunnelMessage, error) {
 
 type deliveryHarness struct {
 	tunnel   *AgentTunnel
+	client   *TunnelClient
 	agent    *deliveryObservedConn
 	registry *TunnelRegistry
 	clock    atomic.Int64
 }
 
 func newDeliveryHarness(t *testing.T, transport string) *deliveryHarness {
+	t.Helper()
+	return newDeliveryHarnessWith(t, transport, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("hold") == "1" {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte("complete"))
+	}))
+}
+
+func newDeliveryHarnessWith(t *testing.T, transport string, handler http.Handler) *deliveryHarness {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	h := &deliveryHarness{registry: NewTunnelRegistry()}
@@ -77,14 +89,9 @@ func newDeliveryHarness(t *testing.T, transport string) *deliveryHarness {
 	}))
 	_, port, err := net.SplitHostPort(local.Listener.Addr().String())
 	require.NoError(t, err)
-	client := NewTunnelClient(&Config{AgentToken: "example", ManagerApiUrl: managerURL, EdgeTransport: transport, Port: port}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("hold") == "1" {
-			<-r.Context().Done()
-			return
-		}
-		_, _ = w.Write([]byte("complete"))
-	}))
+	client := NewTunnelClient(&Config{AgentToken: "example", ManagerApiUrl: managerURL, EdgeTransport: transport, Port: port}, handler)
 	client.heartbeatInterval = time.Hour
+	h.client = client
 	var connection TunnelConnection
 	if transport == EdgeTransportWebSocket {
 		ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(manager.URL, "http")+"/api/tunnel/connect", nil)

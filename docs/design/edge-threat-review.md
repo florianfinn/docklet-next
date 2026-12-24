@@ -468,6 +468,31 @@ the download does not certify that Docker reached the end of its retained logs.
 The cap bounds the assembled Edge body, while command channels, delivery overflow
 and transport buffers consume additional memory.
 
+## Streamed snapshot downloads
+
+An Edge snapshot download streams through the tunnel with the existing frame types, so
+the Edge protocol stays 1 and the agent contract is unchanged (#486). The agent advertises
+`volume.backup.download.stream`; only then does the hub mark the command with
+`response_stream`, and only that marked command is streamed. Without either side the
+buffered path and its cap apply.
+
+- **Frames.** The agent sends one response frame with status and headers at its first
+  flush, numbered body frames of up to 256 KiB, and a completion. The hub commits the
+  `200` with the response frame. A refusal before the first flush stays one complete
+  response with its status and typed body.
+- **Flow control.** After the hub has written a frame to the browser it grants credit
+  with an empty file-chunk frame that carries the consumed count. The agent keeps at most
+  16 frames unacknowledged, 4 MiB per download. The window is smaller than the pending
+  response channel, so a slow browser holds the producer and never reaches the overflow
+  delivery timeout. The agent's receive loop only records credit; it never waits for it.
+- **End.** Only a completion without an error ends the browser body normally. A missing
+  frame, a delivery failure, a closed tunnel or an aborted producer aborts it, and the
+  hub cancels the agent request once.
+- **Limits.** Both ends bound the download to 30 minutes. The hub renews the poll demand
+  every minute while a body streams, so a poll-managed tunnel stays open.
+- **Hostile agent.** An agent that ignores the window reaches the per-request overflow
+  cap, which ends only that download. T12 otherwise stays as assessed.
+
 ## Tailnet route for Edge hosts (#573)
 
 An Edge host may reach the hub over an embedded Tailscale node instead of a LAN

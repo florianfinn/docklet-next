@@ -94,6 +94,7 @@ type runtimeRequestIngressInternal struct {
 	cancel     context.CancelFunc
 	stop       func() bool
 	transferID string
+	credit     *downloadCredit
 	running    bool
 	expired    chan struct{}
 	done       chan struct{}
@@ -111,11 +112,15 @@ func (c *TunnelClient) scheduleRuntimeRequestInternal(ctx context.Context, conn 
 		return
 	}
 	timeout := min(c.requestTimeoutInternal(), 5*time.Minute)
+	var credit *downloadCredit
+	if command && streamedDownloadMessage(msg) {
+		timeout, credit = c.streamedDownloadTimeoutInternal(), newDownloadCredit()
+	}
 	if msg.TimeoutMillis > 0 {
-		timeout = min(timeout, time.Duration(min(msg.TimeoutMillis, int64(300000)))*time.Millisecond)
+		timeout = min(timeout, time.Duration(min(msg.TimeoutMillis, int64(streamedDownloadTimeout/time.Millisecond)))*time.Millisecond)
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, timeout)
-	entry := &runtimeRequestIngressInternal{expired: make(chan struct{}), done: make(chan struct{}), conn: conn, ctx: requestCtx, cancel: cancel, transferID: strings.TrimSpace(msg.Metadata[bodyTransferMetadataKey])}
+	entry := &runtimeRequestIngressInternal{credit: credit, expired: make(chan struct{}), done: make(chan struct{}), conn: conn, ctx: requestCtx, cancel: cancel, transferID: strings.TrimSpace(msg.Metadata[bodyTransferMetadataKey])}
 	c.runtimeRequestMu.Lock()
 	if c.runtimeRequests == nil {
 		c.runtimeRequests = make(map[string]*runtimeRequestIngressInternal)
