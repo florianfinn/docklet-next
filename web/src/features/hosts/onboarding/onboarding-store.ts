@@ -21,6 +21,8 @@ export interface HostDraft {
   socketGid: string;
   token?: string;
   hubUrl?: string;
+  /** The hub URL as the operator last typed it; it outlives route switches, while an unedited URL follows the route's candidate. */
+  editedHubUrl?: string;
   /** Set once the host is registered; earlier steps become read-only. */
   hostId?: string;
   runId?: string;
