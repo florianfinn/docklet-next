@@ -166,6 +166,7 @@ export const deConnections = {
   "lastSeen": "Zuletzt gesehen: {time}",
   "tagMissing": "Der beobachtete Peer trägt nicht tag:docklet-agent. Prüfe Schlüssel und Policy.",
   "offlineNotice": "{name} getrennt: {link}.",
+  "offlineNoticeLastSeen": "{name} getrennt: {link} (zuletzt gesehen {time}).",
   "reconnectedNotice": "{name} wieder verbunden: {link}.",
   "noFailure": "Keine Unterbrechung beobachtet."
 };

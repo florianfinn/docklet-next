@@ -20,7 +20,7 @@ function Hosts() {
   const hosts = useHosts();
   return <><TailnetNotifications />{hosts.data?.map((host) => <span key={host.id}>{host.name}:{host.status}</span>)}</>;
 }
-const offline = { ...peerHost, status: "offline", tailnet: { ...peerHost.tailnet!, state: "offline" as const, failingLink: "peer" } };
+const offline = { ...peerHost, status: "offline", tailnet: { ...peerHost.tailnet!, state: "offline" as const, failingLink: "peer", lastSeen: undefined } };
 const pending = { ...peerHost, status: "pending" };
 const disconnected = "Example agent disconnected: Agent in the tailnet.";
 const reconnected = "Example agent reconnected: Agent in the tailnet.";
@@ -113,4 +113,23 @@ it("confirms the reconnect of the same registration with a new agent session", a
   await send([offline], "Example agent:offline");
   await send([{ ...peerHost, edgeSessionId: "example-session-2", connectedAt: "2026-11-22T12:05:00Z" }], "Example agent:online");
   await waitFor(() => expect(success).toHaveBeenCalledWith(reconnected, { id: "notice-1" }));
+});
+
+it.each([
+  ["en-US", "Example agent disconnected: Agent in the tailnet (last seen 3 minutes ago)."],
+  ["de", "Example agent getrennt: Agent im Tailnet (zuletzt gesehen vor 3 Minuten)."],
+] as const)("adds when the disconnected peer was last seen in %s", async (locale, text) => {
+  setAppLocale(locale);
+  const { warning, send } = await start();
+  await send([{ ...offline, tailnet: { ...offline.tailnet, lastSeen: new Date(Date.now() - 180_000).toISOString() } }], "Example agent:offline");
+  expect(warning).toHaveBeenCalledWith(text);
+});
+
+it.each([
+  ["tunnel", "online", {}, "Example agent disconnected: Edge tunnel."],
+  ["hub", "offline", { connection: { state: "joining" }, routeAvailable: false }, "Example agent disconnected: Hub in the tailnet."],
+] as const)("names no last seen time when the %s link failed", async (_link, state, status, text) => {
+  const { warning, send } = await start();
+  await send([{ ...offline, tailnet: { ...offline.tailnet, state, lastSeen: new Date(Date.now() - 180_000).toISOString() } }], "Example agent:offline", status as never);
+  expect(warning).toHaveBeenCalledWith(text);
 });

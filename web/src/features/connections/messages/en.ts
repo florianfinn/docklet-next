@@ -166,6 +166,7 @@ export const enConnections = {
   "lastSeen": "Last seen: {time}",
   "tagMissing": "The observed peer does not carry tag:docklet-agent. Check its key and policy.",
   "offlineNotice": "{name} disconnected: {link}.",
+  "offlineNoticeLastSeen": "{name} disconnected: {link} (last seen {time}).",
   "reconnectedNotice": "{name} reconnected: {link}.",
   "noFailure": "No interruption observed."
 };
