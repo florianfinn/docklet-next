@@ -2,7 +2,7 @@
 // Revision: a910be6a64e97a4ce3a422f12451a5301b115f7a
 // Retrieved: 2026-10-29
 // License: Apache-2.0
-// Deviations: Original notification and Auto Heal foundation; M19 backend contracts and target identity integration.
+// Deviations: Original notification and Auto Heal foundation; M19 backend contracts and target identity integration; Discord cards.
 
 package notification
 
@@ -83,13 +83,14 @@ func (s *NotificationService) deliverOutbox(ctx context.Context, row notificatio
 		}
 		target = t
 	}
-	text := outboxText(row.Event, target.EnvironmentName, row.Payload, s.LinkBase(ctx))
+	linkBase := s.LinkBase(ctx)
+	text := outboxText(row.Event, target.EnvironmentName, row.Payload, linkBase)
 	title := strings.SplitN(text, "\n", 2)[0]
 	vars := notifications.EventVars(target.EnvironmentName, target.EnvironmentID, notifications.NotificationEventType(row.Event))
 	if reason, ok := row.Payload["reason"].(string); ok && reason != "" {
 		vars["reason"] = reason
 	}
-	content := notifications.Content{Title: title, DefaultTitle: title, Text: map[notifications.MessageFormat]string{}, Vars: vars}
+	content := notifications.Content{Title: title, DefaultTitle: title, Text: map[notifications.MessageFormat]string{}, Vars: vars, DiscordCard: outboxCard(row, target.EnvironmentName, linkBase)}
 	for _, f := range []notifications.MessageFormat{notifications.MessageFormatPlain, notifications.MessageFormatMarkdown, notifications.MessageFormatSlack} {
 		content.Text[f] = text
 	}

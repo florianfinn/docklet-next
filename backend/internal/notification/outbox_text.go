@@ -2,7 +2,7 @@
 // Revision: 8696c990fba68be0dd3ca9ac4de61434f6c56131
 // Retrieved: 2026-11-06
 // License: Apache-2.0
-// Deviations: Original readable outbox notice templates; M21 container update failure subject and link; M24 scheduled recovery notices; #901 healthcheck output and recovery notice.
+// Deviations: Original readable outbox notice templates; M21 container update failure subject and link; M24 scheduled recovery notices; #901 healthcheck output and recovery notice; Discord card facts beside the text.
 
 package notification
 
@@ -62,8 +62,39 @@ func reasonPhrase(code string) string {
 	return unknownReasonPhrase
 }
 
+// outboxNotice holds one outbox event for both renderings: the plain text and the Discord card.
+type outboxNotice struct {
+	// lines are the text without the link; the first one is the title and email subject.
+	lines []string
+	// headline is the card title; the host is a field of its own there.
+	headline string
+	level    noticeLevel
+	// summary replaces the text details on the card when the title line carries them.
+	summary string
+	output  string
+}
+
 // outboxText is the plain message of one outbox event; its first line is the title and email subject.
 func outboxText(eventType, host string, payload database.JSON, linkBase string) string {
+	notice := buildOutboxNotice(eventType, host, payload)
+	lines := notice.lines
+	if notice.output != "" {
+		lines = append(lines, "Last check output: "+notice.output)
+	}
+	if linkBase != "" {
+		lines = append(lines, "Open Docklet: "+linkBase+outboxListPath(eventType, payload))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func outboxListPath(eventType string, payload database.JSON) string {
+	if container, _ := payload["container"].(string); eventType == "deploy_failed" && container != "" {
+		return "/containers"
+	}
+	return outboxLinkPaths[eventType]
+}
+
+func buildOutboxNotice(eventType, host string, payload database.JSON) outboxNotice {
 	str := func(key string) string { v, _ := payload[key].(string); return v }
 	num := func(key string) float64 {
 		switch v := payload[key].(type) {
@@ -77,14 +108,17 @@ func outboxText(eventType, host string, payload database.JSON, linkBase string) 
 		return 0
 	}
 	lines := []string{}
+	headline, level, summary, output := "", levelError, "", ""
 	switch eventType {
 	case "deploy_failed":
 		title := operationTitles[str("operation")]
 		if title == "" {
 			title = "Deployment"
 		}
-		subject := "stack " + str("stack")
+		name := str("stack")
+		subject := "stack " + name
 		if container := str("container"); container != "" {
+			name = container
 			subject = "container " + container
 		}
 		if scheduled, _ := payload["scheduled"].(bool); scheduled {
@@ -100,6 +134,7 @@ func outboxText(eventType, host string, payload database.JSON, linkBase string) 
 			case "update-interrupted":
 				head, detail = "Scheduled update interrupted", "Check the target."
 			}
+			headline = head + ": " + name
 			lines = append(lines, fmt.Sprintf("%s: %s on %s", head, subject, host), detail)
 			// A not-needed recovery proved no workload effect worth restoring.
 			switch str("recovery") {
@@ -107,6 +142,7 @@ func outboxText(eventType, host string, payload database.JSON, linkBase string) 
 				lines = append(lines, "Volume data was not restored; the app may already have migrated it.")
 			}
 		} else {
+			headline = title + " failed: " + name
 			lines = append(lines, fmt.Sprintf("%s failed: %s on %s", title, subject, host), "Reason: "+reasonPhrase(str("reason")))
 		}
 	case "backup_failed":
@@ -114,23 +150,30 @@ func outboxText(eventType, host string, payload database.JSON, linkBase string) 
 		if str("operation") == "restore" {
 			title = "Restore"
 		}
+		headline = title + " failed: " + str("volume")
 		lines = append(lines, fmt.Sprintf("%s failed: volume %s on %s", title, str("volume"), host), "Reason: "+reasonPhrase(str("reason")))
 	case "host_offline":
 		if str("outcome") == "online" {
+			headline, level = host+" is back online", levelOK
 			lines = append(lines, fmt.Sprintf("Host %s is back online", host))
 		} else {
+			headline = host + " is offline"
 			lines = append(lines, fmt.Sprintf("Host %s is offline", host))
 		}
 	case "auto_heal":
 		container := str("container")
 		switch str("outcome") {
 		case "restarted":
+			headline, level = "Auto Heal restarted "+container, levelWarning
 			lines = append(lines, fmt.Sprintf("Auto Heal restarted %s on %s", container, host))
 		case "restart-failed":
+			headline = "Auto Heal could not restart " + container
 			lines = append(lines, fmt.Sprintf("Auto Heal could not restart %s on %s", container, host))
 		case "limit-reached":
+			headline = "Auto Heal restart limit reached: " + container
 			lines = append(lines, fmt.Sprintf("Auto Heal restart limit reached for %s on %s", container, host), fmt.Sprintf("%.0f restarts in %.0f min; healing is paused for this container", num("restarts"), num("windowMinutes")))
 		default:
+			headline, level = "Auto Heal checked "+container, levelWarning
 			lines = append(lines, fmt.Sprintf("Auto Heal checked %s on %s", container, host))
 		}
 	case "sustained_load":
@@ -138,35 +181,33 @@ func outboxText(eventType, host string, payload database.JSON, linkBase string) 
 		if metric == "" {
 			metric = "resource"
 		}
-		subject := host
+		subject, name := host, host
 		if container := str("container"); container != "" {
-			subject = container + " on " + host
+			subject, name = container+" on "+host, container
 		}
+		headline, level = fmt.Sprintf("High %s load: %s", metric, name), levelWarning
+		summary = fmt.Sprintf("%.0f%% for %.0f min (threshold %.0f%%)", num("percent"), num("minutes"), num("threshold"))
 		lines = append(lines, fmt.Sprintf("High %s load on %s: %.0f%% above %.0f%% for %.0f min", metric, subject, num("percent"), num("threshold"), num("minutes")))
 	case "container_unhealthy":
 		container := str("container")
 		switch {
 		case str("outcome") == "recovered" && str("reason") == "restart-loop":
+			headline, level = container+" is running again", levelOK
 			lines = append(lines, fmt.Sprintf("Container %s on %s is running again", container, host), fmt.Sprintf("Restarting stopped after %.0f min", num("minutes")))
 		case str("outcome") == "recovered":
+			headline, level = container+" is healthy again", levelOK
 			lines = append(lines, fmt.Sprintf("Container %s on %s is healthy again", container, host), fmt.Sprintf("Healthcheck passing again after %.0f min", num("minutes")))
 		case str("reason") == "restart-loop":
+			headline = container + " keeps restarting"
 			lines = append(lines, fmt.Sprintf("Container %s on %s keeps restarting", container, host), fmt.Sprintf("%.0f restarts in 10 min", num("restarts")))
 		default:
+			headline = container + " is unhealthy"
 			lines = append(lines, fmt.Sprintf("Container %s on %s is unhealthy", container, host), fmt.Sprintf("Healthcheck failing for %.0f min", num("minutes")))
-			if output := str("output"); output != "" {
-				lines = append(lines, "Last check output: "+output)
-			}
+			output = str("output")
 		}
 	default:
+		headline, level = "Docklet notice", levelWarning
 		lines = append(lines, fmt.Sprintf("Docklet notice on %s", host))
 	}
-	if linkBase != "" {
-		path := outboxLinkPaths[eventType]
-		if eventType == "deploy_failed" && str("container") != "" {
-			path = "/containers"
-		}
-		lines = append(lines, "Open Docklet: "+linkBase+path)
-	}
-	return strings.Join(lines, "\n")
+	return outboxNotice{lines: lines, headline: headline, level: level, summary: summary, output: output}
 }

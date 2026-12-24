@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; M19 #308 ntfy uses the notice title when none is configured.
+// Deviations: Local module namespace; M19 #308 ntfy uses the notice title when none is configured; optional Discord card.
 
 package notifications
 
@@ -29,6 +29,9 @@ type Content struct {
 	// DefaultTitle is applied to pushover/gotify/ntfy when their config has no
 	// title; "" means don't default.
 	DefaultTitle string
+
+	// DiscordCard replaces the Markdown text on Discord; nil sends the text.
+	DiscordCard *DiscordCard
 
 	// RenderEmail lazily renders the email subject and HTML body. Built as a
 	// closure by the caller so template resources and app config stay out of
@@ -83,6 +86,12 @@ func deliverDiscord(ctx context.Context, config database.JSON, c Content) error 
 	}
 	if decryptStringCredentialErr := DecryptStringCredential(&discordConfig.Token); decryptStringCredentialErr != nil {
 		return decryptStringCredentialErr
+	}
+	if c.DiscordCard != nil {
+		if err := SendDiscordCard(discordConfig, *c.DiscordCard); err != nil {
+			return fmt.Errorf("failed to send Discord notification: %w", err)
+		}
+		return nil
 	}
 	if sendDiscordErr := SendDiscord(ctx, discordConfig, c.Text[MessageFormatMarkdown]); sendDiscordErr != nil {
 		return fmt.Errorf("failed to send Discord notification: %w", sendDiscordErr)
