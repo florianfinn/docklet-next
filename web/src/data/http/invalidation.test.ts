@@ -68,3 +68,12 @@ it("retries failed capability reads instead of caching an outage", async () => {
   expect((await f.adapter.getCapability("listImages")).available).toBe(false);
   expect((await f.adapter.getCapability("listImages")).available).toBe(true);
 });
+
+it.each(["restore_volume_backup", "restore_volume_backup_files", "restore_volume_backup_upload"])("refreshes the backup pages for a streamed %s activity", async (action) => {
+  const f = resourceFixture();
+  const topics = vi.fn(); const stop = f.adapter.subscribeChanges(topics);
+  try {
+    f.source.onmessage?.({ data: JSON.stringify({ timestamp: at, channel: "activities", activity: { type: "updated", environmentId: "first", activityId: "restore", activity: { id: "restore", environmentId: "first", type: "resource_action", resourceType: "volume", resourceId: "data", status: "running", metadata: { action } } } }), lastEventId: "" } as MessageEvent);
+    expect(topics).toHaveBeenCalledWith(["volumes", "settings", "schedule"]);
+  } finally { stop(); }
+});

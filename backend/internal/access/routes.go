@@ -164,6 +164,7 @@ var Routes = []Route{
 	{"POST", "/tailnet/test", "test-tailnet"},
 	{"GET", "/settings/connections/tailnet", "get-tailnet-settings"},
 	{"PUT", "/settings/connections/tailnet", "update-tailnet-settings"},
+	{"DELETE", "/settings/connections/tailnet", "remove-tailnet-credential"},
 	{"GET", "/environments/{id}/updater/history", "get-updater-history"},
 	{"GET", "/environments/{id}/updater/policies", "list-update-policies"},
 	{"GET", "/environments/{id}/updater/policies/{kind}/{targetId}", "get-auto-update-policy"},

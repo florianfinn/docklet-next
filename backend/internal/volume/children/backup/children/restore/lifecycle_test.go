@@ -402,6 +402,31 @@ func TestRestoreTerminalPersistenceRetainsWorkerUntilCommit(t *testing.T) {
 	require.Equal(t, "succeeded", stored.Status)
 }
 
+func TestRestoreActivityActionNamesTheKind(t *testing.T) {
+	for kind, action := range map[string]string{
+		"full":   "restore_volume_backup",
+		"files":  "restore_volume_backup_files",
+		"upload": "restore_volume_backup_upload",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			l, _ := lifecycleFixture(t)
+			require.NoError(t, l.DB.AutoMigrate(activity.Models()...))
+			l.Activity = activity.NewActivityService(l.DB, nil)
+			l.Effects.Validate = func(context.Context, StartRequest) error { return nil }
+			l.Effects.Admit = func(ctx context.Context, _, _ string) (context.Context, func(), error) { return ctx, func() {}, nil }
+			l.Effects.Stop = func(context.Context, volume.StoppedContainer, user.Actor) error { return nil }
+			l.Effects.Write = func(context.Context, *Run, StartRequest) error { return nil }
+			accepted, err := l.Start(t.Context(), StartRequest{EnvironmentID: "0", VolumeName: "app-data", Kind: kind, User: user.SystemUser})
+			require.NoError(t, err)
+			require.NoError(t, l.Activity.CancelAndDrain(t.Context(), ""))
+			var row activity.Activity
+			require.NoError(t, l.DB.First(&row, "id = ?", accepted.ActivityID).Error)
+			require.Equal(t, action, row.Metadata["action"])
+			require.Equal(t, accepted.RestoreID, row.Metadata["restoreId"])
+		})
+	}
+}
+
 func TestRestoreDrainWaitsForAdmissionReleaseBeforeActivityCompletion(t *testing.T) {
 	l, _ := lifecycleFixture(t)
 	require.NoError(t, l.DB.AutoMigrate(activity.Models()...))

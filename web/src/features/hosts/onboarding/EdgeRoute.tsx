@@ -28,7 +28,10 @@ export function EdgeRoute({ draft, locked, candidates }: { draft: HostDraft; loc
   const disabled = reason !== undefined || !settings.data || unusableControl;
   const routes = [{ value: "lan", icon: HouseWifi, titleKey: "lan", hint: "lanHint" }, { value: "domain", icon: Globe, titleKey: "domain", hint: "domainHint" }, { value: "tailnet", icon: Network, titleKey: "name", hint: "routeHint" }] as const;
   const managerUrl = status?.hubAddress ? `http://${status.hubAddress}:3552` : "…";
-  function select(value: string) { patchDraft({ route: value as NetworkRoute, hubUrl: value === "tailnet" ? undefined : candidates?.find((item) => item.kind === (value === "domain" ? "domain" : "ip"))?.url ?? "", tailnetAuthKey: undefined }); }
+  function select(value: string) {
+    const candidate = candidates?.find((item) => item.kind === (value === "domain" ? "domain" : "ip"))?.url ?? "";
+    patchDraft({ route: value as NetworkRoute, hubUrl: value === "tailnet" ? undefined : draft.editedHubUrl ?? candidate, tailnetAuthKey: undefined });
+  }
   return <FieldSet data-slot="tailnet-route" data-ready={!!status && !!settings.data} className="flex min-w-0 flex-col gap-3">
     <FieldLegend variant="label">{t("route")}</FieldLegend>
     <RadioGroup value={draft.route ?? "lan"} onValueChange={select} disabled={locked} aria-label={t("route")} className="grid min-w-0 gap-2">

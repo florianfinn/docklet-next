@@ -36,6 +36,8 @@ const laterOperations = new Map([
   ["POST /tailnet/reset", "reset-tailnet"],
   ["GET /settings/connections/tailnet", "get-tailnet-settings"],
   ["PUT /settings/connections/tailnet", "update-tailnet-settings"],
+  // Removal of the saved tailnet credential (#886).
+  ["DELETE /settings/connections/tailnet", "remove-tailnet-credential"],
   // M27 proxy contract foundation (#473/#474).
   ["POST /environments/{id}/modules/proxy/apply", "apply-proxy-operation"],
   ["GET /environments/{id}/modules/proxy/discover", "discover-proxy-containers"],

@@ -124,6 +124,16 @@ OAuth trust credential with scope **Auth keys: write** and only
 `tag:docklet-hub`; that owner chain permits single-tag agent keys. A client
 holding both tags cannot mint the single-tag keys Docklet requests.
 
+`DELETE /settings/connections/tailnet` (global administrators, hub only) removes
+the saved credential and turns the route off (#886). The hub saves the empty
+credential first and stops its node only after that succeeded; a failed save
+changes nothing. The call also succeeds when the stored value cannot be
+decrypted. Keys being minted or tested for the removed credential are discarded.
+Hosts on the route lose their connection. The local node identity stays; only
+`POST /tailnet/reset` deletes it. The credential itself remains valid at
+Tailscale until it is revoked there, and older hub database backups still
+contain the encrypted value.
+
 Create requests send `route` with `useApiKey=true` and `isEdge=true`. The tailnet
 route is available only while the hub node is connected, Edge mTLS is
 `disabled` and, in OAuth mode, the credential is not rejected; otherwise the
@@ -669,7 +679,7 @@ not prove the tailnet access policy. Manual mode skips the provider checks.
   ambiguous mint leaves cleanup unknown; the test never retries a mint.
 - `tailnet.not-connected`: the observed hub membership, tag or address check failed.
 
-Results carry a process-unique credential revision. Replacement, reset and disable
+Results carry a process-unique credential revision. Replacement, removal, reset and disable
 fence earlier results; stale results skip hub checks. Cleanup always uses the
 starting token and key ID, including after client cancellation. Results and test
 keys are never persisted.

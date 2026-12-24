@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: Local module namespace; functional cut: removed S3 backup destinations.
+// Deviations: Local module namespace; functional cut: removed S3 backup destinations; streamed Edge downloads (#486).
 
 package backup
 
@@ -31,6 +31,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/internal/upload"
 	activitylib "github.com/florianfinn/docklet-next/backend/pkg/libarcane/activity"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
@@ -99,12 +100,12 @@ func NewHandler(
 	return &Handler{config: cfg, service: service, activityService: activityService, environmentService: environmentService, uploadService: uploadService, appCtx: appCtx}
 }
 
-// DownloadBackup streams hub-local and Direct downloads from the first second; Edge agents keep the bounded,
-// fully prepared response because the tunnel delivers one complete body.
+// DownloadBackup streams hub-local and Direct downloads from the first second, and Edge downloads when the hub asks
+// for a streamed body; for an older hub the tunnel delivers one complete, bounded and fully prepared body.
 func (h *Handler) DownloadBackup(ctx context.Context, input *DownloadBackupInput) (*huma.StreamResponse, error) {
-	edge := h.config != nil && h.config.EdgeAgent
+	buffered := h.config != nil && h.config.EdgeAgent && !edge.StreamedDownloadRequested(ctx)
 	user, _ := userctx.CurrentUserFromContext(ctx)
-	if !edge {
+	if !buffered {
 		download, err := h.service.BeginStreamingDownload(ctx, input.BackupID, user)
 		if err != nil {
 			return nil, neutralBackupError(err, "volume.backup.repository-unavailable")

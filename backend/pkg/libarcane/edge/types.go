@@ -65,6 +65,7 @@ type TunnelClient struct {
 	runtimeRequestMu       sync.Mutex
 	runtimeRequests        map[string]*runtimeRequestIngressInternal
 	requestTimeout         time.Duration
+	downloadTimeout        time.Duration
 	activeStreams          sync.Map // map[string]*activeWSStream
 	requestTransfers       sync.Map // map[string]*commandRequestTransfer
 	transportPreferenceMu  sync.RWMutex

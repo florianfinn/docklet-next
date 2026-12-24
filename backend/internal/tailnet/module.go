@@ -51,6 +51,7 @@ func (m *Module) RegisterRoutes(api huma.API) {
 		{huma.Operation{OperationID: "update-tailnet-settings", Method: http.MethodPut, Path: "/settings/connections/tailnet", Summary: "Replace the tailnet credential"}, authz.PermSettingsWrite},
 		{huma.Operation{OperationID: "reset-tailnet", Method: http.MethodPost, Path: "/tailnet/reset", Summary: "Delete the hub's local tailnet identity"}, authz.PermSettingsWrite},
 		{huma.Operation{OperationID: "test-tailnet", Method: http.MethodPost, Path: "/tailnet/test", Summary: "Test tailnet setup"}, authz.PermSettingsWrite},
+		{huma.Operation{OperationID: "remove-tailnet-credential", Method: http.MethodDelete, Path: "/settings/connections/tailnet", Summary: "Turn the tailnet route off and delete the saved credential"}, authz.PermSettingsWrite},
 	}
 	for i := range ops {
 		ops[i].op.Tags = tags
@@ -62,6 +63,7 @@ func (m *Module) RegisterRoutes(api huma.API) {
 	middleware.RegisterWithPermission(api, ops[2].op, ops[2].perm, m.update)
 	middleware.RegisterWithPermission(api, ops[3].op, ops[3].perm, m.reset)
 	middleware.RegisterWithPermission(api, ops[4].op, ops[4].perm, m.test)
+	middleware.RegisterWithPermission(api, ops[5].op, ops[5].perm, m.removeCredential)
 	ProblemResponses(api, api.OpenAPI().Paths["/tailnet/test"].Post)
 	ProblemResponses(api, api.OpenAPI().Paths["/settings/connections/tailnet"].Put, "422")
 }
@@ -118,6 +120,18 @@ func (m *Module) update(ctx context.Context, in *updateInput) (*settingsOutput, 
 	if err != nil {
 		slog.ErrorContext(ctx, "Tailnet settings update failed", "error", Redact(err.Error()))
 		return nil, huma.Error500InternalServerError("Tailnet settings update failed")
+	}
+	return &settingsOutput{Body: base.ApiResponse[tailnettypes.Settings]{Success: true, Data: out}}, nil
+}
+
+func (m *Module) removeCredential(ctx context.Context, _ *emptyInput) (*settingsOutput, error) {
+	if err := m.unavailable(); err != nil {
+		return nil, err
+	}
+	out, err := m.service.RemoveCredential(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "Tailnet credential removal failed", "error", err)
+		return nil, huma.Error500InternalServerError("Tailnet credential removal failed")
 	}
 	return &settingsOutput{Body: base.ApiResponse[tailnettypes.Settings]{Success: true, Data: out}}, nil
 }

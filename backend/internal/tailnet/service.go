@@ -142,6 +142,17 @@ func (s *Service) Update(ctx context.Context, update tailnettypes.SettingsUpdate
 	return ReadModel(update.Enabled, next, s.hostname, s.controlURL), nil
 }
 
+// RemoveCredential turns the route off and forgets the stored credential, even one that cannot be decrypted; the local node identity is kept.
+func (s *Service) RemoveCredential(ctx context.Context) (tailnettypes.Settings, error) {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+	if err := s.store.Save(ctx, false, Credential{}); err != nil {
+		return tailnettypes.Settings{}, err
+	}
+	s.manager.Apply(ctx, false, Credential{})
+	return ReadModel(false, Credential{}, s.hostname, s.controlURL), nil
+}
+
 // Reset turns the route off and deletes the hub's local node identity; the credential is kept.
 func (s *Service) Reset(ctx context.Context) (tailnettypes.Status, error) {
 	s.writes.Lock()

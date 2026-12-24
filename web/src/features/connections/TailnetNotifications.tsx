@@ -12,6 +12,7 @@ import { queryKeys } from "@/data/query-keys";
 import { useTailnet } from "@/data/use-tailnet";
 import { useAdapter } from "@/data/use-adapter";
 import { identityLifetime } from "@/data/identity-lifetime";
+import { formatRelative } from "@/domain/format";
 import { tailnetChain, tailnetHostDown, type ChainLink } from "@/domain/tailnet";
 
 /** Notify observed interruptions, with the same first failing link as the host dialog. */
@@ -43,7 +44,9 @@ export function TailnetNotifications() {
       const before = previous.current.get(key);
       const notice = open.current.get(key);
       if (first && before !== undefined && value !== before) {
-        const message = t("offlineNotice", { name: host.name, link: t(`links.${first}`) });
+        const lastSeen = first === "peer" ? host.tailnet?.lastSeen : undefined;
+        const link = t(`links.${first}`);
+        const message = lastSeen ? t("offlineNoticeLastSeen", { name: host.name, link, time: formatRelative(lastSeen) }) : t("offlineNotice", { name: host.name, link });
         const id = notice ? toast.warning(message, { id: notice.id }) : toast.warning(message);
         notices.current.add(id);
         open.current.set(key, { id, link: first });

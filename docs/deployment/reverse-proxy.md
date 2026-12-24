@@ -41,12 +41,11 @@ See [installation](../install.md) for package and sign-in settings.
   when the loopback default applies. Private and link-local proxies must be listed explicitly;
   without ranges the direct peer address is used. This setting does not grant sign-in trust
   (see the [sign-in mode](../install.md#sign-in-mode) for proxy sign-in).
-- **Long downloads.** On the hub and on Direct hosts a volume or bind snapshot download starts at once
-  and sends a few bytes every 10 seconds while the snapshot is prepared, so a read timeout of 60 seconds
-  or more is enough. On Edge hosts the download is prepared completely before the first byte (up to
-  three minutes, at most 512 MiB). A proxy with a shorter first-byte or read timeout ends such an Edge
-  download with 504. For Edge hosts, raise the read timeout for the hub (for example to 10 minutes), or
-  restore the snapshot in place instead of downloading it.
+- **Long downloads.** A volume or bind snapshot download starts at once and sends a few bytes every
+  10 seconds while the snapshot is prepared, so a read timeout of 60 seconds or more is enough. An Edge
+  agent from 1.23.0 or earlier still prepares the download completely before the first byte (up to three
+  minutes, at most 512 MiB), and a proxy with a shorter first-byte or read timeout ends it with 504.
+  Update the agent, or raise the read timeout for the hub (for example to 10 minutes).
 - **Encoded path characters.** The hub refuses addresses under `/api/environments/` that contain encoded
   `/ ? # % \`, encoded letters, digits or `- . _ ~`, or encoded whitespace and control characters, with
   400 `request.path-encoded`. Do not let the proxy re-encode or decode request paths.
@@ -152,8 +151,51 @@ http:
 ```
 
 For long snapshot downloads, keep the entry point's `respondingTimeouts.writeTimeout` unset (its
-default) or above the whole transfer. For Edge snapshot downloads, also keep the servers transport's
-`responseHeaderTimeout` unset or above the preparation time.
+default) or above the whole transfer. For Edge agents from 1.23.0 or earlier, also keep the servers
+transport's `responseHeaderTimeout` unset or above the preparation time.
+
+## Chained proxies
+
+When a request passes two nginx proxies, for example a public one in front of one next to the hub,
+only the proxy next to the hub sees `X-Accel-Buffering: no`. Nginx acts on this header and does not
+pass it on, so the outer proxy may buffer `/api/stream` again. Live updates then arrive in clusters
+although the inner proxy is configured correctly.
+
+Two chained nginx 1.28.3 proxies with TLS on the outer one, in front of a hub (2026-12-24), gave these
+delays:
+
+| Outer proxy | Heartbeats | Larger host updates |
+| --- | --- | --- |
+| HTTP/1.1 and default buffering | up to 60 seconds | up to 60 seconds |
+| HTTP/2 and default buffering | none | up to 13.5 seconds |
+| `proxy_buffering off` | none | none |
+| Default buffering, with the header passed on by the inner proxy | none | none |
+
+HTTP/2 is still recommended for the connection limit described under [Requirements](#requirements), but
+it does not replace one of these two settings:
+
+- **No buffering for the stream on the outer proxy:**
+
+  ```nginx
+  location = /api/stream {
+      proxy_pass https://inner.example.com;
+      proxy_http_version 1.1;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header Connection "";
+      proxy_buffering off;
+      proxy_read_timeout 120s;
+  }
+  ```
+
+- **The header passed on by the inner proxy.** Add this line to its `location = /api/stream`:
+
+  ```nginx
+  proxy_pass_header X-Accel-Buffering;
+  ```
+
+The hub cannot detect a buffering outer proxy. Check the chain from a browser that uses the public name.
 
 ## Checking the setup
 

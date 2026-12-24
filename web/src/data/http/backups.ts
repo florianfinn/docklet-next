@@ -339,22 +339,15 @@ export function createBackups(options: Options) {
       const { host, name } = context(id);
       await require("downloadBackup", { kind: "volume", id });
       const route = `${path(host)}/backups/${encodeURIComponent(runId)}/download`;
-      // Direct and hub-local archives stream to disk through a browser download; Edge keeps the
-      // bounded buffered read with its early size refusal and typed messages.
-      if ((await options.hosts()).find((h) => h.id === host)?.connection !== "edge") {
-        await options.admit?.();
-        const link = document.createElement("a");
-        link.href = `${baseUrl}${route}`;
-        link.download = `${name}-${runId}.tar.gz`;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        return undefined;
-      }
-      const { result, check } = await response(host, route);
-      const blob = await result.blob();
-      check();
-      return blob;
+      // Archives stream to disk through a browser download on every connection.
+      await options.admit?.();
+      const link = document.createElement("a");
+      link.href = `${baseUrl}${route}`;
+      link.download = `${name}-${runId}.tar.gz`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return undefined;
     },
     async deleteBackup(id, runId) {
       const { host } = context(id);

@@ -72,7 +72,10 @@ it("explicitly maps every action discriminator in resource-action producer files
   for (const { text } of backend.filter((s) => s.text.includes("TypeResourceAction"))) {
     for (const m of text.matchAll(/"action":\s*("[^"]+"|[\w.]+)/g)) {
       const value = resolve(m[1]!);
+      // A same-file helper that chooses the action contributes each literal it returns.
+      const helper = text.match(new RegExp(`^func ${m[1]}\\([^)]*\\) string \\{\\n([\\s\\S]*?)^\\}`, "m"))?.[1];
       if (value) actions.add(value);
+      else if (helper) for (const match of helper.matchAll(/return "([^"]+)"/g)) actions.add(match[1]!);
       else {
         // Widget request actions are a validated two-value input, not metadata guessed from prose.
         expect(text).toContain('action != "approve" && action != "decline"');
@@ -80,7 +83,7 @@ it("explicitly maps every action discriminator in resource-action producer files
       }
     }
   }
-  expect([...actions]).toEqual(expect.arrayContaining(["check_environment_connection", "sync_environment", "create_network", "check_volume_backup_repository", "update_tags", "approve", "decline"]));
+  expect([...actions]).toEqual(expect.arrayContaining(["check_environment_connection", "sync_environment", "create_network", "check_volume_backup_repository", "update_tags", "restore_volume_backup", "restore_volume_backup_files", "restore_volume_backup_upload", "approve", "decline"]));
   expect([...actions].filter((action) => !Object.hasOwn(ACTION_TITLES, action))).toEqual([]);
 });
 
@@ -128,11 +131,17 @@ it.each([
   ["delete_volume_backup", "Delete volume backup"],
   ["download_volume_backup", "Download volume backup"],
   ["restore_volume_backup", "Restore volume backup"],
+  ["restore_volume_backup_files", "Restore backup files"],
+  ["restore_volume_backup_upload", "Restore volume from uploaded archive"],
   ["update_volume_backup_policy", "Update backup policy"],
 ])("names the backup action %s while retaining its behaviour", (action, expected) => {
   const coded = mapped("resource_action", { action }, "volume");
   expect(coded.kind).toBe(action.startsWith("restore_") ? "volume-restore" : "backup");
   expect(renderRun(coded, "en-US").title).toBe(expected);
+});
+it("gives the three restore kinds separate German titles", () => {
+  expect(["restore_volume_backup", "restore_volume_backup_files", "restore_volume_backup_upload"].map((action) => renderRun(mapped("resource_action", { action }, "volume"), "de").title))
+    .toEqual(["Volume-Sicherung wiederherstellen", "Sicherungsdateien wiederherstellen", "Volume aus hochgeladenem Archiv wiederherstellen"]);
 });
 it("has complete renderable EN/DE entries for every explicit operation mapping", () => {
   for (const [type, metadata] of [

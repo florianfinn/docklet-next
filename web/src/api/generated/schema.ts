@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 15104c0c40a09914cbfd7ad8d3b0d65143c580a97eca2711c82a247974c6fa5d
+// Revision: 95943a76a20c044166bc9756b5726454b9dc40886af377161b13ce4ab4aaf3a0
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -5466,7 +5466,8 @@ export interface paths {
         /** Replace the tailnet credential */
         put: operations["update-tailnet-settings"];
         post?: never;
-        delete?: never;
+        /** Turn the tailnet route off and delete the saved credential */
+        delete: operations["remove-tailnet-credential"];
         options?: never;
         head?: never;
         patch?: never;
@@ -41569,6 +41570,35 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["TailnetProblem"] | components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "remove-tailnet-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseApiResponseTailnetSettings"];
                 };
             };
             /** @description Error */

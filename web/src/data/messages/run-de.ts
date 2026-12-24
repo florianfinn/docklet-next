@@ -61,6 +61,7 @@ export const deRunMessages = {
     "backupDownload": "Volume-Sicherung herunterladen",
     "backupRestore": "Volume-Sicherung wiederherstellen",
     "backupRestoreFiles": "Sicherungsdateien wiederherstellen",
+    "backupRestoreUpload": "Volume aus hochgeladenem Archiv wiederherstellen",
     "backupPolicy": "Sicherungsrichtlinie aktualisieren",
     "repositoryCheck": "Sicherungsrepository prüfen",
     "requestApprove": "Medienanfrage genehmigen",

@@ -37,7 +37,7 @@ it("streams the producer peer projection through chip, badge, dialog, tooltip an
   await screen.findByRole("link", { name: /Tailscale: Connected · 2 hosts/ });
   await screen.findByRole("button", { name: "Show cause" });
   expect(screen.getAllByText("Tailscale").some((el) => el.closest('[data-slot="badge"]') !== null)).toBe(true);
-  expect(notify).toHaveBeenCalledWith("Example agent disconnected: Agent in the tailnet.");
+  expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^Example agent disconnected: Agent in the tailnet \(last seen .+\)\.$/));
   await userEvent.click(screen.getByRole("button", { name: "Show cause" }));
   const dialog = await screen.findByRole("dialog");
   expect([...dialog.querySelectorAll("[data-state][data-link]")].map((el) => [el.getAttribute("data-link"), el.getAttribute("data-state")])).toEqual([["hub", "ok"], ["peer", "failed"], ["tunnel", "unknown"]]);
@@ -205,7 +205,7 @@ it("lets a catalogue read after the latest frame show the newer peer state", asy
   await userEvent.click(await screen.findByRole("button", { name: "Show cause" }));
   const dialog = await screen.findByRole("dialog");
   await waitFor(() => expect(dialog.querySelector('[data-link="peer"]')?.getAttribute("data-state")).toBe("failed"));
-  expect(notify).toHaveBeenLastCalledWith("Example agent disconnected: Agent in the tailnet.");
+  expect(notify).toHaveBeenLastCalledWith(expect.stringMatching(/^Example agent disconnected: Agent in the tailnet \(last seen .+\)\.$/));
 });
 
 it("applies the host rows of a frame whose tailnet status breaks the contract, and keeps the last status", async () => {

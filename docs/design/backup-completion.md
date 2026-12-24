@@ -156,8 +156,8 @@ existing plans and API calls without the field are unchanged. No size limit.
 
 - **#290** Direct and hub-local downloads use a browser download (anchor to the
   authenticated download URL, as for hub archives) and are not buffered in the page
- . Edge keeps the buffered path with the early 512 MiB refusal and typed page
-  messages. This changes #290's "messages unchanged" for Direct: a failed Direct download
+  . Edge downloads use it too since #486 ([transport](volume-backups.md#transport-and-recovery-boundaries)).
+  This changes #290's "messages unchanged": a failed download
   shows the browser's download error; refusals after activity start are also visible in
   the activity, earlier refusals (snapshot not found, sign-in expired) only as the
   browser error. The adapter's download call returns no Blob on the anchor path.

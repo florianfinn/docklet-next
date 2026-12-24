@@ -50,7 +50,7 @@ export function ConnectionStep({ draft, errors, showErrors, hubUrl, candidates, 
           <ChoiceCards
             label={t("connectionLabel")}
             value={draft.connection}
-            onChange={(connection) => patchDraft({ connection, route: undefined, tailnetAuthKey: undefined, tailnetManagerUrl: undefined })}
+            onChange={(connection) => patchDraft({ connection, route: undefined, ...(connection === "edge" ? { hubUrl: draft.editedHubUrl ?? draft.hubUrl } : {}), tailnetAuthKey: undefined, tailnetManagerUrl: undefined })}
             options={[
               {
                 value: "direct",
@@ -72,9 +72,9 @@ export function ConnectionStep({ draft, errors, showErrors, hubUrl, candidates, 
         </div>
       ) : draft.route !== "tailnet" ? (
         <div className="rounded-xl border bg-card/40 p-3.5">
-          <TextField id="host-hub-url" label={t("hubUrl")} value={hubUrl} onChange={(hubUrl) => patchDraft({ hubUrl })} error={err("hubUrl")} mono disabled={locked} />
+          <TextField id="host-hub-url" label={t("hubUrl")} value={hubUrl} onChange={(hubUrl) => patchDraft({ hubUrl, editedHubUrl: hubUrl })} error={err("hubUrl")} mono disabled={locked} />
           {candidates && <div className="mt-2 flex flex-col items-start gap-1" aria-label={t("hubCandidates")}>
-            {candidates.map((candidate) => <button type="button" key={candidate.id} disabled={locked} className="max-w-full text-left text-xs break-words text-primary-text hover:underline" onClick={() => patchDraft({ hubUrl: candidate.url })}>
+            {candidates.map((candidate) => <button type="button" key={candidate.id} disabled={locked} className="max-w-full text-left text-xs break-words text-primary-text hover:underline" onClick={() => patchDraft({ hubUrl: candidate.url, editedHubUrl: undefined })}>
               {candidate.url} · {t(candidate.reach === "same-host" ? "reachSameHost" : "reachUnknown")}
             </button>)}
           </div>}

@@ -58,6 +58,10 @@ export const enConnections = {
   "connect": "Connect",
   "save": "Save credential",
   "disable": "Disconnect",
+  "remove": "Remove credential…",
+  "removeConfirm": "Remove credential",
+  "removeTitle": "Remove Tailscale credential?",
+  "removeBody": "{count, plural, =0 {No host uses this route.} one {# host uses this route and loses its connection to the hub.} other {# hosts use this route and lose their connection to the hub.}} Docklet deletes the saved credential and turns Tailscale off. The hub’s device identity is kept. The credential stays valid at Tailscale until you revoke it there.",
   "reset": "Reset…",
   "resetConfirm": "Reset identity",
   "resetTitle": "Reset Tailscale identity?",
@@ -162,6 +166,7 @@ export const enConnections = {
   "lastSeen": "Last seen: {time}",
   "tagMissing": "The observed peer does not carry tag:docklet-agent. Check its key and policy.",
   "offlineNotice": "{name} disconnected: {link}.",
+  "offlineNoticeLastSeen": "{name} disconnected: {link} (last seen {time}).",
   "reconnectedNotice": "{name} reconnected: {link}.",
   "noFailure": "No interruption observed."
 };

@@ -61,6 +61,7 @@ export const enRunMessages = {
     "backupDownload": "Download volume backup",
     "backupRestore": "Restore volume backup",
     "backupRestoreFiles": "Restore backup files",
+    "backupRestoreUpload": "Restore volume from uploaded archive",
     "backupPolicy": "Update backup policy",
     "repositoryCheck": "Check backup repository",
     "requestApprove": "Approve media request",

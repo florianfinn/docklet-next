@@ -406,7 +406,7 @@ func (c *TunnelClient) grpcFailureStreakInternal() int {
 
 func (c *TunnelClient) registerMessageInternal() *TunnelMessage {
 	capabilities := AdvertisedEdgeCommands()
-	capabilities = append(capabilities, tunnelCapabilityChunkedRequest, tunnelCapabilityProtoParity, ownEdgeProtocolCapabilityInternal())
+	capabilities = append(capabilities, tunnelCapabilityChunkedRequest, tunnelCapabilityProtoParity, tunnelCapabilityStreamedDownload, ownEdgeProtocolCapabilityInternal())
 	registration, _ := c.registration.Load()
 	return &TunnelMessage{
 		Type:          MessageTypeRegister,
