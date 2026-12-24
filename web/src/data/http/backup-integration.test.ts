@@ -36,7 +36,7 @@ it("carries the safe reason of an upload refused after admission into the follow
   const dto = structuredClone(overview);
   dto.volumes![0]!.lastRestore = { restoreId: "restore", activityId: "upload", kind: "upload", mode: "replace", status: "failed", phase: "preparing", at: "2026-10-28T03:00:00Z", code: "volume.backup.upload-invalid", reason: "link", pendingRestart: false, stoppedContainers: [] };
   const activity = detail("first", "upload");
-  activity.activity.type = "resource_action"; activity.activity.resourceType = "volume"; activity.activity.metadata = { action: "restore_volume_backup" };
+  activity.activity.type = "resource_action"; activity.activity.resourceType = "volume"; activity.activity.metadata = { action: "restore_volume_backup_upload" };
   activity.activity.status = "failed"; activity.activity.error = "volume.backup.upload-invalid";
   f.fetcher.mockImplementation(async (input, init) => {
     const url = new URL(String(input), "https://hub.example.com");

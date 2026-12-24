@@ -56,6 +56,17 @@ type StartRequest struct {
 	User                                                 user.Actor
 }
 
+// restoreAction names the activity by restore kind; clients classify every restore by the shared prefix.
+func restoreAction(kind string) string {
+	switch kind {
+	case "files":
+		return "restore_volume_backup_files"
+	case "upload":
+		return "restore_volume_backup_upload"
+	}
+	return "restore_volume_backup"
+}
+
 func (l *Lifecycle) Start(ctx context.Context, request StartRequest) (volume.RestoreOperation, error) {
 	if request.Mode == "" {
 		request.Mode = "replace"
@@ -84,7 +95,7 @@ func (l *Lifecycle) Start(ctx context.Context, request StartRequest) (volume.Res
 		release()
 		return volume.RestoreOperation{}, err
 	}
-	activityID, workCtx := activitylib.StartHandlerActivity(owned, l.Activity, request.EnvironmentID, activitytypes.TypeResourceAction, "volume", request.VolumeName, volume.DisplayName(request.VolumeName), &request.User, "Restoring volume", "Restoring volume data", database.JSON{"action": "restore_volume_backup", "restoreId": id}, false)
+	activityID, workCtx := activitylib.StartHandlerActivity(owned, l.Activity, request.EnvironmentID, activitytypes.TypeResourceAction, "volume", request.VolumeName, volume.DisplayName(request.VolumeName), &request.User, "Restoring volume", "Restoring volume data", database.JSON{"action": restoreAction(request.Kind), "restoreId": id}, false)
 	if activityID == "" {
 		run.Status = "failed"
 		run.ErrorCode = "volume.restore.interrupted-before-write"

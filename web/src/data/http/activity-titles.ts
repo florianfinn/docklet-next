@@ -99,6 +99,7 @@ export const ACTION_TITLES: Readonly<Record<string, string>> = {
   "download_volume_backup": "backupDownload",
   "restore_volume_backup": "backupRestore",
   "restore_volume_backup_files": "backupRestoreFiles",
+  "restore_volume_backup_upload": "backupRestoreUpload",
   "update_volume_backup_policy": "backupPolicy",
   "check_volume_backup_repository": "repositoryCheck",
   "scheduled_volume_backup": "volumeBackup",
