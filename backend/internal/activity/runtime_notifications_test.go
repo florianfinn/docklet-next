@@ -85,6 +85,7 @@ func TestPolicyChildDeployFailureNotifiesOnce(t *testing.T) {
 	require.Equal(t, "deploy_failed", rows[0].Event)
 	require.Equal(t, "deploy:0:"+admitted.ActivityID, rows[0].DedupKey)
 	require.Equal(t, "update-project", rows[0].Payload["operation"])
+	require.Equal(t, c.Target.ID, rows[0].Payload["stackId"])
 	require.Equal(t, "runtime.failed", rows[0].Payload["reason"])
 }
 
