@@ -161,19 +161,19 @@ only the proxy next to the hub sees `X-Accel-Buffering: no`. Nginx acts on this 
 pass it on, so the outer proxy may buffer `/api/stream` again. Live updates then arrive in clusters
 although the inner proxy is configured correctly.
 
-A lab chain of two nginx 1.28.3 proxies (2026-12-24, one event every 4 seconds) gave these delays:
+Two chained nginx 1.28.3 proxies with TLS on the outer one, in front of a hub (2026-12-24), gave these
+delays:
 
-| Outer proxy | Longest delay |
-| --- | --- |
-| TLS with HTTP/1.1 and default buffering | 24 seconds, the whole test run |
-| HTTP/2 | none |
-| `proxy_buffering off` | none |
-| Default buffering, with the header passed on by the inner proxy | none |
+| Outer proxy | Heartbeats | Larger host updates |
+| --- | --- | --- |
+| HTTP/1.1 and default buffering | up to 60 seconds | up to 60 seconds |
+| HTTP/2 and default buffering | none | up to 13.5 seconds |
+| `proxy_buffering off` | none | none |
+| Default buffering, with the header passed on by the inner proxy | none | none |
 
-One of these settings is enough:
+HTTP/2 is still recommended for the connection limit described under [Requirements](#requirements), but
+it does not replace one of these two settings:
 
-- **HTTP/2 on the outer proxy** (`http2 on;`). It also avoids the browser's connection limit described
-  under [Requirements](#requirements).
 - **No buffering for the stream on the outer proxy:**
 
   ```nginx
