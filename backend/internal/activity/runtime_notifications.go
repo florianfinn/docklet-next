@@ -2,7 +2,7 @@
 // Revision: a910be6a64e97a4ce3a422f12451a5301b115f7a
 // Retrieved: 2026-10-29
 // License: Apache-2.0
-// Deviations: Original notification and Auto Heal foundation; M21 container image update failures; M24 recovery notices by trusted admission mode.
+// Deviations: Original notification and Auto Heal foundation; M21 container image update failures; M24 recovery notices by trusted admission mode; stack ID for direct links.
 
 package activity
 
@@ -78,6 +78,8 @@ func runtimeNotifyFailureTx(tx *gorm.DB, now time.Time, row *RuntimeReceipt, cod
 	payload := database.JSON{"host": host, "stack": name, "operation": *row.OperationID, "reason": reason}
 	if *row.TargetKind == "container" {
 		payload = database.JSON{"host": host, "container": name, "operation": *row.OperationID, "reason": reason}
+	} else if row.TargetID != nil {
+		payload["stackId"] = *row.TargetID
 	}
 	if scheduled {
 		payload["scheduled"] = true

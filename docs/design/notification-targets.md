@@ -107,6 +107,14 @@ renders lines as `<br>`, Markdown and Slack keep newlines; the last line is "Ope
 base}/<deep path>" when a deep path exists (stack, volume or host page). The same newline fix applies
 to the `vulnerability_scan` HTML format.
 
+Discord shows the same outbox events as a card (embed) instead of the text. The title names the
+affected resource and links to it; the bar colour and icon show the state (red failure, orange
+warning, green recovery); the host and the last healthcheck output are fields. Containers link by
+`{host ID}~{name}`, which survives a recreate; stacks link by ID (`stackId` in the outbox payload,
+absent in rows of older versions, which link to the list). Discord rejects the whole message for an
+invalid embed URL, so a link base with a single-label host or an IPv6 literal stays a text line.
+All other channels keep the text.
+
 ### Small items
 
 - #301: remove `FormatDeliveryError`. The cited sites classify delivery failures into persisted event
