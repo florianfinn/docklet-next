@@ -154,6 +154,49 @@ For long snapshot downloads, keep the entry point's `respondingTimeouts.writeTim
 default) or above the whole transfer. For Edge agents from 1.23.0 or earlier, also keep the servers
 transport's `responseHeaderTimeout` unset or above the preparation time.
 
+## Chained proxies
+
+When a request passes two nginx proxies, for example a public one in front of one next to the hub,
+only the proxy next to the hub sees `X-Accel-Buffering: no`. Nginx acts on this header and does not
+pass it on, so the outer proxy may buffer `/api/stream` again. Live updates then arrive in clusters
+although the inner proxy is configured correctly.
+
+A lab chain of two nginx 1.28.3 proxies (2026-12-24, one event every 4 seconds) gave these delays:
+
+| Outer proxy | Longest delay |
+| --- | --- |
+| TLS with HTTP/1.1 and default buffering | 24 seconds, the whole test run |
+| HTTP/2 | none |
+| `proxy_buffering off` | none |
+| Default buffering, with the header passed on by the inner proxy | none |
+
+One of these settings is enough:
+
+- **HTTP/2 on the outer proxy** (`http2 on;`). It also avoids the browser's connection limit described
+  under [Requirements](#requirements).
+- **No buffering for the stream on the outer proxy:**
+
+  ```nginx
+  location = /api/stream {
+      proxy_pass https://inner.example.com;
+      proxy_http_version 1.1;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header Connection "";
+      proxy_buffering off;
+      proxy_read_timeout 120s;
+  }
+  ```
+
+- **The header passed on by the inner proxy.** Add this line to its `location = /api/stream`:
+
+  ```nginx
+  proxy_pass_header X-Accel-Buffering;
+  ```
+
+The hub cannot detect a buffering outer proxy. Check the chain from a browser that uses the public name.
+
 ## Checking the setup
 
 - Open the dashboard, start an action and watch it finish: the activity should leave the running state
