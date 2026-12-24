@@ -42,7 +42,7 @@ export const PRODUCER_POLICY = `{
 export function tailnetFixture(initial: TailnetStatus = connectedStatus(), admin = true) {
   const state = { status: initial, rows: [peerHost], settings: { enabled: initial.enabled, mode: initial.mode, clientId: "example-client", secretConfigured: true, hostname: "docklet-hub", customControl: false, policySnippet: PRODUCER_POLICY } as TailnetSettings, admin, test: undefined as undefined | (() => Response | Promise<Response>) };
   const sources: Source[] = [];
-  const writes: { path: string; body: Record<string, unknown> }[] = [];
+  const writes: { path: string; body: Record<string, unknown>; method?: string }[] = [];
   const requests: string[] = [];
   const values = { setupCompleted: "false", hubName: "Example hub", hubAddress: "192.0.2.10:3552", domainUrl: "https://hub.example.com", linkBase: "auto", effectiveTimeZone: "UTC", keepActionOutput: "true", actionPresentation: "dialog", moduleProxyEnabled: "false", defaultHostConnection: "edge", agentProjectsDirectory: "/srv/projects", agentInstallDirectory: "/srv/projects/docklet-agent", defaultPuid: "", defaultPgid: "", detectSocketGroup: "true" };
   const json = (data: unknown, more?: object) => new Response(JSON.stringify({ success: true, data, ...more }), { headers: { "Content-Type": "application/json", "X-CSRF-Token": "example".padEnd(43, "x") } });
@@ -55,7 +55,14 @@ export function tailnetFixture(initial: TailnetStatus = connectedStatus(), admin
     if (path === "/api/capabilities") return json(["listHosts", "registerHost", "discoverHub", "removeHost"].map((operationId) => ({ operationId, available: state.admin || operationId === "listHosts", resourceRef: { kind: "hub", id: "0" } })));
     if (method !== "GET") {
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
-      writes.push({ path, body });
+      writes.push({ path, body, ...(method === "DELETE" ? { method } : {}) });
+      if (path === "/api/settings/connections/tailnet" && method === "DELETE") {
+        // tailnet.Service.RemoveCredential: ReadModel(false, Credential{}) and Manager.Apply(false, Credential{}).
+        const { mode: _mode, clientId: _clientId, ...kept } = state.settings;
+        state.settings = { ...kept, enabled: false, secretConfigured: false };
+        state.status = { enabled: false, generation: state.status.generation + 1, credentialRevision: "example-boot:2", connection: { state: "off" }, provisioning: { state: "not-configured" }, hostCount: 0, onlineHosts: 0, routeAvailable: false, routeCode: "tailnet.not-connected" };
+        return json(state.settings);
+      }
       if (path === "/api/settings/connections/tailnet") {
         // tailnet.Manager.updateCredential: a same-mode credential for a connected, enabled run keeps its generation and connection.
         const kept = body.enabled === true && state.status.enabled && (body.mode ?? state.settings.mode) === state.settings.mode && state.status.connection.state === "connected";

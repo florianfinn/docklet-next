@@ -113,6 +113,7 @@ var Rules = map[string]Rule{
 	"get-tailnet-status":                           Rule{Kind: Admin},
 	"get-tailnet-settings":                         Rule{Kind: Admin},
 	"update-tailnet-settings":                      Rule{Kind: Admin},
+	"remove-tailnet-credential":                    Rule{Kind: Admin},
 	"reset-tailnet":                                Rule{Kind: Admin},
 	"test-tailnet":                                 Rule{Kind: Admin},
 	"check-volume-backup-repository":               Rule{Kind: Admin},

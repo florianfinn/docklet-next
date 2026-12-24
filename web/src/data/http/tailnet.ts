@@ -6,7 +6,7 @@
 
 import type { components } from "@/api/generated/schema";
 import { CancelledError } from "@tanstack/react-query";
-import type { TailnetApi, TailnetSettings, TailnetStatus, TestResult, TestCheck } from "@/domain/tailnet";
+import type { TailnetApi, TailnetSettings, TailnetStatus, TailnetUpdate, TestResult, TestCheck } from "@/domain/tailnet";
 import type { CsrfClient } from "./csrf-client";
 import { AdapterOutcomeError } from "../capability";
 import { object, runtimeResponseError } from "./runtime-mapping";
@@ -54,6 +54,16 @@ export function createTailnet(baseUrl: string, client: CsrfClient, identity: () 
     if (started === revision) observe(next);
     return current;
   }
+  async function writeSettings(method: "PUT" | "DELETE", input?: TailnetUpdate): Promise<TailnetSettings> {
+    // The hub keeps the generation when a same-mode credential replaces a connected run, so the post-write read decides.
+    const owned = { floor: current?.generation ?? -1, epoch: streamEpoch };
+    ++testEpoch; ++revision; writes.add(owned);
+    try {
+      const saved = await request<TailnetSettings>("/settings/connections/tailnet", method, input);
+      observe(await request<TailnetStatus>("/tailnet/status"));
+      return saved;
+    } finally { writes.delete(owned); }
+  }
   const api: TailnetApi = {
     current: () => current,
     subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
@@ -67,16 +77,8 @@ export function createTailnet(baseUrl: string, client: CsrfClient, identity: () 
       return result;
     },
     settings: () => request<TailnetSettings>("/settings/connections/tailnet"),
-    async save(input) {
-      // The hub keeps the generation when a same-mode credential replaces a connected run, so the post-write read decides.
-      const owned = { floor: current?.generation ?? -1, epoch: streamEpoch };
-      ++testEpoch; ++revision; writes.add(owned);
-      try {
-        const saved = await request<TailnetSettings>("/settings/connections/tailnet", "PUT", input);
-        observe(await request<TailnetStatus>("/tailnet/status"));
-        return saved;
-      } finally { writes.delete(owned); }
-    },
+    save: (input) => writeSettings("PUT", input),
+    removeCredential: () => writeSettings("DELETE"),
     async reset() { ++testEpoch; ++revision; observe(await request<TailnetStatus>("/tailnet/reset", "POST")); },
   };
   function observeHosts(rows: Environment[]) {

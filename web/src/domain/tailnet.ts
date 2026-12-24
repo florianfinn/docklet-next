@@ -23,6 +23,8 @@ export interface TailnetApi {
   status: () => Promise<TailnetStatus | undefined>;
   settings: () => Promise<TailnetSettings>;
   save: (input: TailnetUpdate) => Promise<TailnetSettings>;
+  /** Turns the route off and deletes the saved credential; the hub keeps its tailnet identity. */
+  removeCredential: () => Promise<TailnetSettings>;
   reset: () => Promise<void>;
   test: () => Promise<TestResult>;
   /** Lifecycle counter; ordinary status observations leave it unchanged. */
