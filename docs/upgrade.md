@@ -801,6 +801,25 @@ then every agent to 1.23.0.
   step it says so. The host list shows an agent's new version right after a
   healthy agent update instead of at the next health check.
 
+Upgrading to 1.24.0: 1.24.0 has no migration, no environment variable and no
+contract change since 1.23.0; databases stay at schema 10 and the agent
+contract stays 35. Back up as for 1.19.0 before upgrading; to go back, restore
+those copies with the 1.23.0 image pins (not tested). Update the hub first,
+then every agent to 1.24.0.
+
+- Snapshot downloads from Edge hosts start at once and stream, without the
+  512 MiB limit and for up to 30 minutes. This needs the 1.24.0 hub and the
+  1.24.0 agent on that host; with an older agent the hub keeps the prepared
+  download with its limit. The web interface uses the browser download for Edge
+  hosts too, so a refusal appears as a failed download.
+- The Tailscale connection settings can remove the saved credential. This turns
+  the route off and keeps the hub's tailnet identity.
+- Discord targets show deploy, backup, host offline, Auto Heal, sustained load
+  and container unhealthy notices as cards that link to the affected container
+  or stack. Other channels keep the text.
+- If live updates arrive late behind two chained nginx proxies, see
+  [Chained proxies](deployment/reverse-proxy.md#chained-proxies).
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
