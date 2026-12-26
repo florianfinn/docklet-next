@@ -194,6 +194,15 @@
     "reason": "Copyright and attribution notice; retain alongside the module licence."
   },
   {
+    "module": "github.com/containerd/containerd/v2",
+    "version": "v2.4.2",
+    "path": "NOTICE",
+    "sha256": "03f0b4bcaecfdb491ef5a7d320e2c2adf886c732d34e3fff87d52dbaec64d8c3",
+    "classification": "attribution",
+    "scope": "code",
+    "reason": "Copyright and attribution notice; retain alongside the module licence."
+  },
+  {
     "module": "github.com/coreos/go-oidc/v3",
     "version": "v3.21.0",
     "path": "NOTICE",
