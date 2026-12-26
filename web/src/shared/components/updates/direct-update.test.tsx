@@ -22,6 +22,7 @@ const t = catalogs.de.common.stackUpdates;
 const image = { repository: "example", tag: "latest" };
 const pending: UpdateInfo = { state: "rebuild", current: image, latest: { ...image, published: "2026-12-21T00:00:00Z" }, registry: "docker.io", checkedAt: "2026-12-25T00:00:00Z" };
 const current: UpdateInfo = { state: "current", current: image, registry: "docker.io", checkedAt: "2026-12-25T00:00:00Z" };
+const version = (tag: string): UpdateInfo => ({ state: "version", current: { ...image, tag: "1.0.0" }, latest: { ...image, tag, version: tag }, level: "minor", registry: "docker.io", checkedAt: "2026-12-25T00:00:00Z" });
 const loading = () => toast.getToasts().filter((row) => "type" in row && row.type === "loading").map((row) => "title" in row ? row.title : undefined);
 
 function Start({ stack }: { stack: Stack }) {
@@ -85,6 +86,9 @@ it("keeps every start when stacks are updated in quick succession and the page c
 it.each([
   ["several updates are listed", [pending, pending], [pending, pending]],
   ["the fresh read lists another set", [pending], [pending, pending]],
+  ["another service became the only update", [pending, current], [current, pending]],
+  ["the target build changed", [pending], [{ ...pending, latest: { ...image, published: "2026-12-24T00:00:00Z" } }]],
+  ["the target version changed", [version("1.1.0")], [version("1.2.0")]],
   ["the fresh read reports drift", [pending], [{ ...pending, runningImageRefs: ["example:2"] }]],
 ])("opens the dialog and sends nothing when %s", async (_, listed, fresh) => {
   const { updates } = await setup(listed as UpdateInfo[], fresh as UpdateInfo[]);

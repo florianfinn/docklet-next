@@ -10,7 +10,7 @@ import { DriftUnavailableText, ImageDriftNotice, ImageDriftRows } from "./image-
 import { InfoHint } from "@/shared/components/info-hint";
 import { COMMAND_DIALOG_CONTENT } from "@/shared/components/dialog-layout";
 import type { Service } from "@/domain/model";
-import { hasUpdate, startsDirectly } from "@/domain/updates";
+import { hasUpdate, shownUpdates, startsDirectly } from "@/domain/updates";
 import { formatDateTime } from "@/domain/format";
 
 import { useStack } from "@/data/queries";
@@ -49,9 +49,12 @@ function sameBinding(a: ImageBinding, b: ImageBinding) {
   return a.scope === b.scope && a.reason === b.reason && (a.service ?? "") === (b.service ?? "") && (a.path ?? "") === (b.path ?? "") && (a.variable ?? "") === (b.variable ?? "");
 }
 
-/** `direct` names a stack whose update starts at once: the same checks run behind a toast,
- * and the dialog appears only when they need a decision or the host refuses. */
-export function StackUpdateDialog({ stackId, point, services: initialServices, autoRestore = false, direct, onClose }: { direct?: string; stackId: string; point?: UpdatePoint; services?: string[]; autoRestore?: boolean; onClose: () => void }) {
+/** Stack name and the updates its surface showed at the click (`shownUpdates`). */
+type DirectStart = { name: string; shown: string };
+
+/** `direct` starts the update at once: the same checks run behind a toast, and the dialog appears
+ * only when they need a decision, the fresh read shows another update, or the host refuses. */
+export function StackUpdateDialog({ stackId, point, services: initialServices, autoRestore = false, direct, onClose }: { direct?: DirectStart; stackId: string; point?: UpdatePoint; services?: string[]; autoRestore?: boolean; onClose: () => void }) {
   const stack = useStack(stackId);
   const [service, setService] = useState(initialServices?.[0] ?? "*"), [wholeStackHint, setWholeStackHint] = useState(false);
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
@@ -116,17 +119,18 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     // A drift-unavailable refusal carries a fresh reason and digest on the stack read.
     if (code === "compose.drift-unavailable") void client.invalidateQueries({ queryKey: queryKeys.stack(stackId) });
   });
-  // A direct start decides on settled reads only; anything but a clean single update opens the dialog.
+  // A direct start decides on settled reads only; anything but the clean single update shown at the click opens the dialog.
   const settled = !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !stack.isFetching && !baseline.isFetching;
-  const ready = settled && canSend && !!stack.data && startsDirectly(stack.data);
+  const ready = settled && canSend && !!stack.data && startsDirectly(stack.data) && shownUpdates(stack.data.services) === direct?.shown;
   if (quiet && (sent ? !action.pending : settled && !ready)) setQuiet(false);
   const start = useEffectEvent(() => { void send(); });
   useEffect(() => { if (quiet && ready && !sent) start(); }, [quiet, ready, sent]);
+  const directName = direct?.name;
   useEffect(() => {
     if (!quiet) return;
-    const id = toast.loading(t("startingUpdate", { name: direct! }), { duration: Number.POSITIVE_INFINITY });
+    const id = toast.loading(t("startingUpdate", { name: directName! }), { duration: Number.POSITIVE_INFINITY });
     return () => { toast.dismiss(id); };
-  }, [quiet, direct, t]);
+  }, [quiet, directName, t]);
   if (quiet) return null;
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}><DialogContent
     className={COMMAND_DIALOG_CONTENT}
@@ -158,11 +162,11 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? !bindingBlocked && !eligibility.checking && redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void send()}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
   </DialogContent></Dialog>;
 }
-type UpdateRequest = { stackId: string; services?: string[]; autoRestore?: boolean; direct?: string };
+type UpdateRequest = { stackId: string; services?: string[]; autoRestore?: boolean; direct?: DirectStart };
 export function StackUpdateDialogController() {
   const adapter = useAdapter(), location = useLocation(), [selection, setSelection] = useState<UpdateRequest & { location: string }>();
   // Direct starts outlive navigation and run side by side; a repeated click joins the pending one.
-  const [starts, setStarts] = useState<{ stackId: string; direct: string }[]>([]);
+  const [starts, setStarts] = useState<{ stackId: string; direct: DirectStart }[]>([]);
   useEffect(() => {
     const receive = (event: Event) => {
       const { stackId, services, autoRestore, direct } = (event as CustomEvent<Partial<UpdateRequest> | undefined>).detail ?? {};

@@ -68,6 +68,13 @@ export function startsDirectly(stack: Pick<Stack, "services" | "driftUnavailable
   return !stack.driftUnavailable && !stack.services.some(({ update }) => update.runningImageRefs?.length) && summarizeUpdates(stack.services).pending === 1;
 }
 
+/** What a surface shows of its pending updates: service, image and versions. Two reads with equal text show the same decision. */
+export function shownUpdates(services: Pick<Service, "name" | "update">[]): string {
+  return JSON.stringify(services.flatMap(({ name, update }) => update.state === "version" || update.state === "rebuild"
+    ? [[name, update.state, ...[update.current, update.latest].flatMap((image) => [image.repository, image.tag, image.version ?? "", image.published ?? ""])]]
+    : []).sort(([a], [b]) => a! < b! ? -1 : 1));
+}
+
 export interface UpdateSummary {
   pending: number;
   visual: UpdateChipVisual;

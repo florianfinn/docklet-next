@@ -63,7 +63,7 @@ result never reads as all-current.
 
 ## Direct start and refusals
 
-The stack list and stack header hover cards show the versions of every service. When exactly one update is pending and no drift needs consent, the dialog adds no decision, so the hover action starts the update at once. The dialog component still runs its reads and gates behind a loading toast on fresh data. It appears, without sending, when a gate is closed or the fresh read lists another update set, and it appears with the reason when the host refuses the sent request. Direct starts survive navigation and run side by side per stack. All other gestures keep the dialog.
+The stack list and stack header hover cards show the versions of every service. When exactly one update is pending and no drift needs consent, the dialog adds no decision, so the hover action starts the update at once. The dialog component still runs its reads and gates behind a loading toast on fresh data. It appears, without sending, when a gate is closed or the fresh read shows another service, version or build than the card did at the click, and it appears with the reason when the host refuses the sent request. Direct starts survive navigation and run side by side per stack. All other gestures keep the dialog.
 
 The hover card in the stack list reads eligibility only while it is open and names the variables that refuse pending updates. In the dialog, services with the same instruction share one entry. A deploy records a missing baseline but never lifts a variable binding: while a binding refuses the selection, the dialog offers the service's approval, not a deploy. **Deploy now** remains for a selection that only lacks the baseline.
 

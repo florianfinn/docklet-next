@@ -9,7 +9,7 @@ import { useAdapter } from "@/data/use-adapter";
 import { queryKeys } from "@/data/query-keys";
 import { queueDemoFailure, type DemoFailure } from "@/runtime";
 import type { AutoUpdatePolicy, Stack, StackDetail } from "@/domain/model";
-import { startsDirectly } from "@/domain/updates";
+import { shownUpdates, startsDirectly } from "@/domain/updates";
 import { closeAllPopups } from "@/shared/lib/popup-coordinator";
 import { useRuntimeError } from "@/features/activity/use-runtime-error";
 import { useCommandError } from "@/data/use-command-error";
@@ -69,7 +69,7 @@ export function useStackCommands() {
     startUpdates: (stack: Stack) => {
       if (adapter.kind !== "http") return guard(() => adapter.installStackUpdates(stack.id));
       closeAllPopups();
-      window.dispatchEvent(new CustomEvent("docklet:stack-update", { detail: { stackId: stack.id, ...(startsDirectly(stack) ? { direct: stack.name } : {}) } }));
+      window.dispatchEvent(new CustomEvent("docklet:stack-update", { detail: { stackId: stack.id, ...(startsDirectly(stack) ? { direct: { name: stack.name, shown: shownUpdates(stack.services) } } : {}) } }));
       return Promise.resolve(undefined);
     },
     checkUpdates: (stackId: string) => adapter.kind === "http" ? guard(() => adapter.checkStackUpdates!(stackId)) : guard(() => adapter.checkUpdates({ stackId })),
