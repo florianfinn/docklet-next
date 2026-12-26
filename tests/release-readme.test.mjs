@@ -74,7 +74,7 @@ test("README quick start requires the deployment inputs and documents every vari
   const { environment } = quickStart().services.hub;
   // Intentional differences from the package: no image overrides or sign-in inputs; setup chooses the sign-in.
   assert.deepEqual(Object.keys(environment).sort(), ["APP_URL", "ENCRYPTION_KEY", "PGID",
-    "PROJECTS_DIRECTORY", "PUID", "TZ"]);
+    "PROJECTS_DIRECTORY", "PUID", "TRUSTED_PROXIES", "TZ"]);
   for (const key of ["APP_URL", "ENCRYPTION_KEY", "PUID", "PGID"]) {
     assert.match(environment[key], new RegExp(`^\\$\\{${key}:\\?`), `${key} is required`);
   }

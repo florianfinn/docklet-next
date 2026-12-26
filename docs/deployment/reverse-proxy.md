@@ -54,9 +54,9 @@ See [installation](../install.md) for package and sign-in settings.
 
 ## Pass the proxy settings into the container
 
-The package passes `APP_URL` and the sign-in inputs into the hub, but does not
-forward `TRUSTED_PROXIES`. Setting it only in `.env` is insufficient. Add this
-entry to `services.hub.environment` in your local Compose file:
+The Compose files of the package and of the README pass `APP_URL`, the sign-in inputs
+and `TRUSTED_PROXIES` from `.env` into the hub. Files from version 1.24.1 or earlier do
+not forward `TRUSTED_PROXIES`; add this entry to `services.hub.environment`:
 
 ```yaml
 services:

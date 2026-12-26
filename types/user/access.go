@@ -14,11 +14,13 @@ const (
 	AccessFullRequired  AccessCode = "access.full-required"
 	AccessDisabled      AccessCode = "access.disabled"
 	AccessNotRegistered AccessCode = "access.not-registered"
-	AccessUnavailable   AccessCode = "access.unavailable"
+	// AccessHostNotAllowed refuses a request without a credential under a foreign host name.
+	AccessHostNotAllowed AccessCode = "access.host-not-allowed"
+	AccessUnavailable    AccessCode = "access.unavailable"
 )
 
 type AccessProblem struct {
-	Code   AccessCode `json:"code" enum:"access.not-found,access.admin-required,access.full-required,access.disabled,access.not-registered,access.unavailable"`
+	Code   AccessCode `json:"code" enum:"access.not-found,access.admin-required,access.full-required,access.disabled,access.not-registered,access.host-not-allowed,access.unavailable"`
 	Status int        `json:"status"`
 	Detail string     `json:"detail,omitempty"`
 }

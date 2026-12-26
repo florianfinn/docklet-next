@@ -33,7 +33,9 @@ func TestDirectAgentCannotRedirectForwardedRequests(t *testing.T) {
 	allow := func(context.Context, *echo.Context) (*authz.PermissionSet, *user.Actor, bool) {
 		return authz.SudoPermissionSet(), nil, true
 	}
-	resolve := func(context.Context, string) (string, *string, bool, error) { return agent.URL, new("example"), true, nil }
+	resolve := func(context.Context, string) (string, *string, bool, error) {
+		return agent.URL, new("example"), true, nil
+	}
 	router := echo.New()
 	router.Use(NewEnvProxyMiddlewareWithParamAndRegistry("0", "id", resolve, allow, nil, edge.NewTunnelRegistry(), func(*http.Request) bool { return true }))
 	missing := func(c *echo.Context) error { return c.NoContent(http.StatusTeapot) }

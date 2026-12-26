@@ -121,6 +121,9 @@ func (h *AuthHandler) Login(ctx context.Context, input *LoginInput) (*LoginOutpu
 	}
 
 	tokenPair, err := h.authService.CompleteLogin(ctx, userModel, meta, session.UserSessionSourceLocal)
+	if errors.Is(err, ErrInvalidCredentials) {
+		return nil, huma.Error401Unauthorized("Invalid username or password")
+	}
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Authentication failed")
 	}
@@ -324,63 +327,6 @@ func mergePreferencesInternal(dst, src *user.Preferences) {
 			dstValue.Field(i).Set(field)
 		}
 	}
-}
-
-// UpdateMyProfile lets the current user update their own display name and email.
-func (h *AuthHandler) UpdateMyProfile(ctx context.Context, input *UpdateMyProfileInput) (*handlerutil.Out[user.User], error) {
-	currentUser, err := requireUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	userModel, err := h.userService.GetUser(ctx, currentUser.ID)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("Failed to get user information")
-	}
-
-	if input.Body.DisplayName != nil {
-		userModel.DisplayName = input.Body.DisplayName
-	}
-	if input.Body.Email != nil {
-		normalized, normalizeOptionalEmailErr := userdomain.NormalizeOptionalEmail(input.Body.Email)
-		if normalizeOptionalEmailErr != nil {
-			return nil, huma.Error400BadRequest(normalizeOptionalEmailErr.Error())
-		}
-		userModel.Email = normalized
-	}
-	if input.Body.Locale != nil {
-		userModel.Locale = input.Body.Locale
-	}
-	if input.Body.TimeFormat != nil {
-		userModel.TimeFormat = *input.Body.TimeFormat
-	}
-	if input.Body.FontSize != nil {
-		userModel.FontSize = input.Body.FontSize
-	}
-	if p := input.Body.Preferences; p != nil {
-		if validatePreferencesErr := validatePreferencesInternal(p); validatePreferencesErr != nil {
-			return nil, validatePreferencesErr
-		}
-		mergePreferencesInternal(&userModel.Preferences, p)
-	}
-
-	updated, err := h.userService.UpdateUser(ctx, userModel, nil)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("Failed to update user")
-	}
-	h.authService.InvalidateUserTokenCache(updated.ID)
-
-	out, err := h.userService.ToUserResponseDto(ctx, *updated)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("Failed to map user")
-	}
-
-	return &handlerutil.Out[user.User]{
-		Body: base.ApiResponse[user.User]{
-			Success: true,
-			Data:    out,
-		},
-	}, nil
 }
 
 // UploadMyAvatar lets the current user upload a custom profile picture.

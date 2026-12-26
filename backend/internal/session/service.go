@@ -35,7 +35,36 @@ func NewSessionService(db *database.DB) *SessionService {
 	return &SessionService{db: db}
 }
 
+// ErrCredentialReplaced reports that the account was disabled or got another password after the
+// caller verified it.
+var ErrCredentialReplaced = errors.New("account credential changed during sign-in")
+
+// CreateVerifiedSession creates a session only while the account is enabled and still has the
+// password hash that the caller verified. A reset revokes sessions in its own transaction, so a
+// sign-in verified before it cannot leave a session behind.
+func (s *SessionService) CreateVerifiedSession(ctx context.Context, userID, passwordHash string, expiresAt time.Time, meta auth.SessionMeta) (session *UserSession, refreshJTI string, err error) {
+	err = dbutil.WithTx(ctx, s.db.DB, func(tx *gorm.DB) error {
+		var matching int64
+		if err := tx.Table("users").Where("id = ? AND disabled_at IS NULL", userID).Where(map[string]any{"password_hash": passwordHash}).Count(&matching).Error; err != nil {
+			return fmt.Errorf("failed to verify user for session: %w", err)
+		}
+		if matching != 1 {
+			return ErrCredentialReplaced
+		}
+		session, refreshJTI, err = createSessionInternal(tx, userID, expiresAt, meta)
+		return err
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return session, refreshJTI, nil
+}
+
 func (s *SessionService) CreateSession(ctx context.Context, userID string, expiresAt time.Time, meta auth.SessionMeta) (*UserSession, string, error) {
+	return createSessionInternal(s.db.WithContext(ctx), userID, expiresAt, meta)
+}
+
+func createSessionInternal(db *gorm.DB, userID string, expiresAt time.Time, meta auth.SessionMeta) (*UserSession, string, error) {
 	refreshJTI := uuid.New().String()
 	refreshHash := kit.SHA256Hex(refreshJTI)
 
@@ -50,7 +79,7 @@ func (s *SessionService) CreateSession(ctx context.Context, userID string, expir
 		LastUsedAt:       now,
 		ExpiresAt:        expiresAt,
 	}
-	if err := s.db.WithContext(ctx).Create(session).Error; err != nil {
+	if err := db.Create(session).Error; err != nil {
 		return nil, "", fmt.Errorf("failed to create user session: %w", err)
 	}
 	return session, refreshJTI, nil

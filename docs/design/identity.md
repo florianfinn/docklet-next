@@ -132,6 +132,32 @@ Environment forwarding checks original client authority before injecting agent
 tokens. This policy does not protect against same-origin script compromise or a
 compromised authenticated proxy. It does not add per-user isolation.
 
+## Host names in none mode
+
+In `none` mode a request without a credential acts as the administrator. A foreign web
+page can point its own name at the hub (DNS rebinding) and read every answer, because the
+browser then treats the hub as part of that page. The hub therefore accepts such requests
+only under its own names: the host of `APP_URL`, IP addresses, single-label names and names
+below `.localhost`, `.local`, `.lan`, `.home.arpa` and `.internal`. Others answer 403
+`access.host-not-allowed`. The check is part of the mode decision, so agents, pairing and
+health checks are unaffected. In `local` mode the cookie is bound to the host; in `proxy`
+mode the browser is not a trusted peer.
+
+## Password writes and sign-in
+
+- Only password operations write the password hash and the forced change. Profile writes and
+  the sign-in time never carry them, so a value read before a reset cannot return.
+- Changing the own password replaces only the hash that was verified. If a reset came first,
+  the change is refused.
+- A session is created in one transaction with a check that the account is enabled and still
+  has the verified hash.
+- An administrator sets a password through `reset-password`, which applies the password rules,
+  forces a change and ends the sessions. `PUT /users/{id}` takes no password.
+- An exact username wins over the same text used as another account's email. A new email that
+  another account uses as email or username is refused; older duplicates stay.
+- Every refused sign-in runs one password hash. Changing a password is limited to five
+  attempts per minute and user.
+
 ## Operator recovery
 
 `AUTH_RESET_ADMIN_PASSWORD` supplies a replacement password at startup. It must

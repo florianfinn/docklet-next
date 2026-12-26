@@ -118,12 +118,12 @@ func TestPendingKeepsEnvironmentTokenIngress(t *testing.T) {
 		WithLocalCredentialValidator(auth.NewAuthMiddleware(f.svc, f.cfg).WithApiKeyValidator(f.keys).ValidateLocalHeaderCredential).Add())
 	router.POST("/api/transport", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
 	// The environment bootstrap key travels in X-API-Key; the transport validator never consults the policy.
-	req := httptest.NewRequest(http.MethodPost, "/api/transport", http.NoBody)
+	req := httptest.NewRequest(http.MethodPost, "https://hub.example.com/api/transport", http.NoBody)
 	req.Header.Set(middleware.HeaderApiKey, f.bootstrapKey)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	personal := httptest.NewRequest(http.MethodPost, "/api/transport", http.NoBody)
+	personal := httptest.NewRequest(http.MethodPost, "https://hub.example.com/api/transport", http.NoBody)
 	personal.Header.Set(middleware.HeaderApiKey, f.personalKey)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, personal)
@@ -142,14 +142,14 @@ func TestStaticAdminKeyIsAuthorizedRightAfterClaim(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, settingsSvc.Stop(context.WithoutCancel(t.Context()))) })
 	password := setupExamplePassword
-	_, err = f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), authtypes.SetupIdentityRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Username: "owner", Password: &password}, authtypes.SessionMeta{})
+	_, err = f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), authtypes.SetupIdentityRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Username: "owner", Password: &password}, authtypes.SessionMeta{})
 	require.NoError(t, err)
 
 	router := echo.New()
 	humaAPI := humaecho.NewWithGroup(router, router.Group("/api"), huma.DefaultConfig("test", "1.0.0"))
 	humaAPI.UseMiddleware(auth.NewHumaMiddleware(humaAPI, f.svc, f.keys, f.roles, nil, f.cfg))
 	auth.RegisterAuth(humaAPI, f.users, f.svc, settingsSvc)
-	req := httptest.NewRequest(http.MethodGet, "/api/auth/sign-in", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://hub.example.com/api/auth/sign-in", nil)
 	req.Header.Set(middleware.HeaderApiKey, raw)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -164,7 +164,7 @@ func TestRuntimeIdentityHeaderIsStrippedOverRealTransports(t *testing.T) {
 			f := newSignInRoutingFixture(t)
 			f.cfg.AuthMode = ""
 			require.NoError(t, f.svc.InitializeSignIn(t.Context()))
-			change := httptest.NewRequest(http.MethodPut, "/", nil)
+			change := httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil)
 			change.RemoteAddr = "127.0.0.1:5000"
 			change.Header.Set("X-Example-User", "admin")
 			_, err := f.svc.UpdateSignIn(t.Context(), change, f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeProxy, ProxyHeader: "X-Example-User", TrustedProxies: "127.0.0.1"}}, authtypes.SessionMeta{})
@@ -244,7 +244,7 @@ func TestStaticAdminKeyCacheFilledDuringClaimIsDropped(t *testing.T) {
 	}))
 	t.Cleanup(func() { _ = f.db.Callback().Query().Remove("example:key_cache") })
 	password := setupExamplePassword
-	_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), authtypes.SetupIdentityRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Username: "owner", Password: &password}, authtypes.SessionMeta{})
+	_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), authtypes.SetupIdentityRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Username: "owner", Password: &password}, authtypes.SessionMeta{})
 	require.NoError(t, err)
 	require.True(t, primed)
 	ps, err := roles.ResolveApiKeyPermissions(t.Context(), keyID)
@@ -263,7 +263,7 @@ func TestForwardingViewerKeepsTheAuthenticationPolicy(t *testing.T) {
 	f := newSignInRoutingFixture(t)
 	f.cfg.AuthMode = ""
 	require.NoError(t, f.svc.InitializeSignIn(t.Context()))
-	_, err := f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "/", nil), f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeNone}}, authtypes.SessionMeta{})
+	_, err := f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil), f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeNone}}, authtypes.SessionMeta{})
 	require.NoError(t, err)
 	entered, resume := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -274,7 +274,7 @@ func TestForwardingViewerKeepsTheAuthenticationPolicy(t *testing.T) {
 	}))
 	t.Cleanup(func() { _ = f.db.Callback().Query().Remove("example:pause_forwarding") })
 	validator := createAuthValidatorInternal(api.HandlerDeps{Auth: auth.New(f.svc, nil, nil), ApiKey: apikey.New(f.keys), Role: role.New(f.roles)})
-	req := httptest.NewRequest(http.MethodGet, "/api/environments/example/containers", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://hub.example.com/api/environments/example/containers", nil)
 	req = req.WithContext(context.WithValue(req.Context(), forwardingProbeKey{}, true))
 	c := echo.New().NewContext(req, httptest.NewRecorder())
 	done := make(chan bool, 1)
@@ -284,7 +284,7 @@ func TestForwardingViewerKeepsTheAuthenticationPolicy(t *testing.T) {
 	}()
 	<-entered
 	password := setupExamplePassword
-	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "/", nil), f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Password: &password}, authtypes.SessionMeta{})
+	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil), f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Password: &password}, authtypes.SessionMeta{})
 	close(resume)
 	require.NoError(t, err)
 	require.True(t, <-done, "the request authenticated under none mode")
@@ -308,7 +308,7 @@ func TestForwardingLocalViewerKeepsTheAuthenticationPolicy(t *testing.T) {
 			}))
 			t.Cleanup(func() { _ = f.db.Callback().Query().Remove("example:pause_local") })
 			validator := createAuthValidatorInternal(api.HandlerDeps{Auth: auth.New(f.svc, nil, nil), ApiKey: apikey.New(f.keys), Role: role.New(f.roles)})
-			req := httptest.NewRequest(http.MethodGet, "/api/environments/example/containers", nil)
+			req := httptest.NewRequest(http.MethodGet, "https://hub.example.com/api/environments/example/containers", nil)
 			if credential == "bearer" {
 				req.Header.Set("Authorization", "Bearer "+f.tokens.AccessToken)
 			} else {
@@ -322,7 +322,7 @@ func TestForwardingLocalViewerKeepsTheAuthenticationPolicy(t *testing.T) {
 				done <- ok
 			}()
 			<-entered
-			_, err := f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "/", nil), f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeNone}}, authtypes.SessionMeta{})
+			_, err := f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil), f.adminID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeNone}}, authtypes.SessionMeta{})
 			close(resume)
 			require.NoError(t, err)
 			require.True(t, <-done, "the request authenticated before the publication")

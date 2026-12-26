@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 95943a76a20c044166bc9756b5726454b9dc40886af377161b13ce4ab4aaf3a0
+// Revision: a64cc091f66599c18ae44c30c777d9bc46582589362b572aefa85dd7ebe3af31
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -14613,7 +14613,7 @@ export interface components {
         };
         UserAccessProblem: {
             /** @enum {string} */
-            code: "access.not-found" | "access.admin-required" | "access.full-required" | "access.disabled" | "access.not-registered" | "access.unavailable";
+            code: "access.not-found" | "access.admin-required" | "access.full-required" | "access.disabled" | "access.not-registered" | "access.host-not-allowed" | "access.unavailable";
             detail?: string;
             /** Format: int64 */
             status: number;
@@ -14727,8 +14727,6 @@ export interface components {
             email?: string | null;
             /** @description Locale preference of the user */
             locale?: string | null;
-            /** @description New password for the user */
-            password?: string | null;
             /**
              * @description Preferred time display format
              * @enum {string|null}

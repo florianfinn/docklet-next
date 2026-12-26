@@ -101,7 +101,7 @@ func (m *Module) RegisterRoutes(api huma.API, agent bool) {
 		}
 		return out(result, err)
 	})
-	huma.Register(api, huma.Operation{OperationID: "get-history-capacity", Method: "GET", Path: "/history/capacity", Summary: "Read host capacity trends in bytes per day", Tags: []string{"History"}, Security: handlerutil.DefaultOperationSecurity()}, func(ctx context.Context, _ *struct{}) (*handlerutil.Out[[]dto.Capacity], error) {
+	huma.Register(api, huma.Operation{OperationID: "get-history-capacity", Method: "GET", Path: "/history/capacity", Summary: "Read host capacity trends in bytes per day", Tags: []string{"History"}, Security: handlerutil.DefaultOperationSecurity(), Middlewares: middleware.RequireGlobalAdmin(api)}, func(ctx context.Context, _ *struct{}) (*handlerutil.Out[[]dto.Capacity], error) {
 		return out(m.service.Capacity(ctx, time.Now().UTC()))
 	})
 }

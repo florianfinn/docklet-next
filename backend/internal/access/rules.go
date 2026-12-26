@@ -421,7 +421,6 @@ var Rules = map[string]Rule{
 	"GET /api/diagnostics/actors/stream":              {Kind: Admin},
 	"GET /api/diagnostics/logs/stream":                {Kind: Admin},
 	"GET /api/diagnostics/stream":                     {Kind: Admin},
-	"GET /api/docs":                                   {Kind: Public},
 	"GET /api/environments/:id/ws/system/stats":       {Kind: Admin},
 	"GET /api/openapi-3.0.json":                       {Kind: Public},
 	"GET /api/openapi-3.0.yaml":                       {Kind: Public},

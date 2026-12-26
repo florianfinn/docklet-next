@@ -48,7 +48,7 @@ func TestSessionAuthContextBridgeAndDurableIdentity(t *testing.T) {
 					router.GET("/auth/me", func(c *echo.Context) error { bind(c.Request().Context()); return c.NoContent(200) })
 				}
 				request := func() *httptest.ResponseRecorder {
-					req := httptest.NewRequest("GET", "/auth/me", nil)
+					req := httptest.NewRequest("GET", "http://hub.example.com/auth/me", nil)
 					if credential == "cookie" {
 						req.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: tokens.BrowserToken})
 					} else {

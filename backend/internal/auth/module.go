@@ -14,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/florianfinn/docklet-next/backend/internal/middleware"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
@@ -120,6 +121,7 @@ func RegisterAuth(
 		Description: "Change the current user's password",
 		Tags:        []string{"Auth"},
 		Security:    handlerutil.DefaultOperationSecurity(),
+		Middlewares: middleware.PerUserRateLimit(api, 5, 5),
 	}, h.ChangePassword)
 
 	huma.Register(api, huma.Operation{

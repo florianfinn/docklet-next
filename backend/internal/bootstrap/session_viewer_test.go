@@ -27,7 +27,7 @@ func TestSessionEnvironmentValidatorPreservesLocalAndUnboundIdentities(t *testin
 			f := newSignInRoutingFixture(t)
 			_, id, err := f.svc.VerifyToken(t.Context(), f.tokens.AccessToken)
 			require.NoError(t, err)
-			req := httptest.NewRequest("GET", "/api/environments/example/ws/system/stats", nil)
+			req := httptest.NewRequest("GET", "http://hub.example.com/api/environments/example/ws/system/stats", nil)
 			req.RemoteAddr = "192.0.2.10:5000"
 			switch credential {
 			case "cookie":

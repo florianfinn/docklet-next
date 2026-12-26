@@ -688,8 +688,8 @@ func TestAuthenticateLocalPrimary_EmailFallback(t *testing.T) {
 		{ID: "u-col-a", Username: "owner@example.com", PasswordHash: hash},
 		{ID: "u-col-b", Username: "colb", Email: new("owner@example.com"), PasswordHash: dupHash},
 	} {
-		_, err = userSvc.CreateUser(t.Context(), u)
-		require.NoError(t, err)
+		// Duplicates exist only in older databases; CreateUser refuses them.
+		require.NoError(t, db.Create(u).Error)
 	}
 
 	require.NoError(t, db.Create(&user.User{

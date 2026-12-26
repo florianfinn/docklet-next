@@ -43,7 +43,7 @@ func TestHubUpdateKeepsSignedSessionAcrossVersionChange(t *testing.T) {
 		t.Run(credential, func(t *testing.T) {
 			router := modeTestRouter(t, restarted, "huma", false)
 			request := func(value string) *httptest.ResponseRecorder {
-				req := httptest.NewRequest(http.MethodGet, "/api/secure", nil)
+				req := httptest.NewRequest(http.MethodGet, "http://hub.example.com/api/secure", nil)
 				if credential == "cookie" {
 					req.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: value})
 				} else {

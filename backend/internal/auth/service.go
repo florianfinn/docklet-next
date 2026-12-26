@@ -32,7 +32,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
-	"github.com/florianfinn/docklet-next/backend/pkg/utils/validation"
 )
 
 var (
@@ -356,35 +355,6 @@ func (s *AuthService) verifyTokenClaimsInternal(ctx context.Context, tokenHash s
 	return dbUser, userSession.ID, nil
 }
 
-func (s *AuthService) ChangePassword(ctx context.Context, userID, currentPassword, newPassword, currentSessionID string) error {
-	if s.sessionService == nil {
-		return common.Classify(common.ErrUnavailable, errors.New("Session service is not configured")) //nolint:staticcheck // Preserve the existing error message.
-	}
-
-	localUser, err := s.userService.GetUserByID(ctx, userID)
-	if err != nil {
-		return err
-	}
-
-	if localUser.PasswordHash != "" {
-		if validatePasswordErr := s.userService.ValidatePassword(localUser.PasswordHash, currentPassword); validatePasswordErr != nil {
-			return ErrInvalidCredentials
-		}
-	}
-
-	policy := s.passwordPolicyInternal(ctx)
-	if validatePasswordPolicyErr := validation.ValidatePasswordPolicy(newPassword, policy); validatePasswordPolicyErr != nil {
-		return common.Classify(common.ErrValidation, validatePasswordPolicyErr)
-	}
-
-	if _, err = s.userService.SetPasswordAndRevokeSessionsExcept(ctx, localUser, newPassword, currentSessionID); err != nil {
-		return err
-	}
-	// The current session's cached user still carries the old password flags.
-	s.InvalidateUserTokenCache(userID)
-	return nil
-}
-
 // InvalidateUserTokenCache purges all cached token verifications for a user.
 // Call this after admin-initiated role changes, account disable, or user
 // deletion so stale verifications cannot grant access for the cache TTL.
@@ -440,7 +410,10 @@ func (s *AuthService) createSessionAndTokensInternal(ctx context.Context, localU
 		return nil, common.Classify(common.ErrUnavailable, errors.New("Session service is not configured")) //nolint:staticcheck // Preserve the existing error message.
 	}
 	refreshExpiry := time.Now().Add(s.refreshExpiry)
-	localSession, refreshJTI, err := s.sessionService.CreateSession(ctx, localUser.ID, refreshExpiry, meta)
+	localSession, refreshJTI, err := s.sessionService.CreateVerifiedSession(ctx, localUser.ID, localUser.PasswordHash, refreshExpiry, meta)
+	if errors.Is(err, session.ErrCredentialReplaced) {
+		return nil, ErrInvalidCredentials
+	}
 	if err != nil {
 		return nil, err
 	}

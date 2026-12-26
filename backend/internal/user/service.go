@@ -18,6 +18,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/florianfinn/docklet-next/types/user"
 	"go.getarcane.app/kit/normalization"
@@ -65,6 +66,8 @@ var (
 	ErrCannotRemoveLastAdmin = errors.New("cannot remove the last admin user")
 	ErrUsernameRequired      = errors.New("username is required")
 	ErrUsernameTaken         = errors.New("username already in use")
+	ErrEmailTaken            = errors.New("email already in use")
+	ErrPasswordReplaced      = errors.New("password was replaced in the meantime")
 
 	// ErrInsufficientPrivilege is returned when a caller attempts to modify a
 	// target whose effective privilege is equal to or higher than the caller's
@@ -156,6 +159,9 @@ func (s *UserService) CreateUser(ctx context.Context, localUser *User) (*User, e
 	localUser.Username = username
 
 	err = dbutil.WithTx(ctx, s.db.DB, func(tx *gorm.DB) error {
+		if err := s.checkEmailFreeInternal(tx, localUser); err != nil {
+			return err
+		}
 		if createUserErr := tx.Create(localUser).Error; createUserErr != nil {
 			if isDuplicateKeyErrorInternal(tx, createUserErr) {
 				return ErrUsernameTaken
@@ -276,9 +282,13 @@ func (s *UserService) UpdateUser(ctx context.Context, localUser *User, actorPerm
 		if err := s.checkTargetPrivilegeInternal(ctx, tx, actorPerms, localUser.ID); err != nil {
 			return err
 		}
-		// disabled_at is owned by SetDisabled and ui_preferences by PutUIPreferences; an ordinary
-		// write never restores an enabled state or a preference document read before it.
-		result := tx.Model(&User{}).Where("id = ?", localUser.ID).Select("*").Omit("disabled_at", "ui_preferences").Updates(localUser)
+		if err := s.checkEmailFreeInternal(tx, localUser); err != nil {
+			return err
+		}
+		// disabled_at is owned by SetDisabled, ui_preferences by PutUIPreferences, last_login by
+		// RecordLogin and the password columns by the password operations; an ordinary write never
+		// restores a value read before one of them.
+		result := tx.Model(&User{}).Where("id = ?", localUser.ID).Select("*").Omit("disabled_at", "ui_preferences", "last_login", "password_hash", "requires_password_change").Updates(localUser)
 		if err := result.Error; err != nil {
 			if isDuplicateKeyErrorInternal(tx, err) {
 				return ErrUsernameTaken
@@ -312,28 +322,52 @@ func isDuplicateKeyErrorInternal(db *gorm.DB, err error) bool {
 	return ok && errors.Is(translator.Translate(err), gorm.ErrDuplicatedKey)
 }
 
-// SetPassword hashes and persists a new password for the given user and clears
-// the first-login password-change requirement for trusted internal callers.
-func (s *UserService) SetPassword(ctx context.Context, localUser *User, password string) (*User, error) {
+// checkEmailFreeInternal refuses a changed email that another account uses as email or username.
+// Existing duplicates stay, so an unrelated change to such an account still succeeds.
+func (s *UserService) checkEmailFreeInternal(tx *gorm.DB, localUser *User) error {
+	if localUser.Email == nil || *localUser.Email == "" {
+		return nil
+	}
+	var same int64
+	if err := tx.Model(&User{}).Where("id = ? AND email = ?", localUser.ID, *localUser.Email).Count(&same).Error; err != nil {
+		return err
+	}
+	if same > 0 {
+		return nil
+	}
+	var taken int64
+	if err := tx.Model(&User{}).Where("id <> ? AND (lower(email) = lower(?) OR lower(username) = lower(?))", localUser.ID, *localUser.Email, *localUser.Email).Count(&taken).Error; err != nil {
+		return err
+	}
+	if taken > 0 {
+		return ErrEmailTaken
+	}
+	return nil
+}
+
+// RecordLogin stores the time of a successful sign-in and nothing else.
+func (s *UserService) RecordLogin(ctx context.Context, id string, at time.Time) error {
+	return s.db.WithContext(ctx).Model(&User{}).Where("id = ?", id).UpdateColumn("last_login", at).Error
+}
+
+// ChangeVerifiedPassword replaces the password that localUser.PasswordHash holds. It returns
+// ErrPasswordReplaced when another operation has stored a different one since localUser was read.
+func (s *UserService) ChangeVerifiedPassword(ctx context.Context, localUser *User, password, exceptSessionID string) (*User, error) {
 	if localUser == nil {
 		return nil, errors.New("user is nil")
 	}
-
-	hashedPassword, err := s.HashPassword(password)
-	if err != nil {
-		return nil, fmt.Errorf("failed to hash password: %w", err)
-	}
-
-	localUser.PasswordHash = hashedPassword
-	localUser.RequiresPasswordChange = false
-	return s.UpdateUser(ctx, localUser, nil)
+	return s.setPasswordInternal(ctx, localUser, &localUser.PasswordHash, password, exceptSessionID)
 }
 
 // SetPasswordAndRevokeSessionsExcept atomically sets a new password, clears
 // the first-login password-change requirement, and revokes every session for
 // the user except exceptSessionID. Pass an empty exceptSessionID to revoke all
-// sessions. This is for trusted internal callers.
+// sessions. It replaces whatever password is stored; this is for trusted internal callers.
 func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, localUser *User, password, exceptSessionID string) (*User, error) {
+	return s.setPasswordInternal(ctx, localUser, nil, password, exceptSessionID)
+}
+
+func (s *UserService) setPasswordInternal(ctx context.Context, localUser *User, verifiedHash *string, password, exceptSessionID string) (*User, error) {
 	if localUser == nil {
 		return nil, errors.New("user is nil")
 	}
@@ -355,6 +389,9 @@ func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, lo
 				return common.ErrUserNotFound
 			}
 			return fmt.Errorf("failed to load user for password reset: %w", loadPasswordResetUserErr)
+		}
+		if verifiedHash != nil && updatedUser.PasswordHash != *verifiedHash {
+			return ErrPasswordReplaced
 		}
 
 		updatedUser.PasswordHash = hashedPassword

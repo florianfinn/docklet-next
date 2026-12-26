@@ -163,7 +163,8 @@ the same `NotFound`.
 ## 9. New codes
 
 `access.not-found` (404), `access.admin-required` (403), `access.full-required` (403),
-`access.disabled` (403), `access.not-registered` (403), `access.unavailable` (503): `types/`, OpenAPI
+`access.disabled` (403), `access.not-registered` (403), `access.host-not-allowed` (403),
+`access.unavailable` (503): `types/`, OpenAPI
 enums, generated DTOs, web reason mapping, EN/DE catalogues, contract fingerprint.
 
 ## 10. Limits (documented, no extra mechanism)

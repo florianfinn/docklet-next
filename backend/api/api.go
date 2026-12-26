@@ -13,7 +13,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/proxy"
 	"io"
 	"maps"
-	"net/http"
 	"reflect"
 	"strings"
 
@@ -66,29 +65,6 @@ import (
 const (
 	arcaneTypesPrefix = "github.com/florianfinn/docklet-next/types/"
 	dockerSDKPrefix   = "github.com/moby/moby"
-
-	// scalarDocsHTML returns the HTML template for Scalar API documentation.
-	scalarDocsHTML = `<!doctype html>
-<html>
-  <head>
-    <title>Docklet Next API Reference</title>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-  </head>
-  <body>
-    <script
-      id="api-reference"
-      data-url="/api/openapi.json"
-      data-configuration='{
-        "theme": "purple",
-        "darkMode": true,
-        "layout": "modern",
-        "hiddenClients": ["unirest"],
-        "defaultHttpClient": { "targetKey": "shell", "clientKey": "curl" }
-      }'></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
-  </body>
-</html>`
 )
 
 var dockerSchemaPrefixes = map[string]string{
@@ -292,7 +268,7 @@ func SetupAPI(e *echo.Echo, apiGroup *echo.Group, appCtx handlerutil.ActivityApp
 	humaConfig.Formats["json"] = jsonV2Format
 	humaConfig.Info.Description = "Modern Docker Management, Designed for Everyone"
 
-	// Disable default docs path - we'll use Scalar instead
+	// No API reference page: it would run a third-party script with the session of the viewer.
 	humaConfig.DocsPath = ""
 
 	// Configure servers for OpenAPI spec
@@ -363,23 +339,11 @@ func SetupAPI(e *echo.Echo, apiGroup *echo.Group, appCtx handlerutil.ActivityApp
 	// Register all Huma handlers
 	registerHandlersInternal(api, deps, appCtx, cfg)
 
-	// Register Scalar API docs endpoint with dark mode
-	if cfg == nil || (!cfg.AgentMode && !cfg.EdgeAgent) {
-		registerScalarDocs(apiGroup)
-	}
-
 	registerImageSafetyErrors(api)
 	registerHistoryErrors(api)
 	registerRequestErrors(api)
 	registerAccessSchemaInternal(api)
 	return api
-}
-
-// registerScalarDocs adds the Scalar API documentation endpoint.
-func registerScalarDocs(apiGroup *echo.Group) {
-	apiGroup.GET("/docs", func(c *echo.Context) error {
-		return c.HTML(http.StatusOK, scalarDocsHTML)
-	})
 }
 
 // WireAssignmentCleanup re-evaluates each account whose assignments a host removal deleted:

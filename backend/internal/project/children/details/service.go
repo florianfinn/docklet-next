@@ -139,6 +139,8 @@ func (s *Service) ComposeServices(
 		return nil, projectionErr
 	}
 	// Create a map for quick lookup of service config
+	// The runtime view is open to users without access to the Compose file, on every host.
+	projection = projects.ValueFreeProjection(projection)
 	serviceConfigs := make(map[string]types.ServiceConfig)
 	for _, svc := range projection.Services {
 		serviceConfigs[svc.Name] = svc

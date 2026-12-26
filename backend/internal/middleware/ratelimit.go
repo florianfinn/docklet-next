@@ -8,6 +8,7 @@ package middleware
 
 import (
 	"cmp"
+	"log/slog"
 	"net"
 	"net/http"
 	"sort"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v5"
 	"go.getarcane.app/kit/pkg"
 	"golang.org/x/time/rate"
@@ -161,6 +163,22 @@ func PerAgentTokenRateLimit(perMinute, burst int) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+// PerUserRateLimit limits one operation per signed-in user. An address limit would let a visitor
+// behind the same reverse proxy block everybody else.
+func PerUserRateLimit(api huma.API, perMinute, burst int) huma.Middlewares {
+	limiter := newIPRateLimiterInternal(rate.Every(time.Minute/time.Duration(perMinute)), burst)
+	return huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
+		if userID, ok := GetUserIDFromContext(ctx.Context()); ok && !limiter.allow(userID) {
+			ctx.SetHeader("Retry-After", "60")
+			if err := huma.WriteErr(api, ctx, http.StatusTooManyRequests, "rate limit exceeded"); err != nil {
+				slog.WarnContext(ctx.Context(), "failed to write 429 response", "error", err)
+			}
+			return
+		}
+		next(ctx)
+	}}
 }
 
 // PerIPRateLimitForPaths returns an Echo middleware that applies a per-IP

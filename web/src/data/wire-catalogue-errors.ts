@@ -228,6 +228,7 @@ export const ACCESS_CODE_KEYS = {
   "access.full-required": "containers.operationReasons.accessFullRequired",
   "access.disabled": "containers.operationReasons.accessDisabled",
   "access.not-registered": "containers.operationReasons.accessNotRegistered",
+  "access.host-not-allowed": "containers.operationReasons.accessHostNotAllowed",
   "access.unavailable": "containers.operationReasons.accessUnavailable",
 } satisfies Record<NonNullable<
   | Schema["UserAccessProblem"]["code"]

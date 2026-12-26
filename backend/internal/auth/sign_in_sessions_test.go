@@ -82,7 +82,7 @@ func TestSignInLocalEndpointsUnavailableOutsideLocal(t *testing.T) {
 			{"password", `{"currentPassword":"example","newPassword":"example"}`},
 		} {
 			t.Run(mode+"/"+endpoint.path, func(t *testing.T) {
-				req := httptest.NewRequest(http.MethodPost, "/auth/"+endpoint.path, strings.NewReader(endpoint.body))
+				req := httptest.NewRequest(http.MethodPost, "http://hub.example.com/auth/"+endpoint.path, strings.NewReader(endpoint.body))
 				req.RemoteAddr = "192.0.2.10:5000"
 				req.Header.Set("Remote-User", "operator")
 				req.Header.Set("Content-Type", "application/json")
@@ -137,7 +137,7 @@ func TestSignInProxyHeaderConfiguration(t *testing.T) {
 		{"invalid UTF-8", "X-Identity", []string{"operator\xff"}, 401},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/secure", http.NoBody)
+			req := httptest.NewRequest(http.MethodGet, "http://hub.example.com/api/secure", http.NoBody)
 			req.RemoteAddr = "192.0.2.10:5000"
 			for _, value := range tc.values {
 				req.Header.Add(tc.header, value)
@@ -166,7 +166,7 @@ func TestSignInAgentTransportUnaffected(t *testing.T) {
 			router.Use(NewAuthMiddleware(svc, &cfg).Add())
 			router.POST("/api/agent", func(c *echo.Context) error { return c.NoContent(200) })
 			for _, token := range []string{"", "wrong", "example"} {
-				req := httptest.NewRequest(http.MethodPost, "/api/agent", http.NoBody)
+				req := httptest.NewRequest(http.MethodPost, "http://hub.example.com/api/agent", http.NoBody)
 				req.Header.Set("X-Arcane-Agent-Token", token)
 				req.Header.Set("Remote-User", "operator")
 				rec := httptest.NewRecorder()
