@@ -63,9 +63,9 @@ export function hasUpdate(update: UpdateInfo): boolean {
   return update.state === "version" || update.state === "rebuild";
 }
 
-/** One pending update and no image drift to confirm: the versions on show are the whole decision. */
+/** One pending update from a current host answer and no image drift to confirm: the versions on show are the whole decision. */
 export function startsDirectly(stack: Pick<Stack, "services" | "driftUnavailable">): boolean {
-  return !stack.driftUnavailable && !stack.services.some(({ update }) => update.runningImageRefs?.length) && summarizeUpdates(stack.services).pending === 1;
+  return !stack.driftUnavailable && !stack.services.some(({ update }) => update.runningImageRefs?.length || hasUpdate(update) && update.stale) && summarizeUpdates(stack.services).pending === 1;
 }
 
 /** What a surface shows of its pending updates: service, image and versions. Two reads with equal text show the same decision. */

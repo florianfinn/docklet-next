@@ -56,7 +56,7 @@ type DirectStart = { name: string; shown: string };
  * only when they need a decision, the fresh read shows another update, or the host refuses. */
 export function StackUpdateDialog({ stackId, point, services: initialServices, autoRestore = false, direct, onClose }: { direct?: DirectStart; stackId: string; point?: UpdatePoint; services?: string[]; autoRestore?: boolean; onClose: () => void }) {
   const stack = useStack(stackId);
-  // The hover card has just read the stack or still does; a direct start must not compare that read with itself.
+  // The hover card has just read the stack or still does; a direct start decides on its own read alone.
   const readSinceClick = useStackReadSinceMount(stackId, direct !== undefined);
   const [service, setService] = useState(initialServices?.[0] ?? "*"), [wholeStackHint, setWholeStackHint] = useState(false);
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
@@ -122,8 +122,8 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     if (code === "compose.drift-unavailable") void client.invalidateQueries({ queryKey: queryKeys.stack(stackId) });
   });
   // A direct start decides on settled reads only; anything but the clean single update shown at the click opens the dialog.
-  const settled = readSinceClick && !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !stack.isFetching && !baseline.isFetching;
-  const ready = settled && canSend && stack.isSuccess && startsDirectly(stack.data) && shownUpdates(stack.data.services) === direct?.shown;
+  const settled = readSinceClick !== undefined && !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !baseline.isFetching;
+  const ready = settled && canSend && readSinceClick !== "failed" && startsDirectly(readSinceClick) && shownUpdates(readSinceClick.services) === direct?.shown;
   if (quiet && (sent ? !action.pending : settled && !ready)) setQuiet(false);
   const start = useEffectEvent(() => { void send(); });
   useEffect(() => { if (quiet && ready && !sent) start(); }, [quiet, ready, sent]);

@@ -90,24 +90,26 @@ export function useStack(id: string | undefined) {
 }
 
 /**
- * Reads the stack with a request sent after mount and reports whether that read has settled. A read
- * already running at that point is dropped, so it can neither answer for the new one nor replace it.
+ * The stack as answered to a request sent after mount; undefined while it runs. The answer comes from the request
+ * itself, never from the query cache, where a running, cancelled or paused read can leave an older one. The cache
+ * then shows the same answer.
  */
-export function useStackReadSinceMount(id: string, enabled: boolean): boolean {
+export function useStackReadSinceMount(id: string, enabled: boolean): CodedStackDetail | "failed" | undefined {
   const adapter = useAdapter(), client = useQueryClient();
-  const [settled, setSettled] = useState(!enabled);
+  const [answer, setAnswer] = useState<CodedStackDetail | "failed">();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    const queryKey = queryKeys.stack(id);
-    // Both steps run in one tick: in a gap, an observer could start a read that ours would then join.
-    void client.cancelQueries({ queryKey, exact: true });
-    void client.fetchQuery({ queryKey, queryFn: () => adapter.getStack(id, true), staleTime: 0 })
-      // The query state carries a failure to the caller.
-      .catch(() => undefined).then(() => { if (active) setSettled(true); });
+    adapter.getStack(id, true).then((stack) => {
+      if (!active) return;
+      const queryKey = queryKeys.stack(id);
+      void client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, stack);
+      setAnswer(stack);
+    }, () => { if (active) setAnswer("failed"); });
     return () => { active = false; };
   }, [adapter, client, enabled, id]);
-  return settled;
+  return answer;
 }
 
 export function useContainers(enabled = true) {

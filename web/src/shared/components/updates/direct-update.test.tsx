@@ -6,7 +6,7 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it } from "vitest";
 import { toast } from "sonner";
 import { catalogs } from "@/app/i18n/catalog";
@@ -15,7 +15,8 @@ import { deferred } from "@/data/http/activity-reader.test-support";
 import { response } from "@/data/http/runtime-commands.test-support";
 import { updateFixture } from "@/data/http/stack-updates.test-support";
 import type { Stack, UpdateInfo } from "@/domain/model";
-import { useStack, useStackReadSinceMount } from "@/data/queries";
+import { useStack } from "@/data/queries";
+import { queryKeys } from "@/data/query-keys";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialogController } from "./stack-update-dialog";
@@ -91,6 +92,7 @@ it.each([
   ["another service became the only update", [pending, current], [current, pending]],
   ["the target build changed", [pending], [{ ...pending, latest: { ...image, published: "2026-12-24T00:00:00Z" } }]],
   ["the target version changed", [version("1.1.0")], [version("1.2.0")]],
+  ["the host answered the fresh read with retained data", [pending], [{ ...pending, stale: true }]],
   ["the fresh read reports drift", [pending], [{ ...pending, runningImageRefs: ["example:2"] }]],
 ])("opens the dialog and sends nothing when %s", async (_, listed, fresh) => {
   const { updates } = await setup(listed as UpdateInfo[], fresh as UpdateInfo[]);
@@ -156,23 +158,38 @@ it.each([false, true])("ignores the card's read that was still running at the cl
   if (loaded) { await screen.findByText("card read"); hold = true; await userEvent.click(screen.getByRole("button", { name: "refresh" })); }
   await waitFor(() => expect(reads).toHaveLength(loaded ? 2 : 1));
   await userEvent.click(screen.getByRole("button", { name: "start project" }));
-  const dialog = await screen.findByRole("dialog");
-  expect(reads.at(-1)).toBe(true);
-  // The older answer arrives last and must not replace the newer one.
+  await waitFor(() => expect(reads.at(-1)).toBe(true));
+  // The older answer arrives last; it must neither start the update nor replace the newer one.
   await act(async () => { running.resolve(stack("1.1.0")); });
+  const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByRole("list", { name: t.serviceResults }).textContent).toContain("1.2.0");
   expect(f.writes().filter((w) => w.path.endsWith("/update"))).toHaveLength(0);
 });
 
-it("reports the read since mount only after it settled, not for retained data", async () => {
-  const adapter = createDemoAdapter(), stack = await adapter.getStack("media"), gate = deferred<typeof stack>();
-  adapter.getStack = async (_, fresh) => fresh ? gate.promise : stack;
-  const reports: boolean[] = [];
-  function Since() { reports.push(useStackReadSinceMount("media", true)); return null; }
-  function Card() { const [open, setOpen] = useState(false); return <>{useStack("media").isSuccess && <button onClick={() => setOpen(true)}>open</button>}{open && <Since />}</>; }
-  renderWithApp(<Card />, adapter);
-  await userEvent.click(await screen.findByRole("button", { name: "open" }));
-  expect(reports.length > 0 && reports.every((settled) => !settled)).toBe(true);
-  await act(async () => { gate.resolve(stack); });
-  await waitFor(() => expect(reports.at(-1)).toBe(true));
+it.each([
+  ["another command cancels the stack query", async (client: QueryClient) => { await client.cancelQueries({ queryKey: queryKeys.stack("direct~project") }); }],
+  ["the stack query is refreshed from the older state", async (client: QueryClient) => { await client.refetchQueries({ queryKey: queryKeys.stack("direct~project") }); }],
+])("waits for its own read when %s", async (_, disturb) => {
+  const f = updateFixture();
+  const demo = await createDemoAdapter().getStack("media");
+  const stack = (tag: string) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update: version(tag) }] });
+  const own = deferred<ReturnType<typeof stack>>();
+  let asked = false, client!: QueryClient;
+  f.adapter.getStack = async (_, fresh) => { if (!fresh) return stack("1.1.0"); asked = true; return own.promise; };
+  await f.adapter.getCurrentUser();
+  const Client = () => { client = useQueryClient(); return null; };
+  renderWithApp(<><Client /><Card stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
+  await screen.findByText("card read");
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  await waitFor(() => expect(asked).toBe(true));
+  await act(async () => { await disturb(client); });
+  // Every other read of the start has answered by now.
+  await waitFor(() => expect(f.calls.some((call) => call.path.endsWith("/baseline"))).toBe(true));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+  const updates = () => f.writes().filter((w) => w.path.endsWith("/update"));
+  expect([updates().length, screen.queryByRole("dialog") === null]).toEqual([0, true]);
+  await act(async () => { own.resolve(stack("1.2.0")); });
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("list", { name: t.serviceResults }).textContent).toContain("1.2.0");
+  expect(updates()).toHaveLength(0);
 });
