@@ -6,6 +6,7 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { toast } from "sonner";
 import { catalogs } from "@/app/i18n/catalog";
@@ -14,7 +15,7 @@ import { deferred } from "@/data/http/activity-reader.test-support";
 import { response } from "@/data/http/runtime-commands.test-support";
 import { updateFixture } from "@/data/http/stack-updates.test-support";
 import type { Stack, UpdateInfo } from "@/domain/model";
-import { useStack } from "@/data/queries";
+import { useStack, useStackReadSinceMount } from "@/data/queries";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialogController } from "./stack-update-dialog";
@@ -161,4 +162,17 @@ it.each([false, true])("ignores the card's read that was still running at the cl
   await act(async () => { running.resolve(stack("1.1.0")); });
   expect(within(dialog).getByRole("list", { name: t.serviceResults }).textContent).toContain("1.2.0");
   expect(f.writes().filter((w) => w.path.endsWith("/update"))).toHaveLength(0);
+});
+
+it("reports the read since mount only after it settled, not for retained data", async () => {
+  const adapter = createDemoAdapter(), stack = await adapter.getStack("media"), gate = deferred<typeof stack>();
+  adapter.getStack = async (_, fresh) => fresh ? gate.promise : stack;
+  const reports: boolean[] = [];
+  function Since() { reports.push(useStackReadSinceMount("media", true)); return null; }
+  function Card() { const [open, setOpen] = useState(false); return <>{useStack("media").isSuccess && <button onClick={() => setOpen(true)}>open</button>}{open && <Since />}</>; }
+  renderWithApp(<Card />, adapter);
+  await userEvent.click(await screen.findByRole("button", { name: "open" }));
+  expect(reports.length > 0 && reports.every((settled) => !settled)).toBe(true);
+  await act(async () => { gate.resolve(stack); });
+  await waitFor(() => expect(reports.at(-1)).toBe(true));
 });

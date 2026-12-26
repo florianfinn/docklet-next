@@ -69,8 +69,9 @@ it("a fresh stack read sends its own requests while an older read is still runni
   });
   const running = f.adapter.getStack("first~project");
   await waitFor(() => expect(lists).toBe(1));
-  const fresh = await f.adapter.getStack("first~project", true);
-  expect([lists, fresh.services[0]!.update.state]).toEqual([2, "version"]);
+  const fresh = f.adapter.getStack("first~project", true);
+  await waitFor(() => expect(lists).toBe(2));
+  expect((await fresh).services[0]!.update.state).toBe("version");
   older.resolve();
   expect((await running).services[0]!.update.state).toBe("unchecked");
 });
