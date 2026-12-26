@@ -11,6 +11,10 @@ import (
 	"github.com/florianfinn/docklet-next/types/volume"
 )
 
+const codeSourceUnreadable = "volume.backup.source-unreadable"
+
+// retentionCandidates keeps the newest complete snapshots. Incomplete ones never displace them: they
+// have the same limit of their own and go once they are older than every complete one that is kept.
 func (s *Service) retentionCandidates(ctx context.Context, name, current, trigger string, keep int) ([]*volume.Backup, error) {
 	if keep <= 0 {
 		return nil, nil
@@ -20,17 +24,29 @@ func (s *Service) retentionCandidates(ctx context.Context, name, current, trigge
 	if err := query.Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	if len(rows) <= keep {
-		return nil, nil
+	var expired []*volume.Backup
+	complete, incomplete := 0, 0
+	for i := range rows {
+		if rows[i].Incomplete {
+			incomplete++
+			if incomplete > keep || complete >= keep {
+				expired = append(expired, &rows[i])
+			}
+			continue
+		}
+		complete++
+		if complete > keep {
+			expired = append(expired, &rows[i])
+		}
 	}
 	var result []*volume.Backup
-	for i := keep; i < len(rows); i++ {
+	for _, row := range expired {
 		var pins int64
-		if err := s.deps.DB.WithContext(ctx).Table("volume_restore_runs").Where("safety_backup_id = ? AND pending_restart = ?", rows[i].ID, true).Count(&pins).Error; err != nil {
+		if err := s.deps.DB.WithContext(ctx).Table("volume_restore_runs").Where("safety_backup_id = ? AND pending_restart = ?", row.ID, true).Count(&pins).Error; err != nil {
 			return nil, err
 		}
 		if pins == 0 {
-			result = append(result, &rows[i])
+			result = append(result, row)
 		}
 	}
 	return result, nil

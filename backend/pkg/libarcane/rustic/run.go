@@ -30,18 +30,22 @@ import (
 // invocation contract, shared by the backup engine and the detached recovery
 // helper; the image must already be present. The standard RUSTIC_* variables
 // are appended to environment, and networkMode is applied verbatim ("" keeps
-// the default network). Every run mounts the shared CacheVolume.
+// the default network). Every run mounts the shared CacheVolume. Passwords travel
+// as files copied into the created container: everybody with read access to the
+// Docker API sees its environment and arguments. A command that exits with a code
+// returns its output together with the error.
 func Run(ctx context.Context, dockerClient *client.Client, password string, command, environment []string, mounts []mount.Mount, networkMode container.NetworkMode) (string, error) {
 	if _, err := dockerClient.VolumeCreate(ctx, client.VolumeCreateOptions{Name: CacheVolume, Labels: volumehelper.Labels()}); err != nil {
 		return "", fmt.Errorf("failed to provision Rustic cache volume: %w", err)
 	}
 	env := append([]string{}, environment...)
 	env = append(env,
-		"RUSTIC_PASSWORD="+password,
+		"RUSTIC_PASSWORD_FILE=/"+keyFilesDir+"/"+currentKeyFile,
 		"RUSTIC_NO_PROGRESS=true",
 		"RUSTIC_LOG_LEVEL=error",
 		"RUSTIC_CACHE_DIR=/cache",
 	)
+	command, secrets := secretFiles(password, command)
 	allMounts := append([]mount.Mount{}, mounts...)
 	allMounts = append(allMounts, mount.Mount{Type: mount.TypeVolume, Source: CacheVolume, Target: "/cache"})
 	hostConfig := volumehelper.HostConfig(Image(ctx), nil, allMounts)
@@ -85,6 +89,9 @@ func Run(ctx context.Context, dockerClient *client.Client, password string, comm
 			time.Sleep(5 * time.Second)
 		}
 	}()
+	if err := copySecrets(ctx, dockerClient, created.ID, secrets); err != nil {
+		return "", fmt.Errorf("failed to provide the Rustic password: %w", err)
+	}
 	if _, containerStartErr := dockerClient.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); containerStartErr != nil {
 		return "", fmt.Errorf("failed to start Rustic container: %w", containerStartErr)
 	}
@@ -118,7 +125,7 @@ func Run(ctx context.Context, dockerClient *client.Client, password string, comm
 	if status.StatusCode != 0 {
 		message := cmp.Or(strings.TrimSpace(stderr), strings.TrimSpace(stdout))
 		if limited, _ := ctx.Value(volumeOutputKey{}).(bool); limited {
-			return "", &CommandError{ExitCode: status.StatusCode, Diagnostic: message}
+			return strings.TrimSpace(stdout), &CommandError{ExitCode: status.StatusCode, Diagnostic: message}
 		}
 		return "", fmt.Errorf("rustic exited with code %d: %s", status.StatusCode, message)
 	}

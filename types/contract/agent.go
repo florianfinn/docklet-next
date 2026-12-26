@@ -7,4 +7,4 @@ package contract
 
 const AgentHubVersion = 36
 const MinimumAgentVersion = 18
-const AgentHubFingerprint = "43e8383530922f013283b6eda2c3b7dc73ecf1b8d6d778557ae90c447832336a"
+const AgentHubFingerprint = "85dcb41d80a66e634ca7266c0c2fa99d57fd54a01a26e1c19773e31cba3e2acc"

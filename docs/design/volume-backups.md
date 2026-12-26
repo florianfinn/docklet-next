@@ -14,7 +14,9 @@ including while the hub is disconnected. A volume has at most one policy; six-fi
 cron is retained for custom schedules. Retention counts scheduled snapshots per
 volume across policy and target changes. Zero keeps all scheduled snapshots;
 manual snapshots remain until deleted. Safety snapshots retain the newest two,
-plus any snapshot pinned by an outstanding failed restore.
+plus any snapshot pinned by an outstanding failed restore. Incomplete snapshots never
+displace complete ones: they have the same limit of their own and leave once they are
+older than every complete snapshot that is kept.
 
 ## Repository identity and keys
 
@@ -91,7 +93,10 @@ persisting the creation intent; creation, rename and prune share that fence.
 Restore admission returns an activity and restore ID. Its durable phases are
 `preparing`, `writing` and `done`. A replace restore records its own consumer IDs
 before stopping them, takes a safety snapshot, writes the selected data, and
-restarts the still-matching IDs. Every outstanding pending restore of the volume
+restarts the still-matching IDs. Consumers are running, restarting and paused
+containers; a paused one runs afterwards. An incomplete safety snapshot stops the
+restore before the write (`volume.restore.safety-incomplete`), because the write could
+destroy files that exist nowhere else; a restore into a new volume needs none. Every outstanding pending restore of the volume
 contributes inherited restart responsibility. A failed preparing recovery restarts
 only consumers it stopped itself; earlier failed-write responsibilities stay in
 their original rows until a later restore succeeds. The overview lists every such
@@ -190,12 +195,23 @@ original encryption key; exported recovery keys do not encrypt the archive or
 replace that encryption key. Snapshot data without metadata rows is not listed,
 and restored metadata for externally forgotten snapshots is unavailable.
 
-The runtime engine is the upstream Rustic v0.11.2 OCI index pinned by digest;
-`DOCKLET_BACKUP_ENGINE_IMAGE` may override the complete reference. The index digest
-was resolved on 2026-10-28 using the registry manifest response and independently
+The runtime engine is the upstream Rustic v0.12.0 OCI index pinned by digest;
+`DOCKLET_BACKUP_ENGINE_IMAGE` may override the complete reference. v0.11.2 could not
+restore over existing hard links. A repository that v0.12.0 has written can contain an
+index form that older versions do not know, so an engine downgrade is unsupported. The index digest
+was resolved on 2026-12-27 using the registry manifest response and independently
 checked against the SHA-256 of the response bytes. Rustic is
-[Apache-2.0 OR MIT](https://github.com/rustic-rs/rustic/blob/v0.11.2/Cargo.toml).
+[Apache-2.0 OR MIT](https://github.com/rustic-rs/rustic/blob/v0.12.0/Cargo.toml).
 The upstream image is executed as supplied and is not republished by Docklet.
+
+The engine exits with code 3 when it stored a snapshot but could not read every source
+file. Docklet records that snapshot, marks the row incomplete and ends the run as
+`partial` with `volume.backup.source-unreadable`. The hub or agent log names the files.
+Code 3 without a snapshot, and every other code, is a failure.
+
+Repository passwords reach the engine as files copied into the created container before
+it starts. Its environment and arguments are visible to everybody who can read the Docker
+API. SMB passwords in volume driver options stay visible there.
 
 The engine reference is overridden only through `DOCKLET_BACKUP_ENGINE_IMAGE`
 in this host process's configuration. It is reported read-only by repository
@@ -232,8 +248,8 @@ Streamed preparation has a four-minute budget; buffered Edge preparation has thr
 After preparation, streaming follows the request lifetime. Delete permits
 four minutes on Edge and thirty minutes on other transports.
 
-Rustic JSON parser fixtures were recorded from the pinned v0.11.2 binary against
-a synthetic repository. Only the command field, which includes generator-local
+Rustic JSON parser fixtures were recorded from the v0.11.2 and v0.12.0 binaries against
+synthetic repositories. Only the command field, which includes generator-local
 paths, was omitted; the parser tests retain producer shapes and output hashes.
 Invalid identities or truncated output are typed failures. Unknown and negative
 size observations remain unknown rather than becoming empty successful backups.

@@ -14,7 +14,7 @@ import (
 
 const (
 	// DefaultImage is the official Rustic container image used by backup and recovery flows.
-	DefaultImage = "ghcr.io/rustic-rs/rustic:v0.11.2@sha256:fce5854a2df9fdaa1f5999df9d99d832aa8619c79eefb3e4136da46bf912a1b0"
+	DefaultImage = "ghcr.io/rustic-rs/rustic:v0.12.0@sha256:b357591d911ec72f14a8d9cf1382da4371f3c5829eb2075e23b27f1b6702c59f"
 
 	// CacheVolume persists Rustic's repository cache across ephemeral runtime containers.
 	CacheVolume = "arcane-rustic-cache"

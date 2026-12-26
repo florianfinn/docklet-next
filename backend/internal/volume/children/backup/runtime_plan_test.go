@@ -56,6 +56,7 @@ type runtimePlan struct {
 	t              *testing.T
 	service        *Service
 	creates        []plannedContainer
+	passwords      map[int]map[string]string // files copied into each created engine container
 	steps          []string
 	scratch        map[string]string
 	removed        []string
@@ -125,6 +126,45 @@ func (f *runtimePlan) effects() (creates []plannedContainer, scratch map[string]
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]plannedContainer(nil), f.creates...), maps.Clone(f.scratch), append([]string(nil), f.removed...)
+}
+
+// recordSecrets keeps the password files of an engine container; other archives are discarded.
+func (f *runtimePlan) recordSecrets(path string, body io.Reader) {
+	var index int
+	_, _ = fmt.Sscanf(path[strings.Index(path, "/containers/"):], "/containers/worker-%d/archive", &index)
+	for reader := tar.NewReader(body); ; {
+		header, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(f.t, err)
+		name, secret := strings.CutPrefix(header.Name, "docklet-engine-keys/")
+		if !secret || name == "" {
+			continue
+		}
+		require.Equal(f.t, int64(0o600), header.Mode)
+		content, err := io.ReadAll(reader)
+		require.NoError(f.t, err)
+		if f.passwords == nil {
+			f.passwords = map[int]map[string]string{}
+		}
+		if f.passwords[index-1] == nil {
+			f.passwords[index-1] = map[string]string{}
+		}
+		f.passwords[index-1][name] = string(content)
+	}
+	_, _ = io.Copy(io.Discard, body)
+}
+
+// requirePassword proves that engine container i got the password as a file and shows it nowhere else.
+func (f *runtimePlan) requirePassword(i int, password string) {
+	f.t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	require.Equal(f.t, password, f.passwords[i]["password"])
+	visible, err := json.Marshal(f.creates[i])
+	require.NoError(f.t, err)
+	require.NotContains(f.t, string(visible), password)
 }
 func (f *runtimePlan) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
@@ -197,8 +237,7 @@ func (f *runtimePlan) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case strings.HasSuffix(path, "/archive") && r.Method == http.MethodPut:
-		_, err := io.Copy(io.Discard, r.Body)
-		require.NoError(f.t, err)
+		f.recordSecrets(path, r.Body)
 		w.WriteHeader(200)
 	case strings.HasSuffix(path, "/archive"):
 		stat, _ := json.Marshal(map[string]any{"name": "download.tar.gz", "size": f.packaged, "mode": 420})

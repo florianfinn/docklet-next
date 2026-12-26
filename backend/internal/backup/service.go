@@ -47,10 +47,6 @@ type Repository struct {
 	Environment      []string
 	Mounts           []mount.Mount
 }
-type Snapshot struct {
-	ID   string `json:"id"`
-	Size int64  `json:"-"`
-}
 type rusticSnapshotOutputInternal struct {
 	ID      string `json:"id"`
 	Summary struct {
@@ -194,11 +190,11 @@ func (e *Engine) CreateSnapshot(ctx context.Context, dockerClient *client.Client
 		return Snapshot{}, err
 	}
 	output, err := e.runInternal(ctx, dockerClient, repository, password, command, input.Mounts...)
+	if isVolumeRepository(repository) {
+		return volumeSnapshotResult(ctx, label, output, err)
+	}
 	if err != nil {
 		return Snapshot{}, err
-	}
-	if isVolumeRepository(repository) {
-		return decodeVolumeSnapshot(output)
 	}
 	var decoded rusticSnapshotOutputInternal
 	if unmarshalErr := json.Unmarshal([]byte(output), &decoded); unmarshalErr != nil {
@@ -468,7 +464,7 @@ func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *client.Clien
 	return err
 }
 
-// ChangeRepositoryPassword re-keys the repository; the scratch Rustic image has no shell, so the new password travels as an argument.
+// ChangeRepositoryPassword re-keys the repository; rustic.Run moves the new password from the arguments to a file.
 func (e *Engine) ChangeRepositoryPassword(ctx context.Context, dockerClient *client.Client, repository Repository, currentPassword, newPassword string) error {
 	if strings.TrimSpace(newPassword) == "" {
 		return errors.New("new repository password is required")

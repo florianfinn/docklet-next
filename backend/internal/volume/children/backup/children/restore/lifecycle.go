@@ -7,6 +7,7 @@
 package restore
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,6 +58,8 @@ type StartRequest struct {
 }
 
 // restoreAction names the activity by restore kind; clients classify every restore by the shared prefix.
+const codeRestartFailed = "volume.restore.restart-failed"
+
 func restoreAction(kind string) string {
 	switch kind {
 	case "files":
@@ -117,6 +120,10 @@ func (l *Lifecycle) Start(ctx context.Context, request StartRequest) (volume.Res
 	go func() {
 		defer release()
 		err := l.Execute(workCtx, run, request)
+		if err == nil && run.ErrorCode == codeRestartFailed {
+			// The data is back, but the application is still down.
+			err = dto.NewProblem(500, codeRestartFailed, nil)
+		}
 		release()
 		activitylib.CompleteHandlerActivity(workCtx, l.Activity, activityID, "Volume restored", err)
 	}()
@@ -172,7 +179,7 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 			}
 			if restartErr := l.Effects.Restart(settled, restart, request.User); restartErr != nil {
 				run.Status = "partial"
-				run.ErrorCode = "volume.restore.restart-failed"
+				run.ErrorCode = codeRestartFailed
 			} else {
 				run.Status = "succeeded"
 				run.ErrorCode = ""
@@ -184,7 +191,7 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 				if l.Effects.PruneSafety != nil {
 					if e := l.Effects.PruneSafety(settled, run.VolumeName); e != nil {
 						run.Status = "partial"
-						run.ErrorCode = "volume.backup.retention-failed"
+						run.ErrorCode = cmp.Or(run.ErrorCode, "volume.backup.retention-failed")
 					}
 				}
 			}
@@ -265,6 +272,11 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 			run.SafetyBackupID, err = l.Effects.Safety(ctx, run.VolumeName, request.User)
 			if err != nil {
 				run.ErrorCode = "volume.restore.safety-failed"
+				var problem *dto.Problem
+				if errors.As(err, &problem) && problem.Code == "volume.backup.source-unreadable" {
+					// Without a complete safety snapshot the write could destroy files that exist nowhere else.
+					run.ErrorCode = "volume.restore.safety-incomplete"
+				}
 				return err
 			}
 			if err = l.persist(ctx, run); err != nil {

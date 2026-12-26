@@ -61,6 +61,9 @@ func Models() []any {
 		if _, frozen := model.(*baselineStopIntent); frozen {
 			models[i] = &runtimeintent.Row{}
 		}
+		if _, frozen := model.(*baselineVolumeBackup); frozen {
+			models[i] = &volume.VolumeBackup{}
+		}
 	}
 	return append(append(append(models, candidates.Models()...), proxy.Models()...), &activity.RuntimeObservedRun{}, &updatepolicies.FailedCandidate{}, &updatepolicies.FirstSeen{})
 }
@@ -89,7 +92,7 @@ func BaselineModels() []any {
 		&updater.AutoUpdateRecord{},
 		&updatepolicies.Policy{}, &updatepolicies.Child{}, &updatepolicies.Candidate{}, &updatepolicies.Notice{},
 		&user.User{}, &user.UserAvatar{}, &access.Assignment{},
-		&volume.VolumeBackup{}, &policies.VolumeBackupPolicy{}, &volumebackup.RestoreRun{}, &backuptarget.Target{}, &backuptarget.Check{},
+		&baselineVolumeBackup{}, &policies.VolumeBackupPolicy{}, &volumebackup.RestoreRun{}, &backuptarget.Target{}, &backuptarget.Check{},
 		&vulnerability.ScanNotification{}, &vulnerabilityDTO.ScanRun{}, &vulnerability.VulnerabilityScanRecord{}, &vulnerability.VulnerabilityReportRecord{},
 		&vulnerability.VulnerabilityScanItem{}, &vulnerability.VulnerabilityThreatIntel{},
 		&vulnerability.VulnerabilityIgnore{}, &query.VulnerabilityRiskSnapshot{},

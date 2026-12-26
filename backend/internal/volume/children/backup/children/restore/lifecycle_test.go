@@ -496,3 +496,43 @@ func TestRestoreAdmissionPersistenceFailureSettlesBeforeRelease(t *testing.T) {
 	require.NotNil(t, row.FinishedAt)
 	require.NoError(t, l.Activity.CancelAndDrain(t.Context(), ""))
 }
+
+func TestRestoreReportsAnApplicationThatStaysDown(t *testing.T) {
+	l, _ := lifecycleFixture(t)
+	require.NoError(t, l.DB.AutoMigrate(activity.Models()...))
+	l.Activity = activity.NewActivityService(l.DB, nil)
+	l.Effects.Validate = func(context.Context, StartRequest) error { return nil }
+	l.Effects.Admit = func(ctx context.Context, _, _ string) (context.Context, func(), error) { return ctx, func() {}, nil }
+	l.Effects.Stop = func(context.Context, volume.StoppedContainer, user.Actor) error { return nil }
+	l.Effects.Write = func(context.Context, *Run, StartRequest) error { return nil }
+	l.Effects.Restart = func(context.Context, []volume.StoppedContainer, user.Actor) error { return errors.New("port is taken") }
+	l.Effects.PruneSafety = func(context.Context, string) error { return errors.New("prune failed") }
+	accepted, err := l.Start(t.Context(), StartRequest{EnvironmentID: "0", VolumeName: "app-data", Kind: "full", User: user.SystemUser})
+	require.NoError(t, err)
+	var row activity.Activity
+	require.Eventually(t, func() bool {
+		return l.DB.First(&row, "id = ?", accepted.ActivityID).Error == nil && row.EndedAt != nil
+	}, 5*time.Second, 10*time.Millisecond)
+	require.EqualValues(t, "failed", row.Status)
+	require.Contains(t, *row.Error, "volume.restore.restart-failed")
+	var run Run
+	require.NoError(t, l.DB.First(&run, "id = ?", accepted.RestoreID).Error)
+	require.Equal(t, "partial", run.Status)
+	require.Equal(t, "volume.restore.restart-failed", run.ErrorCode, "a retention failure is less urgent")
+}
+
+func TestIncompleteSafetySnapshotStopsBeforeTheWrite(t *testing.T) {
+	l, r := lifecycleFixture(t)
+	l.Effects.Safety = func(context.Context, string, user.Actor) (string, error) {
+		return "", dto.NewProblem(500, "volume.backup.source-unreadable", nil)
+	}
+	l.Effects.Write = func(context.Context, *Run, StartRequest) error {
+		t.Error("wrote without a safety snapshot")
+		return nil
+	}
+	require.Error(t, l.Execute(t.Context(), r, StartRequest{}))
+	var run Run
+	require.NoError(t, l.DB.First(&run, "id = ?", r.ID).Error)
+	require.Equal(t, "failed", run.Status)
+	require.Equal(t, "volume.restore.safety-incomplete", run.ErrorCode)
+}

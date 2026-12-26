@@ -59,6 +59,7 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 		return fmt.Errorf("failed to create local Rustic snapshot: %w", err)
 	}
 	entry.LocalSnapshotID = localSnapshot.ID
+	entry.Incomplete = localSnapshot.Incomplete
 	entry.Size = localSnapshot.Size
 	if saveLocalBackupErr := s.deps.Store.Save(ctx, entry); saveLocalBackupErr != nil {
 		return saveLocalBackupErr

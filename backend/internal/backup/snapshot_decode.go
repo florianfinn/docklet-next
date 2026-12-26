@@ -25,6 +25,14 @@ import (
 	dto "github.com/florianfinn/docklet-next/types/backup"
 )
 
+// Snapshot is one stored engine snapshot.
+type Snapshot struct {
+	ID   string `json:"id"`
+	Size int64  `json:"-"`
+	// Incomplete marks a stored snapshot that lacks source files the engine could not read.
+	Incomplete bool `json:"-"`
+}
+
 func isVolumeRepository(repository Repository) bool {
 	return strings.HasPrefix(repository.ID, "volumes:") || strings.HasPrefix(repository.ID, "target:")
 }
@@ -45,6 +53,34 @@ func decodeVolumeSnapshot(output string) (Snapshot, error) {
 	}
 	return Snapshot{ID: snapshot.ID, Size: size}, nil
 }
+
+// volumeSnapshotResult accepts exit code 3 only together with a stored snapshot; the same code
+// without one is an ordinary failure.
+func volumeSnapshotResult(ctx context.Context, label, output string, err error) (Snapshot, error) {
+	if err == nil {
+		return decodeVolumeSnapshot(output)
+	}
+	var commandError *rustic.CommandError
+	if !errors.As(err, &commandError) || commandError.ExitCode != rustic.ExitIncompleteSnapshot {
+		return Snapshot{}, err
+	}
+	snapshot, decodeErr := decodeVolumeSnapshot(output)
+	if decodeErr != nil {
+		return Snapshot{}, err
+	}
+	snapshot.Incomplete = true
+	slog.WarnContext(ctx, "volume snapshot lacks source files that could not be read", "volume", label, "snapshotId", snapshot.ID, "detail", truncateDiagnostic(commandError.Diagnostic))
+	return snapshot, nil
+}
+
+func truncateDiagnostic(text string) string {
+	const limit = 2048
+	if len(text) > limit {
+		text = strings.ToValidUTF8(text[:limit], "") + " …"
+	}
+	return text
+}
+
 func decodeVolumeFiles(output string, recursive bool) ([]string, error) {
 	var files []string
 	err := json.Unmarshal([]byte(output), &files)

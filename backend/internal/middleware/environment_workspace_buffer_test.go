@@ -42,8 +42,12 @@ func TestForwardedVolumeFilesLeaveNothingOnTheHub(t *testing.T) {
 	}))
 	defer agent.Close()
 	permissions := authz.NewPermissionSet()
-	allow := func(context.Context, *echo.Context) (*authz.PermissionSet, *user.Actor, bool) { return permissions, nil, true }
-	resolve := func(context.Context, string) (string, *string, bool, error) { return agent.URL, new("example"), true, nil }
+	allow := func(context.Context, *echo.Context) (*authz.PermissionSet, *user.Actor, bool) {
+		return permissions, nil, true
+	}
+	resolve := func(context.Context, string) (string, *string, bool, error) {
+		return agent.URL, new("example"), true, nil
+	}
 	router := echo.New()
 	router.Use(NewEnvProxyMiddlewareWithParamAndRegistry("0", "id", resolve, allow, volumeWorkspaceMatcher(), edge.NewTunnelRegistry(), nil))
 	router.Any("/api/environments/:id/*", func(c *echo.Context) error { return c.NoContent(http.StatusTeapot) })

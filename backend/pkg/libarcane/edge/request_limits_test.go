@@ -178,7 +178,9 @@ func TestRefusedEventNamesTheNotificationKind(t *testing.T) {
 func TestForwardedBodyForAnEdgeHostIsLimited(t *testing.T) {
 	require.Equal(t, 512<<20, maxProxiedRequestBody)
 	router := echo.New()
-	router.POST("/forward", func(c *echo.Context) error { return ProxyHTTPRequest(c, NewAgentTunnelWithConn("env-limits", nil), "/api/example") })
+	router.POST("/forward", func(c *echo.Context) error {
+		return ProxyHTTPRequest(c, NewAgentTunnelWithConn("env-limits", nil), "/api/example")
+	})
 	body := &countingBody{Reader: io.LimitReader(zeroReader{}, maxProxiedRequestBody+(8<<20))}
 	answer := httptest.NewRecorder()
 	router.ServeHTTP(answer, httptest.NewRequest(http.MethodPost, "/forward", body))

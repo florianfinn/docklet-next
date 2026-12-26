@@ -337,7 +337,7 @@ export function createDemoBackups(
       return rows;
     },
     async getBackupRepository() {
-      return { mode: "volume", name: "arcane-backups", engineImage: "ghcr.io/rustic-rs/rustic:v0.11.2" };
+      return { mode: "volume", name: "arcane-backups", engineImage: "ghcr.io/rustic-rs/rustic:v0.12.0" };
     },
     async checkBackupRepository(host) {
       return start(host, "backup", () => {});

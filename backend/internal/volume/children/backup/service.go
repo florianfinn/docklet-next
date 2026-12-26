@@ -154,18 +154,6 @@ func (s *Service) CreateBackup(ctx context.Context, volumeName string, user user
 }
 
 // safetyBackupInternal takes the local pre-restore backup for a caller that already holds the volume's workspace lock.
-func (s *Service) safetyBackupInternal(ctx context.Context, volumeName string, user usertypes.Actor) (string, error) {
-	entry := &volume.Backup{ID: uuid.New().String(), VolumeName: volumeName, CreatedAt: time.Now().UTC(), Status: backuptypes.VolumeBackupStatusRunning, Trigger: backuptypes.VolumeBackupTriggerSafety, Destination: volume.BackupDestinationLocal, Format: volume.BackupFormatRustic}
-	if err := s.deps.Store.Create(ctx, entry); err != nil {
-		return "", err
-	}
-	err := s.executeBackupInternal(ctx, entry, user, backupPlanInternal{localEnabled: true, destination: volume.BackupDestinationLocal})
-	if err = s.completeBackupInternal(ctx, entry, err); err != nil {
-		return "", err
-	}
-	return entry.ID, nil
-}
-
 type volumeBackupRecoveryInternal struct {
 	BackupID     string                       `json:"backupId"`
 	LocalEnabled bool                         `json:"localEnabled"`
@@ -254,9 +242,14 @@ func (s *Service) executeBackupInternal(ctx context.Context, entry *volume.Backu
 		err = errors.Join(err, restartErr)
 	}
 
+	if entry.Incomplete {
+		// A failed restart is the more urgent code; the row keeps the incomplete marker either way.
+		entry.ErrorCode = cmp.Or(entry.ErrorCode, codeSourceUnreadable)
+		err = errors.Join(err, backuptypes.NewProblem(500, codeSourceUnreadable, nil))
+	}
 	if trigger == backuptypes.VolumeBackupTriggerScheduled && plan.policy != nil && plan.policy.RetentionCount > 0 {
 		if retentionErr := s.applyVolumeBackupRetentionInternal(ctx, entry.VolumeName, entry.ID, plan.policy.RetentionCount); retentionErr != nil {
-			entry.ErrorCode = "volume.backup.retention-failed"
+			entry.ErrorCode = cmp.Or(entry.ErrorCode, "volume.backup.retention-failed")
 			err = errors.Join(err, retentionErr)
 		}
 	}

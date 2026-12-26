@@ -31,24 +31,26 @@ type BackupFormat string
 
 // Backup is one volume backup run.
 type Backup struct {
-	ID                    string                `json:"id"`
-	UpdatedAt             *time.Time            `json:"updatedAt,omitempty"`
-	VolumeName            string                `json:"volumeName"`
-	Size                  int64                 `json:"size"`
-	CreatedAt             time.Time             `json:"createdAt"`
-	Status                string                `json:"status" enum:"running,succeeded,failed,partial,unavailable"`
-	Trigger               string                `json:"trigger" enum:"manual,scheduled,safety"`
-	Destination           BackupDestination     `json:"destination"`
-	Format                BackupFormat          `json:"format"`
-	SnapshotUnavailableAt *time.Time            `json:"snapshotUnavailableAt,omitempty"`
-	LocalSnapshotID       string                `json:"localSnapshotId,omitempty"`
-	PolicyID              string                `json:"policyId,omitempty"`
-	ErrorCode             string                `json:"errorCode,omitempty"`
-	StopContainers        bool                  `json:"stopContainers"`
-	StoppedContainers     []StoppedContainer    `json:"-" gorm:"serializer:json;type:text"`
-	Error                 string                `json:"error,omitempty"`
-	ActivityID            *string               `json:"activityId,omitempty"`
-	Type                  backup.ManagementType `json:"type"`
+	ID                    string             `json:"id"`
+	UpdatedAt             *time.Time         `json:"updatedAt,omitempty"`
+	VolumeName            string             `json:"volumeName"`
+	Size                  int64              `json:"size"`
+	CreatedAt             time.Time          `json:"createdAt"`
+	Status                string             `json:"status" enum:"running,succeeded,failed,partial,unavailable"`
+	Trigger               string             `json:"trigger" enum:"manual,scheduled,safety"`
+	Destination           BackupDestination  `json:"destination"`
+	Format                BackupFormat       `json:"format"`
+	SnapshotUnavailableAt *time.Time         `json:"snapshotUnavailableAt,omitempty"`
+	LocalSnapshotID       string             `json:"localSnapshotId,omitempty"`
+	PolicyID              string             `json:"policyId,omitempty"`
+	ErrorCode             string             `json:"errorCode,omitempty"`
+	StopContainers        bool               `json:"stopContainers"`
+	StoppedContainers     []StoppedContainer `json:"-" gorm:"serializer:json;type:text"`
+	// Incomplete marks a stored snapshot without the source files the engine could not read.
+	Incomplete bool                  `json:"-" gorm:"column:incomplete;not null;default:false"`
+	Error      string                `json:"error,omitempty"`
+	ActivityID *string               `json:"activityId,omitempty"`
+	Type       backup.ManagementType `json:"type"`
 }
 
 type BackupEntry struct {

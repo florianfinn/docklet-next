@@ -52,6 +52,7 @@ type VolumeBackup struct {
 	StoppedContainers     *string                  `json:"-"`
 	ErrorCode             string                   `json:"errorCode,omitempty"`
 	ActivityID            *string                  `json:"activityId,omitempty" gorm:"column:activity_id;type:text"`
+	Incomplete            bool                     `json:"-" gorm:"column:incomplete;not null;default:false"`
 	Type                  backup.ManagementType    `json:"type" gorm:"-"`
 }
 
@@ -68,7 +69,7 @@ func (b *VolumeBackup) recordInternal() *volume.Backup {
 		ID: b.ID, UpdatedAt: b.UpdatedAt, VolumeName: b.VolumeName, Size: b.Size, CreatedAt: b.CreatedAt,
 		Status: string(b.Status), Trigger: string(b.Trigger), Destination: b.Destination, Format: volume.BackupFormat(b.Format),
 		SnapshotUnavailableAt: b.SnapshotUnavailableAt, LocalSnapshotID: b.LocalSnapshotID, PolicyID: b.PolicyID, Error: b.Error,
-		ActivityID: b.ActivityID, Type: b.Type, StopContainers: b.StopContainers, StoppedContainers: stopped, ErrorCode: b.ErrorCode,
+		ActivityID: b.ActivityID, Type: b.Type, StopContainers: b.StopContainers, StoppedContainers: stopped, ErrorCode: b.ErrorCode, Incomplete: b.Incomplete,
 	}
 }
 
@@ -82,7 +83,7 @@ func volumeBackupFromRecordInternal(record *volume.Backup) *VolumeBackup {
 		VolumeName: record.VolumeName, Size: record.Size, CreatedAt: record.CreatedAt, Status: VolumeBackupStatus(record.Status),
 		Trigger: VolumeBackupTrigger(record.Trigger), Destination: record.Destination, Format: VolumeBackupFormat(record.Format),
 		SnapshotUnavailableAt: record.SnapshotUnavailableAt, LocalSnapshotID: record.LocalSnapshotID, PolicyID: record.PolicyID,
-		Error: record.Error, ActivityID: record.ActivityID, Type: record.Type, StopContainers: record.StopContainers, StoppedContainers: stopped, ErrorCode: record.ErrorCode,
+		Error: record.Error, ActivityID: record.ActivityID, Type: record.Type, StopContainers: record.StopContainers, StoppedContainers: stopped, ErrorCode: record.ErrorCode, Incomplete: record.Incomplete,
 	}
 	entry.ID, entry.UpdatedAt = record.ID, record.UpdatedAt
 	return entry

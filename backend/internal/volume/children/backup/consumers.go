@@ -64,7 +64,8 @@ func (s *Service) listConsumers(ctx context.Context, name string, refuseSelf boo
 		if self || candidate.Labels[libarcane.InternalResourceLabel] == "true" {
 			continue
 		}
-		if candidate.State != container.StateRunning {
+		// A restart loop and a paused process continue on the volume as soon as Docker lets them.
+		if candidate.State != container.StateRunning && candidate.State != container.StateRestarting && candidate.State != container.StatePaused {
 			continue
 		}
 		display := name
