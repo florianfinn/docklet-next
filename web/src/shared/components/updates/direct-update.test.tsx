@@ -141,3 +141,24 @@ it("opens the dialog when the read after the click fails, although the card's re
   await screen.findByRole("dialog");
   expect(updates()).toHaveLength(0);
 });
+
+it.each([false, true])("ignores the card's read that was still running at the click (earlier data: %s)", async (loaded) => {
+  const f = updateFixture();
+  const demo = await createDemoAdapter().getStack("media");
+  const stack = (tag: string) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update: version(tag) }] });
+  const running = deferred<ReturnType<typeof stack>>(), reads: (boolean | undefined)[] = [];
+  let hold = !loaded;
+  f.adapter.getStack = async (_, fresh) => { reads.push(fresh); return fresh ? stack("1.2.0") : hold ? running.promise : stack("1.1.0"); };
+  await f.adapter.getCurrentUser();
+  function Refresh() { const read = useStack("direct~project"); return <>{read.isSuccess && <p>card read</p>}<button onClick={() => void read.refetch()}>refresh</button></>; }
+  renderWithApp(<><Refresh /><Start stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
+  if (loaded) { await screen.findByText("card read"); hold = true; await userEvent.click(screen.getByRole("button", { name: "refresh" })); }
+  await waitFor(() => expect(reads).toHaveLength(loaded ? 2 : 1));
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(reads.at(-1)).toBe(true);
+  // The older answer arrives last and must not replace the newer one.
+  await act(async () => { running.resolve(stack("1.1.0")); });
+  expect(within(dialog).getByRole("list", { name: t.serviceResults }).textContent).toContain("1.2.0");
+  expect(f.writes().filter((w) => w.path.endsWith("/update"))).toHaveLength(0);
+});

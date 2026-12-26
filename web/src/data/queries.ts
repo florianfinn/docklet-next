@@ -5,7 +5,7 @@
 // Deviations: Adapter port cleanup, demo-only options and coded run/event localization after the historical import. See web/PROVENANCE.md. #38 HTTP adapter, live channel, capabilities, run states and fixed history. #69 connected first-run identity flow. Review #95: preserve cached rows during refetches and fall back to stack IDs when names are absent. Issue #77: session-bound closure and identity generation cleanup. M9 #204: preserve partial topology observations. M10 #231: production stack updates and lifecycle UI. Held-host security recovery for #263. Simple-user management, assigned-stack access and mode-aware self-service. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. M23 #425: shared start-up auth reads. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M52 #724: runtime-only stacks query.
 
 import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale } from "use-intl";
 
 import type { ContainerHistoryRef, HistoryRange } from "@/domain/history";
@@ -82,12 +82,32 @@ export function useRuntimeOnlyStacks(hostIds: string[], enabled: boolean, tracke
   }, [rows, tracked]);
 }
 
-/** `fresh` reads again on mount, also while an earlier read still counts as current. */
-export function useStack(id: string | undefined, fresh = false) {
+export function useStack(id: string | undefined) {
   const adapter = useAdapter();
   const locale = useLocale();
   const select = useMemo(() => (stack: CodedStackDetail) => renderStackDetail(stack, locale), [locale]);
-  return useQuery({ queryKey: queryKeys.stack(id ?? ""), queryFn: () => adapter.getStack(id ?? ""), enabled: !!id, select, refetchOnMount: fresh ? "always" : true });
+  return useQuery({ queryKey: queryKeys.stack(id ?? ""), queryFn: () => adapter.getStack(id ?? ""), enabled: !!id, select });
+}
+
+/**
+ * Reads the stack with a request sent after mount and reports whether that read has settled. A read
+ * already running at that point is dropped, so it can neither answer for the new one nor replace it.
+ */
+export function useStackReadSinceMount(id: string, enabled: boolean): boolean {
+  const adapter = useAdapter(), client = useQueryClient();
+  const [settled, setSettled] = useState(!enabled);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    const queryKey = queryKeys.stack(id);
+    // Both steps run in one tick: in a gap, an observer could start a read that ours would then join.
+    void client.cancelQueries({ queryKey, exact: true });
+    void client.fetchQuery({ queryKey, queryFn: () => adapter.getStack(id, true), staleTime: 0 })
+      // The query state carries a failure to the caller.
+      .catch(() => undefined).then(() => { if (active) setSettled(true); });
+    return () => { active = false; };
+  }, [adapter, client, enabled, id]);
+  return settled;
 }
 
 export function useContainers(enabled = true) {

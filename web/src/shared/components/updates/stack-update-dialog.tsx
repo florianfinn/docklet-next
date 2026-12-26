@@ -13,7 +13,7 @@ import type { Service } from "@/domain/model";
 import { hasUpdate, shownUpdates, startsDirectly } from "@/domain/updates";
 import { formatDateTime } from "@/domain/format";
 
-import { useStack } from "@/data/queries";
+import { useStack, useStackReadSinceMount } from "@/data/queries";
 import { AdapterOutcomeError } from "@/data/capability";
 import { LifecycleUnreadableError } from "@/data/lifecycle-unreadable";
 import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
@@ -55,8 +55,9 @@ type DirectStart = { name: string; shown: string };
 /** `direct` starts the update at once: the same checks run behind a toast, and the dialog appears
  * only when they need a decision, the fresh read shows another update, or the host refuses. */
 export function StackUpdateDialog({ stackId, point, services: initialServices, autoRestore = false, direct, onClose }: { direct?: DirectStart; stackId: string; point?: UpdatePoint; services?: string[]; autoRestore?: boolean; onClose: () => void }) {
-  // The hover card has usually just read the stack; a direct start must not compare that read with itself.
-  const stack = useStack(stackId, direct !== undefined);
+  const stack = useStack(stackId);
+  // The hover card has just read the stack or still does; a direct start must not compare that read with itself.
+  const readSinceClick = useStackReadSinceMount(stackId, direct !== undefined);
   const [service, setService] = useState(initialServices?.[0] ?? "*"), [wholeStackHint, setWholeStackHint] = useState(false);
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
   const read = useCapability("getUpdateBaseline", { kind: "stack", id: stackId });
@@ -121,7 +122,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     if (code === "compose.drift-unavailable") void client.invalidateQueries({ queryKey: queryKeys.stack(stackId) });
   });
   // A direct start decides on settled reads only; anything but the clean single update shown at the click opens the dialog.
-  const settled = !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !stack.isFetching && !baseline.isFetching;
+  const settled = readSinceClick && !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !stack.isFetching && !baseline.isFetching;
   const ready = settled && canSend && stack.isSuccess && startsDirectly(stack.data) && shownUpdates(stack.data.services) === direct?.shown;
   if (quiet && (sent ? !action.pending : settled && !ready)) setQuiet(false);
   const start = useEffectEvent(() => { void send(); });
