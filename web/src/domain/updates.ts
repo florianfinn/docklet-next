@@ -1,4 +1,4 @@
-import type { ContainerInfo, ImageVersion, Service, Tone, UpdateInfo, UpdateLevel } from "./model";
+import type { ContainerInfo, ImageVersion, Service, Stack, Tone, UpdateInfo, UpdateLevel } from "./model";
 import { isSystemWorkload } from "./system";
 
 export type UpdateVisual = "current" | "major" | "minor" | "patch" | "rebuild" | "error" | "local" | "unknown" | "unchecked";
@@ -63,6 +63,18 @@ export function hasUpdate(update: UpdateInfo): boolean {
   return update.state === "version" || update.state === "rebuild";
 }
 
+/** One pending update and no image drift to confirm: the versions on show are the whole decision. */
+export function startsDirectly(stack: Pick<Stack, "services" | "driftUnavailable">): boolean {
+  return !stack.driftUnavailable && !stack.services.some(({ update }) => update.runningImageRefs?.length) && summarizeUpdates(stack.services).pending === 1;
+}
+
+/** What a surface shows of its pending updates: service, image and versions. Two reads with equal text show the same decision. */
+export function shownUpdates(services: Pick<Service, "name" | "update">[]): string {
+  return JSON.stringify(services.flatMap(({ name, update }) => update.state === "version" || update.state === "rebuild"
+    ? [[name, update.state, ...[update.current, update.latest].flatMap((image) => [image.repository, image.tag, image.version ?? "", image.published ?? ""])]]
+    : []).sort(([a], [b]) => a! < b! ? -1 : 1));
+}
+
 export interface UpdateSummary {
   pending: number;
   visual: UpdateChipVisual;
@@ -94,7 +106,7 @@ export function withProjectPending(summary: UpdateSummary, projectPending?: numb
 /** Display label for an image state: release version first, tag second. */
 export function versionLabel(image: ImageVersion): string {
   // A tag that differs from its version only by a leading "v" names the same version once.
-  if (image.version && image.version !== image.tag && image.tag.replace(/^v/, "") !== image.version) return `${image.tag} · ${image.version}`;
+  if (image.tag && image.version && image.version !== image.tag && image.tag.replace(/^v/, "") !== image.version) return `${image.tag} · ${image.version}`;
   return image.version ?? image.tag;
 }
 

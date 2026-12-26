@@ -15,6 +15,8 @@ import { AdapterOutcomeError } from "@/data/capability";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialog } from "./stack-update-dialog";
 import { CheckUpdatesButton } from "./check-updates-button";
+import { StackUpdateIndicator } from "./update-indicator";
+import { StackUpdatePanel } from "./update-panel";
 import { StackBindingNotice, useStackEligibility, useStackUpdateBlock } from "./stack-binding-notice";
 
 const de = catalogs.de;
@@ -52,7 +54,10 @@ it("explains a variable-bound update as an instruction and leads to the service'
   renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
   const dialog = within(await screen.findByRole("dialog"));
   const hint = await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
-  expect(hint.closest("[data-slot=alert]") === null).toBe(true);
+  // The binding refuses the whole stack, so its instruction is a marked blocker that names the service.
+  const notice = hint.closest("[data-slot=alert]");
+  expect(notice?.querySelector("[data-slot=alert-title]")?.textContent).toBe("1 Update ist durch eine Variable blockiert");
+  expect(notice?.textContent?.includes("db")).toBe(true);
   const allowName = de.common.stackUpdates.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env");
   // The whole stack cannot prove the variable's users; the draft lives with the selected service.
   expect(dialog.queryByRole("button", { name: allowName }) === null).toBe(true);
@@ -63,14 +68,52 @@ it("explains a variable-bound update as an instruction and leads to the service'
   expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
 });
 
-it("hides the service shortcut while the baseline blocks the service picker", async () => {
+it("offers the approval instead of a deploy while a variable refuses the update and the baseline is missing", async () => {
   const f = await stackFixture("variable");
-  f.state.baseline = { ...f.state.baseline, available: false };
+  f.state.baseline = { ...f.state.baseline, available: false, code: "update.baseline-unavailable" };
+  renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
+  const t = de.common.stackUpdates, reason = de.images.errors["update_baseline-unavailable"];
+  const dialog = within(await screen.findByRole("dialog"));
+  const review = await dialog.findByRole("button", { name: t.reviewService.replace("{service}", "db") });
+  // A deploy would not lift the variable, so neither its button nor its reason is shown.
+  expect(dialog.queryByRole("button", { name: t.deployNow }) === null).toBe(true);
+  expect(dialog.queryByText(reason) === null).toBe(true);
+  await userEvent.click(review);
+  await dialog.findByRole("button", { name: t.envWriteAllow.replace("{variable}", "DB_IMAGE").replace("{file}", ".env") });
+  expect(dialog.queryByRole("button", { name: t.deployNow }) === null).toBe(true);
+});
+
+it("names services sharing one variable in a single instruction", async () => {
+  const f = await stackFixture("variable");
+  const detail = await f.adapter.getStack("direct~project"), db = detail.services[1]!;
+  detail.services = [db, { ...db, name: "worker" }];
+  const binding = { scope: "service", reason: "variable-reference", variable: "DB_IMAGE", shape: "tag", path: ".env" };
+  f.state.hold = (path) => path.endsWith("/update-eligibility") ? Promise.resolve(envelope({ services: ["db", "worker"].map(service => ({ service, eligible: false, binding: { ...binding, service } })) })) : undefined;
   renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => {}} />, f.adapter);
   const dialog = within(await screen.findByRole("dialog"));
-  await dialog.findByText(de.common.stackUpdates.manualVariableFile.replace("{version}", "1.1.0").replace("{variable}", "DB_IMAGE").replace("{file}", ".env").replace("{value}", "1.1.0"));
-  await waitFor(() => expect(dialog.queryByRole("combobox") === null).toBe(true));
-  expect(dialog.queryByRole("button", { name: de.common.stackUpdates.reviewService.replace("{service}", "db") }) === null).toBe(true);
+  await dialog.findByText("db, worker");
+  expect(dialog.getAllByText(/Setze DB_IMAGE in \.env/)).toHaveLength(1);
+  expect(dialog.queryByText("2 Updates sind durch Variablen blockiert") !== null).toBe(true);
+});
+
+it("names the refusing variable in the hover card, read only once the card opens", async () => {
+  const f = await stackFixture("variable"), stack = await f.adapter.getStack("direct~project");
+  renderWithApp(<StackUpdateIndicator stackId={stack.id} name={stack.name} services={stack.services} actions={{ onUpdate: () => {} }} />, f.adapter);
+  expect(f.calls.some((call) => call.path.endsWith("/update-eligibility") || call.path.endsWith("/capabilities"))).toBe(false);
+  await userEvent.click(screen.getByRole("button"));
+  const card = within(await screen.findByRole("dialog"));
+  await card.findByText("1 Update ist durch eine Variable blockiert");
+  expect(card.queryByText("DB_IMAGE") !== null).toBe(true);
+  // The build service without an update is no blocker, and the action promises no start.
+  expect(card.queryAllByText(/app:/).length).toBe(0);
+  expect(card.queryByRole("button", { name: de.common.updates.actionReviewUpdates }) !== null).toBe(true);
+});
+
+it("keeps the pending update's colour in the hover card header beside a failed check", async () => {
+  const f = await stackFixture("app"), stack = await f.adapter.getStack("direct~project"), db = stack.services[1]!;
+  const failed = { ...db, name: "failed", update: { state: "error" as const, current: db.image, checkedAt: "2026-11-24T00:00:00Z", message: "" } };
+  const view = renderWithApp(<StackUpdatePanel services={[db, failed]} />, f.adapter);
+  expect(view.container.querySelector(".tone-surface")?.getAttribute("data-tone")).toBe("warn");
 });
 
 it("offers the service shortcut only once the picker lists the service", async () => {

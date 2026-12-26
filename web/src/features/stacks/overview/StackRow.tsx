@@ -15,6 +15,7 @@ import { useMetrics } from "@/data/live";
 import { formatPorts, formatRelative } from "@/domain/format";
 import type { Host, Stack } from "@/domain/model";
 import { stackStatus } from "@/domain/status";
+import { startsDirectly } from "@/domain/updates";
 import type { Schedule } from "@/domain/schedule";
 import { LoadView } from "@/shared/components/container-load";
 import { HostChip } from "@/shared/components/host-chip";
@@ -94,9 +95,9 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
   const user = useIsUser();
   const updateActions = {
     resourceRef: user ? { kind: "stack" as const, id: stack.id } : undefined,
-    onUpdate: () => void cmd.installUpdates(stack.id),
-    // Live, the row only opens the update dialog, which decides what can be installed.
-    updateLabel: adapter.kind === "http" ? updateText("actionReviewUpdates") : undefined,
+    onUpdate: () => void cmd.startUpdates(stack),
+    // Live, a single update starts from here; otherwise the dialog decides what can be installed.
+    updateLabel: adapter.kind === "http" && !startsDirectly(stack) ? updateText("actionReviewUpdates") : undefined,
     onRecheck: () => void cmd.checkUpdates(stack.id),
     busy: !!stack.busyActionId,
   };
@@ -167,7 +168,7 @@ export const StackRow = memo(function StackRow({ stack, host, mode, view, column
     ),
     updates: (
       <div className="flex flex-wrap items-center gap-1.5">
-        <StackUpdateIndicator name={stack.name} services={stack.services} gaps={stack.updateGaps} actions={updateActions} quietUnchecked={stackStatus(stack, host) === "stopped"} />
+        <StackUpdateIndicator stackId={adapter.kind === "http" && !user ? stack.id : undefined} name={stack.name} services={stack.services} gaps={stack.updateGaps} actions={updateActions} quietUnchecked={stackStatus(stack, host) === "stopped"} />
         {auto}
       </div>
     ),

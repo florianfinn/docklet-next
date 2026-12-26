@@ -13,15 +13,17 @@ import { useAdapter } from "@/data/use-adapter";
 import { useHosts, useStack } from "@/data/queries";
 import { useCapability } from "@/data/use-capability";
 import { splitInventoryId } from "@/data/http/inventory-mapping";
+import type { Service } from "@/domain/model";
 import { hasUpdate } from "@/domain/updates";
 import { envWriteVariables } from "@/domain/compose/env-write-label";
 import { Button } from "@/shared/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { TruncatedList } from "../truncated-list";
 import type { ImageBinding } from "@/data/http/update-binding";
 import { BindingRefusal } from "./binding-refusal";
 import { approvalGroups, useBindingText } from "./binding-text";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 
 /** Bindings that refuse a selection: project scope, the selected service, or for
  * the whole stack only services with a pending update (the server skips the rest).
@@ -69,19 +71,32 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
     const relevant = eligibility.bindings.filter(binding => blocking.has(binding) || hasDrift(binding) || pending(binding));
     // One rebuild action for the stack, also for several build refusals or one returned by Install.
     const canRebuild = stack?.hasBuildDirective && [...eligibility.bindings, ...(submitBinding ? [submitBinding] : [])].some(binding => binding.reason === "build-service" && !hasDrift(binding));
+    const bound = (binding: ImageBinding) => binding.reason.startsWith("variable-") && !!binding.service && !hasDrift(binding);
+    // Services sharing a variable share one instruction.
+    const instructions = new Map<string, ImageBinding[]>();
+    for (const binding of relevant.filter(bound)) {
+      const text = bindingText(binding, serviceUpdates.get(binding.service!));
+      instructions.set(text, [...instructions.get(text) ?? [], binding]);
+    }
+    const blocked = relevant.filter(binding => bound(binding) && blocking.has(binding));
     return <>
-      {relevant.map((binding, index) => {
-        if (hasDrift(binding)) return <p key={binding.service}>{binding.service}: {driftText("title")}</p>;
-        if (!binding.reason.startsWith("variable-") || !binding.service) return <BindingRefusal key={binding.service ?? index} binding={binding} stack={stack} rebuild={false} />;
-        // Shared users of a variable cannot be proven from here; the selected service's own action decides.
-        // Only services the dialog's picker lists (from the same stack read) can be selected.
-        const draftable = selection === "*" && onSelectService && binding.reason === "variable-reference" && binding.shape && binding.variable
-          && !!stack?.services.some(service => service.name === binding.service);
-        return <div key={binding.service} className="flex flex-col items-start gap-2 text-sm">
-          <p role="status">{bindingText(binding, serviceUpdates.get(binding.service))}</p>
-          {draftable && <Button size="sm" variant="link" className="h-auto p-0" onClick={() => onSelectService(binding.service!)}>{t("reviewService", { service: binding.service })}</Button>}
-        </div>;
-      })}
+      {relevant.filter(binding => !bound(binding)).map((binding, index) => hasDrift(binding)
+        ? <p key={binding.service}>{binding.service}: {driftText("title")}</p>
+        : <BindingRefusal key={binding.service ?? index} binding={binding} stack={stack} rebuild={false} />)}
+      {instructions.size > 0 && <Alert role="group" aria-label={t("variableNotice")} className={blocked.length ? "border-warning/40 bg-warning/8 [&>svg]:text-warning" : undefined}>
+        <TriangleAlert />
+        {blocked.length > 0 && <AlertTitle className="line-clamp-none text-warning">{t("variableBlocked", { count: blocked.length })}</AlertTitle>}
+        <AlertDescription className="flex min-w-0 flex-col items-stretch gap-3 [overflow-wrap:anywhere]">
+          {[...instructions].map(([text, bindings]) => <div key={text} className="flex flex-col items-start gap-1">
+            <span className="font-medium text-foreground">{bindings.map(binding => binding.service).join(", ")}</span>
+            <p role="status">{text}</p>
+            {/* Shared users of a variable cannot be proven from here; the selected service's own action decides.
+              * Only services the dialog's picker lists (from the same stack read) can be selected. */}
+            {selection === "*" && onSelectService && bindings.filter(binding => binding.reason === "variable-reference" && binding.shape && binding.variable && stack?.services.some(service => service.name === binding.service))
+              .map(binding => <Button key={binding.service} size="sm" variant="link" className="h-auto p-0 whitespace-normal text-left" onClick={() => onSelectService(binding.service!)}>{t("reviewService", { service: binding.service! })}</Button>)}
+          </div>)}
+        </AlertDescription>
+      </Alert>}
       {canRebuild && <RebuildDeployButton stack={stack} />}
     </>;
   }
@@ -134,6 +149,28 @@ export function StackBindingNotice({ stackId, enabled = true, actions = true, qu
       {canRebuild && <RebuildDeployButton stack={stack} />}
     </div>}
   </>;
+}
+
+/** What refuses a stack's pending updates, for the hover card; read only while that card is open. */
+export function useStackUpdateRefusal(stackId: string, services: Pick<Service, "name" | "update">[]) {
+  const eligibility = useStackEligibility(stackId);
+  const pending = new Set(services.filter(service => hasUpdate(service.update)).map(service => service.name));
+  return pending.size > 0 ? blockingBindings(eligibility.bindings, "*", pending) : [];
+}
+
+export function StackUpdateRefusal({ bindings, services }: { bindings: ImageBinding[]; services: Pick<Service, "name" | "update">[] }) {
+  const t = useTranslations("common.stackUpdates"), text = useBindingText();
+  const variables = [...new Set(bindings.flatMap(binding => binding.reason.startsWith("variable-") && binding.variable ? [binding.variable] : []))];
+  const bound = bindings.filter(binding => binding.reason.startsWith("variable-") && binding.variable);
+  const other = bindings.filter(binding => !bound.includes(binding));
+  return <Alert role="status" className="mx-4 mb-3 w-auto border-warning/40 bg-warning/8 px-3 py-2.5 text-xs [&>svg]:text-warning">
+    <TriangleAlert />
+    {bound.length > 0 && <AlertTitle className="line-clamp-none text-warning">{t("variableBlocked", { count: bound.length })}</AlertTitle>}
+    <AlertDescription className="flex min-w-0 flex-col items-start gap-1.5 text-xs [overflow-wrap:anywhere]">
+      {variables.length > 0 && <><span className="flex flex-wrap gap-1">{variables.map(variable => <Badge key={variable} variant="secondary" className="whitespace-normal break-all font-mono">{variable}</Badge>)}</span><p>{t("variableBlockedHint")}</p></>}
+      {other.map((binding, index) => <p key={binding.service ?? index}>{text(binding, services.find(service => service.name === binding.service)?.update)}</p>)}
+    </AlertDescription>
+  </Alert>;
 }
 
 /** Why an update of the selection ("*" = whole stack, else one service) is not

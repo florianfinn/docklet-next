@@ -197,6 +197,7 @@ export type AutoUpdateMode = "check" | "scheduled";
 /** Only check, or install updates on a typed schedule in the hub time zone. */
 export type AutoUpdatePolicy = { mode: "check" } | { mode: "scheduled"; schedule: Schedule };
 
+/** `missing`: image references without a check beyond the services that show none; `notPulled`: absent on the host. */
 export interface UpdateGaps { missing: number; notPulled: number }
 
 export interface Stack {
