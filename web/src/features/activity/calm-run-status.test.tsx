@@ -128,11 +128,14 @@ it("only output the reader opened may resize the focus dialog", async () => {
     ...wire, stepTrace: wireSteps, output: [{ timestamp: at, text: "example failure line", stream: "stderr", level: "error" }],
     activity: { ...wire.activity, id: "example-expanded", status: "failed", outcomeState: "known", cancelRequested: false, endedAt: at, error: "Example failure" },
   }), "en-US");
-  const view = renderWithApp(<RunFocusBody run={failed} now={Date.parse(at)} />);
+  const view = renderWithApp(<RunFocusBody run={failed} now={Date.parse(at)} fill />);
   const output = () => view.container.querySelector('[data-slot="run-output"]');
   expect([output()?.getAttribute("data-state"), output()?.hasAttribute("data-expanded")]).toEqual(["open", false]);
+  expect(output()?.classList.contains("min-h-64")).toBe(true);
   await userEvent.click(view.getByRole("button", { name: "Hide raw output" }));
   expect([output()?.getAttribute("data-state"), output()?.hasAttribute("data-expanded")]).toEqual(["closed", false]);
+  // Many service rows fill the fixed frame; the closed row must scroll into view instead of collapsing.
+  expect(output()?.classList.contains("shrink-0")).toBe(true);
   await userEvent.click(view.getByRole("button", { name: "Show raw output" }));
   expect([output()?.getAttribute("data-state"), output()?.hasAttribute("data-expanded")]).toEqual(["open", true]);
 });

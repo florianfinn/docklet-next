@@ -14,6 +14,7 @@ import { deferred } from "@/data/http/activity-reader.test-support";
 import { response } from "@/data/http/runtime-commands.test-support";
 import { updateFixture } from "@/data/http/stack-updates.test-support";
 import type { Stack, UpdateInfo } from "@/domain/model";
+import { useStack } from "@/data/queries";
 import { useStackCommands } from "@/shared/hooks/use-stack-commands";
 import { renderWithApp } from "@/test/render";
 import { StackUpdateDialogController } from "./stack-update-dialog";
@@ -101,6 +102,41 @@ it.each([
 it("opens the dialog when the baseline refuses the update", async () => {
   const { f, updates } = await setup([pending]);
   f.state.baseline = { ...f.state.baseline, available: false, code: "update.baseline-unavailable" };
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  await screen.findByRole("dialog");
+  expect(updates()).toHaveLength(0);
+});
+
+/** The open hover card: it has already read the stack when the click comes. */
+function Card({ stack }: { stack: Stack }) {
+  const read = useStack(stack.id);
+  return <>{read.isSuccess && <p>card read</p>}<Start stack={stack} /></>;
+}
+
+async function openCard() {
+  const f = updateFixture();
+  const demo = await createDemoAdapter().getStack("media");
+  const stack = (update: UpdateInfo) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update }] });
+  const read = { next: async () => stack(version("1.1.0")) };
+  f.adapter.getStack = async () => read.next();
+  await f.adapter.getCurrentUser();
+  renderWithApp(<><Card stack={stack(version("1.1.0"))} /><StackUpdateDialogController /></>, f.adapter);
+  await screen.findByText("card read");
+  return { read, stack, updates: () => f.writes().filter((w) => w.path.endsWith("/update")) };
+}
+
+it("reads the stack again after the click although the open card just read it", async () => {
+  const { read, stack, updates } = await openCard();
+  read.next = async () => stack(version("1.2.0"));
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByRole("list", { name: t.serviceResults });
+  expect(updates()).toHaveLength(0);
+});
+
+it("opens the dialog when the read after the click fails, although the card's read is retained", async () => {
+  const { read, updates } = await openCard();
+  read.next = async () => { throw new Error("example read failure"); };
   await userEvent.click(screen.getByRole("button", { name: "start project" }));
   await screen.findByRole("dialog");
   expect(updates()).toHaveLength(0);
