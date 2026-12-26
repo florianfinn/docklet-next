@@ -31,6 +31,19 @@ Primary references: [release](https://github.com/getarcaneapp/arcane/releases/ta
 [workspace](https://github.com/getarcaneapp/arcane/blob/095cb778daba1034e2a39961199e712a75d4ba29/go.work)
 and [backend manifest](https://github.com/getarcaneapp/arcane/blob/095cb778daba1034e2a39961199e712a75d4ba29/backend/go.mod).
 
+## Upstream comparisons
+
+Docklet does not follow Arcane releases. Fixes are compared by hand and ported one
+by one ([core adoption](core-adoption.md)). A new comparison starts at the last row
+and adds its own.
+
+| Date | Arcane range | Kit | Ports |
+| --- | --- | --- | --- |
+| 2026-11-27 | v2.15.1 to v3.2.0 | only what a port needed | #681 |
+| 2026-11-29 | none | acfs `8f0dd881`, updater `c2b1c9ec` | #718 |
+| 2026-11-30 | none | acfs v0.10.4 | #714 |
+| 2026-12-26 | v3.2.0 to v3.5.0 | up to `487641c` | none selected yet |
+
 ## Local layout and identities
 
 Use the repository namespace `github.com/florianfinn/docklet-next`. Preserve three

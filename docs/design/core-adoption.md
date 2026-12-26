@@ -128,6 +128,8 @@ and Proxy/Games integration. No demo result proves a live backend implementation
 Later decisions that reverse, confirm or extend this record, newest first. Each
 entry names the owning milestone; the scope ledger above stays the target, and
 narrower behaviour in an older note is an interim state until that milestone.
+Decisions from M18 on are recorded in the design note of their area; the
+[design index](README.md) names the milestone.
 
 ### 2026-11-03: M17 dashboard, history and service widgets
 
