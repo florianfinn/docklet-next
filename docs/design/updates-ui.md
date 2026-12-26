@@ -52,6 +52,21 @@ PR2c `protectionReason` comes from the same retention plan over database-availab
 The hub overlays its admission/receipt evidence on local/Direct/Edge lists and checks holds before forwarding delete; the executor keeps its local guard. `holdState=unknown` means uncertain hub receipt, dominates active; neither permits deletion. Pre-dispatch restores already hold their point.
 Explicit deletion of an unheld anchor remains possible. Missing/malformed projection fields never default to null/none; only explicit reason null is a valid no-anchor state. PR2c owns enum/schema/fixture parity; #231 owns runtime HTTP validation and rendering.
 
+### Check gaps
+
+The hub counts gaps per image reference, the panels list services. `inventory-mapping.ts`
+joins both through `imageRefs` and `updateInfoByRef`. A failed or missing check that a
+service row shows belongs to that row: its neighbours stay checked, and the footer counts
+each image without a check once. A failed check counts as attempted, an absent image is
+named as absent. Only a gap that no row shows marks the stack as incomplete, so a partial
+result never reads as all-current.
+
+## Direct start and refusals
+
+The stack list and stack header hover cards show the versions of every service. When exactly one update is pending and no drift needs consent, the dialog adds no decision, so the hover action starts the update at once. The dialog component still runs its reads and gates behind a loading toast on fresh data. It appears, without sending, when a gate is closed or the fresh read shows another service, version or build than the card did at the click, and it appears with the reason when the host refuses the sent request. Direct starts survive navigation and run side by side per stack. All other gestures keep the dialog.
+
+The hover card in the stack list reads eligibility only while it is open and names the variables that refuse pending updates. In the dialog, services with the same instruction share one entry. A deploy records a missing baseline but never lifts a variable binding: while a binding refuses the selection, the dialog offers the service's approval, not a deploy. **Deploy now** remains for a selection that only lacks the baseline.
+
 ## Dialog state table
 
 Owner = identity generation, host/registration, target identity, dialog generation and selected point/policy revision. Close/navigation/replacement discards stale callbacks/drafts/toasts; aborting viewers does not cancel durable work.
@@ -60,7 +75,7 @@ Same-owner 403 remains inline; identity loss clears private data. Controlled dia
 | Dialog | Server outcome/event | Visible state and next allowed action |
 | --- | --- | --- |
 | Update | Accepted (`run.started`/`run.joined`) | Retain real run ID and show queued/running evidence; follow the same receipt, never a replacement intent. |
-| Update | Typed refusal | Keep open with localized reason. `update.baseline-unavailable` says deploy once to record a baseline; `update.config-drift` says deploy/discard saved changes. Offer no bypass. |
+| Update | Typed refusal | Keep open with localized reason. `update.baseline-unavailable` says deploy once to record a baseline, unless a binding refuses the selection anyway; `update.config-drift` says deploy/discard saved changes. Offer no bypass. |
 | Update | Outcome unknown | Show unconfirmed/unknown and inspection guidance; retain key/intent, no automatic resubmit; list absence does not settle a receipt. |
 | Update | Lease busy | Inline `image.busy` or runtime conflict, authorized active-run link only; no queued retry. |
 | Update | Permission lost | Same-owner 403 inline, disable send; 401/identity loss clears private dialog/requests; durable work continues. |

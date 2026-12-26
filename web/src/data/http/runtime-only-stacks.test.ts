@@ -63,3 +63,12 @@ it("carries the project's count of images with updates for the runtime-only chip
   const stacks = await r.read.listRuntimeOnlyStacks!("direct");
   expect(stacks.map((s) => s.projectPending)).toEqual([1]);
 });
+
+it("reads an image reference without a tag as latest, but a digest alone as no tag", async () => {
+  const images = { untagged: "example/app", port: "registry.example.com:5000/app", tagged: "example/app:2", digest: `example/app@sha256:${"a".repeat(64)}` };
+  const row = { ...rows[0], runtimeServices: Object.entries(images).map(([name, image]) => ({ ...runtime, name, image })) };
+  const r = reader(() => Response.json({ success: true, data: [row], pagination: { totalItems: 1 } }));
+  const [stack] = await r.read.listRuntimeOnlyStacks!("direct");
+  expect(Object.fromEntries(stack!.services.map((s) => [s.name, s.image.tag]))).toEqual({ untagged: "latest", port: "latest", tagged: "2", digest: "" });
+  expect(stack!.services[1]!.image.repository).toBe("registry.example.com:5000/app");
+});
