@@ -82,11 +82,12 @@ export function useRuntimeOnlyStacks(hostIds: string[], enabled: boolean, tracke
   }, [rows, tracked]);
 }
 
-export function useStack(id: string | undefined) {
+/** `fresh` reads again on mount, also while an earlier read still counts as current. */
+export function useStack(id: string | undefined, fresh = false) {
   const adapter = useAdapter();
   const locale = useLocale();
   const select = useMemo(() => (stack: CodedStackDetail) => renderStackDetail(stack, locale), [locale]);
-  return useQuery({ queryKey: queryKeys.stack(id ?? ""), queryFn: () => adapter.getStack(id ?? ""), enabled: !!id, select });
+  return useQuery({ queryKey: queryKeys.stack(id ?? ""), queryFn: () => adapter.getStack(id ?? ""), enabled: !!id, select, refetchOnMount: fresh ? "always" : true });
 }
 
 export function useContainers(enabled = true) {
