@@ -44,9 +44,13 @@ it("only summarizes confirmed current checks and names every other result (B4.2)
   renderWithApp(<StackUpdateDialog stackId="direct~project" onClose={() => undefined} />, f.adapter);
 
   const { stackUpdates: t, updates: states } = catalogs["en-US"].common;
-  const table = await screen.findByRole("table", { name: t.candidateTable });
-  expect(within(table).getAllByRole("rowheader").map((row) => row.textContent)).toEqual(["updated"]);
-  expect(within(table).getByRole("cell").textContent).toBe("1.0.0 → 1.1.0");
+  const list = await screen.findByRole("list", { name: t.serviceResults });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows).toHaveLength(7);
+  expect(within(rows[0]!).queryByText("updated") !== null).toBe(true);
+  expect(rows[0]!.querySelector("[data-slot=update-current]")?.textContent).toBe("1.0.0");
+  const target = rows[0]!.querySelector("[data-slot=update-target]");
+  expect([target?.textContent, target?.getAttribute("data-tone")]).toEqual(["1.1.0", "warn"]);
   expect(screen.getByText(/^No update:/).textContent).toBe("No update: confirmed");
   for (const [name, reason] of Object.entries({
     stale: t.checkStale, incomplete: states.descUnchecked, registryUnknown: states.descUnknown,

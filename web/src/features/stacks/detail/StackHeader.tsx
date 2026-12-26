@@ -127,7 +127,7 @@ export function StackHeader({ stack, host, inline = false, editorDirty = false }
             <h1 className="text-2xl font-semibold tracking-tight">{stack.name}</h1>
             <StackStatusBadge stack={stack} host={host} />
             <LabelChips labels={stack.labels} />
-            <StackUpdateIndicator name={stack.name} services={stack.services} times={updateTimes} actions={{ resourceRef: { kind: "stack", id: stack.id }, blockedReason, onUpdate: () => present(() => cmd.installUpdates(stack.id)), onUpdateChecked: () => present(() => cmd.installUpdates(stack.id, undefined, true)), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
+            <StackUpdateIndicator name={stack.name} services={stack.services} times={updateTimes} actions={{ resourceRef: { kind: "stack", id: stack.id }, blockedReason, onUpdate: () => present(() => cmd.startUpdates(stack)), onUpdateChecked: () => present(() => cmd.installUpdates(stack.id, undefined, true)), onRecheck: () => void cmd.checkUpdates(stack.id), busy }} />
             <HiddenBadge kind="stacks" id={stack.id} name={stack.name} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

@@ -1,0 +1,103 @@
+// Source: docklet-next/docs/design/updates-ui.md
+// Revision: a6a8d59131b85c6b66fcbdfc659d72105c8cf5f3
+// Retrieved: 2026-12-26
+// License: Apache-2.0
+// Deviations: Original proofs that one clean pending update starts from the hover card and every other case opens the dialog.
+
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it } from "vitest";
+import { toast } from "sonner";
+import { catalogs } from "@/app/i18n/catalog";
+import { createDemoAdapter } from "@/data/demo/demo-adapter";
+import { deferred } from "@/data/http/activity-reader.test-support";
+import { response } from "@/data/http/runtime-commands.test-support";
+import { updateFixture } from "@/data/http/stack-updates.test-support";
+import type { Stack, UpdateInfo } from "@/domain/model";
+import { useStackCommands } from "@/shared/hooks/use-stack-commands";
+import { renderWithApp } from "@/test/render";
+import { StackUpdateDialogController } from "./stack-update-dialog";
+
+const t = catalogs.de.common.stackUpdates;
+const image = { repository: "example", tag: "latest" };
+const pending: UpdateInfo = { state: "rebuild", current: image, latest: { ...image, published: "2026-12-21T00:00:00Z" }, registry: "docker.io", checkedAt: "2026-12-25T00:00:00Z" };
+const current: UpdateInfo = { state: "current", current: image, registry: "docker.io", checkedAt: "2026-12-25T00:00:00Z" };
+const loading = () => toast.getToasts().filter((row) => "type" in row && row.type === "loading").map((row) => "title" in row ? row.title : undefined);
+
+function Start({ stack }: { stack: Stack }) {
+  const cmd = useStackCommands();
+  return <button onClick={() => void cmd.startUpdates(stack)}>start {stack.name}</button>;
+}
+
+/** `listed` is what the row shows, `fresh` what the stack read answers after the click. */
+async function setup(listed: UpdateInfo[], fresh = listed, names = ["project"]) {
+  const f = updateFixture();
+  const demo = await createDemoAdapter().getStack("media");
+  const stack = (id: string, updates: UpdateInfo[]) => ({ ...demo, id, name: id.split("~")[1]!, driftUnavailable: undefined, services: updates.map((update, i) => ({ ...demo.services[0]!, name: `app${i}`, update })) });
+  f.adapter.getStack = async (id) => stack(id, fresh);
+  await f.adapter.getCurrentUser();
+  const view = renderWithApp(<>{names.map((name) => <Start key={name} stack={stack(`direct~${name}`, listed)} />)}<StackUpdateDialogController /></>, f.adapter);
+  const updates = () => f.writes().filter((w) => w.path.endsWith("/update"));
+  return { f, updates, ...view };
+}
+afterEach(() => { toast.dismiss(); });
+
+it("starts a single pending update without a dialog and sends it once", async () => {
+  const { f, updates } = await setup([pending, current]);
+  const post = deferred<Response>();
+  f.state.hold = (path, init) => path.endsWith("/update") && init.method === "POST" ? post.promise : undefined;
+  const button = screen.getByRole("button", { name: "start project" });
+  await userEvent.click(button);
+  await userEvent.click(button);
+  await waitFor(() => expect(updates()).toHaveLength(1));
+  expect(JSON.parse(String(updates()[0]!.init.body))).toEqual({ expectedRevision: f.state.baseline.savedRevision });
+  expect(loading()).toEqual([t.startingUpdate.replace("{name}", "project")]);
+  expect(screen.queryByRole("dialog") === null).toBe(true);
+  await act(async () => { post.resolve(response({ success: false, error: { code: "update.check-unavailable", message: "raw diagnostic" } }, 503)); });
+  // A refusal must not vanish with the toast.
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).queryByRole("alert") !== null).toBe(true);
+  expect(loading()).toEqual([]);
+  expect(updates()).toHaveLength(1);
+});
+
+it("closes silently once the host accepted the update", async () => {
+  const { updates } = await setup([pending]);
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  await waitFor(() => expect(updates()).toHaveLength(1));
+  await waitFor(() => expect(loading()).toEqual([]));
+  expect(screen.queryByRole("dialog") === null).toBe(true);
+});
+
+it("keeps every start when stacks are updated in quick succession and the page changes", async () => {
+  const { f, updates, router } = await setup([pending], [pending], ["project", "second"]);
+  // The first start is still reading its baseline when the second one begins.
+  const gate = deferred<void>(), read = f.adapter.getUpdateBaseline!;
+  f.adapter.getUpdateBaseline = async (id) => { if (id.endsWith("project")) await gate.promise; return read(id); };
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  await userEvent.click(screen.getByRole("button", { name: "start second" }));
+  await act(async () => { await router.navigate("/?elsewhere=1"); });
+  await waitFor(() => expect(updates()).toHaveLength(1));
+  await act(async () => { gate.resolve(); });
+  await waitFor(() => expect(updates().map((w) => w.path.includes("second")).sort()).toEqual([false, true]));
+});
+
+it.each([
+  ["several updates are listed", [pending, pending], [pending, pending]],
+  ["the fresh read lists another set", [pending], [pending, pending]],
+  ["the fresh read reports drift", [pending], [{ ...pending, runningImageRefs: ["example:2"] }]],
+])("opens the dialog and sends nothing when %s", async (_, listed, fresh) => {
+  const { updates } = await setup(listed as UpdateInfo[], fresh as UpdateInfo[]);
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByRole("list", { name: t.serviceResults });
+  expect(updates()).toHaveLength(0);
+});
+
+it("opens the dialog when the baseline refuses the update", async () => {
+  const { f, updates } = await setup([pending]);
+  f.state.baseline = { ...f.state.baseline, available: false, code: "update.baseline-unavailable" };
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  await screen.findByRole("dialog");
+  expect(updates()).toHaveLength(0);
+});

@@ -9,6 +9,8 @@ import { useAdapter } from "@/data/use-adapter";
 import { queryKeys } from "@/data/query-keys";
 import { queueDemoFailure, type DemoFailure } from "@/runtime";
 import type { AutoUpdatePolicy, Stack, StackDetail } from "@/domain/model";
+import { startsDirectly } from "@/domain/updates";
+import { closeAllPopups } from "@/shared/lib/popup-coordinator";
 import { useRuntimeError } from "@/features/activity/use-runtime-error";
 import { useCommandError } from "@/data/use-command-error";
 
@@ -63,6 +65,13 @@ export function useStackCommands() {
       return options ? adapter.runStackCommand(stackId, command, options) : adapter.runStackCommand(stackId, command);
     }),
     installUpdates: (stackId: string, services?: string[], autoRestore?: boolean) => adapter.kind === "http" ? Promise.resolve(window.dispatchEvent(new CustomEvent("docklet:stack-update", { detail: { stackId, services, autoRestore } }))).then(() => undefined) : guard(() => adapter.installStackUpdates(stackId)),
+    /** Update gesture of a surface that already shows the versions: a single clean update starts at once, else the dialog opens. */
+    startUpdates: (stack: Stack) => {
+      if (adapter.kind !== "http") return guard(() => adapter.installStackUpdates(stack.id));
+      closeAllPopups();
+      window.dispatchEvent(new CustomEvent("docklet:stack-update", { detail: { stackId: stack.id, ...(startsDirectly(stack) ? { direct: stack.name } : {}) } }));
+      return Promise.resolve(undefined);
+    },
     checkUpdates: (stackId: string) => adapter.kind === "http" ? guard(() => adapter.checkStackUpdates!(stackId)) : guard(() => adapter.checkUpdates({ stackId })),
     restartService: (stackId: string, service: string) => guard(() => adapter.restartService(stackId, service)),
     restore: (stackId: string, restorePointId: string) => guard(() => adapter.restoreRestorePoint(stackId, restorePointId)),

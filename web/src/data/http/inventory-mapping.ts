@@ -44,7 +44,9 @@ function imageVersion(ref: string): ImageVersion {
   if (!ref) throw new Error("inventory.invalid-image");
   const name = ref.split("@")[0] ?? "";
   const colon = name.lastIndexOf(":");
-  return colon > name.lastIndexOf("/") ? { repository: name.slice(0, colon), tag: name.slice(colon + 1) } : { repository: name, tag: "" };
+  if (colon > name.lastIndexOf("/")) return { repository: name.slice(0, colon), tag: name.slice(colon + 1) };
+  // Docker reads a reference without tag and digest as latest; a digest alone names no tag.
+  return { repository: name, tag: ref.includes("@") ? "" : "latest" };
 }
 
 function state(value: string): ContainerState {
@@ -105,10 +107,36 @@ export function stackAddress(urls: readonly string[] | null | undefined): string
   return undefined;
 }
 
+/** Checked references carry one of these states; failed, unknown and absent results are gaps. */
+const CHECKED = new Set(["current", "version", "rebuild", "local"]);
+
+/**
+ * Reads the stack's check gaps per image reference. `missing` counts references without a result that no service
+ * without a check time already stands for; failed checks and absent images count there only when no service shows them.
+ * `hidden` says that such an unshown gap exists, so the shown services do not describe the whole stack.
+ */
+function updateGaps(info: NonNullable<ProjectRow["updateInfo"]>, services: Service[], images: string[]) {
+  const notPulled = info.imagesNotPulled;
+  const counted = Math.max(0, info.imageCount - info.checkedImageCount) + info.errorCount;
+  // Without the reference list the counts cannot be attributed to services.
+  if (!info.imageRefs) return { gaps: { missing: counted, notPulled }, hidden: counted > 0 || notPulled > 0 };
+  let missing = 0;
+  let hidden = false;
+  for (const ref of info.imageRefs) {
+    const result = imageReferenceValue(info.updateInfoByRef, ref);
+    if (result && CHECKED.has(result.state)) continue;
+    // A drifted service runs another image than its definition names; it stands for both.
+    const shown = services.filter((service, i) => [images[i]!, info.serviceUpdates?.[service.name]?.imageRef].some((image) => !!image && sameImageReference(image, ref)) && !CHECKED.has(service.update.state));
+    if (!shown.length) hidden = true;
+    if (info.notPulledImageRefs?.some((absent) => sameImageReference(absent, ref))) continue;
+    if (result?.state === "error" ? !shown.length : !shown.some(({ update }) => !("checkedAt" in update) || !update.checkedAt)) missing++;
+  }
+  return { gaps: { missing, notPulled }, hidden };
+}
+
 export function mapStack(row: ProjectRow, hostId: string, containers: ContainerInfo[], inventory: InventoryObservation): Stack {
   if (!representableId(row?.id) || typeof row.name !== "string" || !row.name || typeof row.status !== "string") throw new Error("inventory.invalid-project");
   if (row.updateInfo) checkResult(row.updateInfo);
-  const incomplete = !!row.updateInfo && (row.updateInfo.checkedImageCount < row.updateInfo.imageCount || row.updateInfo.errorCount > 0 || row.updateInfo.imagesNotPulled > 0);
   const members = containers.filter((item) => item.stackId === inventoryId(hostId, row.id));
   // Missing or unowned inventory cannot disprove explicit backend membership.
   // Only a concrete conflicting web owner excludes a runtime entry.
@@ -116,7 +144,8 @@ export function mapStack(row: ProjectRow, hostId: string, containers: ContainerI
     const id = runtime.containerId;
     return !id || !containers.some((item) => item.id === inventoryId(hostId, id) && !!item.stackId && item.stackId !== inventoryId(hostId, row.id));
   });
-  const services: Service[] = (runtimeServices?.length ? runtimeServices : members.map((c) => ({ name: c.serviceName ?? c.name, image: `${c.image.repository}:${c.image.tag}`, status: c.state, health: c.health, containerId: splitInventoryId(c.id)[1], containerName: c.name }))).map((runtime) => {
+  const observed = runtimeServices?.length ? runtimeServices : members.map((c) => ({ name: c.serviceName ?? c.name, image: `${c.image.repository}:${c.image.tag}`, status: c.state, health: c.health, containerId: splitInventoryId(c.id)[1], containerName: c.name }));
+  const mapped: Service[] = observed.map((runtime) => {
     const container = members.find((item) => item.id === inventoryId(hostId, runtime.containerId || "absent"));
     const common = { name: runtime.name, ...(runtime.status === "not-created" ? { containersRemoved: true } : runtime.containerId ? { containerId: inventoryId(hostId, runtime.containerId), ...((runtime.containerName || container?.name) ? { containerName: runtime.containerName || container!.name } : {}) } : {}), state: state(runtime.status), health: runtime.health === "healthy" || runtime.health === "unhealthy" || runtime.health === "starting" ? runtime.health : container?.health ?? "none",
       ports: container?.ports ?? [], networks: container?.networks ?? [], restartPolicy: container?.restartPolicy ?? "", memLimitMb: container?.memLimitMb ?? 0, restarts24h: 0 } as const;
@@ -126,13 +155,15 @@ export function mapStack(row: ProjectRow, hostId: string, containers: ContainerI
     if (!runtime.image && !runtime.containerId) return { ...common, image: { repository: "", tag: "" }, buildOnly: true as const, update: { state: "local" as const, current: { repository: "", tag: "" } } };
     const image = { ...imageVersion(runtime.image), ...(container?.image.deployed ? { deployed: container.image.deployed } : {}) };
     return { ...common, image,
-      update: { ...mapUpdateInfo(row.updateInfo?.serviceUpdates?.[runtime.name] ? (sameImageReference(row.updateInfo.serviceUpdates[runtime.name]!.imageRef, runtime.image) ? row.updateInfo.serviceUpdates[runtime.name]?.updateInfo : undefined) : imageReferenceValue(row.updateInfo?.updateInfoByRef, runtime.image), image, runtime.image, inventory.stale), incomplete, ...(row.updateInfo?.serviceUpdates?.[runtime.name]?.runningImageRefs?.length ? { runningImageRefs: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefs ?? undefined, runningImageRefsTruncated: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsTruncated, ...(HEX64.test(row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsDigest ?? "") ? { runningImageRefsDigest: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsDigest } : {}), definitionImage: row.updateInfo.serviceUpdates[runtime.name]!.imageRef, ...(row.updateInfo.serviceUpdates[runtime.name]!.definitionBuildHint ? { definitionBuildHint: true } : {}) } : {}) } };
+      update: { ...mapUpdateInfo(row.updateInfo?.serviceUpdates?.[runtime.name] ? (sameImageReference(row.updateInfo.serviceUpdates[runtime.name]!.imageRef, runtime.image) ? row.updateInfo.serviceUpdates[runtime.name]?.updateInfo : undefined) : imageReferenceValue(row.updateInfo?.updateInfoByRef, runtime.image), image, runtime.image, inventory.stale), ...(row.updateInfo?.serviceUpdates?.[runtime.name]?.runningImageRefs?.length ? { runningImageRefs: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefs ?? undefined, runningImageRefsTruncated: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsTruncated, ...(HEX64.test(row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsDigest ?? "") ? { runningImageRefsDigest: row.updateInfo.serviceUpdates[runtime.name]!.runningImageRefsDigest } : {}), definitionImage: row.updateInfo.serviceUpdates[runtime.name]!.imageRef, ...(row.updateInfo.serviceUpdates[runtime.name]!.definitionBuildHint ? { definitionBuildHint: true } : {}) } : {}) } };
   });
+  const checks = row.updateInfo && updateGaps(row.updateInfo, mapped, observed.map(({ image }) => image));
+  const services = checks?.hidden ? mapped.map((service) => service.buildOnly ? service : { ...service, update: { ...service.update, incomplete: true } }) : mapped;
   const url = stackAddress(row.urls);
   // Without deploy history the newest container creation of the services is the last deploy.
   const lastDeployAt = services.flatMap((s) => (s.image.deployed ? [s.image.deployed] : [])).sort().at(-1);
   const role = members.map((item) => systemRole(item.dockerLabels)).find((value) => value !== undefined);
-  return { hasBuildDirective: row.hasBuildDirective === true, ...(Array.isArray(row.buildServices) && row.buildServices.length ? { buildServices: row.buildServices.filter((name): name is string => typeof name === "string").slice(0, 64) } : {}), id: inventoryId(hostId, row.id), hostId, name: row.name, ...(url ? { url } : {}), path: row.path, definitionHint: row.definitionHint, definitionReason: row.definitionReason, definitionFile: safeRuntimeFile(row.definitionFile) ? row.definitionFile : undefined, definitionVariable: safeVariable(row.definitionVariable), composeNamePeers: safePeers(row.composeNamePeers), ...(typeof row.composeProjectName === "string" && row.composeProjectName ? { composeName: row.composeProjectName } : {}), reportedStatus: row.status, serviceCount: row.serviceCount, runningCount: row.runningCount, deployHistoryUnavailable: true, ...(lastDeployAt ? { lastDeployAt } : {}), labels: (row.tags ?? []).map((tag) => tag.name), services, ...(row.updateInfo ? { updateGaps: { missing: Math.max(0, row.updateInfo.imageCount - row.updateInfo.checkedImageCount) + row.updateInfo.errorCount, notPulled: row.updateInfo.imagesNotPulled } } : {}), autoUpdate: { mode: "check" }, inventory, ...driftUnavailable(row.updateInfo?.driftUnavailable),
+  return { hasBuildDirective: row.hasBuildDirective === true, ...(Array.isArray(row.buildServices) && row.buildServices.length ? { buildServices: row.buildServices.filter((name): name is string => typeof name === "string").slice(0, 64) } : {}), id: inventoryId(hostId, row.id), hostId, name: row.name, ...(url ? { url } : {}), path: row.path, definitionHint: row.definitionHint, definitionReason: row.definitionReason, definitionFile: safeRuntimeFile(row.definitionFile) ? row.definitionFile : undefined, definitionVariable: safeVariable(row.definitionVariable), composeNamePeers: safePeers(row.composeNamePeers), ...(typeof row.composeProjectName === "string" && row.composeProjectName ? { composeName: row.composeProjectName } : {}), reportedStatus: row.status, serviceCount: row.serviceCount, runningCount: row.runningCount, deployHistoryUnavailable: true, ...(lastDeployAt ? { lastDeployAt } : {}), labels: (row.tags ?? []).map((tag) => tag.name), services, ...(checks ? { updateGaps: checks.gaps } : {}), autoUpdate: { mode: "check" }, inventory, ...driftUnavailable(row.updateInfo?.driftUnavailable),
     ...(role ? { dockerLabels: { [SYSTEM_LABEL]: role } } : {}) };
 }
 

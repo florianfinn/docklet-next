@@ -18,19 +18,17 @@ export interface UpdateTimes {
 }
 
 /**
- * Producer `gaps` (stacks) name images absent on the host. When they are the stack's only gap, the stack-wide
- * incomplete flag stands for them and no longer counts services as unchecked.
+ * Producer `gaps` (stacks) add the images without a check that no service here counts already, and name images
+ * absent on the host. The stack-wide incomplete flag says nothing about a single service and never counts one.
  */
 export function checkTimes(updates: UpdateInfo[], gaps?: UpdateGaps): Pick<UpdateTimes, "checkedAt" | "unchecked" | "notPulled"> {
   let checkedAt: string | undefined;
-  let unchecked = 0;
-  const onlyNotPulled = !!gaps && gaps.missing === 0 && gaps.notPulled > 0;
+  let unchecked = gaps?.missing ?? 0;
   for (const u of updates) {
     if (!("checkedAt" in u) || !u.checkedAt) {
       unchecked++;
       continue;
     }
-    if (u.incomplete && !onlyNotPulled) unchecked++;
     if (!checkedAt || u.checkedAt > checkedAt) checkedAt = u.checkedAt;
   }
   return { checkedAt, unchecked, ...(gaps?.notPulled ? { notPulled: gaps.notPulled } : {}) };
