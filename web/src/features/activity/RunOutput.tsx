@@ -80,7 +80,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className, e
       open={view.open}
       onOpenChange={(open) => setView({ open })}
       // Inline-size containment keeps unwrapped lines from widening grid or flex ancestors.
-      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && view.open && "flex min-h-64 flex-col", className)}
+      className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && (view.open ? "flex min-h-64 flex-col" : "shrink-0"), className)}
       data-slot="run-output"
       data-run={run.id}
       // Output that opens by itself on a failure must not resize the dialog.
