@@ -174,15 +174,15 @@ it.each([
   const demo = await createDemoAdapter().getStack("media");
   const stack = (tag: string) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update: version(tag) }] });
   const own = deferred<ReturnType<typeof stack>>();
-  let asked = false, client!: QueryClient;
+  let asked = false;
   f.adapter.getStack = async (_, fresh) => { if (!fresh) return stack("1.1.0"); asked = true; return own.promise; };
   await f.adapter.getCurrentUser();
-  const Client = () => { client = useQueryClient(); return null; };
-  renderWithApp(<><Client /><Card stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
+  function Disturb() { const client = useQueryClient(); return <button onClick={() => void disturb(client)}>disturb</button>; }
+  renderWithApp(<><Disturb /><Card stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
   await screen.findByText("card read");
   await userEvent.click(screen.getByRole("button", { name: "start project" }));
   await waitFor(() => expect(asked).toBe(true));
-  await act(async () => { await disturb(client); });
+  await userEvent.click(screen.getByRole("button", { name: "disturb" }));
   // Every other read of the start has answered by now.
   await waitFor(() => expect(f.calls.some((call) => call.path.endsWith("/baseline"))).toBe(true));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
