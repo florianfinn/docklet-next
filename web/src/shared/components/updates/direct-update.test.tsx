@@ -151,19 +151,20 @@ it.each([false, true])("ignores the card's read that was still running at the cl
   const stack = (tag: string) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update: version(tag) }] });
   const running = deferred<ReturnType<typeof stack>>(), reads: (boolean | undefined)[] = [];
   let hold = !loaded;
-  f.adapter.getStack = async (_, fresh) => { reads.push(fresh); return fresh ? stack("1.2.0") : hold ? running.promise : stack("1.1.0"); };
+  f.adapter.getStack = async (_, fresh) => { reads.push(fresh); return reads.includes(true) ? stack("1.2.0") : hold ? running.promise : stack("1.1.0"); };
   await f.adapter.getCurrentUser();
   function Refresh() { const read = useStack("direct~project"); return <>{read.isSuccess && <p>card read</p>}<button onClick={() => void read.refetch()}>refresh</button></>; }
   renderWithApp(<><Refresh /><Start stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
   if (loaded) { await screen.findByText("card read"); hold = true; await userEvent.click(screen.getByRole("button", { name: "refresh" })); }
   await waitFor(() => expect(reads).toHaveLength(loaded ? 2 : 1));
   await userEvent.click(screen.getByRole("button", { name: "start project" }));
-  await waitFor(() => expect(reads.at(-1)).toBe(true));
+  await waitFor(() => expect(f.calls.some((call) => call.path.endsWith("/baseline"))).toBe(true));
   // The older answer arrives last; it must neither start the update nor replace the newer one.
   await act(async () => { running.resolve(stack("1.1.0")); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+  expect(f.writes().filter((w) => w.path.endsWith("/update"))).toHaveLength(0);
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByRole("list", { name: t.serviceResults }).textContent).toContain("1.2.0");
-  expect(f.writes().filter((w) => w.path.endsWith("/update"))).toHaveLength(0);
 });
 
 it.each([
@@ -174,8 +175,8 @@ it.each([
   const demo = await createDemoAdapter().getStack("media");
   const stack = (tag: string) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update: version(tag) }] });
   const own = deferred<ReturnType<typeof stack>>();
-  let asked = false;
-  f.adapter.getStack = async (_, fresh) => { if (!fresh) return stack("1.1.0"); asked = true; return own.promise; };
+  let asked = false, answered = false;
+  f.adapter.getStack = async (_, fresh) => { if (!fresh) return stack(answered ? "1.2.0" : "1.1.0"); asked = true; return own.promise; };
   await f.adapter.getCurrentUser();
   function Disturb() { const client = useQueryClient(); return <button onClick={() => void disturb(client)}>disturb</button>; }
   renderWithApp(<><Disturb /><Card stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
@@ -188,8 +189,40 @@ it.each([
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
   const updates = () => f.writes().filter((w) => w.path.endsWith("/update"));
   expect([updates().length, screen.queryByRole("dialog") === null]).toEqual([0, true]);
-  await act(async () => { own.resolve(stack("1.2.0")); });
+  await act(async () => { answered = true; own.resolve(stack("1.2.0")); });
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByRole("list", { name: t.serviceResults }).textContent).toContain("1.2.0");
+  expect(updates()).toHaveLength(0);
+});
+
+it.each(["before", "after"])("does not start when the page reads a newer version %s the start's own answer", async (order) => {
+  const f = updateFixture();
+  const demo = await createDemoAdapter().getStack("media");
+  const stack = (tag: string) => ({ ...demo, id: "direct~project", name: "project", driftUnavailable: undefined, services: [{ ...demo.services[0]!, name: "app", update: version(tag) }] });
+  const own = deferred<ReturnType<typeof stack>>(), baseline = deferred<void>(), read = f.adapter.getUpdateBaseline!;
+  let asked = false, page = "1.1.0";
+  f.adapter.getStack = async (_, fresh) => { if (!fresh) return stack(page); asked = true; return own.promise; };
+  f.adapter.getUpdateBaseline = async (id) => { await baseline.promise; return read(id); };
+  await f.adapter.getCurrentUser();
+  function Notice() { const client = useQueryClient(); return <button onClick={() => void client.invalidateQueries({ queryKey: queryKeys.stack("direct~project") })}>notice</button>; }
+  function Shown() { return <p data-testid="shown">{useStack("direct~project").data?.services.map(({ update }) => update.state === "version" ? update.latest.tag : "").join()}</p>; }
+  renderWithApp(<><Notice /><Shown /><Card stack={stack("1.1.0")} /><StackUpdateDialogController /></>, f.adapter);
+  await screen.findByText("card read");
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  await waitFor(() => expect(asked).toBe(true));
+  const notice = async () => { page = "1.2.0"; await userEvent.click(screen.getByRole("button", { name: "notice" })); await waitFor(() => expect(screen.getByTestId("shown").textContent).toBe("1.2.0")); };
+  const answer = () => act(async () => { own.resolve(stack("1.1.0")); });
+  if (order === "before") { await notice(); await answer(); } else { await answer(); await notice(); }
+  await act(async () => { baseline.resolve(); });
+  await screen.findByRole("dialog");
+  expect(f.writes().filter((w) => w.path.endsWith("/update"))).toHaveLength(0);
+  // The older answer does not stay on the page either.
+  await waitFor(() => expect(screen.getByTestId("shown").textContent).toBe("1.2.0"));
+});
+
+it("says in the dialog that the shown result comes from a retained host answer", async () => {
+  const { updates } = await setup([pending], [{ ...pending, stale: true }]);
+  await userEvent.click(screen.getByRole("button", { name: "start project" }));
+  expect(within(await screen.findByRole("dialog")).queryByText(t.checkStale) !== null).toBe(true);
   expect(updates()).toHaveLength(0);
 });

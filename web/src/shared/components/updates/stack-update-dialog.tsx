@@ -123,7 +123,9 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   });
   // A direct start decides on settled reads only; anything but the clean single update shown at the click opens the dialog.
   const settled = readSinceClick !== undefined && !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !baseline.isFetching;
-  const ready = settled && canSend && readSinceClick !== "failed" && startsDirectly(readSinceClick) && shownUpdates(readSinceClick.services) === direct?.shown;
+  // What the page itself has read meanwhile can only stop the start, never justify it.
+  const ready = settled && canSend && readSinceClick !== "failed" && startsDirectly(readSinceClick.stack)
+    && [readSinceClick.stack, readSinceClick.replaced, stack.data].every((read) => !read || shownUpdates(read.services) === direct?.shown);
   if (quiet && (sent ? !action.pending : settled && !ready)) setQuiet(false);
   const start = useEffectEvent(() => { void send(); });
   useEffect(() => { if (quiet && ready && !sent) start(); }, [quiet, ready, sent]);
@@ -207,7 +209,7 @@ function ServiceUpdateResults({ services }: { services: Service[] }) {
             <Icon data-tone={UPDATE_TONE[visual]} className="mt-1 size-3.5 shrink-0 text-(--tone)" aria-hidden />
             <span className="w-24 shrink-0 font-medium [overflow-wrap:anywhere]">{name}</span>
             {hasUpdate(update)
-              ? <><UpdateVersions update={update} className="flex-1 flex-wrap" /><span className="sr-only">{title}</span></>
+              ? <span className="min-w-0 flex-1"><UpdateVersions update={update} className="flex-wrap" /><span className="sr-only">{title}</span>{update.stale && <span className="block text-muted-foreground">{t("checkStale")}</span>}</span>
               : <span className="min-w-0 flex-1 text-muted-foreground">{update.state === "current" ? (update.stale ? t("checkStale") : tu("descUnchecked")) : desc}</span>}
           </li>;
         })}

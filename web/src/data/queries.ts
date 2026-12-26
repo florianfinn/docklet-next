@@ -91,21 +91,22 @@ export function useStack(id: string | undefined) {
 
 /**
  * The stack as answered to a request sent after mount; undefined while it runs. The answer comes from the request
- * itself, never from the query cache, where a running, cancelled or paused read can leave an older one. The cache
- * then shows the same answer.
+ * itself, never from the query cache, where a running, cancelled or paused read can leave an older one. `replaced` is
+ * what the cache held until then; the cache takes the answer and reads again, so a change during the request is kept.
  */
-export function useStackReadSinceMount(id: string, enabled: boolean): CodedStackDetail | "failed" | undefined {
+export function useStackReadSinceMount(id: string, enabled: boolean): { stack: CodedStackDetail; replaced?: CodedStackDetail } | "failed" | undefined {
   const adapter = useAdapter(), client = useQueryClient();
-  const [answer, setAnswer] = useState<CodedStackDetail | "failed">();
+  const [answer, setAnswer] = useState<{ stack: CodedStackDetail; replaced?: CodedStackDetail } | "failed">();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     adapter.getStack(id, true).then((stack) => {
       if (!active) return;
-      const queryKey = queryKeys.stack(id);
+      const queryKey = queryKeys.stack(id), replaced = client.getQueryData<CodedStackDetail>(queryKey);
       void client.cancelQueries({ queryKey, exact: true });
       client.setQueryData(queryKey, stack);
-      setAnswer(stack);
+      void client.invalidateQueries({ queryKey, exact: true });
+      setAnswer({ stack, replaced });
     }, () => { if (active) setAnswer("failed"); });
     return () => { active = false; };
   }, [adapter, client, enabled, id]);
