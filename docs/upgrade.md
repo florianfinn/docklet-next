@@ -820,6 +820,27 @@ then every agent to 1.24.0.
 - If live updates arrive late behind two chained nginx proxies, see
   [Chained proxies](deployment/reverse-proxy.md#chained-proxies).
 
+Upgrading to 1.24.1: 1.24.1 is a patch release with no migration, no
+environment variable and no contract change since 1.24.0; databases stay at
+schema 10 and the agent contract stays 35. Back up as for 1.19.0 before
+upgrading; to go back, restore those copies with the 1.24.0 image pins (not
+tested). Update the hub first, then every agent to 1.24.1. All changes are in
+the web interface, which the hub serves.
+
+- A stack with exactly one pending update, no image drift and an available
+  drift check starts from the update hover card in the stack list and the stack
+  header with one click, without a second confirmation. The update dialog opens
+  when something needs a decision, the stack read after the click shows another
+  update or only an older saved host answer, or the host refuses.
+- The hover card in the stack list and the update dialog name updates blocked by
+  image variables. A failed check counts only for the image it concerns, not for
+  the whole stack.
+- The stack update dialog and the run dialog keep one size from the check to the
+  result; long content scrolls inside. Only raw output you open enlarges the run
+  dialog. The timeline and console designs keep their large format.
+- "Refresh run" appears only while a run's outcome is unconfirmed or its
+  permissions could not be read; other runs update live.
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
