@@ -204,6 +204,7 @@ export const HOST_CODE_KEYS = {
   "host.name-invalid": "runMessages.codes.host.name-invalid",
   "host.name-taken": "runMessages.codes.host.name-taken",
   "host.unreachable": "runMessages.codes.host.unreachable",
+  "host.address-redirects": "runMessages.codes.host.address-redirects",
   "edge.heartbeat-stale": "runMessages.codes.edge.heartbeat-stale",
   "agent.ui-configuration-disabled": "runMessages.codes.agent.ui-configuration-disabled",
   "settings.ui-configuration-disabled": "runMessages.codes.settings.ui-configuration-disabled",

@@ -594,3 +594,14 @@ func TestSendGenericWithTitle_PayloadTemplateWithInlineTemplateID(t *testing.T) 
 	require.NoError(t, SendGenericWithTitle(t.Context(), config, "", "hello", nil))
 	assert.JSONEq(t, `{"text": "hello"}`, string(gotBody))
 }
+
+func TestGenericWebhookReadsABoundedAnswer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write(make([]byte, 4<<20))
+	}))
+	defer server.Close()
+	err := SendGenericWithTitle(t.Context(), GenericConfig{WebhookURL: server.URL, SuccessBodyContains: "ok"}, "", "hello", nil)
+	require.ErrorContains(t, err, "502")
+	require.LessOrEqual(t, len(err.Error()), maxWebhookAnswerBytes+1024)
+}

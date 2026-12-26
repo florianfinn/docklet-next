@@ -23,8 +23,7 @@ func TestProbeNamesARedirectInsteadOfFollowingIt(t *testing.T) {
 
 	status, err := service.Probe(t.Context(), "example", first.URL, false, false)
 	require.Equal(t, "error", status)
-	require.ErrorContains(t, err, final.URL)
-	require.NotContains(t, err.Error(), "private")
+	require.ErrorIs(t, err, ErrAddressRedirects)
 
 	status, err = service.Probe(t.Context(), "example", final.URL, false, false)
 	require.NoError(t, err)

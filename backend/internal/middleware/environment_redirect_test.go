@@ -8,6 +8,7 @@ package middleware
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,7 +46,11 @@ func TestDirectAgentCannotRedirectForwardedRequests(t *testing.T) {
 
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		request, err := http.NewRequestWithContext(t.Context(), method, hub.URL+"/api/environments/example-host/images", strings.NewReader(`{}`))
+		var body io.Reader = http.NoBody // A client follows a redirect only when it can repeat the body.
+		if method == http.MethodPost {
+			body = strings.NewReader(`{}`)
+		}
+		request, err := http.NewRequestWithContext(t.Context(), method, hub.URL+"/api/environments/example-host/images", body)
 		require.NoError(t, err)
 		answer, err := client.Do(request)
 		require.NoError(t, err)

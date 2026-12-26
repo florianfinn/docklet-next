@@ -7,9 +7,11 @@
 package edge
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -129,17 +131,60 @@ func TestRegisteredTunnelKeepsTheLargeMessageLimit(t *testing.T) {
 }
 
 func TestEventBurstNeverSuppressesANotification(t *testing.T) {
-	tunnel := NewAgentTunnelWithConn("env-limits", nil)
-	stored := 0
-	for range 10 * storedEventBurst {
-		if tunnel.refuseEvent(&TunnelEvent{Type: "container.start"}) == "" {
-			stored++
+	server, _ := limitsServer(NewTunnelRegistry())
+	passed := make(chan string, 2*storedEventBurst)
+	server.SetEventCallback(func(_ context.Context, _ notification.DispatchOrigin, event *TunnelEvent) error {
+		passed <- event.Type
+		return nil
+	})
+	logs := new(bytes.Buffer)
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	send := func(event *TunnelEvent) {
+		// Every message arrives on a new session of the same host.
+		server.handleEvent(t.Context(), NewAgentTunnelWithConn("env-limits", nil), &TunnelMessage{Type: MessageTypeEvent, Event: event})
+	}
+	for range 2 * storedEventBurst {
+		send(&TunnelEvent{Type: "container.start"})
+	}
+	send(&TunnelEvent{Type: strings.Repeat("a", maxStoredEventBytes+1)})
+	send(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, Title: "backup-failed", MetadataJSON: make([]byte, maxDispatchBytes+1)})
+	send(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, Title: "backup-failed", MetadataJSON: make([]byte, 512<<10)})
+
+	counts := map[string]int{}
+	for counts[TunnelEventTypeNotificationDispatch] == 0 || len(passed) > 0 {
+		select {
+		case kind := <-passed:
+			counts[kind]++
+		case <-time.After(5 * time.Second):
+			t.Fatal("the notification did not pass")
 		}
 	}
-	require.InDelta(t, storedEventBurst, stored, 5)
-	require.Empty(t, tunnel.refuseEvent(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, MetadataJSON: make([]byte, 512<<10)}))
-	require.Equal(t, eventRefusalSize, tunnel.refuseEvent(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, MetadataJSON: make([]byte, maxDispatchBytes+1)}))
-	other := NewAgentTunnelWithConn("env-other", nil)
-	require.Equal(t, eventRefusalSize, other.refuseEvent(&TunnelEvent{Type: "container.start", MetadataJSON: make([]byte, maxStoredEventBytes+1)}))
-	require.Empty(t, other.refuseEvent(&TunnelEvent{Type: "container.start"}))
+	require.Equal(t, 1, counts[TunnelEventTypeNotificationDispatch])
+	require.InDelta(t, storedEventBurst, counts["container.start"], 5)
+	require.Less(t, logs.Len(), 16<<10, "refusals must not fill the log either")
+	require.Contains(t, logs.String(), "Dropped edge event")
 }
+
+func TestRefusedEventNamesTheNotificationKind(t *testing.T) {
+	rate := newEventRate()
+	require.Equal(t, eventRefusalSize, rate.refuse(&TunnelEvent{Type: "container.start", MetadataJSON: make([]byte, maxStoredEventBytes+1)}))
+	require.Empty(t, rate.refuse(&TunnelEvent{Type: "container.start"}))
+	require.Equal(t, "backup-failed", refusedEventLabel("backup-failed"))
+	require.Len(t, refusedEventLabel(strings.Repeat("a", 1000)), 64)
+}
+
+func TestForwardedBodyForAnEdgeHostIsLimited(t *testing.T) {
+	require.Equal(t, 512<<20, maxProxiedRequestBody)
+	router := echo.New()
+	router.POST("/forward", func(c *echo.Context) error { return ProxyHTTPRequest(c, NewAgentTunnelWithConn("env-limits", nil), "/api/example") })
+	body := &countingBody{Reader: io.LimitReader(zeroReader{}, maxProxiedRequestBody+(8<<20))}
+	answer := httptest.NewRecorder()
+	router.ServeHTTP(answer, httptest.NewRequest(http.MethodPost, "/forward", body))
+	require.Equal(t, http.StatusRequestEntityTooLarge, answer.Code)
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) { return len(p), nil }

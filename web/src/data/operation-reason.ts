@@ -16,6 +16,7 @@ const OPERATION_REASON_KEYS = {
   "container.recreate-ambiguous": "containers.operationReasons.recreateAmbiguous",
   "runtime.idempotency-mismatch": "containers.operationReasons.idempotencyMismatch",
   "host.unreachable": "containers.operationReasons.hostUnavailable",
+  "host.address-redirects": "containers.operationReasons.hostAddressRedirects",
   "agent.unavailable": "containers.operationReasons.hostUnavailable",
   "agent.invalid-token": CREDENTIAL_REJECTED_KEY,
   "agent.update-required": "containers.operationReasons.updateRequired",

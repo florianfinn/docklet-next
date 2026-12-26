@@ -254,7 +254,8 @@ func (s *grpcResponseState) handleCommandComplete(incoming *TunnelMessage) (int,
 	return incoming.Status, stripInternalTunnelHeaders(s.respHeaders), s.respBody.Bytes(), nil
 }
 
-// maxProxiedRequestBody bounds one request body for an Edge host. Image and backup archives use chunked uploads.
+// maxProxiedRequestBody bounds one request body for an Edge host. Chunked uploads stay far below it;
+// the deprecated multipart archive upload is limited by it.
 const maxProxiedRequestBody = 512 << 20
 
 // ProxyHTTPRequest is a helper that proxies an echo context through a tunnel
@@ -268,6 +269,7 @@ func ProxyHTTPRequest(c *echo.Context, tunnel *AgentTunnel, targetPath string) e
 
 	var body []byte
 	if req.Body != nil {
+		defer req.Body.Close()
 		var err error
 		// The tunnel client takes the whole body, so the hub holds it in memory.
 		body, err = io.ReadAll(http.MaxBytesReader(c.Response(), req.Body, maxProxiedRequestBody))

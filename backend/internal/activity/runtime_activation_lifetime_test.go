@@ -176,7 +176,7 @@ func activationWritableWait(t *testing.T, deadline bool) {
 	defer cancel()
 	path := "/api/environments/0/containers/" + runtimeContainerID + "/start"
 	key := uuid.NewString()
-	request := httptest.NewRequest(http.MethodPost, path, nil).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodPost, "http://localhost"+path, nil).WithContext(ctx)
 	request.Header.Set("Idempotency-Key", key)
 	response := httptest.NewRecorder()
 	done := make(chan struct{})

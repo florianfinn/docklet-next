@@ -7,7 +7,7 @@
 package edge
 
 import (
-	"sync"
+	"strings"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -21,16 +21,34 @@ const (
 	maxDispatchBytes     = 1 << 20
 	dispatchBurst        = 300
 	dispatchesPerMin     = 300
+	refusalLogsPerMin    = 6
+	refusalLogBurst      = 20
 	eventRefusalSize     = "too large"
 	eventRefusalTooOften = "rate limit"
 )
 
 // eventRate holds one budget for stored events and one for notification dispatches, so a burst of
-// events cannot suppress a failure notice. Its zero value is ready to use.
+// events cannot suppress a failure notice. It belongs to an environment and outlives its sessions.
 type eventRate struct {
-	once     sync.Once
 	stored   *rate.Limiter
 	dispatch *rate.Limiter
+	refusals *rate.Limiter
+}
+
+func newEventRate() *eventRate {
+	return &eventRate{
+		stored:   rate.NewLimiter(rate.Every(time.Minute/storedEventsPerMin), storedEventBurst),
+		dispatch: rate.NewLimiter(rate.Every(time.Minute/dispatchesPerMin), dispatchBurst),
+		refusals: rate.NewLimiter(rate.Every(time.Minute/refusalLogsPerMin), refusalLogBurst),
+	}
+}
+
+func (s *TunnelServer) eventRateFor(environmentID string) *eventRate {
+	if held, ok := s.eventRates.Load(environmentID); ok {
+		return held.(*eventRate)
+	}
+	held, _ := s.eventRates.LoadOrStore(environmentID, newEventRate())
+	return held.(*eventRate)
 }
 
 func (e *TunnelEvent) size() int {
@@ -38,15 +56,11 @@ func (e *TunnelEvent) size() int {
 		len(e.ResourceID) + len(e.ResourceName) + len(e.UserID) + len(e.Username) + len(e.MetadataJSON)
 }
 
-// refuseEvent returns why an event is dropped, or "" when it may pass.
-func (t *AgentTunnel) refuseEvent(event *TunnelEvent) string {
-	t.eventRate.once.Do(func() {
-		t.eventRate.stored = rate.NewLimiter(rate.Every(time.Minute/storedEventsPerMin), storedEventBurst)
-		t.eventRate.dispatch = rate.NewLimiter(rate.Every(time.Minute/dispatchesPerMin), dispatchBurst)
-	})
-	limiter, size := t.eventRate.stored, maxStoredEventBytes
+// refuse returns why an event is dropped, or "" when it may pass.
+func (r *eventRate) refuse(event *TunnelEvent) string {
+	limiter, size := r.stored, maxStoredEventBytes
 	if event.Type == TunnelEventTypeNotificationDispatch {
-		limiter, size = t.eventRate.dispatch, maxDispatchBytes
+		limiter, size = r.dispatch, maxDispatchBytes
 	}
 	if event.size() > size {
 		return eventRefusalSize
@@ -55,4 +69,13 @@ func (t *AgentTunnel) refuseEvent(event *TunnelEvent) string {
 		return eventRefusalTooOften
 	}
 	return ""
+}
+
+// refusedEventLabel shortens text that the agent controls before it reaches the log. The title of a
+// dispatch is its notification kind.
+func refusedEventLabel(text string) string {
+	if len(text) > 64 {
+		text = text[:64]
+	}
+	return strings.ToValidUTF8(text, "")
 }

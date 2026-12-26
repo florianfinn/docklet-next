@@ -555,8 +555,11 @@ func (s *TunnelServer) handleEvent(ctx context.Context, tunnel *AgentTunnel, msg
 	if s.eventCallback == nil {
 		return
 	}
-	if reason := tunnel.refuseEvent(msg.Event); reason != "" {
-		slog.WarnContext(ctx, "Dropped edge event", "environmentId", tunnel.EnvironmentID, "type", msg.Event.Type, "reason", reason)
+	budget := s.eventRateFor(tunnel.EnvironmentID)
+	if reason := budget.refuse(msg.Event); reason != "" {
+		if budget.refusals.Allow() {
+			slog.WarnContext(ctx, "Dropped edge event", "environmentId", tunnel.EnvironmentID, "type", refusedEventLabel(msg.Event.Type), "title", refusedEventLabel(msg.Event.Title), "reason", reason)
+		}
 		return
 	}
 

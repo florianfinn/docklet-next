@@ -232,7 +232,7 @@ input buffer stays full that long, closes the stream with an error to the hub
 instead of dropping input. Browser frames on the Direct log and terminal
 bridges are limited to 1 MiB.
 
-Neither endpoint reads more than a few kilobytes before the token is checked: poll
+Neither endpoint reads more than 64 KiB before the token is checked: poll
 resolves the token before the body, and the first WebSocket message is limited to
 64 KiB and 10 seconds ([request limits](request-limits.md)).
 
@@ -313,8 +313,8 @@ can therefore send many valid small messages and grow hub memory until that
 deadline. Direct responses are copied to the browser as they arrive
 (`CopyBodyWithFlush` in `remenv.go`); they have no tunnel message limit and are
 not collected in hub memory. gRPC flow control holds back a sender that the hub does not
-read. Events and notification dispatches have a size and rate limit per tunnel, so an
-agent cannot grow the database without bound ([request limits](request-limits.md)).
+read. Events and notification dispatches have a size and rate limit per host, which slows
+the growth of the database until the retention job runs ([request limits](request-limits.md)).
 
 Residual risk: an authenticated agent can slow or crash the single hub process by
 memory exhaustion; a restart recovers it. This is separate from the

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/florianfinn/docklet-next/backend/internal/common"
+	"github.com/florianfinn/docklet-next/backend/internal/environment/children/health"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/jobcontext"
@@ -223,6 +224,9 @@ func (s *EnvironmentService) TestConnection(ctx context.Context, id string, cust
 			return "offline", probeErr
 		}
 		if err := response.RequireSuccess(); err != nil {
+			if response.StatusCode >= 300 && response.StatusCode < 400 {
+				err = health.ErrAddressRedirects
+			}
 			_ = s.updateEnvironmentStatusInternal(ctx, id, "offline")
 			return "offline", err
 		}
@@ -249,6 +253,9 @@ func (s *EnvironmentService) TestConnection(ctx context.Context, id string, cust
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "Environment custom URL connection test failed", "environmentId", id, "error", err)
+		if errors.Is(err, health.ErrAddressRedirects) {
+			return "error", err
+		}
 		return "error", common.ErrEnvironmentConnectionTestFailed
 	}
 	return status, nil

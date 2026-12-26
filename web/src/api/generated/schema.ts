@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: a64cc091f66599c18ae44c30c777d9bc46582589362b572aefa85dd7ebe3af31
+// Revision: 922524bf454cea478b1babe15fbbb6c1e399390b054b2d53ec2ad4100e0df1af
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -10763,7 +10763,7 @@ export interface components {
         };
         EnvironmentHostProblem: {
             /** @enum {string} */
-            code: "agent.restart-unsupported" | "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unconfirmed" | "agent.restart-interrupted" | "host.busy" | "host.backup-state-unknown" | "host.restarting" | "host.name-invalid" | "host.name-taken" | "host.unreachable" | "edge.heartbeat-stale" | "agent.ui-configuration-disabled" | "settings.ui-configuration-disabled";
+            code: "agent.restart-unsupported" | "agent.restart-superseded" | "agent.restart-timeout" | "agent.restart-unconfirmed" | "agent.restart-interrupted" | "host.busy" | "host.backup-state-unknown" | "host.restarting" | "host.name-invalid" | "host.name-taken" | "host.unreachable" | "host.address-redirects" | "edge.heartbeat-stale" | "agent.ui-configuration-disabled" | "settings.ui-configuration-disabled";
             /** Format: int64 */
             status: number;
         };

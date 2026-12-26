@@ -237,7 +237,6 @@ type AgentTunnel struct {
 
 	overflowBytes   atomic.Int64
 	registerPending atomic.Bool
-	eventRate       eventRate
 }
 
 // TunnelRegistry manages active edge agent tunnel connections
@@ -250,6 +249,7 @@ type internalTunnelRequestContextKey struct{}
 
 // TunnelServer handles incoming edge agent connections on the manager side.
 type TunnelServer struct {
+	eventRates         sync.Map // environment ID to *eventRate
 	registrationWait   time.Duration
 	cleanupSchedule    *CleanupSchedule
 	sessionKeyResolver func(context.Context, string, string) (string, error)
