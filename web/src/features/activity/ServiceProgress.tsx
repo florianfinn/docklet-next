@@ -13,7 +13,7 @@ import { cn } from "@/shared/lib/utils";
 import { useUiStyle } from "@/shared/preferences/ui-style-store";
 
 import { DEPLOY_STAGES, deployServicesOf, imageOutcomeCounts, serviceSegments, serviceSummary, type DeployServiceRow, type ServiceSummary } from "./deploy-services";
-import { stepTone } from "./run-phase";
+import { isActiveRun, stepTone } from "./run-phase";
 
 const SERVICE_ICON = { err: X, run: Loader2, ok: Check, warn: Check, gray: Circle } as const;
 
@@ -37,7 +37,7 @@ function ServiceLine({ row, run, prepared, plan, showBuild, flat }: { row: Deplo
   const variant = flat ? "travel" : motion;
   return (
     <li className={cn("flex min-w-0 flex-col gap-1", flat && "border-t border-border/60 py-2")} data-service={row.name} data-summary={summary.kind}>
-      <div className="flex min-w-0 items-center gap-2 text-xs">
+      <div className={cn("flex min-w-0 items-center gap-2 text-xs", flat && "max-sm:min-h-8")}>
         {flat && <Icon aria-hidden data-tone={tone} className="size-3.5 shrink-0 text-(--tone)" />}
         <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
           {row.name}{flat && row.image && <span className="ml-2 text-[11px] font-normal text-muted-foreground" data-slot="service-image-reason">{t(`image.${row.image}`)}</span>}
@@ -89,6 +89,8 @@ export function ServiceProgress({ run, className, flat = false }: { run: ActionR
   const images = imageOutcomeCounts(data.services.rows);
   return (
     <section className={cn("flex shrink-0 flex-col gap-2", !flat && "rounded-xl border bg-background/40 p-3", className)} data-slot="service-progress" aria-label={t("heading")}>
+      {/* An active run keeps the line free, so arriving outcomes do not push the rows. */}
+      {images.length === 0 && flat && isActiveRun(run) && <p aria-hidden className="h-4" />}
       {images.length > 0 && <p className="text-xs text-muted-foreground" data-slot="image-summary">{images.map(([outcome, count]) => t("imageCount", { label: t(`image.${outcome}`), count })).join(" · ")}</p>}
       {!flat && <div className={cn("grid gap-1 text-xs font-medium leading-tight text-foreground/80", showBuild ? "grid-cols-5" : "grid-cols-4")} aria-hidden>
         {stages.map((stage) => <span key={stage} className="truncate">{t(`stage.${stage}`)}</span>)}

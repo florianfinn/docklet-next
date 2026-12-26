@@ -9,6 +9,8 @@ import { runHeading, useRunTarget } from "./use-run-target";
 import { useIsUser } from "@/data/use-principal";
 import { UpdateRecovery } from "@/shared/components/updates/update-recovery";
 import { JobUpdateOutcomes } from "@/shared/components/updates/job-update-outcomes";
+import { RUN_DIALOG_FRAME } from "@/shared/components/dialog-layout";
+import { cn } from "@/shared/lib/utils";
 import { InfoHint } from "@/shared/components/info-hint";
 import { useDialogCommand, type DialogCommand } from "@/shared/components/use-dialog-command";
 import { History, Layers, ListTree, X } from "lucide-react";
@@ -127,8 +129,8 @@ function restoreFocus(event: Event, opener: Element | null): void {
 
 /**
  * Centred dialog for major actions. Its size follows the viewport and stays
- * the same through all phases; only opening the raw output grows it to the
- * full height, where the output is the one scroll area. It stays open after
+ * the same through all phases; only output the reader opened (or a design that
+ * always shows it) grows it, where the output is the one scroll area. It stays open after
  * the action settled until it is closed, and closing never stops the action.
  * A new major action is offered here instead of replacing the shown run.
  */
@@ -166,7 +168,11 @@ function ActionDialogContent({ run, waiting, feedback }: { run: ActionRun; waiti
       data-tone={RUN_TONE[run.status]}
       showCloseButton={false}
       onCloseAutoFocus={(event) => restoreFocus(event, opener)}
-      className="action-dialog flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(64rem,calc(100vw-4rem))] 2xl:max-w-[min(76rem,calc(100vw-4rem))] has-[[data-slot=run-output][data-state=open]]:h-[calc(100dvh-1rem)] sm:has-[[data-slot=run-output][data-state=open]]:h-[min(60rem,calc(100dvh-2rem))]"
+      className={cn(
+        RUN_DIALOG_FRAME, "action-dialog gap-0 p-0",
+        "has-[[data-slot=run-output][data-expanded]]:h-[calc(100dvh-1rem)] sm:has-[[data-slot=run-output][data-expanded]]:h-[min(60rem,calc(100dvh-2rem))] sm:has-[[data-slot=run-output][data-expanded]]:max-w-[min(64rem,calc(100vw-4rem))] 2xl:has-[[data-slot=run-output][data-expanded]]:max-w-[min(76rem,calc(100vw-4rem))]",
+        !focus && "h-[calc(100dvh-1rem)] sm:h-[min(60rem,calc(100dvh-2rem))] sm:max-w-[min(64rem,calc(100vw-4rem))] 2xl:max-w-[min(76rem,calc(100vw-4rem))]",
+      )}
     >
       <header className="flex shrink-0 items-start gap-3 border-b p-4 pr-3">
         {!focus && <RunIconTile status={run.status} size="md">

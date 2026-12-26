@@ -8,7 +8,7 @@ import { EnvWriteAction } from "./env-write-action";
 import { DriftUnavailableText, ImageDriftNotice, ImageDriftRows } from "./image-drift";
 
 import { InfoHint } from "@/shared/components/info-hint";
-import { COMMAND_DIALOG_CONTENT } from "@/shared/components/dialog-layout";
+import { RUN_DIALOG_FRAME } from "@/shared/components/dialog-layout";
 import type { Service } from "@/domain/model";
 import { hasUpdate, shownUpdates, startsDirectly } from "@/domain/updates";
 import { formatDateTime } from "@/domain/format";
@@ -133,7 +133,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
   }, [quiet, directName, t]);
   if (quiet) return null;
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}><DialogContent
-    className={COMMAND_DIALOG_CONTENT}
+    className={RUN_DIALOG_FRAME}
     aria-describedby={undefined}
     onOpenAutoFocus={(event) => { event.preventDefault(); heading.current?.focus(); }}
   >
@@ -143,6 +143,7 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
         <InfoHint title={t("restoreHelpLabel")}>{t(autoRestore ? "updateWithCheckHelp" : "noData")}</InfoHint>
       </div>
     </DialogHeader>
+    <div className="-mx-1 grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto p-1 [&>*]:min-w-0" data-slot="dialog-body">
     {!read.available || !write.available || (point && !points.available) ? <UpdateUnavailable reason={read.reason ?? write.reason ?? points.reason} /> : baseline.isError ? !refusedByBinding && <p role="alert">{unreadableText(baseline.error) ?? errorText(baseline.error)}</p> : !data ? <p>{t("loading")}</p> : <>
       {!data.available && !bindingBlocked && <p role="status">{errorText(data.code ?? "update.baseline-unavailable")}</p>}
       {point && <><p>{t("point", { at: formatDateTime(point.createdAt) })}</p><p>{t(point.sourceState === "partial-source" ? "partial" : "snapshot")}</p>{revisionReady ? <label className="flex min-w-0 items-start gap-2"><Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} /><span className="min-w-0 flex-1">{t("replace")}</span></label> : <p role="status">{t("restoreNeedsRevision")}</p>}</>}
@@ -159,7 +160,8 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     {action.pending && <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><Loader2Icon aria-hidden="true" className="size-4 shrink-0 animate-spin" /><span className="min-w-0 flex-1">{t(point ? "preparingRestore" : "preparingUpdate")}</span></p>}
     {!point && preparation.rows && <PreparationRows rows={preparation.rows} />}
     {action.error && !action.binding && <p role="alert">{action.error}</p>}
-    <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? !bindingBlocked && !eligibility.checking && redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void send()}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
+    </div>
+    <div className="flex min-w-0 shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={close}>{t("close")}</Button>{blocked ? !bindingBlocked && !eligibility.checking && redeploy.available && <Button onClick={() => { void commands.run(stackId, "redeploy"); close(); }}>{t("deployNow")}</Button> : <Button disabled={!canSend} onClick={() => canSend && void send()}>{action.pending && <Loader2Icon aria-hidden="true" className="animate-spin" />}{t(point ? "restore" : "update")}</Button>}</div>
   </DialogContent></Dialog>;
 }
 type UpdateRequest = { stackId: string; services?: string[]; autoRestore?: boolean; direct?: DirectStart };

@@ -132,7 +132,7 @@ export const enActivity = {
     confirm: "Continue",
     back: "Keep waiting",
     consequence: "The run will finish successfully with a warning naming the services that were not yet verified. No configuration baseline is recorded for this deployment: stack updates stay unavailable until a verified configuration baseline is saved again, for example by a later deploy that completes its health wait. The previous restore point is kept. Containers keep running as they are.",
-    notWaiting: "The run is not waiting for health. Refresh the run.",
+    notWaiting: "The run is not waiting for health.",
     finished: "The run has already finished.",
     cancelled: "Cancellation was requested. The health wait cannot be skipped.",
     alreadyRequested: "Continuing without waiting has already been requested.",

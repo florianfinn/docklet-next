@@ -236,6 +236,11 @@ body:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [
   }
 }
 
+/* The fixed-size dialog body scrolls, so the service rows need no second scroll area. */
+.action-dialog [data-slot="service-list"] {
+  max-height: none;
+}
+
 /*
  * An open output shares the dialog with the service rows: the rows shrink to
  * about four lines and scroll, so the log keeps a readable height.

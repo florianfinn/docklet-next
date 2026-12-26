@@ -133,7 +133,7 @@ export const deActivity: typeof enActivity = {
     confirm: "Fortfahren",
     back: "Weiter warten",
     consequence: "Der Vorgang wird erfolgreich mit einer Warnung abgeschlossen, die die noch nicht geprüften Dienste nennt. Für dieses Deployment wird keine Konfigurationsbasis erfasst: Stack-Updates bleiben nicht verfügbar, bis wieder eine geprüfte Konfigurationsbasis gespeichert ist, zum Beispiel durch ein späteres Deployment, das das Warten auf den Zustand abschließt. Der bisherige Wiederherstellungspunkt bleibt erhalten. Die Container laufen unverändert weiter.",
-    notWaiting: "Der Vorgang wartet gerade nicht auf den Zustand. Aktualisiere den Vorgang.",
+    notWaiting: "Der Vorgang wartet gerade nicht auf den Zustand.",
     finished: "Der Vorgang ist bereits beendet.",
     cancelled: "Der Abbruch wurde angefordert. Das Warten kann nicht übersprungen werden.",
     alreadyRequested: "Das Fortfahren ohne Warten wurde bereits angefordert.",

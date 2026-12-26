@@ -58,7 +58,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className, e
   const timeZone = useTimeZone() ?? "UTC";
   const adapter = useAdapter();
   const locale = useLocale() as AppLocale;
-  const [view, setView] = useOutputView(run.id, outputFallback(run, defaultOpen, locale, errorCode, collapseKnownFailure, serviceFailureShown));
+  const [view, setView, chosen] = useOutputView(run.id, outputFallback(run, defaultOpen, locale, errorCode, collapseKnownFailure, serviceFailureShown));
   const listRef = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   // Folded rows keep their index, so it serves as a stable key.
@@ -83,6 +83,8 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className, e
       className={cn("min-w-0 max-w-full overflow-hidden rounded-xl border bg-background/40 [contain:inline-size]", fill && view.open && "flex min-h-64 flex-col", className)}
       data-slot="run-output"
       data-run={run.id}
+      // Output that opens by itself on a failure must not resize the dialog.
+      data-expanded={view.open && (chosen || defaultOpen) ? true : undefined}
     >
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <CollapsibleTrigger className="group/out flex min-w-0 items-center gap-1.5 rounded-md text-xs font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={view.open ? t("hide") : t("show")}>
@@ -101,7 +103,7 @@ export function RunOutput({ run, defaultOpen = false, fill = false, className, e
             {t("errors", { count: errors })}
           </ToneBadge>
         )}
-        {run.status === "running" && <span className="text-[11px] text-primary-text">{t("live")}</span>}
+        {run.status === "running" && <span className="text-[11px] text-primary-text max-sm:sr-only">{t("live")}</span>}
         {view.open && (
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
             <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" aria-pressed={view.onlyStderr} onClick={() => setView({ onlyStderr: !view.onlyStderr })}>
