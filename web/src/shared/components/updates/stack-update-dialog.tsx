@@ -13,7 +13,7 @@ import type { Service } from "@/domain/model";
 import { hasUpdate, shownUpdates, startsDirectly } from "@/domain/updates";
 import { formatDateTime } from "@/domain/format";
 
-import { useStack } from "@/data/queries";
+import { useStack, useStackReadSinceMount } from "@/data/queries";
 import { AdapterOutcomeError } from "@/data/capability";
 import { LifecycleUnreadableError } from "@/data/lifecycle-unreadable";
 import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
@@ -55,8 +55,9 @@ type DirectStart = { name: string; shown: string };
 /** `direct` starts the update at once: the same checks run behind a toast, and the dialog appears
  * only when they need a decision, the fresh read shows another update, or the host refuses. */
 export function StackUpdateDialog({ stackId, point, services: initialServices, autoRestore = false, direct, onClose }: { direct?: DirectStart; stackId: string; point?: UpdatePoint; services?: string[]; autoRestore?: boolean; onClose: () => void }) {
-  // The hover card has usually just read the stack; a direct start must not compare that read with itself.
-  const stack = useStack(stackId, direct !== undefined);
+  const stack = useStack(stackId);
+  // The hover card has just read the stack or still does; a direct start decides on its own read alone.
+  const readSinceClick = useStackReadSinceMount(stackId, direct !== undefined);
   const [service, setService] = useState(initialServices?.[0] ?? "*"), [wholeStackHint, setWholeStackHint] = useState(false);
   const adapter = useAdapter(), t = useTranslations("common.stackUpdates"), errorText = useImageError();
   const read = useCapability("getUpdateBaseline", { kind: "stack", id: stackId });
@@ -121,8 +122,10 @@ export function StackUpdateDialog({ stackId, point, services: initialServices, a
     if (code === "compose.drift-unavailable") void client.invalidateQueries({ queryKey: queryKeys.stack(stackId) });
   });
   // A direct start decides on settled reads only; anything but the clean single update shown at the click opens the dialog.
-  const settled = !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !stack.isFetching && !baseline.isFetching;
-  const ready = settled && canSend && stack.isSuccess && startsDirectly(stack.data) && shownUpdates(stack.data.services) === direct?.shown;
+  const settled = readSinceClick !== undefined && !read.pending && !write.pending && !eligibility.checking && !eligibility.isFetching && !baseline.isFetching;
+  // What the page itself has read meanwhile can only stop the start, never justify it.
+  const ready = settled && canSend && readSinceClick !== "failed" && startsDirectly(readSinceClick.stack)
+    && [readSinceClick.stack, readSinceClick.replaced, stack.data].every((read) => !read || shownUpdates(read.services) === direct?.shown);
   if (quiet && (sent ? !action.pending : settled && !ready)) setQuiet(false);
   const start = useEffectEvent(() => { void send(); });
   useEffect(() => { if (quiet && ready && !sent) start(); }, [quiet, ready, sent]);
@@ -206,7 +209,7 @@ function ServiceUpdateResults({ services }: { services: Service[] }) {
             <Icon data-tone={UPDATE_TONE[visual]} className="mt-1 size-3.5 shrink-0 text-(--tone)" aria-hidden />
             <span className="w-24 shrink-0 font-medium [overflow-wrap:anywhere]">{name}</span>
             {hasUpdate(update)
-              ? <><UpdateVersions update={update} className="flex-1 flex-wrap" /><span className="sr-only">{title}</span></>
+              ? <span className="min-w-0 flex-1"><UpdateVersions update={update} className="flex-wrap" /><span className="sr-only">{title}</span>{update.stale && <span className="block text-muted-foreground">{t("checkStale")}</span>}</span>
               : <span className="min-w-0 flex-1 text-muted-foreground">{update.state === "current" ? (update.stale ? t("checkStale") : tu("descUnchecked")) : desc}</span>}
           </li>;
         })}
