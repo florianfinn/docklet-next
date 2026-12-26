@@ -7,6 +7,7 @@
 package workspace
 
 import (
+	"context"
 	"net/http"
 	"reflect"
 
@@ -49,6 +50,9 @@ func RegisterRoutes(api huma.API, h *Handler) {
 	)
 	updateOperation := handlerutil.Operation("update-volume-workspace", http.MethodPut, basePath, "Update volume workspace", "", tag)
 	updateOperation.RequestBody = handlerutil.WorkspaceMultipartRequestBody("JSON encoded volume workspace manifest")
+	updateOperation = handlerutil.BoundMultipart(api, updateOperation, func(context.Context) int64 {
+		return handlerutil.WorkspaceUploadLimit(h.maxFileSizeBytes())
+	})
 	handlerutil.RegisterSecured(api, updateOperation, authz.PermVolumesRead, h.UpdateVolumeWorkspace)
 	for _, route := range []struct{ path, method string }{{basePath, "GET"}, {basePath, "PUT"}, {basePath + "/file", "GET"}, {basePath + "/file/download", "GET"}} {
 		item := api.OpenAPI().Paths[route.path]

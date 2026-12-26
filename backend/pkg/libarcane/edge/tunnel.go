@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"time"
 
 	"github.com/coder/websocket"
 	"google.golang.org/grpc/codes"
@@ -31,6 +32,11 @@ const (
 	// maxWebSocketTunnelMessageSize caps inbound websocket tunnel frames at 2x the
 	// gRPC limit, since JSON base64-encodes binary bodies a gRPC peer would accept.
 	maxWebSocketTunnelMessageSize = 2 * maxGRPCTunnelMessageSize
+
+	// Limits for a peer that has not authenticated yet. A register message holds a token,
+	// identifiers and command names; a poll body holds two small fields.
+	maxTunnelRegistrationSize = 64 * 1024
+	maxTunnelPollBodySize     = 4 * 1024
 
 	// ErrTunnelConnectionClosed is returned by Send and Receive on every transport
 	// once the tunnel connection is closed.
@@ -85,6 +91,9 @@ var ErrTunnelConnectionClosed = errors.New("edge tunnel connection is closed")
 // detecting a silently dead peer. Variable so tests can shorten it.
 var tunnelReadWait = 3 * DefaultHeartbeatInterval
 
+// defaultRegistrationWait bounds the first message; agents send it directly after the dial.
+const defaultRegistrationWait = 10 * time.Second
+
 // TunnelConnection is the transport contract shared by WebSocket and gRPC wrappers.
 type TunnelConnection interface {
 	Send(msg *TunnelMessage) error
@@ -124,13 +133,24 @@ func (t *TunnelConn) Send(msg *TunnelMessage) error {
 	return nil
 }
 
+// receiveRegistration reads the first message of a peer that has not authenticated yet.
+func (t *TunnelConn) receiveRegistration(wait time.Duration) (*TunnelMessage, error) {
+	t.conn.SetReadLimit(maxTunnelRegistrationSize)
+	defer t.conn.SetReadLimit(maxWebSocketTunnelMessageSize)
+	return t.receive(wait)
+}
+
 // Receive receives a tunnel message from the WebSocket connection.
 func (t *TunnelConn) Receive() (*TunnelMessage, error) {
+	return t.receive(tunnelReadWait)
+}
+
+func (t *TunnelConn) receive(wait time.Duration) (*TunnelMessage, error) {
 	if t.closed.Load() {
 		return nil, ErrTunnelConnectionClosed
 	}
 
-	rctx, cancel := context.WithTimeout(context.Background(), tunnelReadWait) //nolint:forbidigo // Tunnel connection owns timed I/O independent of individual HTTP requests.
+	rctx, cancel := context.WithTimeout(context.Background(), wait) //nolint:forbidigo // Tunnel connection owns timed I/O independent of individual HTTP requests.
 	defer cancel()
 	_, data, err := t.conn.Read(rctx)
 	if err != nil {

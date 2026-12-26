@@ -35,7 +35,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/httpx"
-	"github.com/florianfinn/docklet-next/backend/pkg/workspace"
 )
 
 // ProjectHandler provides Huma-based project management endpoints.
@@ -441,11 +440,7 @@ func (h *ProjectHandler) CreateProject(ctx context.Context, input *CreateProject
 	if err != nil {
 		return nil, err
 	}
-	maxFileSizeMB := workspace.DefaultMaxFileSizeMB
-	if h.projectService != nil && h.projectService.config != nil {
-		maxFileSizeMB = h.projectService.config.ProjectWorkspaceMaxFileSizeMB
-	}
-	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, workspace.MaxFileSizeBytes(maxFileSizeMB))
+	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, h.workspaceFileLimit())
 	if err != nil {
 		return nil, err
 	}

@@ -71,7 +71,7 @@ func proxyHTTPClientInternal(httpClient *http.Client) *http.Client {
 	if httpClient == nil {
 		return nil
 	}
-	return &http.Client{Transport: sharedTransportInternal{client: httpClient}}
+	return httpx.WithoutRedirects(&http.Client{Transport: sharedTransportInternal{client: httpClient}})
 }
 
 // sharedTransportInternal reads the shared client's transport per request, so

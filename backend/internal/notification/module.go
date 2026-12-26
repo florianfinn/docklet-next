@@ -120,6 +120,7 @@ func RegisterNotifications(api huma.API, notificationSvc *NotificationService, c
 	// handler. RBAC middleware cannot scope this route because it has no environment ID.
 	huma.Register(api, huma.Operation{
 		OperationID:      "dispatch-notification",
+		MaxBodyBytes:     maxDispatchBytes,
 		RequestBody:      &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[dto.DispatchRequest](), true, "")}}},
 		SkipValidateBody: true,
 		Method:           http.MethodPost,

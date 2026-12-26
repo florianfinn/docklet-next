@@ -75,6 +75,7 @@ GitHub issues and milestones hold implementation and acceptance evidence.
 | [Host availability](host-availability.md) | Heartbeat liveness, standby and typed agent refusals |
 | [Agent surface](agent-surface.md) | Agent and Edge agent module allowlist and host exposure |
 | [Edge threat review](edge-threat-review.md) | Assets, attacker positions and verdicts for the adopted Edge tunnel and agent mode |
+| [Request limits](request-limits.md) | Size, rate and redirect limits for tunnel peers, events, uploads and agent requests |
 | [Host onboarding](host-onboarding.md) | Direct and Edge registration, token lifecycle, installer directories and permissions, hidden agent and stale hosts |
 | [Functional cut](functional-cut.md) | M1 module decisions and the R5 evaluation |
 | [Frontend consolidation](frontend-consolidation.md) | Frozen React reference and product/demo boundary |

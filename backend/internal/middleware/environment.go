@@ -151,6 +151,7 @@ func NewEnvProxyMiddlewareWithParamAndRegistry(
 			m.httpClient = options[0].HTTPClient
 		}
 	}
+	m.httpClient = httpx.WithoutRedirects(m.httpClient)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

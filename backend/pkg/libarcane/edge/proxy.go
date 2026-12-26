@@ -254,6 +254,9 @@ func (s *grpcResponseState) handleCommandComplete(incoming *TunnelMessage) (int,
 	return incoming.Status, stripInternalTunnelHeaders(s.respHeaders), s.respBody.Bytes(), nil
 }
 
+// maxProxiedRequestBody bounds one request body for an Edge host. Image and backup archives use chunked uploads.
+const maxProxiedRequestBody = 512 << 20
+
 // ProxyHTTPRequest is a helper that proxies an echo context through a tunnel
 func ProxyHTTPRequest(c *echo.Context, tunnel *AgentTunnel, targetPath string) error {
 	CopyResponseHeaders(nil, c.Response().Header(), nil)
@@ -266,7 +269,11 @@ func ProxyHTTPRequest(c *echo.Context, tunnel *AgentTunnel, targetPath string) e
 	var body []byte
 	if req.Body != nil {
 		var err error
-		body, err = io.ReadAll(req.Body)
+		// The tunnel client takes the whole body, so the hub holds it in memory.
+		body, err = io.ReadAll(http.MaxBytesReader(c.Response(), req.Body, maxProxiedRequestBody))
+		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+			return c.JSON(http.StatusRequestEntityTooLarge, map[string]any{"error": "request body is too large for an Edge host"})
+		}
 		if err != nil {
 			slog.ErrorContext(ctx, "Failed to read request body for tunnel proxy", "error", err)
 			return c.JSON(http.StatusInternalServerError, map[string]any{"error": "failed to read request body"})

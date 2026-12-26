@@ -9,6 +9,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -141,7 +142,7 @@ func RegisterAuth(
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, h.UpdateMyProfile)
 
-	huma.Register(api, huma.Operation{
+	huma.Register(api, handlerutil.BoundMultipart(api, huma.Operation{
 		OperationID: "upload-my-avatar",
 		Method:      http.MethodPost,
 		Path:        "/auth/me/avatar",
@@ -162,7 +163,9 @@ func RegisterAuth(
 				},
 			},
 		},
-	}, h.UploadMyAvatar)
+	}, func(ctx context.Context) int64 {
+		return handlerutil.SingleUploadLimit(int64(h.avatarMaxUploadSizeMbInternal(ctx)) << 20)
+	}), h.UploadMyAvatar)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-my-avatar",

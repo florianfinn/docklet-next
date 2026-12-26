@@ -198,6 +198,7 @@ func decodeTunnelPollRequestInternal(c *echo.Context) (*TunnelPollRequest, error
 
 	req := c.Request()
 	defer func() { _ = req.Body.Close() }()
+	req.Body = http.MaxBytesReader(c.Response(), req.Body, maxTunnelPollBodySize)
 
 	var pollReq TunnelPollRequest
 	if err := json.UnmarshalRead(req.Body, &pollReq); err != nil {
@@ -236,10 +237,6 @@ func (s *TunnelServer) HandlePoll(c *echo.Context) error {
 	req := c.Request()
 	ctx := req.Context()
 
-	if _, err := decodeTunnelPollRequestInternal(c); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid poll payload"})
-	}
-
 	// In proxy-terminated mTLS deployments, the client certificate is consumed
 	// by the TLS terminator before this request reaches Arcane. The token is
 	// still needed as the poll protocol's environment lookup claim.
@@ -268,6 +265,9 @@ func (s *TunnelServer) HandlePoll(c *echo.Context) error {
 	if requireRequestCertificateIdentityErr := s.requireRequestCertificateIdentityInternal(req, envID); requireRequestCertificateIdentityErr != nil {
 		slog.WarnContext(ctx, "Rejected edge poll request with mismatched client certificate", "environmentId", envID, "error", requireRequestCertificateIdentityErr)
 		return c.JSON(http.StatusUnauthorized, map[string]any{"error": requireRequestCertificateIdentityErr.Error()})
+	}
+	if _, err := decodeTunnelPollRequestInternal(c); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid poll payload"})
 	}
 
 	pollInterval := DefaultTunnelPollInterval

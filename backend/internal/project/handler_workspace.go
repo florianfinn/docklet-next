@@ -127,16 +127,24 @@ func (h *ProjectHandler) DownloadProjectWorkspaceFile(ctx context.Context, input
 	return handlerutil.DownloadResponse(reader, size, name), nil
 }
 
+func (h *ProjectHandler) workspaceFileLimit() int64 {
+	configured := workspace.DefaultMaxFileSizeMB
+	if h.projectService != nil && h.projectService.config != nil {
+		configured = h.projectService.config.ProjectWorkspaceMaxFileSizeMB
+	}
+	return workspace.MaxFileSizeBytes(configured)
+}
+
+func (h *ProjectHandler) workspaceUploadLimit(context.Context) int64 {
+	return handlerutil.WorkspaceUploadLimit(h.workspaceFileLimit())
+}
+
 func (h *ProjectHandler) UpdateProjectWorkspace(ctx context.Context, input *UpdateProjectWorkspaceInput) (*handlerutil.Out[workspacetypes.Workspace], error) {
 	manifest, err := handlerutil.ParseMultipartJSONPart[project.WorkspaceUpdateManifest](input.RawBody, "manifest")
 	if err != nil {
 		return nil, err
 	}
-	maxFileSizeMB := workspace.DefaultMaxFileSizeMB
-	if h.projectService != nil && h.projectService.config != nil {
-		maxFileSizeMB = h.projectService.config.ProjectWorkspaceMaxFileSizeMB
-	}
-	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, workspace.MaxFileSizeBytes(maxFileSizeMB))
+	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, h.workspaceFileLimit())
 	if err != nil {
 		return nil, err
 	}

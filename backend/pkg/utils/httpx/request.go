@@ -121,6 +121,17 @@ func GetClientBaseURL(origin, forwardedHost, forwardedProto, host, appURL string
 	return strings.TrimSuffix(appURL, "/")
 }
 
+// WithoutRedirects returns a copy of client that hands a redirect to the caller. The hub sends agent
+// credentials and request bodies only to the address it has stored for the agent.
+func WithoutRedirects(client *http.Client) *http.Client {
+	if client == nil {
+		client = &http.Client{}
+	}
+	bound := *client
+	bound.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &bound
+}
+
 // NewHTTPClient builds a client with its own transport and the supplied timeouts.
 func NewHTTPClient(options httpxtypes.ClientOptions) *http.Client {
 	transport := &http.Transport{

@@ -54,7 +54,7 @@ func (s *Service) Probe(ctx context.Context, id, apiURL string, isEdge, customUR
 	if err != nil {
 		return "offline", fmt.Errorf("failed to create request: %w", err)
 	}
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpx.WithoutRedirects(s.httpClient).Do(req)
 	if err != nil {
 		return "offline", fmt.Errorf("connection failed: %w", err)
 	}
@@ -62,6 +62,9 @@ func (s *Service) Probe(ctx context.Context, id, apiURL string, isEdge, customUR
 
 	if resp.StatusCode == http.StatusOK {
 		return "online", nil
+	}
+	if location, err := resp.Location(); err == nil {
+		return "error", fmt.Errorf("the agent address redirects to %s://%s (status %d); enter the final address", location.Scheme, location.Host, resp.StatusCode)
 	}
 	return "error", fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 }

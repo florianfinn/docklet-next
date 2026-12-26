@@ -16,6 +16,7 @@ import (
 	"strconv"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/httpx"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/contract"
 	dto "github.com/florianfinn/docklet-next/types/environment"
@@ -60,11 +61,7 @@ func (s *Service) ExecuteRestart(ctx context.Context, target *Target, acknowledg
 	for key, value := range request.Headers {
 		outbound.Header.Set(key, value)
 	}
-	client := s.httpClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-	response, err := client.Do(outbound)
+	response, err := httpx.WithoutRedirects(s.httpClient).Do(outbound)
 	if err != nil {
 		return nil, &remenv.TransportError{Err: err}
 	}
