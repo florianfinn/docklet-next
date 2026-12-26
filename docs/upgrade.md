@@ -830,8 +830,8 @@ the web interface, which the hub serves.
 - A stack with exactly one pending update, no image drift and an available
   drift check starts from the update hover card in the stack list and the stack
   header with one click, without a second confirmation. The update dialog opens
-  when something needs a decision, the update changed since the click or the
-  host refuses.
+  when something needs a decision, the stack read after the click shows another
+  update or only an older saved host answer, or the host refuses.
 - The hover card in the stack list and the update dialog name updates blocked by
   image variables. A failed check counts only for the image it concerns, not for
   the whole stack.
