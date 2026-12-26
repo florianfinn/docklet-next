@@ -13,6 +13,7 @@ import { updateFixture, point } from "@/data/http/stack-updates.test-support";
 import { renderWithApp } from "@/test/render";
 import { PullDialog } from "@/features/images/ImageDialogs";
 import { LiveRestorePoints, LiveStackUpdates } from "./live-stack-updates";
+import { RUN_DIALOG_FRAME } from "@/shared/components/dialog-layout";
 import { StackUpdateDialog } from "./stack-update-dialog";
 import { DeletePointDialog } from "./delete-point-dialog";
 const t = catalogs.de.common.stackUpdates;
@@ -37,7 +38,12 @@ it.each(["update", "restore", "delete", "pull"] as const)("%s dialog bounds long
   else if (kind === "delete") renderWithApp(<DeletePointDialog scope={{ kind: "stack", id: "direct~project" }} point={point} close={() => {}} refresh={async () => [point]} />, f.adapter);
   else renderWithApp(<PullDialog open onOpenChange={() => {}} hosts={[]} images={[]} initial={{ hostId: "direct", reference: `registry.example.com/example@sha256:${"a".repeat(64)}` }} />, f.adapter);
   const dialog = await screen.findByRole("dialog");
-  for (const name of ["min-w-0", "max-h-[calc(100dvh-2rem)]", "overflow-y-auto", "[overflow-wrap:anywhere]", "[&>*]:min-w-0"]) expect(dialog.classList.contains(name)).toBe(true);
+  if (kind === "update" || kind === "restore") {
+    // Same fixed frame as the run dialog that follows; only the body scrolls.
+    for (const name of RUN_DIALOG_FRAME.split(" ")) expect(dialog.classList.contains(name)).toBe(true);
+    const body = dialog.querySelector('[data-slot="dialog-body"]')!;
+    for (const name of ["min-h-0", "flex-1", "overflow-y-auto", "[&>*]:min-w-0"]) expect(body.classList.contains(name)).toBe(true);
+  } else for (const name of ["min-w-0", "max-h-[calc(100dvh-2rem)]", "overflow-y-auto", "[overflow-wrap:anywhere]", "[&>*]:min-w-0"]) expect(dialog.classList.contains(name)).toBe(true);
   if (kind === "restore") {
     const consent = (await screen.findByRole("checkbox")).closest("label")!;
     expect(consent.classList.contains("min-w-0")).toBe(true);

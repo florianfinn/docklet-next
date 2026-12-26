@@ -135,8 +135,8 @@ A3, A4.
   `openActivity`; tab switches and other store updates keep a manual collapse and do not re-run the
   scroll effect.
 - N3: restore the plan-less legacy projection case for the non-flat path and add the flat assertion.
-- N4: confirmed as intended: "Refresh run" shows only for active runs and unknown outcomes on every
-  surface.
+- N4: "Refresh run" shows only for unknown outcomes or unreadable permissions on every surface;
+  confirmed active runs are followed live and need no manual read.
 - N5: the focus design's restore InfoHint is titled "Restore point" / "Wiederherstellungspunkt"; the
   "Open restore" button labels stay.
 - N6: the deploy progress InfoHint shows only for a running deploy or redeploy.

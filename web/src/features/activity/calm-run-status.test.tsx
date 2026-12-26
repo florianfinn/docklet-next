@@ -5,6 +5,7 @@
 // Deviations: Original M61 status block regression coverage.
 
 import { act, cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAppLocale } from "@/app/i18n/locale-store";
 import type { ActionDetailState } from "@/data/adapter";
@@ -87,6 +88,10 @@ it("B2.2 a mounted focus dialog replaces the headline and controls from live det
   const dialog = within(element);
   const cancel = await dialog.findByRole("button", { name: "Request cancel" });
   expect(cancel.closest('[data-slot="run-status-block"]') !== null).toBe(true);
+  // The run is followed live, so a confirmed active run needs no manual read.
+  expect(dialog.queryByRole("button", { name: "Refresh run" }) === null).toBe(true);
+  const withoutRights = { ...running, runtime: { ...running.runtime, canCancel: undefined, permissionsUnavailable: true } };
+  act(() => holder.push!({ status: "ready", run: withoutRights }));
   expect(dialog.getByRole("button", { name: "Refresh run" }) !== null).toBe(true);
 
   act(() => holder.push!({ status: "ready", run: failed }));
@@ -114,4 +119,20 @@ it("B2.6 Direct and Edge details show the same projected service stages and frac
   const direct = snapshotView("direct");
   expect(direct).toEqual({ fraction: "· 1 of 2 services finished", rows: [["app", "healthy"], ["worker", "starting"]] });
   expect(snapshotView("edge")).toEqual(direct);
+});
+
+it("only output the reader opened may resize the focus dialog", async () => {
+  setAppLocale("en-US");
+  const wire = detail("direct");
+  const failed = renderRun(mapActivityDetail({
+    ...wire, stepTrace: wireSteps, output: [{ timestamp: at, text: "example failure line", stream: "stderr", level: "error" }],
+    activity: { ...wire.activity, id: "example-expanded", status: "failed", outcomeState: "known", cancelRequested: false, endedAt: at, error: "Example failure" },
+  }), "en-US");
+  const view = renderWithApp(<RunFocusBody run={failed} now={Date.parse(at)} />);
+  const output = () => view.container.querySelector('[data-slot="run-output"]');
+  expect([output()?.getAttribute("data-state"), output()?.hasAttribute("data-expanded")]).toEqual(["open", false]);
+  await userEvent.click(view.getByRole("button", { name: "Hide raw output" }));
+  expect([output()?.getAttribute("data-state"), output()?.hasAttribute("data-expanded")]).toEqual(["closed", false]);
+  await userEvent.click(view.getByRole("button", { name: "Show raw output" }));
+  expect([output()?.getAttribute("data-state"), output()?.hasAttribute("data-expanded")]).toEqual(["open", true]);
 });

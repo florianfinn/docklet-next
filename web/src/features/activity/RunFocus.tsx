@@ -109,23 +109,24 @@ function RunStatusBlock({ run, now, cancel, meta }: { run: ActionRun; now: numbe
   const current = index >= 0 ? index + 1 : steps.findLastIndex((phase) => phase.state !== "pending") + 1;
   return (
     <section className="flex shrink-0 flex-col gap-2.5" data-slot="run-status-block">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start gap-1">
+      <div className="min-w-0">
+        {/* The headline row keeps the button's height, and the facts keep the full width, when "cancel" goes. */}
+        <div className="flex min-h-8 flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-start gap-1">
             <RunStatusLine run={run} focus className="text-base" />
             {services && deploy && run.status === "running" && (run.kind === "deploy" || run.kind === "redeploy") && <InfoHint title={t("progress")}>{deploy}</InfoHint>}
           </div>
-          <div className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums">
-            {steps.length > 0 && current > 0 && <span>{t("stepOf", { current, total: steps.length })}</span>}
-            {finished !== undefined && services && <span data-slot="service-fraction">{steps.length > 0 && current > 0 && <span aria-hidden>· </span>}{t("servicesFinished", { done: finished, total: services.rows.length })}</span>}
-            {services && <span>{(current > 0 && steps.length > 0 || finished !== undefined) && <span aria-hidden>· </span>}{t("durationSeconds", { seconds: elapsedSeconds(run, now) })}</span>}
-          </div>
-          {run.status === "running" && step?.detail && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{step.detail}</p>}
+          {cancel}
         </div>
-        {cancel}
+        <div className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums">
+          {steps.length > 0 && current > 0 && <span>{t("stepOf", { current, total: steps.length })}</span>}
+          {finished !== undefined && services && <span data-slot="service-fraction">{steps.length > 0 && current > 0 && <span aria-hidden>· </span>}{t("servicesFinished", { done: finished, total: services.rows.length })}</span>}
+          {services && <span>{(current > 0 && steps.length > 0 || finished !== undefined) && <span aria-hidden>· </span>}{t("durationSeconds", { seconds: elapsedSeconds(run, now) })}</span>}
+        </div>
+        {run.status === "running" && step?.detail && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{step.detail}</p>}
       </div>
       {meta}
-      <StepTrack steps={steps} status={run.status} labels travelling />
+      <div className="min-h-2"><StepTrack steps={steps} status={run.status} labels travelling /></div>
       {!services && <RunFacts run={run} now={now} />}
       <ServiceProgress run={run} flat />
     </section>

@@ -54,7 +54,8 @@ export function RuntimeControls({ run, feedback, statusBlock }: { run: ActionRun
     else await perform();
   };
   const cancel = active && evidence?.canCancel && <Button size="sm" variant="outline" disabled={pending || run.cancelRequested} onClick={() => void execute(() => adapter.cancelRuntimeRun?.(host, id))}>{t(statusBlock ? "cancelFocus" : "cancel")}</Button>;
-  const refresh = active || run.outcomeState === "unknown";
+  // Runs are followed live; a manual read only helps while evidence is missing.
+  const refresh = run.outcomeState === "unknown" || evidence?.permissionsUnavailable;
   return <>{statusBlock?.(cancel)}<section {...feedback?.bindings} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3 text-xs has-[>div:empty:only-child]:hidden" aria-label={t("controls")}>
     {evidence?.permissionsUnavailable && <p>{t("permissionsUnavailable")}</p>}
     {state && ((state !== "busy" && state !== "cancellingConflict") || run.error !== t(`${state}Body`)) && <p role="status">{t(`${state}Body`)}</p>}

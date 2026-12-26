@@ -16,11 +16,11 @@ export interface OutputView {
 /** Raw-output view state per action run, shared by toast dialog, action centre and deploy history. */
 export const outputViewStore = createStore<Record<string, OutputView>>({});
 
-export function useOutputView(runId: string, fallback: OutputView): [OutputView, (patch: Partial<OutputView>) => void] {
+export function useOutputView(runId: string, fallback: OutputView): [view: OutputView, update: (patch: Partial<OutputView>) => void, chosen: boolean] {
   const stored = useStore(outputViewStore, (s) => s[runId]);
   const view = stored ?? fallback;
   const update = (patch: Partial<OutputView>) => outputViewStore.set((s) => ({ ...s, [runId]: { ...(s[runId] ?? fallback), ...patch } }));
-  return [view, update];
+  return [view, update, stored !== undefined];
 }
 
 // These catalogue entries announce an outcome without diagnosing its cause.

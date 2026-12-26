@@ -158,7 +158,10 @@ A1, A2.
 - **Dialog chrome:** in the focus design the title is action + target (action word in its topic
   colour) and the header status badge goes (the status block carries it). Timeline and console designs
   keep their badge and bodies. `RuntimeControls` keeps every behaviour (cancel request, health wait,
-  release, feedback); "Refresh run" shows only for active or unconfirmed runs. The footer close hint
+  release, feedback); "Refresh run" shows only while the outcome is unconfirmed or permissions could
+  not be read, because runs are followed live. The stack update dialog and the focus dialog share one
+  fixed frame (`RUN_DIALOG_FRAME`): progress, results and output that opens by itself on a failure
+  scroll inside it; only output the reader opens enlarges the run dialog. The footer close hint
   becomes an InfoHint next to the close button. The user shell renders the same component with its
   existing authorized controls. The Deployments tab gains no new mutation control.
 - **Action center:** active runs on top with their progress; then one line per run (outcome icon,
