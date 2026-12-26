@@ -853,7 +853,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
     listHosts,
     ...inventory,
     listStacks: (...args) => principal?.isAdmin === false ? userInventory.listStacks(...args) : inventory.listStacks(...args),
-    getStack: (id) => principal?.isAdmin === false ? userInventory.getStack(id) : inventory.getStack(id),
+    getStack: (id, fresh) => { if (fresh) sharedReads.clear(); return principal?.isAdmin === false ? userInventory.getStack(id) : inventory.getStack(id); },
     ...resourceReads,
     ...createVulnerabilityCandidates({ baseUrl, client, generation: () => identityGeneration, registration: () => environmentState, capability: getCapability, writeSignal: () => ownedWrites.signal, accepted: (host, id) => { refreshHost(host); targets.notify(host, id, undefined, true); } }),
     ...createVulnerabilityAdvisories({ baseUrl, client, generation: () => identityGeneration, registration: () => environmentState, capability: getCapability, hosts: listHosts, changed: securityChanged }),

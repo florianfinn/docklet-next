@@ -5,7 +5,7 @@
 // Deviations: Adapter port cleanup, demo-only options and coded run/event localization after the historical import. See web/PROVENANCE.md. #38 HTTP adapter, live channel, capabilities, run states and fixed history. #69 connected first-run identity flow. Review #95: preserve cached rows during refetches and fall back to stack IDs when names are absent. Issue #77: session-bound closure and identity generation cleanup. M9 #204: preserve partial topology observations. M10 #231: production stack updates and lifecycle UI. Held-host security recovery for #263. Simple-user management, assigned-stack access and mode-aware self-service. M20 #360: web hardening step (#359 #24 #175 #177 #383 #421 #271). D4 #271: fair physical host reads and result-local recovery. M23 #425: shared start-up auth reads. M23 #428 #389: identity-owned scope retention, independent recovery reasons, metrics lifetime and automatic inventory refresh tags. M52 #724: runtime-only stacks query.
 
 import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale } from "use-intl";
 
 import type { ContainerHistoryRef, HistoryRange } from "@/domain/history";
@@ -82,12 +82,35 @@ export function useRuntimeOnlyStacks(hostIds: string[], enabled: boolean, tracke
   }, [rows, tracked]);
 }
 
-/** `fresh` reads again on mount, also while an earlier read still counts as current. */
-export function useStack(id: string | undefined, fresh = false) {
+export function useStack(id: string | undefined) {
   const adapter = useAdapter();
   const locale = useLocale();
   const select = useMemo(() => (stack: CodedStackDetail) => renderStackDetail(stack, locale), [locale]);
-  return useQuery({ queryKey: queryKeys.stack(id ?? ""), queryFn: () => adapter.getStack(id ?? ""), enabled: !!id, select, refetchOnMount: fresh ? "always" : true });
+  return useQuery({ queryKey: queryKeys.stack(id ?? ""), queryFn: () => adapter.getStack(id ?? ""), enabled: !!id, select });
+}
+
+/**
+ * The stack as answered to a request sent after mount; undefined while it runs. The answer comes from the request
+ * itself, never from the query cache, where a running, cancelled or paused read can leave an older one. `replaced` is
+ * what the cache held until then; the cache takes the answer and reads again, so a change during the request is kept.
+ */
+export function useStackReadSinceMount(id: string, enabled: boolean): { stack: CodedStackDetail; replaced?: CodedStackDetail } | "failed" | undefined {
+  const adapter = useAdapter(), client = useQueryClient();
+  const [answer, setAnswer] = useState<{ stack: CodedStackDetail; replaced?: CodedStackDetail } | "failed">();
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    adapter.getStack(id, true).then((stack) => {
+      if (!active) return;
+      const queryKey = queryKeys.stack(id), replaced = client.getQueryData<CodedStackDetail>(queryKey);
+      void client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, stack);
+      void client.invalidateQueries({ queryKey, exact: true });
+      setAnswer({ stack, replaced });
+    }, () => { if (active) setAnswer("failed"); });
+    return () => { active = false; };
+  }, [adapter, client, enabled, id]);
+  return answer;
 }
 
 export function useContainers(enabled = true) {
