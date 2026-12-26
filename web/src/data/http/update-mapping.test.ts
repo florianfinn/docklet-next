@@ -73,7 +73,7 @@ it("incomplete project counts cannot turn known service observations into all-cu
 });
 
 
-// The hover names missing images from producer counts; only when they are the sole gap do they replace "not checked".
+// The hover names missing images from producer counts; other gaps count beside them. Without imageRefs only counts exist.
 it("names missing images from producer counts without hiding other gaps", () => {
   const missing = (ref: string) => ({ imageRef: ref, updateInfo: { ...observation("unknown"), imageRef: ref, updateType: "not_pulled" } });
   const runtimeServices: NonNullable<ProjectRow["runtimeServices"]> = [{ name: "web", image: "example:1.0.0", status: "running" }, { name: "a1", image: "example/a:1", status: "running" }, { name: "a2", image: "example/a:1", status: "running" }];
@@ -85,10 +85,49 @@ it("names missing images from producer counts without hiding other gaps", () => 
   // An unattributed missing image b counts too.
   expect(times({ ...updateInfo, imagesNotPulled: 2, notPulledImageRefs: ["example/a:1", "example/b:1"] })).toMatchObject({ unchecked: 0, notPulled: 2 });
   // Unrecorded or failed images keep the unchecked count beside the missing one.
-  expect(times({ ...updateInfo, imageCount: 3 })).toMatchObject({ unchecked: 3, notPulled: 1 });
-  expect(times({ ...updateInfo, errorCount: 1 })).toMatchObject({ unchecked: 3, notPulled: 1 });
+  expect(times({ ...updateInfo, imageCount: 3 })).toMatchObject({ unchecked: 1, notPulled: 1 });
+  expect(times({ ...updateInfo, errorCount: 1 })).toMatchObject({ unchecked: 1, notPulled: 1 });
   // A service without its own observation stays unchecked although its reference counts as checked.
   expect(times(updateInfo, [...runtimeServices, { name: "web2", image: "example:2.0.0", status: "running" }])).toMatchObject({ unchecked: 1, notPulled: 1 });
+});
+
+describe("check gaps by image reference", () => {
+  const states = { web: "current", db: "current", vpn: "error" } as const;
+  /** Shape of buildUpdateInfoSummary: every reference listed, only recorded results in the map. */
+  const stack = (services: Record<string, Parameters<typeof observation>[0] | undefined>, extra: Record<string, Parameters<typeof observation>[0] | undefined> = {}, notPulled: string[] = []) => {
+    const ref = (name: string) => `example/${name}:1`;
+    const result = (name: string, state: Parameters<typeof observation>[0]) => ({ ...observation(state), imageRef: ref(name) });
+    const all = Object.entries({ ...services, ...extra });
+    const recorded = all.flatMap(([name, state]) => state ? [[ref(name), result(name, state)] as const] : []);
+    const updateInfo: ProjectRow["updateInfo"] = { status: "error", hasUpdate: false, imageRefs: all.map(([name]) => ref(name)), imageCount: all.length,
+      checkedImageCount: recorded.filter(([, { state }]) => state !== "unknown" && state !== "unchecked").length, errorCount: recorded.filter(([, { state }]) => state === "error").length,
+      imagesWithUpdates: 0, imagesNotPulled: notPulled.length, notPulledImageRefs: notPulled.map(ref), updateInfoByRef: Object.fromEntries(recorded),
+      serviceUpdates: Object.fromEntries(Object.entries(services).map(([name, state]) => [name, { imageRef: ref(name), ...(state ? { updateInfo: result(name, state) } : {}) }])) };
+    const names = Object.keys(services);
+    const row: ProjectRow = { id: "project", name: "Example", tags: [], status: "running", isArchived: false, serviceCount: names.length, runningCount: names.length, path: "/srv/example", createdAt: "2026-10-26T00:00:00Z", updatedAt: "2026-10-26T00:00:00Z", runtimeServices: names.map((name) => ({ name, image: ref(name), status: "running" })), updateInfo };
+    const mapped = mapStack(row, "host", [], { stale: false });
+    return { unchecked: checkTimes(mapped.services.map((s) => s.update), mapped.updateGaps).unchecked, incomplete: mapped.services.some((s) => s.update.incomplete), visual: summarizeUpdates(mapped.services).visual };
+  };
+  it("one failed check leaves its checked neighbours checked", () => {
+    expect(stack(states)).toEqual({ unchecked: 0, incomplete: false, visual: "error" });
+  });
+  it("counts each image without a result once", () => {
+    expect(stack({ ...states, a: undefined, b: "unknown" })).toMatchObject({ unchecked: 2, incomplete: false });
+    expect(stack({ web: "current", a: undefined })).toEqual({ unchecked: 1, incomplete: false, visual: "unchecked" });
+  });
+  it("keeps the stack incomplete for a gap no service shows", () => {
+    for (const gap of [undefined, "unknown", "error"] as const) expect(stack({ web: "current" }, { job: gap })).toEqual({ unchecked: 1, incomplete: true, visual: "unchecked" });
+  });
+  it("lets a drifted service stand for the image its definition names", () => {
+    const row = { id: "drift", name: "drift", status: "running", runtimeServices: [{ name: "app", image: "example/app:2", status: "running" }], updateInfo: { status: "unknown", hasUpdate: false, imageRefs: ["example/app:1"], imageCount: 1, checkedImageCount: 0, imagesWithUpdates: 0, imagesNotPulled: 0, errorCount: 0, serviceUpdates: { app: { imageRef: "example/app:1", runningImageRefs: ["example/app:2"] } } } } as unknown as ProjectRow;
+    const mapped = mapStack(row, "host", [], { stale: false });
+    expect([checkTimes(mapped.services.map((s) => s.update), mapped.updateGaps).unchecked, !!mapped.services[0]!.update.incomplete]).toEqual([1, false]);
+  });
+  it("names an absent image only as absent", () => {
+    // The producer reports an absent image as unknown, so it is also missing from checkedImageCount.
+    expect(stack({ web: "current", job: "unknown" }, {}, ["job"])).toMatchObject({ unchecked: 0, incomplete: false });
+    expect(stack({ web: "current" }, { job: "unknown" }, ["job"])).toEqual({ unchecked: 0, incomplete: true, visual: "unchecked" });
+  });
 });
 
 it("version observations accept release build metadata without changing update level", () => {

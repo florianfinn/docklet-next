@@ -16,7 +16,7 @@ import { useTranslations } from "use-intl";
 
 import { formatDate, formatDateTime, formatDistinctDate, formatInstant, formatRelative } from "@/domain/format";
 import type { ImageVersion, Service, UpdateGaps, UpdateInfo } from "@/domain/model";
-import { hasUpdate, summarizeUpdates, updateChipVisual, withProjectPending } from "@/domain/updates";
+import { hasUpdate, summarizeUpdates, updateChipVisual, withProjectPending, type UpdateSummary } from "@/domain/updates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
@@ -135,6 +135,27 @@ function BuildLabel({ image, stamp, other, empty, plain }: { image: ImageVersion
   return <>{empty ?? name}</>;
 }
 
+/** Running and new build of one image; the target carries the tone of its update.
+ * On narrow screens same-tag builds wrap, because only their dates differ; otherwise the running
+ * version truncates first and the arrow and target stay whole. */
+export function UpdateVersions({ update, className }: { update: UpdateInfo; className?: string }) {
+  const t = useTranslations("common.updates");
+  const visual = updateChipVisual(update), latest = latestOf(update);
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1.5 font-mono text-[13px] font-semibold whitespace-nowrap", visual === "rebuild" && "flex-wrap", className)} data-slot="update-versions">
+      <span data-slot="update-current" className={cn("min-w-0 truncate rounded-md px-1.5 py-0.5", latest ? "text-muted-foreground" : "bg-muted text-foreground")}>{visual === "rebuild" ? <BuildLabel image={update.current} stamp={currentStamp(update)} other={latestStamp(update)} plain /> : update.current.version ?? update.current.tag}</span>
+      {latest && (
+        <>
+          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span data-tone={UPDATE_TONE[visual]} data-slot="update-target" className="shrink-0 rounded-md bg-(--tone)/14 px-1.5 py-0.5 text-(--tone)">
+            {visual === "rebuild" ? <BuildLabel image={latest} stamp={latestStamp(update)} other={currentStamp(update)} empty={t("chipRebuild")} /> : latest.version ?? t("chipRebuild")}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 function VersionRow({ label, image, stamp, other, tone, latest, build, plain }: { label: string; image: ImageVersion; stamp?: Stamp; other?: Stamp; tone?: string; latest?: boolean; build?: boolean; plain?: boolean }) {
   const t = useTranslations("common.updates");
   return (
@@ -244,17 +265,25 @@ export function UpdatePanel({ update, actions = {}, updatedAt, onNavigate, advic
   );
 }
 
+/** Chip and hover card show pending updates in their own colour; a failed check beside them marks only its row. */
+function stackVisual(services: Pick<Service, "name" | "update">[], summary: UpdateSummary) {
+  return summary.pending && summary.errors
+    ? withProjectPending(summarizeUpdates(services.filter(({ update }) => hasUpdate(update))), summary.pending).visual
+    : summary.visual;
+}
+
 /**
  * Aggregated panel for a stack: one row per service with its versions, then
  * the last check and, when the caller knows the stack's history, the last update.
  */
-export function StackUpdatePanel({ services, actions = {}, times, gaps, detail = false }: { services: Pick<Service, "name" | "update">[]; actions?: UpdateActions; times?: UpdateTimes; gaps?: UpdateGaps; detail?: boolean }) {
+export function StackUpdatePanel({ services, actions = {}, times, gaps, detail = false, notice }: { notice?: ReactNode; services: Pick<Service, "name" | "update">[]; actions?: UpdateActions; times?: UpdateTimes; gaps?: UpdateGaps; detail?: boolean }) {
   const t = useTranslations("common.updates");
   const driftText = useTranslations("stacks.imageDrift");
   const copyOf = useUpdateCopy();
   const summary = summarizeUpdates(services);
-  const tone = UPDATE_TONE[summary.visual];
-  const Icon = UPDATE_ICON[summary.visual];
+  const visual = stackVisual(services, summary);
+  const tone = UPDATE_TONE[visual];
+  const Icon = UPDATE_ICON[visual];
   const pending = summary.pending > 0;
   const affected = services.filter((s) => hasUpdate(s.update)).length;
   const unchecked = services.filter((s) => s.update.state === "unchecked" || s.update.state === "unknown" || s.update.incomplete).length || (services.length === 0 ? 1 : 0);
@@ -278,25 +307,13 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps, detail =
           if (s.update.runningImageRefs?.length) return <li key={s.name} className="flex min-w-0 items-center gap-2 py-2.5"><span className="min-w-24 max-w-40 truncate shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate">{driftText("title")}: {s.update.runningImageRefs.join(", ")}</span></li>;
           const copy = copyOf(s.update);
           const v = updateChipVisual(s.update);
-          const latest = latestOf(s.update);
           const rowTone = UPDATE_TONE[v];
           const RowIcon = UPDATE_ICON[v];
           return (
             <li key={s.name} className="flex items-center gap-2 py-2.5">
               <RowIcon data-tone={rowTone} className="size-3.5 shrink-0 text-(--tone)" aria-hidden />
               <span className="min-w-24 max-w-40 truncate shrink-0 font-medium">{s.name}</span>
-              {/* On narrow screens the running build truncates first; the arrow and target stay whole. */}
-              <span className="flex min-w-0 items-center gap-1.5 font-mono text-[13px] font-semibold whitespace-nowrap" data-slot="update-versions">
-                <span data-slot="update-current" className={cn("min-w-0 truncate rounded-md px-1.5 py-0.5", latest ? "text-muted-foreground" : "bg-muted text-foreground")}>{v === "rebuild" ? <BuildLabel image={s.update.current} stamp={currentStamp(s.update)} other={latestStamp(s.update)} plain /> : s.update.current.version ?? s.update.current.tag}</span>
-                {latest && (
-                  <>
-                    <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    <span data-tone={rowTone} data-slot="update-target" className="shrink-0 rounded-md bg-(--tone)/14 px-1.5 py-0.5 text-(--tone)">
-                      {v === "rebuild" ? <BuildLabel image={latest} stamp={latestStamp(s.update)} other={currentStamp(s.update)} empty={t("chipRebuild")} /> : latest.version ?? t("chipRebuild")}
-                    </span>
-                  </>
-                )}
-              </span>
+              <UpdateVersions update={s.update} />
               <span className="sr-only">{copy.title}</span>
               {detail && (v === "error" || v === "unknown" || v === "local-advice") &&
                 <InfoHint title={`${s.name} · ${copy.title}`}>{copy.desc}</InfoHint>}
@@ -304,6 +321,7 @@ export function StackUpdatePanel({ services, actions = {}, times, gaps, detail =
           );
         })}
       </ul>
+      {notice}
       {!detail && pending && (
         <p className="px-4 pb-3 text-[11px] leading-relaxed text-muted-foreground">{t("noteManual")}</p>
       )}
@@ -338,9 +356,7 @@ export function StackUpdateChip({ services, projectPending }: { services: Pick<S
   const driftText = useTranslations("stacks.imageDrift");
   const drifted = services.some(service => service.update.runningImageRefs?.length);
   const s = withProjectPending(summarizeUpdates(services), projectPending);
-  const visual = s.pending && s.errors
-    ? withProjectPending(summarizeUpdates(services.filter(({ update }) => hasUpdate(update))), s.pending).visual
-    : s.visual;
+  const visual = stackVisual(services, s);
   const Icon = UPDATE_ICON[visual];
   const text = label(s);
   return (

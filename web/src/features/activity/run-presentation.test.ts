@@ -264,11 +264,11 @@ describe("update times", () => {
     expect([checkTimes(updates), checkTimes([{ state: "unchecked", current: img }])]).toEqual([{ checkedAt: "2026-10-11T08:00:00.000Z", unchecked: 2 }, { checkedAt: undefined, unchecked: 1 }]);
   });
 
-  it("names producer-counted missing images and replaces the incomplete count only when they are the sole gap", () => {
+  it("adds producer gaps once and never counts a checked service as unchecked for the stack-wide flag", () => {
     const incomplete: UpdateInfo = { state: "current", current: img, checkedAt: "2026-10-12T08:00:00.000Z", registry: "ghcr.io", incomplete: true };
     expect(checkTimes([incomplete, ...updates], { missing: 0, notPulled: 2 })).toEqual({ checkedAt: "2026-10-12T08:00:00.000Z", unchecked: 2, notPulled: 2 });
     expect(checkTimes([incomplete, ...updates], { missing: 1, notPulled: 2 })).toEqual({ checkedAt: "2026-10-12T08:00:00.000Z", unchecked: 3, notPulled: 2 });
-    expect(checkTimes([incomplete, ...updates], { missing: 0, notPulled: 0 })).toEqual({ checkedAt: "2026-10-12T08:00:00.000Z", unchecked: 3 });
+    expect(checkTimes([incomplete, ...updates], { missing: 0, notPulled: 0 })).toEqual({ checkedAt: "2026-10-12T08:00:00.000Z", unchecked: 2 });
   });
 
   it("uses only successful update runs of the stack, history and live runs together", () => {
