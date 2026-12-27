@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,7 +20,9 @@ import (
 	"time"
 
 	compose "github.com/compose-spec/compose-go/v2/types"
+	"github.com/containerd/errdefs"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
@@ -212,8 +215,11 @@ func TestDestroyStopsAtTheFirstFailureAndCanBeRepeated(t *testing.T) {
 	require.ErrorContains(t, destroy(), "synthetic down failure")
 	untouched()
 	d.downErr = nil
-	d.svc.stackVolumes = destroyedVolumes{removed: &d.removed, err: errors.New("volume in use")}
-	require.ErrorContains(t, destroy(), "volume in use")
+	d.svc.stackVolumes = destroyedVolumes{removed: &d.removed, err: errors.New("volume removal failed")}
+	require.ErrorContains(t, destroy(), "volume removal failed")
+	untouched()
+	d.svc.stackVolumes = destroyedVolumes{removed: &d.removed, err: fmt.Errorf("volume in use: %w", errdefs.ErrConflict)}
+	require.ErrorIs(t, destroy(), common.ErrConflict, "the caller may repeat it")
 	untouched()
 	d.svc.stackVolumes = destroyedVolumes{removed: &d.removed}
 
@@ -221,6 +227,28 @@ func TestDestroyStopsAtTheFirstFailureAndCanBeRepeated(t *testing.T) {
 	require.NoError(t, os.RemoveAll(stack.Path))
 	require.NoError(t, destroy())
 	require.False(t, d.registered(t, stack.ID))
+}
+
+func TestDestroyKeepsTheRecordWhenFilesOrChecksFail(t *testing.T) {
+	d := newDestroySetup(t)
+	stack := runtimeIdentityProject(t, d.svc, d.root, "stack", "group/stack", destroyCompose)
+	require.NoError(t, d.svc.db.Callback().Query().Before("gorm:query").Register("fail", func(tx *gorm.DB) {
+		if len(tx.Statement.Selects) == 2 {
+			_ = tx.AddError(errors.New("synthetic read failure"))
+		}
+	}))
+	_, err := d.svc.DestroyProject(t.Context(), stack.ID, false, false, usertypes.Actor{})
+	require.ErrorContains(t, err, "synthetic read failure")
+	require.Empty(t, d.downed)
+	require.NoError(t, d.svc.db.Callback().Query().Remove("fail"))
+
+	stubComposeDown(t, func(string) error {
+		require.NoError(t, os.RemoveAll(filepath.Dir(stack.Path)))
+		return os.WriteFile(filepath.Dir(stack.Path), nil, 0o600)
+	})
+	_, err = d.svc.DestroyProject(t.Context(), stack.ID, true, false, usertypes.Actor{})
+	require.Error(t, err, "the folder cannot be reached")
+	require.True(t, d.registered(t, stack.ID))
 }
 
 func TestDestroyAcceptsAnArchivedStack(t *testing.T) {
@@ -328,6 +356,96 @@ func TestOnlyTheOwnerOfTheContainersActsUnderASharedName(t *testing.T) {
 	require.Equal(t, []string{"app_data"}, kept)
 	d.containers = nil
 	require.NoError(t, resolve(second))
+}
+
+func TestTheOwnerIsFoundByEverySpellingOfItsFolder(t *testing.T) {
+	named := "name: app\n" + destroyCompose
+	setup := func(t *testing.T, folder string) (d *destroySetup, check func(dir string)) {
+		d = newDestroySetup(t)
+		runtimeIdentityProject(t, d.svc, d.root, "a-other", "other", named)
+		require.NoError(t, d.svc.db.Create(&Project{ID: "z-owner", Name: "owner", Path: folder, Status: ProjectStatusStopped}).Error)
+		require.NoError(t, d.svc.db.Model(&Project{}).Where("1 = 1").Update("compose_project_name", "app").Error)
+		return d, func(dir string) {
+			t.Helper()
+			d.containers = nil
+			d.container("app", dir)
+			_, _, err := d.svc.ResolveRuntimeProjectIdentity(t.Context(), "z-owner", "")
+			require.NoError(t, err, dir)
+			_, _, err = d.svc.ResolveRuntimeProjectIdentity(t.Context(), "a-other", "")
+			requireDuplicate(t, err)
+		}
+	}
+	write := func(t *testing.T, folder string) {
+		require.NoError(t, os.MkdirAll(folder, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(folder, "compose.yaml"), []byte(named), 0o600))
+	}
+	t.Run("link", func(t *testing.T) {
+		base := t.TempDir()
+		write(t, filepath.Join(base, "real"))
+		require.NoError(t, os.Symlink(filepath.Join(base, "real"), filepath.Join(base, "link")))
+		_, check := setup(t, filepath.Join(base, "link"))
+		check(filepath.Join(base, "link"))
+		check(filepath.Join(base, "real"))
+	})
+	t.Run("host path", func(t *testing.T) {
+		d, check := setup(t, "")
+		folder := filepath.Join(d.root, "owner")
+		write(t, folder)
+		require.NoError(t, d.svc.db.Model(&Project{}).Where("id = 'z-owner'").Update("path", folder).Error)
+		require.NoError(t, d.svc.settingsService.SetStringSetting(t.Context(), "projectsDirectory", d.root+":/srv/stacks"))
+		check("/srv/stacks/owner")
+		check("/srv/stacks/owner/repository")
+	})
+	t.Run("closest folder", func(t *testing.T) {
+		d, check := setup(t, "")
+		folder := filepath.Join(d.root, "other", "inner")
+		write(t, folder)
+		require.NoError(t, d.svc.db.Model(&Project{}).Where("id = 'z-owner'").Update("path", folder).Error)
+		check(folder)
+	})
+	t.Run("unknown folder with an archived copy", func(t *testing.T) {
+		d, check := setup(t, "")
+		folder := filepath.Join(d.root, "owner")
+		write(t, folder)
+		require.NoError(t, d.svc.db.Model(&Project{}).Where("id = 'z-owner'").Update("path", folder).Error)
+		require.NoError(t, d.svc.db.Model(&Project{}).Where("id = 'a-other'").Update("is_archived", true).Error)
+		check("/somewhere/else")
+	})
+}
+
+// The scan keeps the records of several moved folders, because it could be a missing mount.
+func TestMovedStacksStayUsable(t *testing.T) {
+	d := newDestroySetup(t)
+	for _, folder := range []string{"one", "two"} {
+		runtimeIdentityProject(t, d.svc, d.root, "a-"+folder, folder, destroyCompose)
+		d.container(folder, filepath.Join(d.root, folder))
+	}
+	require.NoError(t, os.MkdirAll(filepath.Join(d.root, "media"), 0o755))
+	for _, folder := range []string{"one", "two"} {
+		require.NoError(t, os.Rename(filepath.Join(d.root, folder), filepath.Join(d.root, "media", folder)))
+	}
+	require.NoError(t, d.svc.SyncProjectsFromFileSystem(t.Context()))
+	var moved []Project
+	require.NoError(t, d.svc.db.Where("path LIKE ?", "%/media/%").Find(&moved).Error)
+	require.Len(t, moved, 2)
+	require.True(t, d.registered(t, "a-one"), "the former records are still there")
+	for _, stack := range moved {
+		_, found, err := d.svc.ResolveRuntimeProjectIdentity(t.Context(), stack.ID, "")
+		require.NoError(t, err)
+		require.True(t, found)
+	}
+}
+
+func TestDestroyAnswersNameTheReason(t *testing.T) {
+	d := newDestroySetup(t)
+	named := "name: app\n" + destroyCompose
+	runtimeIdentityProject(t, d.svc, d.root, "destroy-project", "second", named)
+	first := runtimeIdentityProject(t, d.svc, d.root, "first", "first", named)
+	require.NoError(t, d.svc.db.Model(&Project{}).Where("1 = 1").Update("compose_project_name", "app").Error)
+	d.container("app", first.Path)
+	answer := sendDestroy(projectConflictRouter(t, d.svc), "0", nil)
+	require.Equal(t, http.StatusConflict, answer.Code, answer.Body.String())
+	require.Contains(t, answer.Body.String(), `"compose.duplicate"`)
 }
 
 func TestCreateAndDestroyWaitForARunningScan(t *testing.T) {

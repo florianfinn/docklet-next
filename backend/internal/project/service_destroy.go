@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 	"go.getarcane.app/acfs"
 	"gorm.io/gorm"
@@ -53,7 +54,7 @@ func (s *ProjectService) DestroyProject(ctx context.Context, projectID string, r
 		return nil, err
 	}
 	sharedFolder := s.sharedStackFolder(ctx, proj)
-	if removeFiles && sharedFolder != nil {
+	if sharedFolder != nil && (removeFiles || !errors.Is(sharedFolder, common.ErrConflict)) {
 		return nil, sharedFolder
 	}
 
@@ -180,7 +181,11 @@ func (s *ProjectService) removeStackVolumes(ctx context.Context, model *types.Pr
 	slices.Sort(kept)
 	for _, name := range remove {
 		if err := s.stackVolumes.DeleteVolume(ctx, name, false, user); err != nil {
-			return kept, fmt.Errorf("remove volume %s: %w", name, err)
+			err = fmt.Errorf("remove volume %s: %w", name, err)
+			if errdefs.IsConflict(err) {
+				err = common.Classify(common.ErrConflict, err)
+			}
+			return kept, err
 		}
 	}
 	return kept, nil

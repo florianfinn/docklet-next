@@ -20,7 +20,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/base"
-	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	"github.com/florianfinn/docklet-next/types/project"
 	usertypes "github.com/florianfinn/docklet-next/types/user"
 	"github.com/samber/mo"
@@ -639,7 +638,7 @@ func (h *ProjectHandler) DestroyProject(ctx context.Context, input *DestroyProje
 	if destroyProjectErr != nil {
 		activitylib.FlushWriter(activityWriter)
 		activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Project destroyed", destroyProjectErr)
-		if problem, ok := errors.AsType[*imageDTO.OperationError](destroyProjectErr); ok {
+		if problem, ok := errors.AsType[huma.StatusError](destroyProjectErr); ok {
 			return nil, problem
 		}
 		if errors.Is(destroyProjectErr, common.ErrConflict) {

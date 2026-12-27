@@ -38,7 +38,7 @@ it("warns about stacks sharing the Compose name without blocking anything", asyn
   const original = renderStackDetail(await adapter.getStack("media"), "de");
   const peers = mapStack({ ...base, definitionHint: undefined, composeNamePeers: ["beta", "gamma"] } as unknown as ProjectRow, "0", [], { stale: false });
   const view = renderWithApp(<StackHeader stack={{ ...original, ...peers }} host={undefined} />, adapter);
-  expect(screen.getByText("Die Stacks beta, gamma verwenden denselben Compose-Projektnamen. Aktionen laufen nur für den Stack, der die Container gestartet hat. Gib jedem Stack einen eigenen Namen.") !== null).toBe(true);
+  expect(screen.getByText("Die Stacks beta, gamma verwenden denselben Compose-Projektnamen. Aktionen laufen nur für einen Stack, dem alle Container mit diesem Namen gehören. Gib jedem Stack einen eigenen Namen. Vorhandene Volumes behalten den alten.") !== null).toBe(true);
   view.unmount();
   const none = mapStack({ ...base, definitionHint: undefined, composeNamePeers: [] } as unknown as ProjectRow, "0", [], { stale: false });
   expect(none.composeNamePeers).toBeUndefined();

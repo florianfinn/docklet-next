@@ -332,6 +332,14 @@ func (s *ProjectService) prepareProjectRenameVolumeMigration(
 	if oldComposeName == "" || newComposeName == "" || oldComposeName == newComposeName {
 		return nil, nil
 	}
+	peers, err := s.sameNameStacks(ctx, proj.ID, oldComposeName)
+	if err != nil {
+		return nil, err
+	}
+	if len(peers) > 0 {
+		slog.WarnContext(ctx, "volumes keep their name because another stack has the former Compose name", "projectId", proj.ID, "composeProjectName", oldComposeName)
+		return nil, nil
+	}
 
 	dockerClient, err := s.dockerService.GetClient(ctx)
 	if err != nil {

@@ -45,10 +45,18 @@ Docklet keeps only the checks that protect the action's own target.
   stack has the same recorded name, Docklet lists the containers with that name.
   Each belongs to the stack whose folder holds its `working_dir` label, seen from
   Docklet or from the host; the closest folder wins. A container from an unknown
-  folder belongs to the stack that shows it. If any belongs to another stack, every
-  action on this one is refused with `compose.duplicate`: at admission, before the
-  effect and in a destroy. The blocker carries only the shared name, no peer. Without
-  containers either stack may start, and the first one owns the name.
+  folder belongs to one of the stacks, to an archived one last. If any belongs to
+  another stack, every action on this one is refused with `compose.duplicate`: at
+  admission, before the effect and in a destroy. The blocker carries only the shared
+  name, no peer; a refusal just before the effect shows only the general code. Two
+  stacks that both have containers under the name are both refused, because an action
+  on either would reach the other's. Without containers either stack may start, and
+  the first one owns the name.
+  A record whose folder no longer exists is no second stack. The scan keeps such
+  records after several folders were moved at once.
+  A stack that gets its own name while another one has the former name keeps no
+  volumes: they stay under the former name with their schedules and history,
+  because they may hold the data of the other stack.
 - **Name-addressed lookups (AUTO-1).** A lookup that has only a Compose name
   keeps `compose.duplicate` when two projects own that name. The typical case is
   the parent of a container taken from its project label. Scope locking needs an
