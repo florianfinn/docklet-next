@@ -10,12 +10,15 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/compose-spec/compose-go/v2/types"
+
 	"github.com/florianfinn/docklet-next/types/volume"
 )
 
 // RuntimeVolumeKeys names every volume and bind mount that a run of the stack can use: those of its
-// Compose model, also before the first start, and those of its existing containers.
-func (s *ProjectService) RuntimeVolumeKeys(ctx context.Context, projectID string) ([]string, error) {
+// Compose model, also before the first start, and those of its existing containers. A run that returns
+// to a restore point also uses the volumes of the point's model.
+func (s *ProjectService) RuntimeVolumeKeys(ctx context.Context, projectID, pointID string) ([]string, error) {
 	ctx = s.composeInputContext(ctx)
 	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
 	if err != nil {
@@ -27,11 +30,7 @@ func (s *ProjectService) RuntimeVolumeKeys(ctx context.Context, projectID string
 			keys = append(keys, key)
 		}
 	}
-	model, _, err := s.loadComposeProjectForProject(ctx, proj, nil)
-	if err != nil {
-		// The run itself reports an unreadable Compose file; only its containers count here.
-		slog.DebugContext(ctx, "stack volumes come from its containers only", "projectId", projectID, "error", err)
-	} else {
+	addModel := func(model *types.Project) {
 		for _, service := range model.Services {
 			for _, mount := range service.Volumes {
 				name := mount.Source
@@ -40,6 +39,22 @@ func (s *ProjectService) RuntimeVolumeKeys(ctx context.Context, projectID string
 				}
 				add(mount.Type, name, mount.Source)
 			}
+		}
+	}
+	model, _, err := s.loadComposeProjectForProject(ctx, proj, nil)
+	if err != nil {
+		// The run itself reports an unreadable Compose file; only its containers count here.
+		slog.DebugContext(ctx, "stack volumes come from its containers only", "projectId", projectID, "error", err)
+	} else {
+		addModel(model)
+	}
+	if pointID != "" {
+		_, saved, err := s.lifecycleStore().Point(ctx, pointID)
+		if err != nil {
+			return nil, err
+		}
+		if saved.Model != nil {
+			addModel(saved.Model)
 		}
 	}
 	containers, err := s.details.ComposeContainers(ctx)

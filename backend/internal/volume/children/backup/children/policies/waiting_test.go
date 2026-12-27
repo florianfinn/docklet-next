@@ -32,7 +32,7 @@ func TestScheduledBackupAdmissionPrecedesProgressAndRemainsHeld(t *testing.T) {
 	creates := 0
 	progress := 0
 	s := NewService(Dependencies{DB: &database.DB{DB: db}, AlreadyRunning: busy,
-		Acquire: func(ctx context.Context, _ string, _ bool) (context.Context, func(), error) {
+		Acquire: func(ctx context.Context, _ string, _, _ bool) (context.Context, func(), error) {
 			if held {
 				return ctx, nil, busy
 			}
@@ -70,8 +70,8 @@ func TestBackupThatStopsContainersWaitsAtMostFifteenMinutes(t *testing.T) {
 		for age, wait := range map[time.Duration]bool{0: stop, 14 * time.Minute: stop, 16 * time.Minute: false} {
 			var exclusive []bool
 			s := NewService(Dependencies{DB: &database.DB{DB: db}, AlreadyRunning: errors.New("busy"),
-				Acquire: func(ctx context.Context, _ string, waits bool) (context.Context, func(), error) {
-					exclusive = append(exclusive, waits)
+				Acquire: func(ctx context.Context, _ string, stops, waited bool) (context.Context, func(), error) {
+					exclusive = append(exclusive, stops && !waited)
 					return ctx, func() {}, nil
 				},
 				CreateBackup: func(context.Context, string, string) (*volume.Backup, error) {

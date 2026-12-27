@@ -33,6 +33,9 @@ func runtimeNotifyFailureTx(tx *gorm.DB, now time.Time, row *RuntimeReceipt, cod
 		return nil
 	}
 	reason := code
+	if checked != nil && checked.Code == runtimeVolumeBusyCode {
+		reason = checked.Code
+	}
 	if scheduled {
 		if checked != nil && checked.Code == "update.candidate-failed" {
 			return nil

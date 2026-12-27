@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/stretchr/testify/require"
 
 	"github.com/florianfinn/docklet-next/backend/internal/database"
@@ -44,14 +45,14 @@ func TestRunAndExclusiveWorkExcludeEachOther(t *testing.T) {
 			s := &Service{}
 			release, ok := s.HoldForRun(tc.run)
 			require.True(t, ok)
-			end, claimed := s.holds.claim(tc.exclusive)
-			require.Equal(t, !tc.overlap, claimed, "exclusive work after the run")
-			if claimed {
+			end, err := s.holds.claim(exclusiveWork{name: tc.exclusive})
+			require.Equal(t, !tc.overlap, err == nil, "exclusive work after the run")
+			if err == nil {
 				end()
 			}
 			release()
-			end, claimed = s.holds.claim(tc.exclusive)
-			require.True(t, claimed)
+			end, err = s.holds.claim(exclusiveWork{name: tc.exclusive})
+			require.NoError(t, err)
 			release, ok = s.HoldForRun(tc.run)
 			require.Equal(t, !tc.overlap, ok, "run after the exclusive work")
 			if ok {
@@ -85,7 +86,10 @@ func TestExactlyOneSideWinsAtTheSameTime(t *testing.T) {
 		var group sync.WaitGroup
 		for _, try := range []func() (func(), bool){
 			func() (func(), bool) { return s.HoldForRun([]string{"data"}) },
-			func() (func(), bool) { return s.holds.claim("data") },
+			func() (func(), bool) {
+				release, err := s.holds.claim(exclusiveWork{name: "data"})
+				return release, err == nil
+			},
 		} {
 			group.Go(func() {
 				if release, ok := try(); ok {
@@ -157,11 +161,14 @@ func TestScheduledBackupWaitsWithoutHoldingAnythingAndThenFails(t *testing.T) {
 	f.service.deps.AlreadyRunning = errors.New("already running")
 	require.NoError(t, f.service.deps.DB.Create(&policies.VolumeBackupPolicy{BaseModel: database.BaseModel{ID: "policy"}, VolumeName: "data", Enabled: true, Schedule: "0 0 2 * * *", LocalEnabled: true, StopContainers: true}).Error)
 	acquire := f.service.acquireScheduled
-	_, _, err := acquire(t.Context(), "data", true)
+	_, _, err := acquire(t.Context(), "data", true, false)
 	require.ErrorIs(t, err, f.service.deps.AlreadyRunning, "the run waits like behind another backup")
 	unlock, free := f.service.deps.Locks.TryLock("data")
 	require.True(t, free, "a waiting backup holds nothing")
 	unlock()
+	_, end, err := acquire(t.Context(), "data", true, true)
+	require.NoError(t, err, "after the wait it goes on")
+	end()
 	_, err = f.service.scheduledBackupInternal(t.Context(), "data", "policy")
 	require.ErrorContains(t, err, "volume.workspace-busy")
 	var row volume.Backup
@@ -173,7 +180,7 @@ func TestScheduledBackupWaitsWithoutHoldingAnythingAndThenFails(t *testing.T) {
 	release()
 }
 
-func TestRestoreClaimsItsVolumeOnlyInPlace(t *testing.T) {
+func TestRestoreClaimsTheVolumeThatItWrites(t *testing.T) {
 	f := holdFixture(t)
 	release, ok := f.service.HoldForRun([]string{"data"})
 	require.True(t, ok)
@@ -182,7 +189,9 @@ func TestRestoreClaimsItsVolumeOnlyInPlace(t *testing.T) {
 	require.ErrorAs(t, err, &problem)
 	require.Equal(t, "volume.workspace-busy", problem.Code)
 	_, end, err := f.service.lifecycle.Effects.Admit(t.Context(), "data", "copy")
-	require.NoError(t, err, "a restore into a new volume stops nobody")
+	require.NoError(t, err, "a restore into a new volume does not touch the source")
+	_, ok = f.service.HoldForRun([]string{"copy"})
+	require.False(t, ok, "the new volume is only half written")
 	end()
 	release()
 	_, end, err = f.service.lifecycle.Effects.Admit(t.Context(), "data", "")
@@ -193,6 +202,37 @@ func TestRestoreClaimsItsVolumeOnlyInPlace(t *testing.T) {
 	release, ok = f.service.HoldForRun([]string{"data"})
 	require.True(t, ok)
 	release()
+}
+
+// The first operation to end would start the shared container under the other one.
+func TestExclusiveWorkOnASharedContainerWaits(t *testing.T) {
+	f := holdFixture(t)
+	f.service.deps.AlreadyRunning = errors.New("already running")
+	f.containers = []container.Summary{
+		{ID: "app", State: "running", Mounts: []container.MountPoint{{Type: "volume", Name: "data"}, {Type: "volume", Name: "data2"}}},
+		{ID: "hub", State: "running", Labels: map[string]string{"io.docklet.system": "hub"}, Mounts: []container.MountPoint{{Type: "volume", Name: "data"}, {Type: "volume", Name: "data3"}}},
+	}
+	_, end, err := f.service.acquireScheduled(t.Context(), "data", true, false)
+	require.NoError(t, err)
+	for _, waited := range []bool{false, true} {
+		_, _, err = f.service.acquireScheduled(t.Context(), "data2", true, waited)
+		require.ErrorIs(t, err, f.service.deps.AlreadyRunning, "it waits as long as the other backup runs")
+	}
+	_, _, err = f.service.lifecycle.Effects.Admit(t.Context(), "data2", "")
+	var problem *dto.Problem
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, "volume.workspace-busy", problem.Code)
+	_, other, err := f.service.acquireScheduled(t.Context(), "data3", true, false)
+	require.NoError(t, err, "nobody stops the hub, so it is not shared")
+	other()
+	_, other, err = f.service.acquireScheduled(t.Context(), "data2", false, false)
+	require.NoError(t, err, "a plain backup only reads")
+	other()
+	end()
+	_, end, err = f.service.acquireScheduled(t.Context(), "data2", true, false)
+	require.NoError(t, err)
+	end()
+	require.Empty(t, f.service.holds.exclusive)
 }
 
 func TestPruneProtectsContainersThatABackupStartsAgain(t *testing.T) {

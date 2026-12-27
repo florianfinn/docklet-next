@@ -209,7 +209,7 @@ func (s *Service) executeBackupInternal(ctx context.Context, entry *volume.Backu
 	restarted := false
 	if entry.StopContainers {
 		// Released after the consumers run again. Until then no run starts them on the way.
-		release, claimErr := s.holds.claimed(volumeName)
+		release, claimErr := s.claimVolume(ctx, volumeName)
 		if claimErr != nil {
 			return claimErr
 		}

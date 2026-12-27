@@ -33,7 +33,10 @@ type volumeProject struct {
 func (v *volumeProject) ResolveRuntimeProjectIdentity(context.Context, string, string) (p.Reference, bool, error) {
 	return p.Reference{ID: "stack", Name: "stack"}, true, nil
 }
-func (v *volumeProject) RuntimeVolumeKeys(context.Context, string) ([]string, error) {
+func (v *volumeProject) RuntimeVolumeKeys(_ context.Context, _, point string) ([]string, error) {
+	if point != "" {
+		return []string{"stack_data", "volume of " + point}, nil
+	}
 	return []string{"stack_data"}, nil
 }
 func (v *volumeProject) record(name string) error {
@@ -121,6 +124,20 @@ func TestRunsThatStartContainersHoldTheirVolumes(t *testing.T) {
 			require.False(t, held, "the hold ends with the run")
 		})
 	}
+}
+
+func TestReturnToARestorePointHoldsItsVolumes(t *testing.T) {
+	adapter, _ := volumeAdapter()
+	var held []string
+	adapter.UseVolumes(func(keys []string) (func(), bool) { held = keys; return func() {}, true })
+	command := volumeCommand(RuntimeRestoreProject)
+	command.Options.Lifecycle = &dto.LifecycleIntent{Request: dto.LifecycleRequest{PointID: "point"}}
+	require.NoError(t, adapter.ExecuteRuntime(t.Context(), command, io.Discard))
+	require.Equal(t, []string{"stack_data", "volume of point"}, held)
+}
+
+func TestHubWaitsLongerThanAnyAgentRun(t *testing.T) {
+	require.Greater(t, runtimeRemoteWait, runtimeLimit(RuntimeCommand{Operation: RuntimeUpdateProject, Options: RuntimeOptions{Lifecycle: &dto.LifecycleIntent{Policy: &dto.PolicyBinding{}}}}))
 }
 
 func TestManualRunEndsAsBusyDuringARestore(t *testing.T) {
@@ -230,4 +247,9 @@ func TestPruneProtectionChecksRunsButNotUnknownStacks(t *testing.T) {
 	recreate := Activity{ID: "recreate", EnvironmentID: "0", Type: activitytypes.TypeContainerRedeploy, Status: activitytypes.StatusRunning, GateScope: "container:original", GateKey: "recreate"}
 	require.NoError(t, f.store.svc.db.Create(&recreate).Error)
 	require.True(t, prune("original", nil), "the stopped original of a running recreate is its way back")
+}
+
+// ShortVolumeWait shortens the wait of a scheduled run for tests with the real transport.
+func ShortVolumeWait(a *RuntimeServiceAdapter) {
+	a.volumeWait, a.volumePoll = 20*time.Millisecond, time.Millisecond
 }

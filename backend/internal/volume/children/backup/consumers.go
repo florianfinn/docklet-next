@@ -24,40 +24,12 @@ import (
 )
 
 func (s *Service) listConsumers(ctx context.Context, name string, refuseSelf bool) ([]volume.StoppedContainer, error) {
-	cli, err := s.deps.Docker.GetClient(ctx)
+	users, err := s.volumeUsers(ctx, name)
 	if err != nil {
 		return nil, err
-	}
-	result, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true})
-	if err != nil {
-		return nil, err
-	}
-	source := ""
-	if volume.IsBindKey(name) {
-		source, err = volume.BindSource(name)
-		if err != nil {
-			return nil, err
-		}
 	}
 	stopped := []volume.StoppedContainer{}
-	seen := map[string]bool{}
-	for _, candidate := range result.Items {
-		if seen[candidate.ID] || source != "" && bindpath.Helper(candidate) {
-			continue
-		}
-		uses := source != "" && bindpath.Uses(candidate, source, true)
-		if uses && bindpath.Self(candidate) {
-			uses = bindpath.Protects(candidate, source)
-		}
-		for _, m := range candidate.Mounts {
-			if source == "" && m.Name == name {
-				uses = true
-				break
-			}
-		}
-		if !uses {
-			continue
-		}
+	for _, candidate := range users {
 		self := bindpath.Self(candidate)
 		if refuseSelf && self {
 			return nil, dto.NewProblem(409, "volume.restore.self-mounted", nil)
@@ -73,10 +45,50 @@ func (s *Service) listConsumers(ctx context.Context, name string, refuseSelf boo
 		if len(candidate.Names) > 0 {
 			display = strings.TrimPrefix(candidate.Names[0], "/")
 		}
-		seen[candidate.ID] = true
 		stopped = append(stopped, volume.StoppedContainer{ID: candidate.ID, Name: display})
 	}
 	return stopped, nil
+}
+
+// volumeUsers lists every container that mounts the volume, in any state.
+func (s *Service) volumeUsers(ctx context.Context, name string) ([]container.Summary, error) {
+	cli, err := s.deps.Docker.GetClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return nil, err
+	}
+	source := ""
+	if volume.IsBindKey(name) {
+		source, err = volume.BindSource(name)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var users []container.Summary
+	seen := map[string]bool{}
+	for _, candidate := range result.Items {
+		if seen[candidate.ID] || source != "" && bindpath.Helper(candidate) {
+			continue
+		}
+		uses := source != "" && bindpath.Uses(candidate, source, true)
+		if uses && bindpath.Self(candidate) {
+			uses = bindpath.Protects(candidate, source)
+		}
+		for _, m := range candidate.Mounts {
+			if source == "" && m.Name == name {
+				uses = true
+				break
+			}
+		}
+		if uses {
+			seen[candidate.ID] = true
+			users = append(users, candidate)
+		}
+	}
+	return users, nil
 }
 
 // Recovery uses only the recorded ID. A replacement with the same name or

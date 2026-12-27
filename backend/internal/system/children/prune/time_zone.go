@@ -24,7 +24,7 @@ func (s *Service) pruneCutoffInternal(raw string) (time.Time, error) {
 	if duration, err := time.ParseDuration(raw); err == nil && duration >= 0 {
 		return now.Add(-duration), nil
 	}
-	for _, format := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02T15", "2006-01-02Z07:00", "2006-01-02"} {
+	for _, format := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04Z07:00", "2006-01-02T15Z07:00", "2006-01-02T15:04", "2006-01-02T15", "2006-01-02Z07:00", "2006-01-02"} {
 		if value, err := time.ParseInLocation(format, raw, location); err == nil {
 			return value, nil
 		}

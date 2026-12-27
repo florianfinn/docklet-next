@@ -22,6 +22,8 @@ const (
 	// runtimeVolumeWait bounds how long a scheduled update waits for a restore or backup.
 	runtimeVolumeWait = 15 * time.Minute
 	runtimeVolumePoll = 2 * time.Second
+	// runtimeRemoteWait outlasts the longest run of an agent.
+	runtimeRemoteWait = runtimeWorkflowLimit + runtimeVolumeWait + 5*time.Minute
 )
 
 // RuntimeVolumeHold registers the volumes of a run on this host. ok is false while a restore or a
@@ -45,7 +47,7 @@ func (a *RuntimeServiceAdapter) acquireVolumes(ctx context.Context, command Runt
 	case RuntimeStopProject, RuntimeDownProject, RuntimeStopContainer:
 		return func() {}, nil
 	}
-	keys, err := a.volumeKeys(ctx, command.Target)
+	keys, err := a.volumeKeys(ctx, command)
 	if err != nil {
 		return nil, err
 	}
@@ -65,12 +67,17 @@ func (a *RuntimeServiceAdapter) acquireVolumes(ctx context.Context, command Runt
 	}
 }
 
-func (a *RuntimeServiceAdapter) volumeKeys(ctx context.Context, target RuntimeTarget) ([]string, error) {
+func (a *RuntimeServiceAdapter) volumeKeys(ctx context.Context, command RuntimeCommand) ([]string, error) {
+	target := command.Target
 	if target.Kind == "stack" {
 		if port, ok := a.projects.(interface {
-			RuntimeVolumeKeys(context.Context, string) ([]string, error)
+			RuntimeVolumeKeys(ctx context.Context, projectID, pointID string) ([]string, error)
 		}); ok {
-			return port.RuntimeVolumeKeys(ctx, target.ID)
+			point := ""
+			if command.Options.Lifecycle != nil {
+				point = command.Options.Lifecycle.Request.PointID
+			}
+			return port.RuntimeVolumeKeys(ctx, target.ID, point)
 		}
 		return nil, nil
 	}

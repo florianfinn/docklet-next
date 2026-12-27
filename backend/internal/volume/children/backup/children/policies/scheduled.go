@@ -45,7 +45,7 @@ func (s *Service) runScheduledBackupInternal(ctx context.Context, policyID strin
 		}
 	}
 	if s.deps.Acquire != nil {
-		workCtx, release, err := s.deps.Acquire(ctx, policy.VolumeName, policy.StopContainers && !waitedForRuns(ctx, time.Now()))
+		workCtx, release, err := s.deps.Acquire(ctx, policy.VolumeName, policy.StopContainers, waitedForRuns(ctx, time.Now()))
 		if errors.Is(err, s.deps.AlreadyRunning) {
 			return scheduler.Outcome{Status: scheduler.Waiting, Code: "run.busy"}, nil
 		}

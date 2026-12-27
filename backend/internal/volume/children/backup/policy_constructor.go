@@ -6,7 +6,10 @@
 
 package backup
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 import "github.com/florianfinn/docklet-next/backend/internal/volume/children/backup/children/policies"
 
 func (s *Service) newPolicies(deps Dependencies) *policies.Service {
@@ -24,16 +27,20 @@ func (s *Service) newPolicies(deps Dependencies) *policies.Service {
 	})
 }
 
-// acquireScheduled owns a scheduled backup before its activity exists. With exclusive, a run on the
-// volume counts as busy, so the schedule waits without holding anything.
-func (s *Service) acquireScheduled(ctx context.Context, name string, exclusive bool) (context.Context, func(), error) {
+// acquireScheduled owns a scheduled backup before its activity exists. A backup that stops containers
+// waits without holding anything: for other work on its containers like for another backup of its
+// volume, and for a run until waited. After that it goes on and reports the refusal in its own row.
+func (s *Service) acquireScheduled(ctx context.Context, name string, stopContainers, waited bool) (context.Context, func(), error) {
 	owned, owner, err := s.acquireOperation(ctx, name, "")
 	if err != nil {
 		return ctx, nil, err
 	}
-	if exclusive && s.claimExclusive(owner, name) != nil {
-		owner.Release(ctx)
-		return ctx, nil, s.deps.AlreadyRunning
+	if stopContainers {
+		err = s.claimExclusive(ctx, owner, name)
+		if errors.Is(err, errHeldByWork) || errors.Is(err, errHeldByRun) && !waited {
+			owner.Release(ctx)
+			return ctx, nil, s.deps.AlreadyRunning
+		}
 	}
 	return owned, func() { owner.Release(ctx) }, nil
 }

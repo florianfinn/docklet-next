@@ -85,7 +85,7 @@ func (r *RuntimeOutputRelay) Relay(detail *activitytypes.RuntimeExecutionDetail,
 // Wait is a bounded legacy viewer, never an executor. Disconnect only detaches
 // this waiter; accepted workers and application-owned reconciliation survive.
 func (c *RuntimeRemoteCoordinator) Wait(ctx context.Context, ref RuntimeRunReference, emit func(activitytypes.OutputLine) error) (activitytypes.RuntimeSnapshot, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, runtimeRemoteWait)
 	defer cancel()
 	if err := c.WaitDispatch(ctx, ref.RunID); err != nil {
 		return activitytypes.RuntimeSnapshot{}, err

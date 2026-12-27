@@ -71,7 +71,7 @@ func (s *Service) pruneContainersInternal(ctx context.Context, options system.Pr
 	}
 
 	// The daemon's own prune knows neither runs nor restores, so each container is checked and removed alone.
-	listed, err := dockerClient.ContainerList(ctx, client.ContainerListOptions{All: true, Size: true})
+	listed, err := dockerClient.ContainerList(ctx, client.ContainerListOptions{All: true, Size: true, Filters: stoppedContainers()})
 	if err != nil {
 		return fmt.Errorf("failed to prune containers: %w", err)
 	}

@@ -69,6 +69,7 @@ type runtimePlan struct {
 	execBudget     time.Duration
 	forgetEmpties  bool
 	onEngineImage  func()
+	containers     []container.Summary
 }
 
 func newRuntimePlan(t *testing.T) *runtimePlan {
@@ -181,7 +182,7 @@ func (f *runtimePlan) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(path, "/volumes"):
 		_, _ = w.Write([]byte(`{"Volumes":[{"Name":"data"}]}`))
 	case strings.HasSuffix(path, "/containers/json"):
-		_, _ = w.Write([]byte(`[]`))
+		_ = json.NewEncoder(w).Encode(append([]container.Summary{}, f.containers...))
 	case strings.HasSuffix(path, "/volumes/create"):
 		var input client.VolumeCreateOptions
 		require.NoError(f.t, json.NewDecoder(r.Body).Decode(&input))

@@ -9,23 +9,34 @@ package backup
 import (
 	"context"
 	"encoding/json"
-	"maps"
+	"errors"
 	"slices"
 	"sync"
 
 	"github.com/florianfinn/docklet-next/backend/internal/volume/bindpath"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane"
 	dto "github.com/florianfinn/docklet-next/types/backup"
 	"github.com/florianfinn/docklet-next/types/volume"
 )
 
-// runHolds keeps two kinds of work on this host apart: runs that can start containers, and restores
-// or backups that stopped them. It lives in memory, so nothing stays held after a crash.
+// runHolds keeps work on this host apart: runs that can start containers, and exclusive restores or
+// backups that need them stopped. It lives in memory, so nothing stays held after a crash.
 type runHolds struct {
 	mu        sync.Mutex
 	next      int
 	runs      map[int][]string
-	exclusive map[int]string
+	exclusive map[int]exclusiveWork
 }
+
+type exclusiveWork struct {
+	name       string
+	containers []string // every container that uses the volume, in any state
+}
+
+var (
+	errHeldByRun  = errors.New("a run uses the volume")
+	errHeldByWork = errors.New("a restore or backup uses the volume or one of its containers")
+)
 
 // sameVolume also finds bind mounts whose folders contain each other.
 func sameVolume(a, b string) bool {
@@ -43,29 +54,36 @@ func (h *runHolds) add(register func(id int), remove func(id int)) func() {
 	})
 }
 
-// claim registers exclusive work unless a run uses the volume.
-func (h *runHolds) claim(name string) (release func(), ok bool) {
+// claim registers exclusive work unless a run uses the volume or other work shares a container with it:
+// the first to end would start that container under the other. The same name is the same operation,
+// because its own lock admits only one.
+func (h *runHolds) claim(work exclusiveWork) (release func(), err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	for _, other := range h.exclusive {
+		if other.name != work.name && (sameVolume(other.name, work.name) || slices.ContainsFunc(work.containers, func(id string) bool { return slices.Contains(other.containers, id) })) {
+			return nil, errHeldByWork
+		}
+	}
 	for _, keys := range h.runs {
-		if slices.ContainsFunc(keys, func(key string) bool { return sameVolume(key, name) }) {
-			return nil, false
+		if slices.ContainsFunc(keys, func(key string) bool { return sameVolume(key, work.name) }) {
+			return nil, errHeldByRun
 		}
 	}
 	return h.add(func(id int) {
 		if h.exclusive == nil {
-			h.exclusive = map[int]string{}
+			h.exclusive = map[int]exclusiveWork{}
 		}
-		h.exclusive[id] = name
-	}, func(id int) { delete(h.exclusive, id) }), true
+		h.exclusive[id] = work
+	}, func(id int) { delete(h.exclusive, id) }), nil
 }
 
 // run registers the volumes of a container run unless exclusive work owns one of them.
 func (h *runHolds) run(keys []string) (release func(), ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for name := range maps.Values(h.exclusive) {
-		if slices.ContainsFunc(keys, func(key string) bool { return sameVolume(key, name) }) {
+	for _, work := range h.exclusive {
+		if slices.ContainsFunc(keys, func(key string) bool { return sameVolume(key, work.name) }) {
 			return nil, false
 		}
 	}
@@ -103,9 +121,29 @@ func (s *Service) anyWriterFenced(keys []string) bool {
 	return false
 }
 
+// claimVolume registers exclusive work on a volume with the containers that use it now.
+func (s *Service) claimVolume(ctx context.Context, name string) (func(), error) {
+	users, err := s.volumeUsers(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	work := exclusiveWork{name: name}
+	for _, c := range users {
+		if bindpath.Self(c) || c.Labels[libarcane.InternalResourceLabel] == "true" {
+			continue // Never stopped, so it cannot be started under other work either.
+		}
+		work.containers = append(work.containers, c.ID)
+	}
+	release, err := s.holds.claim(work)
+	if err != nil {
+		return nil, dto.NewProblem(409, "volume.workspace-busy", err)
+	}
+	return release, nil
+}
+
 // claimExclusive makes the operation exclusive until its ownership ends.
-func (s *Service) claimExclusive(owner *operationOwnership, name string) error {
-	release, err := s.holds.claimed(name)
+func (s *Service) claimExclusive(ctx context.Context, owner *operationOwnership, name string) error {
+	release, err := s.claimVolume(ctx, name)
 	if err != nil {
 		return err
 	}
@@ -117,15 +155,6 @@ func (s *Service) claimExclusive(owner *operationOwnership, name string) error {
 	return nil
 }
 
-// claimed is claim with the refusal that people and schedules see.
-func (h *runHolds) claimed(name string) (func(), error) {
-	release, ok := h.claim(name)
-	if !ok {
-		return nil, dto.NewProblem(409, "volume.workspace-busy", nil)
-	}
-	return release, nil
-}
-
 // acquireBackup owns the volume for one backup. A person hears at once that a run uses the volume of
 // a backup that stops containers; a schedule has waited before.
 func (s *Service) acquireBackup(ctx context.Context, name, trigger string, plan backupPlanInternal) (*operationOwnership, error) {
@@ -133,7 +162,7 @@ func (s *Service) acquireBackup(ctx context.Context, name, trigger string, plan 
 	if err != nil || !plan.stopContainers || trigger != dto.VolumeBackupTriggerManual {
 		return owner, err
 	}
-	if err = s.claimExclusive(owner, name); err != nil {
+	if err = s.claimExclusive(ctx, owner, name); err != nil {
 		owner.Release(ctx)
 		return nil, err
 	}

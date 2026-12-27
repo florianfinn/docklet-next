@@ -97,23 +97,27 @@ schedule would then push the good ones out of retention. No retention runs eithe
 A restore in place and a backup with "stop containers" need the containers of the volume to
 stay down. A run that starts containers would let the application write into half-restored
 data or into a running snapshot. Both sides therefore exclude each other on the host that
-owns the volume, hub or agent. A plain backup only reads and blocks nothing; a restore into
-a new volume stops nobody.
+owns the volume, hub or agent. A plain backup only reads and blocks nothing. A restore into
+a new volume stops nobody, but no run may start on that volume before it is complete.
 
 - **Registry:** one list in memory per host process. A run registers the volumes and bind
-  mounts of its Compose model and of its existing containers; exclusive work registers its
-  volume. Each side checks and registers in one step, so exactly one wins. Bind mounts also
+  mounts of its Compose model and of its existing containers, and those of the restore point
+  when it returns to one; exclusive work registers the volume that it writes or reads. Each side checks and registers in one step, so exactly one wins. Bind mounts also
   overlap when one folder contains the other. A crash leaves nothing held. An unconfirmed
   writer counts as exclusive work.
+- **Shared containers:** two pieces of exclusive work also exclude each other when one
+  container uses both volumes. Otherwise the first one to end would start that container
+  under the other. A scheduled backup waits for the other one without a limit.
 - **Runs:** start, restart, deploy, redeploy, recreate, image update and image restore of
   stacks and containers register before their first effect. A manual run ends as
   `runtime.volume-busy` without any change. A scheduled update waits up to 15 minutes and is
-  then skipped with that code. Create container and the bulk starts are refused or skip the
+  then skipped with that code. The notice names the reason. Another update window of the host
+  that is due meanwhile queues behind it. Create container and the bulk starts are refused or skip the
   container with `volume.workspace-busy`. Stop and down always work.
 - **Exclusive work:** a person who starts a restore or such a backup during a run gets
   `volume.workspace-busy` at once. A scheduled backup waits in the waiting state of its run
   without holding anything. The first attempt after 15 minutes runs, or fails with a history
-  row and the normal notice.
+  row and the normal notice. A retry from the jobs page counts from the first attempt, too.
 - **Prune:** manual and scheduled container prune check each container directly before its
   removal. They keep containers of an unfinished run, and containers that an unfinished
   backup or restore stopped or that wait for a new restore after a failed one. Networks of
@@ -121,9 +125,11 @@ a new volume stops nobody.
   stopped. A Compose container without a known stack is checked by its own ID only and
   stays prunable.
 
-Limits: a waiting scheduled update occupies its image slot, so other image updates of the
-host queue behind it. The proxy module restarts its own proxy without this check, and so
-does anything that starts containers outside Docklet.
+Limits: a waiting scheduled update occupies one of the host's activity slots (five by
+default), which manual deploys use as well. Auto Heal checks the volumes once before it
+restarts a container and does not register; the consumers of a restore are stopped, so it
+rarely finds one. The proxy module restarts its own proxy without this check, and so does
+anything that starts containers outside Docklet.
 
 ## Renaming a volume or a stack
 
