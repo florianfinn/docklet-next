@@ -28,6 +28,7 @@ import (
 	updaterDTO "github.com/florianfinn/docklet-next/types/updater"
 	"github.com/google/uuid"
 	dc "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
 )
@@ -136,7 +137,8 @@ func (d *updateDaemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var body struct {
 			dc.Config
-			HostConfig dc.HostConfig
+			HostConfig       dc.HostConfig
+			NetworkingConfig network.NetworkingConfig
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil {
 			http.Error(w, "invalid", 400)
@@ -146,7 +148,7 @@ func (d *updateDaemon) serve(w http.ResponseWriter, r *http.Request) {
 		if d.counts["create"] > 1 {
 			createdID = updateRestoreID
 		}
-		d.containers[createdID] = dc.InspectResponse{ID: createdID, Name: "/" + r.URL.Query().Get("name"), Image: d.tag, HostConfig: &body.HostConfig, State: &dc.State{}, Created: time.Now().Format(time.RFC3339Nano), Config: &body.Config}
+		d.containers[createdID] = dc.InspectResponse{ID: createdID, Name: "/" + r.URL.Query().Get("name"), Image: d.tag, HostConfig: &body.HostConfig, State: &dc.State{}, Created: time.Now().Format(time.RFC3339Nano), Config: &body.Config, NetworkSettings: &dc.NetworkSettings{Networks: body.NetworkingConfig.EndpointsConfig}}
 		if d.failAfter == "create" {
 			d.failAfter = ""
 			http.Error(w, "synthetic error after effect", 500)

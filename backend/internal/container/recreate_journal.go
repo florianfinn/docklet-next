@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/containerd/errdefs"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/recreatenet"
 	dto "github.com/florianfinn/docklet-next/types/container"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	updaterDTO "github.com/florianfinn/docklet-next/types/updater"
@@ -157,7 +158,7 @@ func (s *ContainerService) recreateDurable(ctx context.Context, c *client.Client
 	if len(old.ID) >= 12 && copied.Hostname == old.ID[:12] {
 		copied.Hostname = ""
 	}
-	created, err := compat.ContainerCreateWithCompatibilityForAPIVersion(ctx, c, client.ContainerCreateOptions{Config: &copied, HostConfig: host, NetworkingConfig: networks, Name: name}, apiVersion)
+	created, err := compat.ContainerCreateWithCompatibilityForAPIVersion(ctx, c, client.ContainerCreateOptions{Config: &copied, HostConfig: recreatenet.Host(host, networks), NetworkingConfig: networks, Name: name}, apiVersion)
 	if err != nil {
 		return fail("create", err)
 	}

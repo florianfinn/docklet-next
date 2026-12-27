@@ -255,7 +255,7 @@ func TestBuildCleanNetworkingConfigInternalPreservesEndpointSettings(t *testing.
 	require.Contains(t, out.EndpointsConfig, "bridge")
 	require.Equal(t, []string{"svc"}, out.EndpointsConfig["bridge"].Aliases)
 	require.Equal(t, netip.MustParseAddr("172.17.0.2"), out.EndpointsConfig["bridge"].IPAddress)
-	require.Nil(t, out.EndpointsConfig["bridge"].IPAMConfig)
+	require.Equal(t, containerInspect.NetworkSettings.Networks["bridge"].IPAMConfig, out.EndpointsConfig["bridge"].IPAMConfig, "a fixed address stays")
 }
 
 func TestCompareContainerPortsForSortDesc_KeepsContainersWithoutPortsLast(t *testing.T) {
