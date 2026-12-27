@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "date": "2026-10-22",
+  "date": "2026-12-27",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -58,8 +58,8 @@
     },
     {
       "name": "Go standard library",
-      "version": "1.27.2",
-      "source": "https://go.googlesource.com/go/+/refs/tags/go1.27.2/LICENSE",
+      "version": "1.27.5",
+      "source": "https://go.googlesource.com/go/+/refs/tags/go1.27.5/LICENSE",
       "license": "BSD-3-Clause",
       "modifications": "None.",
       "legalFiles": [
@@ -101,8 +101,8 @@
     },
     {
       "name": "Trivy",
-      "version": "0.75.0",
-      "source": "https://github.com/aquasecurity/trivy/releases/tag/v0.75.0",
+      "version": "0.77.0",
+      "source": "https://github.com/aquasecurity/trivy/releases/tag/v0.77.0",
       "license": "Apache-2.0",
       "modifications": "Unmodified checksum-verified release binary.",
       "legalFiles": [
@@ -119,9 +119,9 @@
       ],
       "dependencyInventory": {
         "path": "docs/provenance/tools-trivy.json",
-        "sha256": "d73def1ab83a9bd1b7dd235b5ac16042d912e89ea57243c177b4c5e6c56801cf",
-        "moduleCount": 462,
-        "binaryModulesPerPlatform": 377,
+        "sha256": "bf1e624b5152c34ea1829fd0aadf141d80086ea3738833d92367557315bcc75e",
+        "moduleCount": 465,
+        "binaryModulesPerPlatform": 378,
         "imagePath": "/usr/share/licenses/docklet-tools/trivy/inventory.json"
       }
     },
