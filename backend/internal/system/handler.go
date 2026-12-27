@@ -20,7 +20,6 @@ import (
 	dockersystem "github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 	"go.getarcane.app/docker/convert"
-	"go.getarcane.app/docker/convert/types"
 	"go.getarcane.app/sys/cgroup"
 
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
@@ -219,9 +218,9 @@ func (h *SystemHandler) StopAllContainers(ctx context.Context, input *StopAllCon
 
 // ConvertDockerRun converts a docker run command to docker-compose format.
 func (h *SystemHandler) ConvertDockerRun(ctx context.Context, input *ConvertDockerRunInput) (*ConvertDockerRunOutput, error) {
-	result, err := convert.Convert(input.Body.DockerRunCommand, types.Options{})
+	result, err := convert.Convert(input.Body.DockerRunCommand, convert.Options{})
 	if err != nil {
-		if errors.Is(err, types.ErrParse) {
+		if errors.Is(err, convert.ErrParse) {
 			return nil, huma.Error400BadRequest("Failed to parse docker run command. Please check the syntax.")
 		}
 		return nil, huma.Error500InternalServerError("Failed to convert to Docker Compose format.")

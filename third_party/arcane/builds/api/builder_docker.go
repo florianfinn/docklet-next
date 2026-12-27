@@ -2,7 +2,7 @@
 // Revision: 83d91f19f60b2967cc85c46161c98203e80e4989
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backports e85f62a, 7aa5d05, d4922b3, a878b2c, 2289dc6, 30c0ec6 and f0decec (context staging, ignore files, session end).
 
 package api
 
@@ -195,10 +195,15 @@ func prepareDockerBuildInputInternal(req types.BuildRequest) (dockerBuildInput, 
 	}, false, nil
 }
 
-func createBuildContextInternal(contextDir string) (io.ReadCloser, error) {
-	excludes, err := readDockerignoreInternal(contextDir)
-	if err != nil {
-		return nil, err
+// createBuildContextInternal archives the directory of prepareBuildContextInternal. A staged copy is
+// already filtered; its Dockerfile must not be filtered again.
+func createBuildContextInternal(contextDir string, input buildFilesystemInput) (io.ReadCloser, error) {
+	var excludes []string
+	if contextDir == input.contextDir {
+		var err error
+		if excludes, err = readDockerignoreInternal(contextDir, input.fullDockerfilePath); err != nil {
+			return nil, err
+		}
 	}
 	return archive.TarWithOptions(contextDir, &archive.TarOptions{ExcludePatterns: excludes})
 }
@@ -228,18 +233,35 @@ func copyFileWithModeInternal(src, dst string, mode os.FileMode) (copyErr error)
 	return nil
 }
 
-func copyContextTreeInternal(srcRoot, dstRoot string) error {
-	return filepath.WalkDir(srcRoot, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
+// stagedDir remembers a directory whose source mode is applied after its content was copied.
+type stagedDir struct {
+	path string
+	mode os.FileMode
+}
 
+// copyContextTreeInternal copies what the ignore patterns leave. Directories stay writable until the
+// caller applies their modes.
+func copyContextTreeInternal(srcRoot, dstRoot string, matcher *patternmatcher.PatternMatcher) ([]stagedDir, error) {
+	var staged []stagedDir
+	err := filepath.WalkDir(srcRoot, func(path string, d os.DirEntry, walkErr error) error {
 		relPath, err := filepath.Rel(srcRoot, path)
 		if err != nil {
 			return err
 		}
 		if relPath == "." {
-			return nil
+			return walkErr
+		}
+
+		excluded, err := matcher.MatchesOrParentMatches(filepath.ToSlash(relPath))
+		if err != nil {
+			return err
+		}
+		if excluded {
+			// An exception pattern may still re-include something below an excluded directory.
+			return kit.Ternary(d.IsDir() && !matcher.Exclusions(), fs.SkipDir, nil)
+		}
+		if walkErr != nil {
+			return walkErr
 		}
 
 		targetPath := filepath.Join(dstRoot, relPath)
@@ -249,9 +271,13 @@ func copyContextTreeInternal(srcRoot, dstRoot string) error {
 		}
 
 		if d.IsDir() {
-			return os.MkdirAll(targetPath, info.Mode())
+			staged = append(staged, stagedDir{path: targetPath, mode: info.Mode()})
+			return os.MkdirAll(targetPath, 0o700)
 		}
 
+		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+			return err
+		}
 		if d.Type()&os.ModeSymlink != 0 {
 			linkTarget, readlinkErr := os.Readlink(path)
 			if readlinkErr != nil {
@@ -259,19 +285,29 @@ func copyContextTreeInternal(srcRoot, dstRoot string) error {
 			}
 			return os.Symlink(linkTarget, targetPath) //nolint:gosec // build context staging intentionally preserves symlinks from the user-selected source tree.
 		}
-
-		err = os.MkdirAll(filepath.Dir(targetPath), 0o755)
-		if err != nil {
-			return err
+		if !d.Type().IsRegular() {
+			return nil // A FIFO would block the copy and a device could be read without limit.
 		}
 
 		return copyFileWithModeInternal(path, targetPath, info.Mode())
 	})
+	return staged, err
 }
 
+// prepareBuildContextInternal returns the directory to send as the classic build context. An inline or
+// outside-context Dockerfile needs a filtered copy of the context with the Dockerfile added.
 func prepareBuildContextInternal(input buildFilesystemInput) (string, string, func(), error) {
 	if input.dockerfileInline == "" && !input.dockerfileOutsideCtx {
 		return input.contextDir, input.relDockerfile, func() {}, nil
+	}
+
+	excludes, err := readDockerignoreInternal(input.contextDir, input.fullDockerfilePath)
+	if err != nil {
+		return "", "", nil, err
+	}
+	matcher, err := patternmatcher.New(excludes)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("invalid .dockerignore: %w", err)
 	}
 
 	stagingDir, err := os.MkdirTemp("", "arcane-docker-build-*")
@@ -279,47 +315,52 @@ func prepareBuildContextInternal(input buildFilesystemInput) (string, string, fu
 		return "", "", nil, fmt.Errorf("failed to create temporary build directory: %w", err)
 	}
 
+	var staged []stagedDir
 	cleanup := func() {
+		for _, dir := range staged {
+			_ = os.Chmod(dir.path, 0o700)
+		}
 		_ = os.RemoveAll(stagingDir)
 	}
 
-	err = copyContextTreeInternal(input.contextDir, stagingDir)
+	staged, err = copyContextTreeInternal(input.contextDir, stagingDir, matcher)
 	if err != nil {
 		cleanup()
 		return "", "", nil, fmt.Errorf("failed to stage build context: %w", err)
 	}
+	dockerfile, err := stageDockerfileInternal(input, stagingDir)
+	if err != nil {
+		cleanup()
+		return "", "", nil, err
+	}
+	for _, dir := range slices.Backward(staged) {
+		if err := os.Chmod(dir.path, dir.mode); err != nil {
+			cleanup()
+			return "", "", nil, fmt.Errorf("failed to stage build context: %w", err)
+		}
+	}
+	return stagingDir, dockerfile, cleanup, nil
+}
 
+// stageDockerfileInternal writes the inline Dockerfile, or a copy of the one outside the context, into
+// dir and returns its name there.
+func stageDockerfileInternal(input buildFilesystemInput, dir string) (string, error) {
 	if input.dockerfileInline != "" {
-		stagedDockerfilePath := filepath.Join(stagingDir, filepath.FromSlash(input.relDockerfile))
-		err = os.MkdirAll(filepath.Dir(stagedDockerfilePath), 0o755)
-		if err != nil {
-			cleanup()
-			return "", "", nil, fmt.Errorf("failed to create inline Dockerfile path: %w", err)
+		if err := os.WriteFile(filepath.Join(dir, input.relDockerfile), []byte(input.dockerfileInline), 0o600); err != nil {
+			return "", fmt.Errorf("failed to stage inline Dockerfile: %w", err)
 		}
-		err = os.WriteFile(stagedDockerfilePath, []byte(input.dockerfileInline), 0o600)
-		if err != nil {
-			cleanup()
-			return "", "", nil, fmt.Errorf("failed to stage inline Dockerfile: %w", err)
-		}
-
-		return stagingDir, filepath.ToSlash(input.relDockerfile), cleanup, nil
+		return input.relDockerfile, nil
 	}
 
 	const stagedDockerfile = ".arcane.external.Dockerfile"
-	stagedDockerfilePath := filepath.Join(stagingDir, stagedDockerfile)
 	dockerfileInfo, err := os.Stat(input.fullDockerfilePath)
 	if err != nil {
-		cleanup()
-		return "", "", nil, fmt.Errorf("failed to stat Dockerfile: %w", err)
+		return "", fmt.Errorf("failed to stat Dockerfile: %w", err)
 	}
-
-	err = copyFileWithModeInternal(input.fullDockerfilePath, stagedDockerfilePath, dockerfileInfo.Mode())
-	if err != nil {
-		cleanup()
-		return "", "", nil, fmt.Errorf("failed to stage Dockerfile: %w", err)
+	if err := copyFileWithModeInternal(input.fullDockerfilePath, filepath.Join(dir, stagedDockerfile), dockerfileInfo.Mode()); err != nil {
+		return "", fmt.Errorf("failed to stage Dockerfile: %w", err)
 	}
-
-	return stagingDir, stagedDockerfile, cleanup, nil
+	return stagedDockerfile, nil
 }
 
 func (b *Service) performDockerBuildInternal(
@@ -343,7 +384,12 @@ func (b *Service) performDockerBuildInternal(
 	}()
 	defer func() {
 		cancelSession()
-		retErr = errors.Join(retErr, buildSession.Close(), <-sessionErrCh)
+		closeErr := buildSession.Close()
+		sessionErr := <-sessionErrCh
+		if errors.Is(sessionErr, context.Canceled) {
+			sessionErr = nil
+		}
+		retErr = errors.Join(retErr, closeErr, sessionErr)
 	}()
 
 	resp, err := dockerClient.ImageBuild(ctx, buildContext, buildOpts)
@@ -455,7 +501,7 @@ func (b *Service) buildWithDockerInternal(ctx context.Context, req types.BuildRe
 	}
 	defer cleanupBuildContext()
 
-	buildContext, err := createBuildContextInternal(buildContextDir)
+	buildContext, err := createBuildContextInternal(buildContextDir, input.buildFilesystemInput)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create build context: %w", err)
 	}
@@ -496,26 +542,38 @@ func (b *Service) buildWithDockerInternal(ctx context.Context, req types.BuildRe
 	}, nil
 }
 
-func readDockerignoreInternal(contextDir string) ([]string, error) {
-	file, err := os.Open(filepath.Join(contextDir, ".dockerignore"))
+// readDockerignoreInternal prefers <Dockerfile>.dockerignore, like docker build.
+func readDockerignoreInternal(contextDir, dockerfile string) ([]string, error) {
+	if dockerfile != "" {
+		patterns, err := readIgnoreFileInternal(dockerfile + ".dockerignore")
+		if !errors.Is(err, fs.ErrNotExist) {
+			return patterns, err
+		}
+	}
+	patterns, err := readIgnoreFileInternal(filepath.Join(contextDir, ".dockerignore"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
+	return patterns, err
+}
+
+func readIgnoreFileInternal(name string) ([]string, error) {
+	file, err := os.Open(name)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read .dockerignore: %w", err)
+		return nil, fmt.Errorf("failed to read %s: %w", filepath.Base(name), err)
 	}
 	defer func() { _ = file.Close() }()
 
 	patterns, err := ignorefile.ReadAll(file)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read .dockerignore: %w", err)
+		return nil, fmt.Errorf("failed to read %s: %w", filepath.Base(name), err)
 	}
 
 	return patterns, nil
 }
 
 func dockerfileExcludedByDockerignoreInternal(contextDir, dockerfilePath string) (bool, error) {
-	patterns, err := readDockerignoreInternal(contextDir)
+	patterns, err := readDockerignoreInternal(contextDir, filepath.Join(contextDir, dockerfilePath))
 	if err != nil {
 		return false, err
 	}

@@ -66,7 +66,7 @@ require (
 	go.getarcane.app/builds v0.4.4
 	go.getarcane.app/docker v0.1.0
 	go.getarcane.app/docker/compat v0.1.2
-	go.getarcane.app/docker/convert v0.3.4
+	go.getarcane.app/docker/convert v0.5.1
 	go.getarcane.app/kit v0.4.0
 	go.getarcane.app/streams v0.4.5
 	go.getarcane.app/sys/cgroup v0.2.4

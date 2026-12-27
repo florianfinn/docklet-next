@@ -2,13 +2,14 @@
 // Revision: de96f232f840ee55de637f1178f8cb890de9a642
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None; Normalize bare IPAM subnet and range addresses to host prefixes.
+// Deviations: Normalize bare IPAM subnet and range addresses to host prefixes; Backport 136026b (repair with a healthcheck).
 
 package compat
 
 import (
 	"bufio"
 	"context"
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -124,12 +125,13 @@ func repairInternal[T, P any](ctx context.Context, apiClient client.APIClient, e
 	if err != nil {
 		return repaired, nil, false
 	}
+	// The Moby types rely on v1 semantics, for example durations as nanoseconds.
 	var payload P
-	if json.Unmarshal(raw, &payload) != nil || !repair(payload) {
+	if json.Unmarshal(raw, &payload, jsonv1.DefaultOptionsV1()) != nil || !repair(payload) {
 		return repaired, nil, false
 	}
-	normalized, err := json.Marshal(payload)
-	if err != nil || json.Unmarshal(normalized, &repaired) != nil {
+	normalized, err := json.Marshal(payload, jsonv1.DefaultOptionsV1())
+	if err != nil || json.Unmarshal(normalized, &repaired, jsonv1.DefaultOptionsV1()) != nil {
 		return repaired, nil, false
 	}
 	return repaired, normalized, true

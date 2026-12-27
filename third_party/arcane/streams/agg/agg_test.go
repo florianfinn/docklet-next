@@ -2,7 +2,7 @@
 // Revision: 2786ddf03ec35e01655d19b271591436d0057f79
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backported test of aab6970.
 
 package agg
 
@@ -114,5 +114,27 @@ func TestReconcilePollersWaitsForReplacementToExit(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("replacement did not start after first exited")
+	}
+}
+
+func TestRunEncodesInvalidUTF8(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var out bytes.Buffer
+	err := Run(ctx, Config[string]{
+		Writer: &out,
+		Flush:  cancel,
+		Producers: []Producer[string]{
+			func(ctx context.Context, events chan<- string) {
+				Send(ctx, events, "bad \xff")
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if got := out.String(); got != "\"bad \ufffd\"\n" {
+		t.Fatalf("encoded output = %q, want replacement character", got)
 	}
 }

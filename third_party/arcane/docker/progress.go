@@ -2,12 +2,13 @@
 // Revision: e3d12f637964a6edd495f9b31a10d2f0a40fa127
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backport aab6970 (lines with invalid UTF-8 are kept).
 
 package docker
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
 	"strings"
@@ -74,7 +75,7 @@ func (w *logLineWriter) Close() error {
 
 func (w *logLineWriter) emitLine(line string) {
 	line = strings.TrimSuffix(line, "\r")
-	frame, err := json.Marshal(map[string]string{"log": line})
+	frame, err := json.Marshal(map[string]string{"log": line}, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return
 	}

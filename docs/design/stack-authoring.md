@@ -79,6 +79,11 @@ and `.env` separately through `get-project-compose`, which is not cached.
 
 ## docker run conversion
 
+The hub maps the flags that Compose knows, `--mount` in its long form, a fixed
+address and network aliases included. A `$` in the command is escaped, so Compose
+does not replace it. An unknown flag that may take a value is refused, because its
+value could be mistaken for the image.
+
 Production converts on the hub for the draft host after an explicit request; it
 does not send every keystroke. A conversion lives only while the dialog stays
 open on the same host and command: closing, editing the command, changing the

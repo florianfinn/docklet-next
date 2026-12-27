@@ -2,7 +2,7 @@
 // Revision: cefb3a12f0e22cbd2123d51cf397508db9aedcf8
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backport of the container path of b2b53b9 for a data root on its own filesystem, without Podman and only for the files that Docker mounts.
 
 // Package cgroup probes Linux control-group resource limits and container
 // identity for the current process: cgroup v1/v2 CPU and memory limit
@@ -428,28 +428,35 @@ func getContainerIDFromMountinfo() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if id := containerIDFromMountInfo(string(data)); id != "" {
+		return id, nil
+	}
+	return "", errors.New("no container ID found in mountinfo")
+}
 
-	content := string(data)
-	lines := strings.SplitSeq(content, "\n")
+var containerIDPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
-	for line := range lines {
-		// Look for Docker container paths in mountinfo
-		if strings.Contains(line, "/docker/containers/") {
-			parts := strings.Split(line, "/docker/containers/")
-			if len(parts) > 1 {
-				idParts := strings.Split(parts[1], "/")
-				if len(idParts) > 0 && len(idParts[0]) >= 12 {
-					id := idParts[0]
-					if len(id) >= 64 {
-						return id[:64], nil
-					}
-					return id, nil
-				}
+func containerIDFromMountInfo(data string) string {
+	ownMount := ""
+	for line := range strings.SplitSeq(data, "\n") {
+		if _, after, ok := strings.Cut(line, "/docker/containers/"); ok {
+			if id, _, _ := strings.Cut(after, "/"); len(id) >= 12 {
+				return id[:min(len(id), 64)]
+			}
+		}
+		// With a data root on its own filesystem the path starts at /containers/. Only the files that
+		// Docker itself mounts count, not a folder that an operator mounts.
+		fields := strings.Fields(line)
+		if len(fields) < 5 || (fields[4] != "/etc/hostname" && fields[4] != "/etc/hosts" && fields[4] != "/etc/resolv.conf") {
+			continue
+		}
+		if _, after, ok := strings.Cut(fields[3], "/containers/"); ok && ownMount == "" {
+			if id, _, _ := strings.Cut(after, "/"); containerIDPattern.MatchString(id) {
+				ownMount = id
 			}
 		}
 	}
-
-	return "", errors.New("no container ID found in mountinfo")
+	return ownMount
 }
 
 // getContainerIDFromHostname tries to use hostname as container ID

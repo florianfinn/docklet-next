@@ -81,10 +81,10 @@ ZIPs exclude nested modules, so adopt each listed module separately.
 | Module suffix after `go.getarcane.app/` | Local path below `third_party/arcane/` | Version | Kit source commit | Reason |
 | --- | --- | --- | --- | --- |
 | acfs | acfs | v0.10.4 | 5abe520b6ee943c939de1bcc09b560138c2973b6 | Project/volume files and Edge certificates; re-adopted from v0.6.2 (`3da7cfd4`), see [acfs re-adoption](acfs-readoption.md) |
-| builds | builds | v0.4.4 | 83d91f19f60b2967cc85c46161c98203e80e4989 | Compose builds remain supported |
+| builds | builds | v0.4.4 | 83d91f19f60b2967cc85c46161c98203e80e4989 | Compose builds remain supported; build fixes up to v0.7.2 are backported and named in the file headers |
 | docker | docker | v0.1.0 | e3d12f637964a6edd495f9b31a10d2f0a40fa127 | Host/container/image operations |
 | docker/compat | docker/compat | v0.1.2 | de96f232f840ee55de637f1178f8cb890de9a642 | Docker API and Compose compatibility |
-| docker/convert | docker/convert | v0.3.4 | ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5 | One-time Docker-run import |
+| docker/convert | docker/convert | v0.5.1 | faeef601b76560edecde508d3ac35b6579a007cd | One-time Docker-run import; re-adopted from v0.3.4 (`ad1f8d7e`) with Docklet's versions of compose-go, shellwords and yaml |
 | kit | kit | v0.4.0 | 9c61043fc52d1977d644f075d9c168335c3a6df7 | Shared utility and DTO mapping functions |
 | streams | streams | v0.4.5 | 2786ddf03ec35e01655d19b271591436d0057f79 | Activity, statistics and events |
 | sys/cgroup | sys/cgroup | v0.2.4 | cefb3a12f0e22cbd2123d51cf397508db9aedcf8 | Host and container resource metrics |

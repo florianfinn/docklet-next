@@ -8,7 +8,7 @@
   "lockfiles": [
     {
       "path": "backend/go.mod",
-      "sha256": "4468c7fa81a47877677bebead9dd95e630e53fc0c66927363b005a24da7d2ca0"
+      "sha256": "cbfb6b4c7cf01278e61eb194c944c3c233891afb0e3ab08189b8ff034e5cda9d"
     },
     {
       "path": "backend/go.sum",
@@ -52,7 +52,7 @@
     },
     {
       "path": "third_party/arcane/docker/convert/go.mod",
-      "sha256": "542e2808c6e4e1a19a44a98be163e2ef14d0c99a492b42f316151982a7b0c866"
+      "sha256": "394ec3f0aa2f90c18b8dd179bdd9f9fdab7c81e4f5def2bb6287df56b8d52c91"
     },
     {
       "path": "third_party/arcane/docker/convert/go.sum",
@@ -129,8 +129,8 @@
       "entrypoint": "./backend/cmd",
       "cgo": "0",
       "tags": [],
-      "packages": 1853,
-      "packageGraphSha256": "78df5a1d42a7c4984394907d5a568a437f1b50f434c0a89c0a96441339d1a55b"
+      "packages": 1852,
+      "packageGraphSha256": "4ed10af3fad5a41e5822919790f8444bafdec677a9b074006face43ea9432011"
     },
     {
       "target": "agent",
@@ -139,8 +139,8 @@
       "tags": [
         "-tags=exclude_frontend"
       ],
-      "packages": 1853,
-      "packageGraphSha256": "78df5a1d42a7c4984394907d5a568a437f1b50f434c0a89c0a96441339d1a55b"
+      "packages": 1852,
+      "packageGraphSha256": "4ed10af3fad5a41e5822919790f8444bafdec677a9b074006face43ea9432011"
     }
   ],
   "limitations": "Post-cut hub and agent source graphs; no release package, standalone CLI binary licence graph or container inventory. Exact upstream licence evidence remains in arcane-modules.json and arcane-binary.json.",
@@ -380,7 +380,7 @@
     {"name":"go.getarcane.app/builds","version":"83d91f19f60b2967cc85c46161c98203e80e4989","localPath":"third_party/arcane/builds","upstream":"go.getarcane.app/builds","upstreamVersion":"v0.4.4","license":"BSD-3-Clause AND Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/83d91f19f60b2967cc85c46161c98203e80e4989/builds","legalFiles":[{"path":"LICENSE","sha256":"49c6aa1dea05d7fc17ccf95c10723cec42fcf518df1ffa8bafb5209a64cb38a5"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/docker","version":"e3d12f637964a6edd495f9b31a10d2f0a40fa127","localPath":"third_party/arcane/docker","upstream":"go.getarcane.app/docker","upstreamVersion":"v0.1.0","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/e3d12f637964a6edd495f9b31a10d2f0a40fa127/docker","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/docker/compat","version":"de96f232f840ee55de637f1178f8cb890de9a642","localPath":"third_party/arcane/docker/compat","upstream":"go.getarcane.app/docker/compat","upstreamVersion":"v0.1.2","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/de96f232f840ee55de637f1178f8cb890de9a642/docker/compat","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
-    {"name":"go.getarcane.app/docker/convert","version":"ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5","localPath":"third_party/arcane/docker/convert","upstream":"go.getarcane.app/docker/convert","upstreamVersion":"v0.3.4","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5/docker/convert","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
+    {"name":"go.getarcane.app/docker/convert","version":"faeef601b76560edecde508d3ac35b6579a007cd","localPath":"third_party/arcane/docker/convert","upstream":"go.getarcane.app/docker/convert","upstreamVersion":"v0.5.1","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/faeef601b76560edecde508d3ac35b6579a007cd/docker/convert","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"}],"modifications":"Re-adopted at v0.5.1; licence files byte-identical to the baseline evidence; provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/kit","version":"9c61043fc52d1977d644f075d9c168335c3a6df7","localPath":"third_party/arcane/kit","upstream":"go.getarcane.app/kit","upstreamVersion":"v0.4.0","license":"BSD-3-Clause AND Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/9c61043fc52d1977d644f075d9c168335c3a6df7","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"},{"path":"sys/LICENSE","sha256":"9618cc2d4716242ffc576d177e3c325da67c27cd973d449b1bdb31ecefde57c5"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/streams","version":"2786ddf03ec35e01655d19b271591436d0057f79","localPath":"third_party/arcane/streams","upstream":"go.getarcane.app/streams","upstreamVersion":"v0.4.5","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/2786ddf03ec35e01655d19b271591436d0057f79/streams","legalFiles":[{"path":"LICENSE","sha256":"9618cc2d4716242ffc576d177e3c325da67c27cd973d449b1bdb31ecefde57c5"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},
     {"name":"go.getarcane.app/sys/cgroup","version":"cefb3a12f0e22cbd2123d51cf397508db9aedcf8","localPath":"third_party/arcane/sys/cgroup","upstream":"go.getarcane.app/sys/cgroup","upstreamVersion":"v0.2.4","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/getarcaneapp/kit/tree/cefb3a12f0e22cbd2123d51cf397508db9aedcf8/sys/cgroup","legalFiles":[{"path":"LICENSE","sha256":"9d371b9f228795be4e033d01901dd42822f8e5ce82a0710fcec2769b99d81027"},{"path":"repository:sys/LICENSE","sha256":"9618cc2d4716242ffc576d177e3c325da67c27cd973d449b1bdb31ecefde57c5"}],"modifications":"Provenance; local module wiring; exact file deviations in source headers or scripts/provenance.json."},

@@ -2,7 +2,7 @@
 // Revision: 83d91f19f60b2967cc85c46161c98203e80e4989
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause AND Apache-2.0
-// Deviations: None
+// Deviations: The session dial ends with its context.
 
 package docker
 
@@ -44,6 +44,26 @@ func ClientOpts(c client.HijackDialer) []bkclient.ClientOpt {
 // SessionDialer returns a BuildKit session dialer backed by the Docker API.
 func SessionDialer(c client.HijackDialer) session.Dialer {
 	return func(ctx context.Context, proto string, meta map[string][]string) (net.Conn, error) {
-		return c.DialHijack(ctx, "/session", proto, meta)
+		type dialed struct {
+			conn net.Conn
+			err  error
+		}
+		result := make(chan dialed, 1)
+		go func() {
+			conn, err := c.DialHijack(ctx, "/session", proto, meta)
+			result <- dialed{conn, err}
+		}()
+		select {
+		case got := <-result:
+			return got.conn, got.err
+		case <-ctx.Done():
+			// The client does not watch the context while it waits for the answer of the daemon.
+			go func() {
+				if got := <-result; got.conn != nil {
+					_ = got.conn.Close()
+				}
+			}()
+			return nil, ctx.Err()
+		}
 	}
 }
