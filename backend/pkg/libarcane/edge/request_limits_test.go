@@ -145,11 +145,11 @@ func TestEventBurstNeverSuppressesANotification(t *testing.T) {
 		// Every message arrives on a new session of the same host.
 		server.handleEvent(t.Context(), NewAgentTunnelWithConn("env-limits", nil), &TunnelMessage{Type: MessageTypeEvent, Event: event})
 	}
+	send(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, Title: "backup-failed", MetadataJSON: make([]byte, maxDispatchBytes+1)})
 	for range 2 * storedEventBurst {
 		send(&TunnelEvent{Type: "container.start"})
 	}
 	send(&TunnelEvent{Type: strings.Repeat("a", maxStoredEventBytes+1)})
-	send(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, Title: "backup-failed", MetadataJSON: make([]byte, maxDispatchBytes+1)})
 	send(&TunnelEvent{Type: TunnelEventTypeNotificationDispatch, Title: "backup-failed", MetadataJSON: make([]byte, 512<<10)})
 
 	counts := map[string]int{}
@@ -164,7 +164,7 @@ func TestEventBurstNeverSuppressesANotification(t *testing.T) {
 	require.Equal(t, 1, counts[TunnelEventTypeNotificationDispatch])
 	require.InDelta(t, storedEventBurst, counts["container.start"], 5)
 	require.Less(t, logs.Len(), 16<<10, "refusals must not fill the log either")
-	require.Contains(t, logs.String(), "Dropped edge event")
+	require.Contains(t, logs.String(), "title=backup-failed")
 }
 
 func TestRefusedEventNamesTheNotificationKind(t *testing.T) {

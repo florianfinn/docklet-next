@@ -7,10 +7,13 @@
 package auth
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"net/url"
 	"strings"
+
+	usertypes "github.com/florianfinn/docklet-next/types/user"
 )
 
 // Public DNS cannot hand out names below these suffixes, so a foreign page cannot use one of them.
@@ -38,6 +41,8 @@ func browserHostAllowedInternal(host, appURL string) bool {
 	}
 	return false
 }
+
+var errNoneHost = errors.New(string(usertypes.AccessHostNotAllowed))
 
 func hostNameInternal(host string) string {
 	if name, _, err := net.SplitHostPort(host); err == nil {

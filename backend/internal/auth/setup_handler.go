@@ -102,6 +102,11 @@ func policyProblemInternal(ctx context.Context, err error) error {
 		return huma.Error400BadRequest(policyErr.Err.Error())
 	case errors.Is(err, ErrSetupNotPending), errors.Is(err, ErrModeForced), errors.Is(err, ErrProxyUnverified), errors.Is(err, ErrPasswordRequired):
 		return access.Problem(http.StatusConflict, err.Error())
+	case errors.Is(err, errNoneHost):
+		return access.Problem(http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrInvalidCredentials):
+		// A reset or disable met the change; the policy is stored, but the caller has to sign in again.
+		return huma.Error401Unauthorized("Sign in again")
 	case errors.Is(err, ErrSetupPending):
 		return access.Problem(http.StatusUnauthorized, err.Error())
 	case errors.Is(err, user.ErrUsernameRequired):

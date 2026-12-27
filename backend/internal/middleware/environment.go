@@ -52,9 +52,11 @@ const (
 	proxyTimeout = 30 * time.Minute
 
 	maxProxiedWorkspaceManifestBytes = 1024 * 1024
-	// The largest workspace request any host accepts by default; the host applies its configured limit.
-	maxProxiedWorkspaceBytes = 1<<30 + 1<<20
 )
+
+// maxProxiedWorkspaceBytes is the largest workspace request any host accepts by default; the host
+// applies its configured limit. Variable so tests can lower it.
+var maxProxiedWorkspaceBytes int64 = 1<<30 + 1<<20
 
 // managementEndpointSet contains paths handled locally and never proxied to remote environments.
 var managementEndpointSet = map[string]struct{}{

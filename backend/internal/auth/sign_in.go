@@ -25,7 +25,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/pkg/authz"
 	authtypes "github.com/florianfinn/docklet-next/types/auth"
-	usertypes "github.com/florianfinn/docklet-next/types/user"
 )
 
 func (s *AuthService) SignInMode() authtypes.SignInMode {
@@ -46,7 +45,7 @@ func (s *AuthService) modeRequestUserInternal(ctx context.Context, req *http.Req
 	switch p.Mode {
 	case authtypes.SignInModeNone:
 		if !browserHostAllowedInternal(req.Host, s.config.GetAppURL()) {
-			return nil, errors.New(string(usertypes.AccessHostNotAllowed))
+			return nil, errNoneHost
 		}
 	case authtypes.SignInModeProxy:
 		var err error

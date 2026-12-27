@@ -139,7 +139,8 @@ page can point its own name at the hub (DNS rebinding) and read every answer, be
 browser then treats the hub as part of that page. The hub therefore accepts such requests
 only under its own names: the host of `APP_URL`, IP addresses, single-label names and names
 below `.localhost`, `.local`, `.lan`, `.home.arpa` and `.internal`. Others answer 403
-`access.host-not-allowed`. The check is part of the mode decision, so agents, pairing and
+`access.host-not-allowed`, and switching to none mode under such a name is refused. A proxy
+in front of the hub must pass the original `Host`. The check is part of the mode decision, so agents, pairing and
 health checks are unaffected. In `local` mode the cookie is bound to the host; in `proxy`
 mode the browser is not a trusted peer.
 
@@ -151,6 +152,7 @@ mode the browser is not a trusted peer.
   the change is refused.
 - A session is created in one transaction with a check that the account is enabled and still
   has the verified hash.
+- The sign-in settings take a password only on the way into local sign-in, not while it is active.
 - An administrator sets a password through `reset-password`, which applies the password rules,
   forces a change and ends the sessions. `PUT /users/{id}` takes no password.
 - An exact username wins over the same text used as another account's email. A new email that

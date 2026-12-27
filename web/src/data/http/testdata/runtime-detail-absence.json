@@ -32,9 +32,6 @@
           "mem_reservation": "0",
           "memswap_limit": "0",
           "mem_swappiness": "0",
-          "networks": {
-            "default": null
-          },
           "oom_kill_disable": false,
           "oom_score_adj": 0,
           "pids_limit": 0,
@@ -67,9 +64,6 @@
           "mem_reservation": "0",
           "memswap_limit": "0",
           "mem_swappiness": "0",
-          "networks": {
-            "default": null
-          },
           "oom_kill_disable": false,
           "oom_score_adj": 0,
           "pids_limit": 0,
@@ -123,9 +117,6 @@
           "mem_reservation": "0",
           "memswap_limit": "0",
           "mem_swappiness": "0",
-          "networks": {
-            "default": null
-          },
           "oom_kill_disable": false,
           "oom_score_adj": 0,
           "pids_limit": 0,
@@ -158,9 +149,6 @@
           "mem_reservation": "0",
           "memswap_limit": "0",
           "mem_swappiness": "0",
-          "networks": {
-            "default": null
-          },
           "oom_kill_disable": false,
           "oom_score_adj": 0,
           "pids_limit": 0,

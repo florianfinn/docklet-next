@@ -128,7 +128,8 @@ afterwards:
   fails with `auth.proxy-unverified`.
 - **local**: the caller has a password or sets one in the same request. Otherwise
   the request fails with `auth.password-required`.
-- **none**: always allowed; the UI warns.
+- **none**: allowed when the request uses a host name that none mode accepts
+  ([identity](identity.md#host-names-in-none-mode)); the UI warns.
 
 Every change revokes all sessions in its transaction. In local mode the caller
 receives a fresh session in the response.

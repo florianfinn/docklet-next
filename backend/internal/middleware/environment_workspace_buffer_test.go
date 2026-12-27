@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,9 +42,13 @@ func TestForwardedVolumeFilesLeaveNothingOnTheHub(t *testing.T) {
 		received <- body
 	}))
 	defer agent.Close()
-	permissions := authz.NewPermissionSet()
+	readOnly, full := authz.NewPermissionSet(), authz.NewPermissionSet()
+	readOnly.AddEnv(proxyTestEnvID, authz.PermVolumesRead)
+	full.AddEnv(proxyTestEnvID, authz.PermVolumesRead, authz.PermVolumesUpload, authz.PermVolumesDelete)
+	var active atomic.Pointer[authz.PermissionSet]
+	active.Store(readOnly)
 	allow := func(context.Context, *echo.Context) (*authz.PermissionSet, *user.Actor, bool) {
-		return permissions, nil, true
+		return active.Load(), nil, true
 	}
 	resolve := func(context.Context, string) (string, *string, bool, error) {
 		return agent.URL, new("example"), true, nil
@@ -66,7 +71,6 @@ func TestForwardedVolumeFilesLeaveNothingOnTheHub(t *testing.T) {
 		return answer.StatusCode, nil
 	}
 
-	permissions.AddEnv(proxyTestEnvID, authz.PermVolumesRead)
 	status, err := put(bytes.NewReader(raw))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusForbidden, status)
@@ -78,12 +82,20 @@ func TestForwardedVolumeFilesLeaveNothingOnTheHub(t *testing.T) {
 	require.Error(t, err)
 	requireEmptyTemp(t)
 
-	permissions.AddEnv(proxyTestEnvID, authz.PermVolumesRead, authz.PermVolumesUpload, authz.PermVolumesDelete)
+	active.Store(full)
 	status, err = put(bytes.NewReader(raw))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, status)
 	require.Equal(t, raw, <-received)
 	requireEmptyTemp(t)
+
+	previous := maxProxiedWorkspaceBytes
+	maxProxiedWorkspaceBytes = int64(len(raw)) / 2
+	defer func() { maxProxiedWorkspaceBytes = previous }()
+	limited, _ := newProxyVolumeWorkspaceContext(t, []volume.WorkspaceFileChange{{Operation: volume.FileOpRename}}, true)
+	_, err = proxiedVolumeWorkspacePermissionsInternal(limited.Request())
+	var tooLarge *http.MaxBytesError
+	require.ErrorAs(t, err, &tooLarge)
 }
 
 func TestForwardedVolumeFilesHaveNoNameWhileTheyAreRead(t *testing.T) {
