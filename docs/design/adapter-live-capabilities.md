@@ -306,8 +306,12 @@ On first connect, reconnect, malformed envelope or detected event loss, re-read
 the subscribed run and event topics, including the active run detail. This
 recovers a committed completion whose event was lost in a hub crash. Where an
 envelope names a narrower affected topic, invalidate that topic; otherwise
-refresh the subscribed M3 topics. Preserve WebSocket logs and stats as separate
-later streams. The deployment has one hub process per database, so no
+refresh the subscribed M3 topics. A `container.*` event reads containers, stacks
+and topology again after two seconds, at most once in that time: a crash or a stop
+outside Docklet starts no run. The return to healthy is no recorded event, so lists
+with a starting or unhealthy container on an online host read again every 60 seconds.
+Background failures without a visible place are named once in the browser console.
+Preserve WebSocket logs and stats as separate later streams. The deployment has one hub process per database, so no
 multi-hub fan-out protocol is needed.
 
 ## Identity, settings and production routes (#27)

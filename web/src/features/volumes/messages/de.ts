@@ -275,7 +275,7 @@ export const deVolumes: typeof enVolumes = {
     hostLoading: "Backupinformationen für diesen Host werden geladen…",
     download: "Herunterladen",
     delete: "Snapshot löschen",
-    deleteHint: "Diesen Snapshot aus seinem Repository löschen? Eine benötigte Sicherheitskopie kann nicht gelöscht werden.",
+    deleteHint: "Den Snapshot vom {date} aus {target} löschen? Eine benötigte Sicherheitskopie kann nicht gelöscht werden.",
     bindUnavailable: "Backups sind für diesen Bind-Mount nicht verfügbar.",
     volumeMissing: "Volume existiert nicht mehr. Seine Snapshots können weiterhin wiederhergestellt werden.",
     failedRestore: "Die letzte Wiederherstellung brach nach Schreibbeginn ab. Daten können unvollständig sein. Ein Backup wiederherstellen, zum Beispiel Sicherheitskopie {safety}. Eine erfolgreiche Wiederherstellung startet diese Container neu: {names}.",

@@ -9,6 +9,8 @@ import { createFleetUpdates } from "./fleet-update";
 import { createSelfUpdates } from "./self-update";
 import { inventoryReadBudget } from "./host-read-deadline";
 import { skipReason, skipsReads } from "./host-read-policy";
+import { reportAdapterError } from "./adapter-error";
+import { createContainerEvents } from "./container-events";
 import { inventoryId } from "./inventory-mapping";
 import { createImageMetadata } from "./image-metadata";
 import { createHostDetails } from "./host-details";
@@ -339,7 +341,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
     metrics.reset(false, retain);
     identityReads.reset();
     maintenanceSeen = false; maintenance.reset(); hostPolicy.reset();
-    conditions.reset();
+    conditions.reset(); containerEvents.reset();
     sharedReads.clear(); invalidateCapabilities(); environmentCache.clear(); observations.clear();
     source?.close(); source = undefined; sourceOpen = false;
     if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -537,7 +539,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
 
   function refreshRuns(recovery = false): void {
     if (principal?.isAdmin === false || actionListeners.size === 0) return;
-    void actions.refresh(recovery).catch((error) => { if (isCancelledError(error)) return; window.dispatchEvent(new CustomEvent("docklet:adapter-error", { detail: error })); });
+    void actions.refresh(recovery).catch((error) => { if (isCancelledError(error)) return; reportAdapterError(error); });
   }
 
   function refreshHost(host: string): void {
@@ -553,6 +555,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
     targets.notify(environmentId, activityId, terminal, discoverOnTerminal);
   }
 
+  const containerEvents = createContainerEvents(() => { sharedReads.clear(); changeListeners.forEach((listener) => listener(["containers", "stacks", "topology"])); });
   function securityChanged() { sharedReads.clear(); changeListeners.forEach((listener) => listener(["security", "images", "settings"])); }
 
   function refreshSubscribed(reopen = false): void {
@@ -604,8 +607,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
       return;
     }
     if (envelope.channel === "events" && envelope.eventLog && typeof envelope.eventLog.type === "string") {
-      events.changed();
-      dashboardEvents.frame();
+      events.changed(); dashboardEvents.frame(); containerEvents.observe(envelope.eventLog.type);
       changeListeners.forEach((listener) => listener(["events"]));
       return;
     }
@@ -639,8 +641,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
       opened = sourceFactory(`${baseUrl}/stream?channels=${principal?.isAdmin === false ? "environments" : "activities%2Cevents%2Cenvironments"}`);
       dashboardEvents.streamStarted(principal?.isAdmin !== false);
     } catch (error) {
-      window.dispatchEvent(new CustomEvent("docklet:adapter-error", { detail: classifiedError(error) }));
-      scheduleReconnect();
+      reportAdapterError(classifiedError(error)); scheduleReconnect();
       return;
     }
     source = opened;
@@ -693,9 +694,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
   function pauseStream(): void {
     if (reconnectTimer) clearTimeout(reconnectTimer);
     reconnectTimer = undefined;
-    source?.close();
-    source = undefined;
-    sourceOpen = false;
+    source?.close(); source = undefined; sourceOpen = false;
   }
 
   function disconnectIfUnused(): void {

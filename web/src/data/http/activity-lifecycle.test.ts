@@ -80,9 +80,8 @@ it("invalid password credentials leave the valid session stream and observations
 it.each(["logout", "unsubscribe"])("%s rejects an invalidated actions query without a successful empty cache entry", async (boundary) => {
   const f = activityFixture(); const runs = vi.fn(); const health = vi.fn();
   const stop = f.adapter.subscribeActions(runs); const off = f.adapter.subscribeActionReadHealth!(health);
-  const success = vi.fn(); const errors = vi.fn();
+  const success = vi.fn(); const errors = vi.spyOn(console, "warn").mockImplementation(() => {});
   const client = new QueryClient({ queryCache: new QueryCache({ onSuccess: success }), defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  window.addEventListener("docklet:adapter-error", errors);
   try {
     await f.adapter.listActions();
     const held = deferred<Response>(); const reached = deferred<Response>();
@@ -103,7 +102,7 @@ it.each(["logout", "unsubscribe"])("%s rejects an invalidated actions query with
     expect(client.getQueryState(queryKey)?.fetchStatus).toBe("idle");
     expect(runs).toHaveBeenCalledTimes(calls); expect(health).toHaveBeenCalledTimes(healthCalls);
     expect(errors).not.toHaveBeenCalled();
-  } finally { stop(); off(); client.clear(); window.removeEventListener("docklet:adapter-error", errors); }
+  } finally { stop(); off(); client.clear(); errors.mockRestore(); }
 });
 it.each(["reset", "invalidate"] as const)("targeted completion rejects cancellation after %s without publishing or fallback reads", async (boundary) => {
   const held = deferred<Detail>(); const publish = vi.fn(); const hosts = vi.fn(async () => ["good"]);
@@ -120,7 +119,7 @@ it.each(["reset", "invalidate"] as const)("targeted completion rejects cancellat
 });
 it.each(["full", "targeted"])("%s subscription work silently discards cancellation on logout", async (kind) => {
   const f = activityFixture(); const runs = vi.fn(); const stop = f.adapter.subscribeActions(runs);
-  const errors = vi.fn(); window.addEventListener("docklet:adapter-error", errors);
+  const errors = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
     f.sources[0]!.open(); await vi.waitFor(() => expect(runs.mock.lastCall?.[0]).toHaveLength(2));
     const held = deferred<Response>(); const reached = deferred<Response>();
@@ -139,7 +138,7 @@ it.each(["full", "targeted"])("%s subscription work silently discards cancellati
     expect(errors).not.toHaveBeenCalled();
     expect(runs).toHaveBeenCalledTimes(publications);
     expect(f.sources).toHaveLength(1);
-  } finally { vi.useRealTimers(); stop(); window.removeEventListener("docklet:adapter-error", errors); }
+  } finally { vi.useRealTimers(); stop(); errors.mockRestore(); }
 });
 
 it.each(["logout", "password change", "activity 401"])("a held identity discovery before %s cannot reconnect or replace the new generation", async (boundary) => {

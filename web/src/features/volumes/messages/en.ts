@@ -274,7 +274,7 @@ export const enVolumes = {
     hostLoading: "Loading backup information for this host…",
     download: "Download",
     delete: "Delete snapshot",
-    deleteHint: "Delete this snapshot from its repository? A pinned safety snapshot cannot be deleted.",
+    deleteHint: "Delete the snapshot of {date} from {target}? A pinned safety snapshot cannot be deleted.",
     bindUnavailable: "Backups are not available for this bind mount.",
     volumeMissing: "Volume no longer exists. Its snapshots can still be restored.",
     failedRestore: "The last restore stopped after writing began. Data may be incomplete. Restore a backup, for example safety snapshot {safety}. A successful restore restarts these containers: {names}.",
