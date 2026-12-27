@@ -117,9 +117,6 @@ func (s *Service) copyArchive(ctx context.Context, run *dto.SystemBackupRun) err
 		_ = s.store.SaveRun(context.WithoutCancel(work), run)
 		return errors.New("backup.copy.write-failed")
 	}
-	if copyErr == nil {
-		s.replacePlainCopies(work, run.CopyTargetID)
-	}
 	return copyErr
 }
 
@@ -189,23 +186,27 @@ func (s *Service) writeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun
 	}
 	return nil
 }
+
+// removeArchiveCopy removes both forms: a restored older record can still name the plain one.
 func (s *Service) removeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun) error {
-	session, err := s.copySession(ctx, run.CopyTargetID)
-	if err != nil {
-		return err
-	}
-	defer session.Close(ctx)
+	return s.removeCopyFiles(ctx, run, "", encryptedSuffix)
+}
+
+func (s *Service) removeCopyFiles(ctx context.Context, run *dto.SystemBackupRun, suffixes ...string) error {
 	name, err := dto.ArchiveNameForID(run.ID)
 	if err != nil || name != run.ArchiveName {
 		return errors.New("backup.copy.write-failed")
 	}
-	if run.CopyFormat == dto.SystemBackupCopyEncrypted {
-		name += encryptedSuffix
-	}
-	cli, err := s.docker.GetClient(ctx)
-	if err != nil {
+	return s.withCopyDir(ctx, run.CopyTargetID, func(exec func(args ...string) (string, error), dir string) error {
+		_, err := exec(removeFiles(dir, name, suffixes...)...)
 		return err
+	})
+}
+
+func removeFiles(dir, name string, suffixes ...string) []string {
+	args := []string{"rm", "-f", "--"}
+	for _, suffix := range suffixes {
+		args = append(args, path.Join(dir, name+suffix))
 	}
-	_, _, err = copyExec(cli)(ctx, session.ID, "", []string{"rm", "-f", "--", path.Join(copyDir(session), name)})
-	return err
+	return args
 }

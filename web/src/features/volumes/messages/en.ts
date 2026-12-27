@@ -347,7 +347,7 @@ export const enVolumes = {
     "backup_copy_mount-failed": "The archive was saved locally, but the copy target could not be mounted.",
     "backup_copy_write-failed": "The archive was saved locally, but its target copy failed.",
     "backup_copy_insufficient-space": "The archive was saved locally. There is not enough space for the target copy.",
-    "backup_copy_key-unavailable": "The archive was saved locally. The key for target copies cannot be read, so nothing was copied. Check the hub encryption key.",
+    "backup_copy_key-unavailable": "The key for copies on targets cannot be read with this hub encryption key, so nothing is copied. Bring back the former encryption key, or save the backup schedule again: that creates a new key.",
     "runtime_interrupted": "The operation was interrupted.",
     "backup_target_probe-host-mismatch": "Test local and mount targets on their owning host.",
     "backup_target_location-conflict": "The host retains another location for this target.",

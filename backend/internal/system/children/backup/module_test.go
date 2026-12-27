@@ -132,5 +132,6 @@ func TestUploadRejectsUnauthorizedTypeAndDeclaredOversize(t *testing.T) {
 	}
 	require.Equal(t, http.StatusForbidden, request(false, "application/octet-stream", 5))
 	require.Equal(t, http.StatusUnsupportedMediaType, request(true, "application/json", 5))
+	require.Equal(t, http.StatusServiceUnavailable, request(true, "application/octet-stream", backuptypes.MaxSystemArchiveBytes+maxEncryptionOverhead), "the length limit leaves room for the encryption")
 	require.Equal(t, http.StatusRequestEntityTooLarge, request(true, "application/octet-stream", backuptypes.MaxSystemArchiveBytes+maxEncryptionOverhead+1))
 }

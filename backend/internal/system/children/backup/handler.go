@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -274,12 +275,22 @@ func (h *Handler) DeletePlainCopy(ctx context.Context, input *PlainCopyInput) (*
 	if h.service == nil {
 		return nil, huma.Error501NotImplemented("backup.not_implemented")
 	}
+	current, ok := userdomain.CurrentUserFromContext(ctx)
+	if !ok || current == nil {
+		return nil, huma.Error401Unauthorized("Unauthorized")
+	}
 	err := h.service.DeletePlainCopy(ctx, input.TargetID, input.ID)
 	if errors.Is(err, ErrSystemBackupNotFound) {
 		return nil, huma.Error404NotFound("backup.not_found")
 	}
 	if err != nil {
 		return nil, huma.Error502BadGateway(err.Error())
+	}
+	if events := h.service.copies.events; events != nil {
+		actor := current.Actor()
+		if logErr := events.LogVolumeEvent(ctx, event.EventTypeVolumeBackupDelete, "hub", "Hub backup", actor.ID, actor.Username, "0", database.JSON{"action": "plain_copy_delete", "backupId": input.ID, "targetId": input.TargetID}); logErr != nil {
+			slog.WarnContext(ctx, "could not log the deletion of an unencrypted Hub archive", "error", logErr)
+		}
 	}
 	return h.GetPolicies(ctx, nil)
 }

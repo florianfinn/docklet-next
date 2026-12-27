@@ -110,6 +110,9 @@ func TestHubCopyKeyAndEncryptedUploadOverHTTP(t *testing.T) {
 	require.Contains(t, refused.Body.String(), "backup.archive_key_required")
 	refused = call(http.MethodPost, "/backups/upload", sealed.Bytes(), own)
 	require.Contains(t, refused.Body.String(), "backup.archive_key_invalid")
+	var uploads int64
+	require.NoError(t, db.Table("system_backup_runs").Where("trigger = 'uploaded'").Count(&uploads).Error)
+	require.Zero(t, uploads, "asking for a key leaves no failed upload")
 	accepted := call(http.MethodPost, "/backups/upload", sealed.Bytes(), foreign)
 	require.Equal(t, http.StatusAccepted, accepted.Code, accepted.Body.String())
 	var stored backuptypes.SystemBackupOperation
@@ -121,4 +124,18 @@ func TestHubCopyKeyAndEncryptedUploadOverHTTP(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, archive, local, "the local archive is the plain one")
 	require.EqualValues(t, len(archive), size)
+}
+
+func TestHubBackupRowKeepsTheCopyFormat(t *testing.T) {
+	db, _ := newMigratedHubBackupDBWithURL(t)
+	store := (&SystemService{db: db}).backupStoreInternal()
+	run := &backuptypes.SystemBackupRun{ID: "system-1", Status: backuptypes.SystemBackupStatusSucceeded, Trigger: backuptypes.SystemBackupTriggerManual, CopyState: backuptypes.SystemBackupCopySucceeded, CopyFormat: backuptypes.SystemBackupCopyEncrypted}
+	require.NoError(t, store.CreateRun(t.Context(), run))
+	stored, err := store.Run(t.Context(), "system-1")
+	require.NoError(t, err)
+	require.Equal(t, backuptypes.SystemBackupCopyEncrypted, stored.CopyFormat)
+	require.NoError(t, db.Exec("INSERT INTO system_backup_runs(id,status,trigger) VALUES('system-0','succeeded','manual')").Error)
+	stored, err = store.Run(t.Context(), "system-0")
+	require.NoError(t, err)
+	require.Equal(t, backuptypes.SystemBackupCopyPlain, stored.CopyFormat, "rows of earlier versions are plain")
 }

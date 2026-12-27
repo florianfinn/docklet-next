@@ -16,9 +16,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 	"github.com/stretchr/testify/require"
+	"go.getarcane.app/sys/crypto"
 
 	sharedbackup "github.com/florianfinn/docklet-next/backend/internal/backup"
 	"github.com/florianfinn/docklet-next/backend/internal/backuptarget"
@@ -160,7 +162,9 @@ func TestUploadOpensEncryptedArchives(t *testing.T) {
 			plain, err := open(tc.body, tc.key)
 			if tc.unreadable {
 				require.Error(t, err)
-				_, _, err = f.service.receiveArchive(t.Context(), "system-1", bytes.NewReader(tc.body), tc.key)
+				reader, openErr := f.service.openUpload(t.Context(), bytes.NewReader(tc.body), tc.key)
+				require.NoError(t, openErr)
+				_, _, err = f.service.receiveArchive(t.Context(), "system-1", reader)
 				require.ErrorIs(t, err, errInvalidArchive)
 				return
 			}
@@ -198,7 +202,10 @@ func plainCopyFixture(t *testing.T) (*copyFixture, string) {
 
 func TestCopyReplacesRecordedPlainArchivesAndListsTheRest(t *testing.T) {
 	f, dir := plainCopyFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "crashed.tar.partial"), []byte("most of it"), 0o600))
 	require.NoError(t, f.service.copyArchive(t.Context(), f.run))
+	require.FileExists(t, filepath.Join(dir, "earlier.tar"), "the backup itself does not wait for older copies")
+	f.service.replacePlainCopies(t.Context(), f.run.CopyTargetID)
 	require.NoFileExists(t, filepath.Join(dir, "earlier.tar"))
 	copied, err := os.ReadFile(filepath.Join(dir, "earlier.tar.age"))
 	require.NoError(t, err)
@@ -210,10 +217,13 @@ func TestCopyReplacesRecordedPlainArchivesAndListsTheRest(t *testing.T) {
 	require.FileExists(t, filepath.Join(dir, "orphan.tar"), "nothing is deleted silently")
 	found, err := f.service.PlainCopies(t.Context())
 	require.NoError(t, err)
-	require.Len(t, found, 1)
+	require.Len(t, found, 2)
 	require.Equal(t, "orphan", found[0].BackupID)
 	require.EqualValues(t, 7, found[0].Size)
 	require.False(t, found[0].ModifiedAt.IsZero())
+	require.Equal(t, "crashed", found[1].BackupID, "a partial file holds most of the database")
+	require.NoError(t, f.service.DeletePlainCopy(t.Context(), f.run.CopyTargetID, "crashed"))
+	require.NoFileExists(t, filepath.Join(dir, "crashed.tar.partial"))
 
 	require.ErrorIs(t, f.service.DeletePlainCopy(t.Context(), f.run.CopyTargetID, "saved"), ErrSystemBackupNotFound, "only a listed archive")
 	require.ErrorIs(t, f.service.DeletePlainCopy(t.Context(), "other", "orphan"), ErrSystemBackupNotFound)
@@ -242,16 +252,85 @@ func TestInterruptedReplacementKeepsAnArchiveAndIsRepeated(t *testing.T) {
 	require.Equal(t, []byte("archive"), f.open(t, copied))
 }
 
-func TestRetentionRemovesTheRecordedForm(t *testing.T) {
+// After a hub restore an older record can say "plain" while the target holds the encrypted form.
+func TestRetentionRemovesBothForms(t *testing.T) {
 	f, dir := plainCopyFixture(t)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "earlier.tar.age"), []byte("x"), 0o600))
 	run := &dto.SystemBackupRun{ID: "earlier", ArchiveName: "earlier.tar", CopyTargetID: f.run.CopyTargetID, CopyFormat: dto.SystemBackupCopyPlain}
 	require.NoError(t, f.service.removeArchiveCopy(t.Context(), run))
 	require.NoFileExists(t, filepath.Join(dir, "earlier.tar"))
-	require.FileExists(t, filepath.Join(dir, "earlier.tar.age"))
-	run.CopyFormat = dto.SystemBackupCopyEncrypted
-	require.NoError(t, f.service.removeArchiveCopy(t.Context(), run))
 	require.NoFileExists(t, filepath.Join(dir, "earlier.tar.age"))
+	require.FileExists(t, filepath.Join(dir, "orphan.tar"))
+}
+
+func TestOneBadArchiveDoesNotStopTheOthers(t *testing.T) {
+	f, dir := plainCopyFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bad.tar"), []byte("archive"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.service.backupDir(), "bad.tar"), []byte("arch"), 0o600))
+	require.NoError(t, f.service.db.Create(copyRow(&dto.SystemBackupRun{ID: "bad", ArchiveName: "bad.tar", CopyState: dto.SystemBackupCopySucceeded, CopyFormat: dto.SystemBackupCopyPlain, CopyTargetID: f.run.CopyTargetID})).Error)
+	require.ErrorContains(t, f.service.replaceRecordedCopies(t.Context(), f.run.CopyTargetID), "bad: ")
+	require.NoFileExists(t, filepath.Join(dir, "earlier.tar"))
+	require.FileExists(t, filepath.Join(dir, "bad.tar"))
+}
+
+func TestReplacementOfADeletedBackupLeavesNoCopy(t *testing.T) {
+	f, dir := plainCopyFixture(t)
+	rows, err := f.service.plainCopyRuns(t.Context(), f.run.CopyTargetID)
+	require.NoError(t, err)
+	require.NoError(t, f.service.db.Where("id = ?", "earlier").Delete(&copyRunRow{}).Error)
+	require.NoError(t, f.service.replaceCopy(t.Context(), rows[0]))
+	require.NoFileExists(t, filepath.Join(dir, "earlier.tar"))
+	require.NoFileExists(t, filepath.Join(dir, "earlier.tar.age"))
+}
+
+func TestMaintenanceStopsTheReplacement(t *testing.T) {
+	f, dir := plainCopyFixture(t)
+	f.copyEntered, f.blockCopy = make(chan context.Context, 1), true
+	done := make(chan struct{})
+	go func() { defer close(done); f.service.replacePlainCopies(t.Context(), f.run.CopyTargetID) }()
+	<-f.copyEntered
+	require.NoError(t, f.service.maintenance.Begin("next", "backup"))
+	require.NoError(t, f.service.maintenance.Wait(t.Context()))
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the drain did not end the replacement")
+	}
+	require.FileExists(t, filepath.Join(dir, "earlier.tar"))
+}
+
+// A new hub with another encryption key restores a copy: the stored key is lost, a person repairs it.
+func TestOnlyAPersonReplacesAnUnreadableKey(t *testing.T) {
+	f := newCopyFixture(t)
+	require.NoError(t, f.service.ensureCopyKey(t.Context()))
+	former, err := f.service.CopyKey(t.Context())
+	require.NoError(t, err)
+	reset := func() {
+		crypto.InitEncryption(&crypto.Config{Environment: "test", EncryptionKey: "synthetic-encryption-key-at-least-32-bytes"})
+	}
+	t.Cleanup(reset)
+	crypto.InitEncryption(&crypto.Config{Environment: "test", EncryptionKey: "another-synthetic-encryption-key-32-bytes"})
+	f.service.ensureCopyKeyForPolicies(t.Context(), []dto.SystemBackupPolicy{{ID: "daily", TargetID: "nas"}})
+	_, _, err = f.service.encryptedCopy(t.Context(), 1)
+	require.ErrorIs(t, err, errCopyKey, "startup and the copy never replace a key")
+
+	f.service.targets = backuptarget.NewService(backuptarget.Dependencies{Store: &backuptarget.Store{DB: f.service.db}})
+	f.service.store.ReconcilePolicies = func(context.Context, []dto.UpdateSystemBackupPolicy, func(context.Context, *dto.SystemBackupPolicy, dto.UpdateSystemBackupPolicy) error, func(context.Context, string), func(context.Context, *dto.SystemBackupPolicy)) error {
+		return nil
+	}
+	f.service.store.Policies = func(context.Context) ([]dto.SystemBackupPolicy, error) { return nil, nil }
+	save := func() dto.SystemBackupCopyKey {
+		page, err := f.service.UpdatePolicies(t.Context(), []dto.UpdateSystemBackupPolicy{{Enabled: true, Schedule: "0 0 3 * * *", RetentionCount: 7, TargetID: f.run.CopyTargetID}})
+		require.NoError(t, err)
+		return page.CopyKey
+	}
+	require.Equal(t, dto.SystemBackupCopyKey{Configured: true}, save(), "the page asks to open the new key")
+	fresh, err := f.service.CopyKey(t.Context())
+	require.NoError(t, err)
+	require.NotEqual(t, former, fresh)
+	_, _, err = f.service.encryptedCopy(t.Context(), 1)
+	require.NoError(t, err)
+	require.True(t, save().Viewed, "a readable key stays")
 }
 
 func TestPolicyWithATargetCreatesTheKeyFirst(t *testing.T) {

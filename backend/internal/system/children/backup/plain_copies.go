@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path"
@@ -26,12 +27,27 @@ import (
 const (
 	plainCopiesKey   = "hub_backup_plain_copies:"
 	plainCopiesLimit = 500
+	// A few archives of at most 2 GiB on a slow share.
+	plainReplaceLimit = 6 * time.Hour
 )
 
-// replacePlainCopies runs after a successful copy, when the target is known to answer. It replaces the
-// recorded plain copies whose archive still exists here, then notes the plain archives without a record.
-// Those stay until a person deletes them. A failure is retried after the next copy.
+// replacePlainCopies runs after a committed backup with a successful copy, when the target is known to
+// answer. The backup is over, so neither its admission nor its cancellation is involved; the
+// maintenance drain cancels it. It replaces the recorded plain copies whose archive still exists here,
+// then notes the plain archives without a record, which stay until a person deletes them. A failure
+// is retried after the next copy.
 func (s *Service) replacePlainCopies(ctx context.Context, targetID string) {
+	if !s.copies.replaceMu.TryLock() {
+		return
+	}
+	defer s.copies.replaceMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, plainReplaceLimit)
+	defer cancel()
+	release, err := s.maintenance.AdmitCancel(cancel)
+	if err != nil {
+		return
+	}
+	defer release()
 	if err := s.replaceRecordedCopies(ctx, targetID); err != nil {
 		slog.WarnContext(ctx, "Unencrypted Hub archives on a backup target were not replaced", "targetId", targetID, "error", err)
 	}
@@ -55,28 +71,41 @@ func (s *Service) replaceRecordedCopies(ctx context.Context, targetID string) er
 	if err != nil {
 		return err
 	}
+	var failures []error
 	for _, run := range rows {
+		if ctx.Err() != nil {
+			break
+		}
 		if _, err := os.Stat(filepath.Join(s.backupDir(), run.ArchiveName)); err != nil {
 			continue
 		}
-		// The record changes last, so an interruption repeats both steps.
-		if err := s.writeArchiveCopy(ctx, run); err != nil {
-			return err
-		}
-		if err := s.removeArchiveCopy(ctx, run); err != nil {
-			return err
-		}
-		if err := s.db.WithContext(ctx).Table("system_backup_runs").Where("id = ?", run.ID).Update("copy_format", backuptypes.SystemBackupCopyEncrypted).Error; err != nil {
-			return err
+		if err := s.replaceCopy(ctx, run); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", run.ID, err))
 		}
 	}
-	return nil
+	return errors.Join(append(failures, ctx.Err())...)
+}
+
+// replaceCopy changes the record last, so an interruption repeats the other steps.
+func (s *Service) replaceCopy(ctx context.Context, run *backuptypes.SystemBackupRun) error {
+	if err := s.writeArchiveCopy(ctx, run); err != nil {
+		return err
+	}
+	if err := s.removeCopyFiles(ctx, run, ""); err != nil {
+		return err
+	}
+	changed := s.db.WithContext(ctx).Table("system_backup_runs").Where("id = ?", run.ID).Update("copy_format", backuptypes.SystemBackupCopyEncrypted)
+	if changed.Error == nil && changed.RowsAffected == 0 {
+		// Retention or a person removed the backup meanwhile; its copy must not outlive it.
+		return s.removeCopyFiles(ctx, run, encryptedSuffix)
+	}
+	return changed.Error
 }
 
 func (s *Service) notePlainCopies(ctx context.Context, targetID string) error {
 	found := []backuptypes.SystemBackupPlainCopy{}
 	err := s.withCopyDir(ctx, targetID, func(run func(args ...string) (string, error), dir string) error {
-		out, err := run("sh", "-c", `for f in "$1"/*.tar; do test -f "$f" && stat -c '%s %Y %n' "$f"; done; true`, "sh", dir)
+		out, err := run("sh", "-c", `for f in "$1"/*.tar "$1"/*.tar.partial; do test -f "$f" && stat -c '%s %Y %n' "$f"; done; true`, "sh", dir)
 		if err != nil {
 			return err
 		}
@@ -93,12 +122,14 @@ func (s *Service) notePlainCopies(ctx context.Context, targetID string) error {
 			if len(fields) != 3 || len(found) == plainCopiesLimit {
 				continue
 			}
-			id := strings.TrimSuffix(path.Base(fields[2]), ".tar")
+			// An interrupted copy of an earlier version left its plain partial file.
+			id := strings.TrimSuffix(strings.TrimSuffix(path.Base(fields[2]), ".partial"), ".tar")
 			size, sizeErr := strconv.ParseInt(fields[0], 10, 64)
 			modified, timeErr := strconv.ParseInt(fields[1], 10, 64)
 			if name, err := backuptypes.ArchiveNameForID(id); err != nil || name != id+".tar" || sizeErr != nil || timeErr != nil || known[id] {
 				continue
 			}
+			known[id] = true
 			found = append(found, backuptypes.SystemBackupPlainCopy{TargetID: targetID, BackupID: id, Size: size, ModifiedAt: time.Unix(modified, 0).UTC()})
 		}
 		return nil
@@ -162,7 +193,7 @@ func (s *Service) DeletePlainCopy(ctx context.Context, targetID, backupID string
 		return ErrSystemBackupNotFound
 	}
 	if err := s.withCopyDir(ctx, targetID, func(run func(args ...string) (string, error), dir string) error {
-		_, err := run("rm", "-f", "--", path.Join(dir, name))
+		_, err := run(removeFiles(dir, name, "", ".partial")...)
 		return err
 	}); err != nil {
 		return errors.New(copyCode(ctx, err, "write"))

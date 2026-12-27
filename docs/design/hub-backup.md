@@ -39,7 +39,9 @@ known format was chosen so that an operator can open a copy without Docklet:
   volume repositories. It is created when a schedule first gets a target, and at startup for
   schedules of earlier versions that already copy. It is stored encrypted with the hub's
   encryption key. An unreadable key fails the copy with `backup.copy.key-unavailable`; there
-  is no fallback to a plain copy. The key has enough random bits, so a cheap key derivation
+  is no fallback to a plain copy. After a restore under another encryption key, a person
+  saves the schedule again: that replaces the unreadable key with a new one, and the page asks to
+  open it. Startup and the copy never replace a key. The key has enough random bits, so a cheap key derivation
   (scrypt, work factor 10) is sufficient.
 - **Showing it:** administrators with restore permission can open the key at any time. Each
   request is recorded as an event. The page shows the key dialog after the first target is
@@ -48,12 +50,14 @@ known format was chosen so that an operator can open a copy without Docklet:
 - **Upload:** the hub accepts plain and encrypted archives. It tries its own key first and
   asks for the key of another hub if needed. That key travels in the request header
   `X-Docklet-Archive-Key`, never in the address, and is not stored. The local archive of an
-  upload is always the plain one. A request for more key derivation work than factor 16 is refused.
-- **Copies of earlier versions:** after a successful copy, the hub replaces its recorded plain
-  copies on that target whose local archive still exists: it writes the encrypted copy, removes
-  the plain one and then changes the record, so an interruption repeats both. Plain archives
-  without a record stay. The page lists what the last copy found and deletes an
-  archive only on request.
+  upload is always the plain one. Asking for a key leaves no failed upload in the list. A request for more key derivation work than factor 16 is refused.
+- **Copies of earlier versions:** after a finished backup with a successful copy, the hub replaces
+  its recorded plain copies on that target whose local archive still exists: it writes the
+  encrypted copy, removes the plain one and then changes the record, so an interruption repeats
+  both. This work is not part of the backup, and the next hub backup or restore interrupts it.
+  Plain archives without a record stay, also partial files of an interrupted copy. The page lists
+  what the last check found and deletes an archive only on request, with an event. Targets
+  that no schedule copies to any more are not checked.
 - **Offline restore** reads plain archives only. For an encrypted one it names the `age` command.
 
 Limits: an agent that uses the same share knows its credentials and can still delete copies.

@@ -30,6 +30,11 @@ func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, read
 	if err := s.databaseProviderError(); err != nil {
 		return nil, err
 	}
+	// Before the run exists: asking for a key must not leave a failed upload in the list.
+	reader, err := s.openUpload(ctx, &contextReader{ctx: ctx, reader: reader}, key)
+	if err != nil {
+		return nil, err
+	}
 	id := "system-" + uuid.New().String()
 	answer, err := s.activityService.StartGatedActivity(ctx, activity.GateRequest{
 		EnvironmentID: "0", Operation: "upload:" + id, Scope: sharedbackup.SystemAdmissionScope,
@@ -54,7 +59,7 @@ func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, read
 	}
 	deadline, cancel := context.WithTimeout(workCtx, archiveDeadline)
 	defer cancel()
-	name, info, err := s.receiveArchive(deadline, id, reader, key)
+	name, info, err := s.receiveArchive(deadline, id, reader)
 	now := time.Now().UTC()
 	run.CompletedAt = &now
 	status, code := activitytypes.StatusSuccess, "backup.uploaded"
@@ -110,12 +115,8 @@ func uploadErrorCode(err error) string {
 	}
 }
 
-func (s *Service) receiveArchive(ctx context.Context, id string, reader io.Reader, key string) (string, archiveInfo, error) {
-	plain, err := s.openUpload(ctx, &contextReader{ctx: ctx, reader: reader}, key)
-	if err != nil {
-		return "", archiveInfo{}, err
-	}
-	return s.receiveArchiveWithLimit(ctx, id, plain, backuptypes.MaxSystemArchiveBytes)
+func (s *Service) receiveArchive(ctx context.Context, id string, reader io.Reader) (string, archiveInfo, error) {
+	return s.receiveArchiveWithLimit(ctx, id, reader, backuptypes.MaxSystemArchiveBytes)
 }
 
 func (s *Service) receiveArchiveWithLimit(ctx context.Context, id string, reader io.Reader, limit int64) (string, archiveInfo, error) {

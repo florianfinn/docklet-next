@@ -43,8 +43,9 @@ var (
 
 // hubCopies is the state of archive copies beside their records.
 type hubCopies struct {
-	keyMu  sync.Mutex
-	events *event.EventService
+	keyMu     sync.Mutex
+	replaceMu sync.Mutex
+	events    *event.EventService
 }
 
 // SetEvents connects the audit log, which records every view of the key.
@@ -67,6 +68,26 @@ func (s *Service) ensureCopyKey(ctx context.Context) error {
 	if configured, err := s.copyKeys().Configured(ctx); err != nil || configured {
 		return err
 	}
+	key, err := sharedbackup.GenerateRecoveryKey()
+	if err != nil {
+		return err
+	}
+	return s.copyKeys().Set(ctx, key)
+}
+
+// repairCopyKey runs when a person saves a schedule with a target. After a restore under another
+// encryption key the stored key is lost, and only a new one makes copies possible again. Startup and the
+// copy itself never replace a key, so a wrong environment file cannot do it silently.
+func (s *Service) repairCopyKey(ctx context.Context) error {
+	if err := s.ensureCopyKey(ctx); err != nil {
+		return err
+	}
+	s.copies.keyMu.Lock()
+	defer s.copies.keyMu.Unlock()
+	if _, err := s.copyKeys().Get(ctx); !errors.Is(err, sharedbackup.ErrRecoveryKeyUnreadable) {
+		return err
+	}
+	slog.WarnContext(ctx, "The Hub copy key was not readable and is replaced by a new one; older copies need the former key")
 	key, err := sharedbackup.GenerateRecoveryKey()
 	if err != nil {
 		return err

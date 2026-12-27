@@ -22,7 +22,9 @@ import (
 
 var (
 	ErrRecoveryKeyNotConfigured = errors.New("recovery key is not configured")
-	ErrPolicyValidation         = errors.New("backup.invalid_policy")
+	// ErrRecoveryKeyUnreadable means a stored key that this hub's encryption key does not open.
+	ErrRecoveryKeyUnreadable = errors.New("recovery key cannot be decrypted")
+	ErrPolicyValidation      = errors.New("backup.invalid_policy")
 	// RecoveryKeyFormat is 8 hyphenated groups of 6 base32 characters, used verbatim as the Rustic password.
 	RecoveryKeyFormat = keyformat.RecoveryKeyFormat
 )
@@ -70,7 +72,7 @@ func (s *RecoveryKeyStore) Get(ctx context.Context) (string, error) {
 	}
 	key, err := crypto.Decrypt(config.EncryptedRecoveryKey)
 	if err != nil {
-		return "", fmt.Errorf("failed to decrypt recovery key: %w", err)
+		return "", errors.Join(ErrRecoveryKeyUnreadable, err)
 	}
 	return key, nil
 }
