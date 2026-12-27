@@ -53,11 +53,13 @@ type stackRename struct {
 	uncopied string
 	onCopy   func()
 	failList bool
-	db       *database.DB
-	projects *project.ProjectService
-	svc      *VolumeService
-	kv       *kv.KVService
-	dir      string
+	// failVolumes refuses only the volume list, like a restrictive socket proxy.
+	failVolumes bool
+	db          *database.DB
+	projects    *project.ProjectService
+	svc         *VolumeService
+	kv          *kv.KVService
+	dir         string
 }
 
 func (f *stackRename) serve(t *testing.T) http.HandlerFunc {
@@ -107,6 +109,10 @@ func (f *stackRename) serve(t *testing.T) http.HandlerFunc {
 		case strings.HasSuffix(path, "/system/df"):
 			_, _ = io.WriteString(w, `{"Volumes":[]}`)
 		case strings.HasSuffix(path, "/volumes"):
+			if f.failVolumes {
+				w.WriteHeader(403)
+				return
+			}
 			_, _ = io.WriteString(w, `{"Volumes":[]}`)
 		case strings.HasSuffix(path, "/volumes/create"):
 			var options client.VolumeCreateOptions
@@ -509,8 +515,8 @@ func TestRunsWaitForARenameAndForTheWriterSearch(t *testing.T) {
 	release, ok = f.svc.HoldForRun(nil)
 	require.True(t, ok, "a run without volumes does not wait")
 	release()
-	f.failList = false
-	require.NoError(t, f.svc.backup.ReconcileStartup(t.Context(), false))
+	f.failList, f.failVolumes = false, true
+	require.Error(t, f.svc.backup.ReconcileStartup(t.Context(), false))
 	release, ok = f.svc.HoldForRun([]string{"web_data"})
 	require.True(t, ok)
 	release()

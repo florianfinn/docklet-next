@@ -310,8 +310,8 @@ refresh the subscribed M3 topics. An event frame says only that something
 changed; `containers: true` marks Docker container events among the changes. It
 reads containers, stacks and topology again after two seconds, at most once in that
 time: a crash or a stop outside Docklet starts no run. The return to healthy is no recorded event, so lists
-with a starting or unhealthy container on an online host read again every 60 seconds,
-tagged as a poll.
+with a starting or unhealthy container on an online host read again every 60 seconds.
+This read includes standby Edge hosts: a skipped host would count as unavailable.
 Background failures without a visible place are named once in the browser console.
 Preserve WebSocket logs and stats as separate later streams. The deployment has one hub process per database, so no
 multi-hub fan-out protocol is needed.

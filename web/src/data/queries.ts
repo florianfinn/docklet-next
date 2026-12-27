@@ -13,7 +13,7 @@ import type { Stack } from "@/domain/model";
 import { normalizeProjectName } from "./http/project-ownership";
 import type { ServiceKind } from "@/domain/service-widgets";
 import type { AppLocale } from "@/domain/locale";
-import { copyInventoryAnswers, inventoryReadTag, inventoryRecoveryInterval, inventoryStructuralSharing, INVENTORY_READ_TAG } from "./inventory-recovery";
+import { copyInventoryAnswers, inventoryRecoveryInterval, inventoryStructuralSharing, INVENTORY_READ_TAG } from "./inventory-recovery";
 
 import { localizeContainers, localizeSchedule, localizeSecurity } from "@/runtime";
 import { renderEvent, renderStackDetail, type CodedEvent, type CodedStackDetail } from "./message-code";
@@ -56,7 +56,7 @@ export function useStacks(enabled = true) {
   const adapter = useAdapter();
   const recovery = useInventoryRecovery();
   const client = useQueryClient();
-  return useQuery({ ...recovery, queryKey: queryKeys.stacks, enabled, queryFn: ({ signal }) => adapter.listStacks(initialBatches(client, queryKeys.stacks, signal), signal, inventoryReadTag(client, queryKeys.stacks)) });
+  return useQuery({ ...recovery, queryKey: queryKeys.stacks, enabled, queryFn: ({ signal }) => adapter.listStacks(initialBatches(client, queryKeys.stacks, signal), signal, INVENTORY_READ_TAG) });
 }
 
 const NO_STACKS: Stack[] = [];
@@ -118,7 +118,7 @@ export function useContainers(enabled = true) {
   const adapter = useAdapter();
   const recovery = useInventoryRecovery();
   const client = useQueryClient();
-  return useQuery({ ...recovery, queryKey: queryKeys.containers, enabled: enabled && !user, queryFn: ({ signal }) => adapter.listContainers(initialBatches(client, queryKeys.containers, signal), signal, inventoryReadTag(client, queryKeys.containers)), select: useLocalized(localizeContainers) });
+  return useQuery({ ...recovery, queryKey: queryKeys.containers, enabled: enabled && !user, queryFn: ({ signal }) => adapter.listContainers(initialBatches(client, queryKeys.containers, signal), signal, INVENTORY_READ_TAG), select: useLocalized(localizeContainers) });
 }
 
 export function useSecurity() {

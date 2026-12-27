@@ -6,7 +6,7 @@
 
 import { transientInventoryReasons as transient } from "./http/inventory-observations";
 import type { ReadTag } from "./http/host-read-policy";
-import { replaceEqualDeep, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { ContainerInfo, Host, InventoryObservation, Stack } from "@/domain/model";
 import { AdapterOutcomeError } from "./capability";
 
@@ -89,12 +89,8 @@ export function inventoryHostAnswer(data: unknown, host: Host | undefined, pendi
   return data ? "current" : "unavailable";
 }
 
-/** Mount, remount after the stale time, invalidation and recovery are background reads, which still read standby hosts (Q-5a). */
+/**
+ * Mount, remount after the stale time, invalidation, recovery and the health recheck are background reads, which
+ * still read standby hosts (Q-5a). A poll would skip them, and a skipped host counts as unavailable.
+ */
 export const INVENTORY_READ_TAG: ReadTag = "background";
-
-/** The health recheck finds valid data that is one interval old: only this interval refresh is a poll, which leaves standby hosts asleep. */
-export function inventoryReadTag(client: QueryClient, key: QueryKey): ReadTag {
-  const state = client.getQueryState(key);
-  const age = state?.data === undefined || state.isInvalidated ? 0 : Date.now() - state.dataUpdatedAt;
-  return age >= HEALTH_RECHECK_MS && age < HEALTH_RECHECK_MS + INVENTORY_RECOVERY_MS ? "poll" : INVENTORY_READ_TAG;
-}

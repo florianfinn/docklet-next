@@ -114,8 +114,8 @@ func (s *Service) anyWriterFenced(keys []string) bool {
 	s.fenceMu.Lock()
 	defer s.fenceMu.Unlock()
 	// Until Docker has listed its containers, any volume may still have a writer of a killed hub. A
-	// settlement that fails later does not block runs: it knows its volumes and fences them by name.
-	if s.writerDiscoveryPending && len(keys) > 0 {
+	// cleanup or settlement that fails later does not block runs: the writers found are fenced by name.
+	if s.writerDiscoveryPending && !s.sweepStarted && len(keys) > 0 {
 		return true
 	}
 	for name, fenced := range s.writerFences {
