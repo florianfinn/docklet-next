@@ -90,7 +90,7 @@ func (r *hubBackupRig) run(t *testing.T, operation string, archive []byte) (*dto
 	case "scheduled":
 		return r.service().CreateBackup(t.Context(), user.SystemUser, dto.SystemBackupTriggerScheduled, dto.CreateSystemBackupRequest{PolicyID: "daily"})
 	default:
-		answer, err := r.service().UploadArchive(t.Context(), user.SystemUser, bytes.NewReader(archive))
+		answer, err := r.service().UploadArchive(t.Context(), user.SystemUser, bytes.NewReader(archive), "")
 		if answer == nil {
 			return nil, err
 		}

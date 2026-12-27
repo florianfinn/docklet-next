@@ -327,7 +327,7 @@ export const deSettings: typeof enSettings = {
     cancel: "Abbrechen",
     close: "Schließen",
     recoveryKey: "Wiederherstellungsschlüssel",
-    keyWarning: "Diesen Schlüssel sicher bei externen Kopien aufbewahren. Wer Schlüssel und Repository hat, kann Backups lesen. Hub-Datenbankarchive sind unverschlüsselt; verschlüsselte Felder benötigen weiterhin den ursprünglichen Hub-Verschlüsselungsschlüssel.",
+    keyWarning: "Diesen Schlüssel sicher bei externen Kopien aufbewahren. Wer Schlüssel und Repository hat, kann Backups lesen. Hub-Datenbankarchive auf Zielen haben einen eigenen Schlüssel auf der Seite der Hub-Backups.",
     localKeyHint: "Ohne gesetzten Wiederherstellungsschlüssel wird der Schlüssel aus dem Verschlüsselungsschlüssel dieses Hosts abgeleitet und ändert sich mit ihm. Ein gesetzter Schlüssel bleibt gleich; zum Lesen ist aber der ursprüngliche Verschlüsselungsschlüssel nötig.",
     confirmKey: "Bestätigen und Schlüssel anzeigen",
     copyKey: "Schlüssel kopieren",

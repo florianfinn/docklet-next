@@ -23,7 +23,7 @@ import (
 	sharedbackup "github.com/florianfinn/docklet-next/backend/internal/backup"
 )
 
-func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, reader io.Reader) (*backuptypes.SystemBackupOperation, error) {
+func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, reader io.Reader, key string) (*backuptypes.SystemBackupOperation, error) {
 	if s == nil || s.store.CreateRun == nil || s.activityService == nil {
 		return nil, ErrSystemBackupUnavailable
 	}
@@ -54,7 +54,7 @@ func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, read
 	}
 	deadline, cancel := context.WithTimeout(workCtx, archiveDeadline)
 	defer cancel()
-	name, info, err := s.receiveArchive(deadline, id, reader)
+	name, info, err := s.receiveArchive(deadline, id, reader, key)
 	now := time.Now().UTC()
 	run.CompletedAt = &now
 	status, code := activitytypes.StatusSuccess, "backup.uploaded"
@@ -99,6 +99,10 @@ func uploadErrorCode(err error) string {
 		return "backup.tools_unavailable"
 	case errors.Is(err, ErrSystemBackupUnavailable):
 		return "backup.storage_unavailable"
+	case errors.Is(err, errArchiveKeyRequired):
+		return "backup.archive_key_required"
+	case errors.Is(err, errArchiveKeyInvalid):
+		return "backup.archive_key_invalid"
 	case errors.Is(err, errInvalidArchive):
 		return "backup.invalid_archive"
 	default:
@@ -106,8 +110,12 @@ func uploadErrorCode(err error) string {
 	}
 }
 
-func (s *Service) receiveArchive(ctx context.Context, id string, reader io.Reader) (string, archiveInfo, error) {
-	return s.receiveArchiveWithLimit(ctx, id, reader, backuptypes.MaxSystemArchiveBytes)
+func (s *Service) receiveArchive(ctx context.Context, id string, reader io.Reader, key string) (string, archiveInfo, error) {
+	plain, err := s.openUpload(ctx, &contextReader{ctx: ctx, reader: reader}, key)
+	if err != nil {
+		return "", archiveInfo{}, err
+	}
+	return s.receiveArchiveWithLimit(ctx, id, plain, backuptypes.MaxSystemArchiveBytes)
 }
 
 func (s *Service) receiveArchiveWithLimit(ctx context.Context, id string, reader io.Reader, limit int64) (string, archiveInfo, error) {

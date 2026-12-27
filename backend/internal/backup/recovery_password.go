@@ -24,6 +24,6 @@ func (s *RecoveryKeyStore) SetVerifiedPassword(ctx context.Context, password str
 		return err
 	}
 	row := SystemBackupRecoveryConfig{EncryptedRecoveryKey: encrypted}
-	row.ID = RecoveryKeyConfigID
+	row.ID = s.id
 	return s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"encrypted_recovery_key"})}).Create(&row).Error
 }

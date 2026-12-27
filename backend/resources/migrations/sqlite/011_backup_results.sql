@@ -6,3 +6,6 @@
 
 -- +goose Up
 ALTER TABLE "volume_backups" ADD COLUMN "incomplete" numeric NOT NULL DEFAULT false;
+-- Copies of Hub archives on backup targets: 'tar' is the plain archive of earlier versions, 'age' the encrypted one.
+ALTER TABLE "system_backup_runs" ADD COLUMN "copy_format" TEXT NOT NULL DEFAULT 'tar';
+ALTER TABLE "system_backup_recovery_config" ADD COLUMN "viewed_at" datetime;

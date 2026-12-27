@@ -102,3 +102,7 @@ func (s *Service) finishRun(workCtx context.Context, run *backuptypes.SystemBack
 	}
 	return nil
 }
+
+func (s *Service) SetNotificationDispatch(dispatch backupnotify.Dispatch) {
+	s.notifier.Dispatch = dispatch
+}

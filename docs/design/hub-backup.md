@@ -12,10 +12,11 @@ The archive includes persisted users, settings, sessions, job definitions, actor
 state and activity history. It excludes environment files, external signing and
 encryption secrets, Docker volumes, project files and agent state. Restoring
 credentials encrypted in the database requires the original external encryption
-key. The operator must protect archives: they are unencrypted and checksums prove
-internal consistency, not source authenticity. Restore only trusted archives.
+key. The operator must protect local archives and downloads: they are unencrypted and
+checksums prove internal consistency, not source authenticity. Restore only trusted archives.
+Copies on backup targets are [encrypted](#encrypted-copies-on-backup-targets).
 
-The archive is unencrypted. Target credentials, target keys and a configured local
+The local archive is unencrypted. Target credentials, target keys and a configured local
 recovery key stored inside it require the original encryption key after restore.
 Export repository recovery keys separately; those exports neither encrypt the
 Hub archive nor replace the key needed to decrypt its stored fields.
@@ -25,6 +26,38 @@ archives to a hub-reachable backup target; the copy, its states and retention ar
 specified in [backup completion](backup-completion.md). Archive creation itself does
 not use the target model or its credential store. Volume snapshot repositories and
 their recovery keys remain separate.
+
+## Encrypted copies on backup targets
+
+A share is readable by other people and by every host that uses it, and an archive holds
+password hashes, sessions and agent tokens. The copy `<archive>.tar.age` is therefore the
+unchanged archive in the [age](https://age-encryption.org) format, with a passphrase. A
+known format was chosen so that an operator can open a copy without Docklet:
+`age -d -o archive.tar archive.tar.age`.
+
+- **Key:** one key per hub, 48 characters in eight groups, separate from the keys of
+  volume repositories. It is created when a schedule first gets a target, and at startup for
+  schedules of earlier versions that already copy. It is stored encrypted with the hub's
+  encryption key. An unreadable key fails the copy with `backup.copy.key-unavailable`; there
+  is no fallback to a plain copy. The key has enough random bits, so a cheap key derivation
+  (scrypt, work factor 10) is sufficient.
+- **Showing it:** administrators with restore permission can open the key at any time. Each
+  request is recorded as an event. The page shows the key dialog after the first target is
+  saved, and a notice until somebody has opened it. The key inside an archive cannot open
+  that archive's copy, because it is encrypted itself.
+- **Upload:** the hub accepts plain and encrypted archives. It tries its own key first and
+  asks for the key of another hub if needed. That key travels in the request header
+  `X-Docklet-Archive-Key`, never in the address, and is not stored. The local archive of an
+  upload is always the plain one. A request for more key derivation work than factor 16 is refused.
+- **Copies of earlier versions:** after a successful copy, the hub replaces its recorded plain
+  copies on that target whose local archive still exists: it writes the encrypted copy, removes
+  the plain one and then changes the record, so an interruption repeats both. Plain archives
+  without a record stay. The page lists what the last copy found and deletes an
+  archive only on request.
+- **Offline restore** reads plain archives only. For an encrypted one it names the `age` command.
+
+Limits: an agent that uses the same share knows its credentials and can still delete copies.
+The names, times and sizes of copies are visible.
 
 ## Coordinated snapshot
 
@@ -163,8 +196,8 @@ Read, manage and restore permissions keep their separate meanings; upload uses
 restore permission. Maintenance status is database-free, and during maintenance
 it exposes only operation, phase and activity ID without authentication. Health
 returns 503 while unready. Download uses a server-selected ID, attachment headers
-and no-store caching. The production UI displays scope, unencrypted archive
-handling, schedule/retention, upload, download, deletion and restore confirmation.
+and no-store caching. The production UI displays scope, archive encryption,
+the copy key, schedule/retention, upload, download, deletion and restore confirmation.
 
 Default tests use temporary SQLite files without external services. They cover
 WAL-inclusive creation, paired restore into an empty hub, session revocation,
@@ -173,4 +206,4 @@ upload limits, retention, schedule and admission. Production browser verificatio
 uses the actual built UI. The practical round-trip in
 [practical acceptance](practical-acceptance.md) remains a separate approval and
 waits for M4 sign-in (#58); acceptance #59 stays open. This feature does not add
-login, import older databases, transfer target copies or perform a deployment.
+login, import older databases or perform a deployment.

@@ -209,7 +209,7 @@ func TestSQLiteUploadAcceptsPairWithoutExternalTools(t *testing.T) {
 	require.NoError(t, err)
 	t.Setenv("PATH", t.TempDir())
 	svc := &Service{config: cfg}
-	uploaded, info, err := svc.receiveArchive(t.Context(), "uploaded", bytes.NewReader(data))
+	uploaded, info, err := svc.receiveArchive(t.Context(), "uploaded", bytes.NewReader(data), "")
 	require.NoError(t, err)
 	require.Equal(t, "uploaded.tar", uploaded)
 	require.Positive(t, info.size)

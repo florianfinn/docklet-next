@@ -8,11 +8,11 @@
   "lockfiles": [
     {
       "path": "backend/go.mod",
-      "sha256": "319e639111c451fd2a64ad3462bc5a0316ce948448b363431cc603cebfa71254"
+      "sha256": "4468c7fa81a47877677bebead9dd95e630e53fc0c66927363b005a24da7d2ca0"
     },
     {
       "path": "backend/go.sum",
-      "sha256": "de05c91d61fc18889695c8e62bf9e526aa8850d2464eb15462a9bb4f7338efa3"
+      "sha256": "6521929ecebcb3ed8be02234113d7ab8d05efe06029638df1799edf855e635b3"
     },
     {
       "path": "deploy/tools/probe/go.mod",
@@ -129,8 +129,8 @@
       "entrypoint": "./backend/cmd",
       "cgo": "0",
       "tags": [],
-      "packages": 1843,
-      "packageGraphSha256": "cd99fa0e557f18d0e3ea7b979c1f03e46931bc3a0279858c70a515a1a07ab57a"
+      "packages": 1852,
+      "packageGraphSha256": "f805c5c66e7342b590501ade58eedf999433607e4fb6bdc3cd7e3b0850c250ab"
     },
     {
       "target": "agent",
@@ -139,15 +139,17 @@
       "tags": [
         "-tags=exclude_frontend"
       ],
-      "packages": 1843,
-      "packageGraphSha256": "cd99fa0e557f18d0e3ea7b979c1f03e46931bc3a0279858c70a515a1a07ab57a"
+      "packages": 1852,
+      "packageGraphSha256": "f805c5c66e7342b590501ade58eedf999433607e4fb6bdc3cd7e3b0850c250ab"
     }
   ],
   "limitations": "Post-cut hub and agent source graphs; no release package, standalone CLI binary licence graph or container inventory. Exact upstream licence evidence remains in arcane-modules.json and arcane-binary.json.",
   "packages": [
     {"name":"connectrpc.com/connect","version":"v1.20.0","localPath":null,"upstream":"connectrpc.com/connect","upstreamVersion":"v1.20.0","license":"Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/connectrpc/connect-go/tree/1291a7dcac19b00490f935dce18f44f301fc58f6","legalFiles":[{"path":"LICENSE","sha256":"595c92e7a9bc933c07da143f527d199e2fc3010e2afd8a8c0654c1f43bfa076c"}],"modifications":"None"},
     {"name":"dario.cat/mergo","version":"v1.0.2","localPath":null,"upstream":"dario.cat/mergo","upstreamVersion":"v1.0.2","license":"BSD-3-Clause","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/imdario/mergo/tree/7b33b2b01026fbbbbfcfbb1ee2c9c0a5e0c9a9f7","legalFiles":[{"path":"LICENSE","sha256":"cb7684632b729955293cab8a0bbf4134d53d9532a30761c33c8a4878302a7bd3"}],"modifications":"None"},
+    {"name":"filippo.io/age","version":"v1.4.0","localPath":null,"upstream":"filippo.io/age","upstreamVersion":"v1.4.0","license":"BSD-3-Clause","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/FiloSottile/age/tree/27282b6f4feedd127d810e21e119d1ca61fcbadb","legalFiles":[{"path":"LICENSE","sha256":"c5d65279d02955c0fc2294ae417c3add650d228f4f5c82bd6d531fc26c89cd96"},{"path":".github/workflows/LICENSE.suffix.txt","sha256":"51c0235a1b3e808d8c54a1e29d322751b79565488c6041f3fb3bee1ab2bc29a3"}],"modifications":"None"},
     {"name":"filippo.io/edwards25519","version":"v1.2.0","localPath":null,"upstream":"filippo.io/edwards25519","upstreamVersion":"v1.2.0","license":"BSD-3-Clause","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/FiloSottile/edwards25519/tree/b182a6575cfd9f4fbb1d1d4e487a6b00a3ec06f7","legalFiles":[{"path":"LICENSE","sha256":"2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067"}],"modifications":"None"},
+    {"name":"filippo.io/hpke","version":"v0.4.0","localPath":null,"upstream":"filippo.io/hpke","upstreamVersion":"v0.4.0","license":"BSD-3-Clause","evidence":"core-added-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/FiloSottile/hpke/tree/73de0d40e4c029b58240bf5c64b480d44cdc8587","legalFiles":[{"path":"LICENSE","sha256":"911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"}],"modifications":"None"},
     {"name":"github.com/acarl005/stripansi","version":"v0.0.0-20180116102854-5a71ef0e047d","localPath":null,"upstream":"github.com/acarl005/stripansi","upstreamVersion":"v0.0.0-20180116102854-5a71ef0e047d","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://proxy.golang.org/github.com/acarl005/stripansi/@v/v0.0.0-20180116102854-5a71ef0e047d.zip","legalFiles":[{"path":"LICENSE","sha256":"53d72b0698ee5dfb05c614698d52b98e37f45d337e1f59f63186cccf52766bb3"}],"modifications":"None"},
     {"name":"github.com/alphadose/haxmap","version":"v1.4.1","localPath":null,"upstream":"github.com/alphadose/haxmap","upstreamVersion":"v1.4.1","license":"MIT","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/alphadose/haxmap/tree/fae115ca090791375c15c5c5188bba8428a08cf4","legalFiles":[{"path":"LICENSE.md","sha256":"b490f5b6aa2d49eafc455435449b62e62315ea8ea7e8a94e9e7c5146f03704f2"}],"modifications":"None"},
     {"name":"github.com/aquasecurity/go-pep440-version","version":"v0.0.2-0.20260224065243-f9bba28c51a4","localPath":null,"upstream":"github.com/aquasecurity/go-pep440-version","upstreamVersion":"v0.0.2-0.20260224065243-f9bba28c51a4","license":"Apache-2.0","evidence":"arcane-modules.json","targets":["hub","agent"],"correspondingSource":"https://github.com/aquasecurity/go-pep440-version/tree/f9bba28c51a48aa965d7ac49051e77817e929c3c","legalFiles":[{"path":"LICENSE","sha256":"c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"}],"modifications":"None"},

@@ -7,6 +7,7 @@
 package system
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/florianfinn/docklet-next/types/backup"
@@ -45,6 +46,7 @@ type SystemBackupRun struct {
 	CopyErrorCode    string                       `json:"copyErrorCode,omitempty" gorm:"column:copy_error_code;type:text"`
 	ErrorCode        string                       `json:"errorCode,omitempty" gorm:"column:error_code;type:text"`
 	PolicyID         string                       `json:"policyId,omitempty" gorm:"column:policy_id;type:text;index"`
+	CopyFormat       string                       `json:"copyFormat" gorm:"column:copy_format;type:text;not null;default:tar"`
 }
 
 func (SystemBackupRun) TableName() string { return "system_backup_runs" }
@@ -54,7 +56,7 @@ func (b SystemBackupRun) ToDTO() backup.SystemBackupRun {
 		ID: b.ID, Size: b.Size, CreatedAt: b.CreatedAt, Status: string(b.Status), Trigger: string(b.Trigger),
 		ArchiveName: backupValueOrZeroInternal(b.ArchiveName), ActivityID: b.ActivityID, CompletedAt: b.CompletedAt,
 		ArchiveVersion: backupValueOrZeroInternal(b.ArchiveVersion), MigrationVersion: backupValueOrZeroInternal(b.MigrationVersion),
-		CopyTargetID: b.CopyTargetID, CopyState: b.CopyState, CopyErrorCode: b.CopyErrorCode,
+		CopyTargetID: b.CopyTargetID, CopyState: b.CopyState, CopyErrorCode: b.CopyErrorCode, CopyFormat: b.CopyFormat,
 		PolicyID: b.PolicyID, ErrorCode: b.ErrorCode,
 	}
 }
@@ -68,7 +70,7 @@ func systemBackupRunFromDTOInternal(dto backup.SystemBackupRun) SystemBackupRun 
 		Size: dto.Size, CreatedAt: dto.CreatedAt, Status: SystemBackupStatus(dto.Status), Trigger: SystemBackupTrigger(dto.Trigger),
 		ArchiveName: backupOptionalValueInternal(dto.ArchiveName), ActivityID: dto.ActivityID, CompletedAt: dto.CompletedAt,
 		ArchiveVersion: backupOptionalValueInternal(dto.ArchiveVersion), MigrationVersion: backupOptionalValueInternal(dto.MigrationVersion),
-		CopyTargetID: dto.CopyTargetID, CopyState: copyState, CopyErrorCode: dto.CopyErrorCode,
+		CopyTargetID: dto.CopyTargetID, CopyState: copyState, CopyErrorCode: dto.CopyErrorCode, CopyFormat: cmp.Or(dto.CopyFormat, backup.SystemBackupCopyPlain),
 		PolicyID: dto.PolicyID, ErrorCode: dto.ErrorCode,
 	}
 	run.ID = dto.ID

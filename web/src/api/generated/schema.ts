@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 0e0ae35f06fe4005af184a833569cb9aaa3abce7deeb85cebcbd6e49828e92f5
+// Revision: 7193a34140bf6b22a2a44e989e50fdbfc217638dea77dbcf676a6e46fda01cf4
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -565,6 +565,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/copy-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the key that encrypts Hub archives on backup targets */
+        get: operations["get-system-backup-copy-key"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/history": {
         parameters: {
             query?: never;
@@ -597,6 +614,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/plain-copies/{targetId}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an unencrypted Hub archive from a backup target */
+        delete: operations["delete-plain-system-backup-copy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -648,7 +682,7 @@ export interface paths {
         put?: never;
         /**
          * Upload and import a Hub database archive
-         * @description Stream one versioned two-file Docklet SQLite tar archive as application/octet-stream, up to 2 GiB.
+         * @description Stream one versioned two-file Docklet SQLite tar archive as application/octet-stream, up to 2 GiB, plain or encrypted in the age format.
          */
         post: operations["import-system-backup-upload"];
         delete?: never;
@@ -6710,7 +6744,7 @@ export interface components {
         BackupProblem: {
             activityId?: string;
             /** @enum {string} */
-            code: "volume.exists" | "volume.not-found" | "volume.backup.busy" | "volume.backup.interrupted" | "volume.backup.restart-failed" | "volume.backup.retention-failed" | "volume.backup.source-unreadable" | "volume.backup.policy-single" | "volume.backup.policy-invalid" | "volume.backup.repository-unavailable" | "volume.backup.engine-unavailable" | "volume.backup.engine-timeout" | "volume.backup.engine-output-invalid" | "volume.backup.repository-check-failed" | "volume.backup.upload-too-large" | "volume.backup.upload-invalid" | "volume.backup.download-too-large" | "volume.backup.listing-too-large" | "volume.backup.snapshot-not-found" | "volume.backup.safety-pinned" | "volume.backup.writer-unconfirmed" | "volume.restore.self-mounted" | "volume.restore.safety-failed" | "volume.restore.safety-incomplete" | "volume.restore.failed-partial" | "volume.restore.interrupted" | "volume.restore.interrupted-before-write" | "volume.restore.restart-failed" | "backup.target.path-missing" | "backup.target.not-mounted" | "backup.target.permission-denied" | "backup.target.mount-failed" | "backup.target.unreachable" | "backup.target.unknown" | "backup.target.wrong-host" | "backup.target.retired" | "backup.target.in-use" | "backup.target.hosts-unknown" | "backup.target.duplicate" | "backup.target.invalid" | "backup.target.name-exists" | "backup.target.stale-set" | "backup.target.key-mismatch" | "backup.target.sync-failed" | "backup.target.conflict" | "backup.target.immutable" | "volume.bind.invalid-key" | "volume.bind.path-denied" | "volume.bind.not-mounted" | "volume.bind.source-missing" | "volume.bind.unsupported-type" | "volume.bind.unsupported" | "volume.bind.file-operation-unsupported" | "volume.bind.recovery-failed" | "volume.bind.snapshot-kind-mismatch" | "volume.bind.size-timeout" | "volume.helper-unavailable" | "volume.operation-failed" | "volume.workspace-busy" | "volume.copy-incomplete" | "backup.copy.mount-failed" | "backup.copy.write-failed" | "backup.copy.insufficient-space" | "runtime.interrupted" | "backup.target.probe-host-mismatch" | "backup.target.location-conflict" | "backup.target.identity-unavailable";
+            code: "volume.exists" | "volume.not-found" | "volume.backup.busy" | "volume.backup.interrupted" | "volume.backup.restart-failed" | "volume.backup.retention-failed" | "volume.backup.source-unreadable" | "volume.backup.policy-single" | "volume.backup.policy-invalid" | "volume.backup.repository-unavailable" | "volume.backup.engine-unavailable" | "volume.backup.engine-timeout" | "volume.backup.engine-output-invalid" | "volume.backup.repository-check-failed" | "volume.backup.upload-too-large" | "volume.backup.upload-invalid" | "volume.backup.download-too-large" | "volume.backup.listing-too-large" | "volume.backup.snapshot-not-found" | "volume.backup.safety-pinned" | "volume.backup.writer-unconfirmed" | "volume.restore.self-mounted" | "volume.restore.safety-failed" | "volume.restore.safety-incomplete" | "volume.restore.failed-partial" | "volume.restore.interrupted" | "volume.restore.interrupted-before-write" | "volume.restore.restart-failed" | "backup.target.path-missing" | "backup.target.not-mounted" | "backup.target.permission-denied" | "backup.target.mount-failed" | "backup.target.unreachable" | "backup.target.unknown" | "backup.target.wrong-host" | "backup.target.retired" | "backup.target.in-use" | "backup.target.hosts-unknown" | "backup.target.duplicate" | "backup.target.invalid" | "backup.target.name-exists" | "backup.target.stale-set" | "backup.target.key-mismatch" | "backup.target.sync-failed" | "backup.target.conflict" | "backup.target.immutable" | "volume.bind.invalid-key" | "volume.bind.path-denied" | "volume.bind.not-mounted" | "volume.bind.source-missing" | "volume.bind.unsupported-type" | "volume.bind.unsupported" | "volume.bind.file-operation-unsupported" | "volume.bind.recovery-failed" | "volume.bind.snapshot-kind-mismatch" | "volume.bind.size-timeout" | "volume.helper-unavailable" | "volume.operation-failed" | "volume.workspace-busy" | "volume.copy-incomplete" | "backup.copy.mount-failed" | "backup.copy.write-failed" | "backup.copy.insufficient-space" | "backup.copy.key-unavailable" | "runtime.interrupted" | "backup.target.probe-host-mismatch" | "backup.target.location-conflict" | "backup.target.identity-unavailable";
             detail: string;
             hosts?: string[] | null;
             /** @enum {string} */
@@ -6756,6 +6790,20 @@ export interface components {
             share?: string;
             username?: string;
         };
+        BackupSystemBackupCopyKey: {
+            configured: boolean;
+            /** @description Somebody has opened the key, so it may be saved outside the Hub */
+            viewed: boolean;
+        };
+        BackupSystemBackupCopyKeyValue: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/schemas/BackupSystemBackupCopyKeyValue.json
+             */
+            readonly $schema?: string;
+            recoveryKey: string;
+        };
         BackupSystemBackupMaintenance: {
             /**
              * Format: uri
@@ -6783,6 +6831,14 @@ export interface components {
             /** @enum {string} */
             status: "running" | "success" | "failed" | "cancelled";
         };
+        BackupSystemBackupPlainCopy: {
+            backupId: string;
+            /** Format: date-time */
+            modifiedAt: string;
+            /** Format: int64 */
+            size: number;
+            targetId: string;
+        };
         BackupSystemBackupPolicy: {
             enabled: boolean;
             id: string;
@@ -6799,6 +6855,9 @@ export interface components {
              * @example /api/schemas/BackupSystemBackupPolicyCollection.json
              */
             readonly $schema?: string;
+            copyKey: components["schemas"]["BackupSystemBackupCopyKey"];
+            /** @description Unencrypted archives without a record that the last copy found on its target */
+            plainCopies: components["schemas"]["BackupSystemBackupPlainCopy"][] | null;
             policies: components["schemas"]["BackupSystemBackupPolicy"][] | null;
         };
         BackupSystemBackupRun: {
@@ -6815,7 +6874,12 @@ export interface components {
             /** Format: date-time */
             completedAt?: string;
             /** @enum {string} */
-            copyErrorCode?: "backup.copy.mount-failed" | "backup.copy.write-failed" | "backup.copy.insufficient-space" | "runtime.interrupted";
+            copyErrorCode?: "backup.copy.mount-failed" | "backup.copy.write-failed" | "backup.copy.insufficient-space" | "backup.copy.key-unavailable" | "runtime.interrupted";
+            /**
+             * @description Format of the copy on the backup target: tar is unencrypted
+             * @enum {string}
+             */
+            copyFormat?: "tar" | "age";
             /** @enum {string} */
             copyState: "none" | "pending" | "succeeded" | "failed";
             copyTargetId?: string;
@@ -18002,6 +18066,36 @@ export interface operations {
             };
         };
     };
+    "get-system-backup-copy-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSystemBackupCopyKeyValue"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-backup-history": {
         parameters: {
             query?: {
@@ -18054,6 +18148,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupSystemBackupMaintenance"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-plain-system-backup-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                targetId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSystemBackupPolicyCollection"];
                 };
             };
             /** @description Error */
@@ -18161,7 +18287,10 @@ export interface operations {
     "import-system-backup-upload": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Key of an encrypted archive that this Hub's own key does not open */
+                "X-Docklet-Archive-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -18191,6 +18320,15 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -21,6 +22,9 @@ import (
 )
 
 type uploadResultKey struct{}
+
+// archiveKeyHeader carries the key of an encrypted archive; the request log records no headers.
+const archiveKeyHeader = "X-Docklet-Archive-Key"
 
 func (h *Handler) streamUploadMiddleware(api huma.API) huma.Middlewares {
 	return huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
@@ -34,7 +38,7 @@ func (h *Handler) streamUploadMiddleware(api huma.API) huma.Middlewares {
 			return
 		}
 		request := humaecho.Unwrap(ctx).Request()
-		if request.ContentLength > backuptypes.MaxSystemArchiveBytes {
+		if request.ContentLength > backuptypes.MaxSystemArchiveBytes+maxEncryptionOverhead {
 			_ = huma.WriteErr(api, ctx, http.StatusRequestEntityTooLarge, "backup.size_limit")
 			return
 		}
@@ -51,7 +55,7 @@ func (h *Handler) streamUploadMiddleware(api huma.API) huma.Middlewares {
 		if current, ok := userdomain.CurrentUserFromContext(ctx.Context()); ok && current != nil {
 			actor = *current.Actor()
 		}
-		operation, err := h.service.UploadArchive(ctx.Context(), actor, reader)
+		operation, err := h.service.UploadArchive(ctx.Context(), actor, reader, strings.TrimSpace(ctx.Header(archiveKeyHeader)))
 		if err != nil {
 			status := http.StatusUnprocessableEntity
 			switch {

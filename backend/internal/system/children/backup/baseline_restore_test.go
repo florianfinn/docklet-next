@@ -107,7 +107,7 @@ func TestPrereleaseArchiveRefusedByUploadAndOfflineRestore(t *testing.T) {
 				before[i] = sha256.Sum256(data)
 			}
 			receiver := NewService(Dependencies{DB: target, Config: cfg})
-			_, _, err := receiver.receiveArchive(t.Context(), "incoming", bytes.NewReader(archive))
+			_, _, err := receiver.receiveArchive(t.Context(), "incoming", bytes.NewReader(archive), "")
 			require.ErrorIs(t, err, errMigration)
 			for i, path := range paths {
 				data, err := os.ReadFile(path)
@@ -186,7 +186,7 @@ func TestRestoreAppliesForwardMigrationFromProcessSource(t *testing.T) {
 	file, err := os.Open(filepath.Join(target.cfg.BackupDir, name))
 	require.NoError(t, err)
 	defer file.Close()
-	_, info, err := service.receiveArchive(t.Context(), "forward-upload", file)
+	_, info, err := service.receiveArchive(t.Context(), "forward-upload", file, "")
 	require.NoError(t, err)
 	require.EqualValues(t, nextVersion, info.migration)
 }

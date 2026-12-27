@@ -52,6 +52,7 @@ func (s *Service) RegisterBackupJobOnStartup(ctx context.Context) {
 		slog.ErrorContext(ctx, "Failed to load Hub backup policies", "code", "backup.failed")
 		return
 	}
+	s.ensureCopyKeyForPolicies(ctx, policies)
 	for i := range policies {
 		s.reschedulePolicy(ctx, &policies[i])
 	}

@@ -18,6 +18,8 @@ import (
 
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
 	sharedbackup "github.com/florianfinn/docklet-next/backend/internal/backup"
+	"github.com/florianfinn/docklet-next/backend/internal/database"
+	"github.com/florianfinn/docklet-next/backend/internal/event"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
 	userdomain "github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
@@ -56,7 +58,17 @@ type CreateSystemBackupInput struct {
 	Body backup.CreateSystemBackupRequest
 }
 type SystemBackupOutput struct{ Body backup.SystemBackupRun }
-type UploadSystemBackupInput struct{}
+type UploadSystemBackupInput struct {
+	Key string `header:"X-Docklet-Archive-Key" doc:"Key of an encrypted archive that this Hub's own key does not open" maxLength:"128"`
+}
+type SystemBackupCopyKeyOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         backup.SystemBackupCopyKeyValue
+}
+type PlainCopyInput struct {
+	TargetID string `path:"targetId" pattern:"^[A-Za-z0-9_-]{1,128}$"`
+	ID       string `path:"id" pattern:"^[A-Za-z0-9_-]{1,128}$"`
+}
 type SystemBackupOperationOutput struct{ Body backup.SystemBackupOperation }
 type SystemBackupStorageOutput struct{ Body backup.SystemBackupStorage }
 type SystemBackupMaintenanceOutput struct {
@@ -233,4 +245,41 @@ func (h *Handler) Maintenance(context.Context, *struct{}) (*SystemBackupMaintena
 		return nil, huma.Error501NotImplemented("backup.not_implemented")
 	}
 	return &SystemBackupMaintenanceOutput{Body: h.service.MaintenanceGate().Status()}, nil
+}
+
+// CopyKey shows the key only after the access was recorded.
+func (h *Handler) CopyKey(ctx context.Context, _ *struct{}) (*SystemBackupCopyKeyOutput, error) {
+	if h.service == nil || h.service.copies.events == nil {
+		return nil, huma.Error501NotImplemented("backup.not_implemented")
+	}
+	current, ok := userdomain.CurrentUserFromContext(ctx)
+	if !ok || current == nil {
+		return nil, huma.Error401Unauthorized("Unauthorized")
+	}
+	actor := current.Actor()
+	if err := h.service.copies.events.LogVolumeEvent(ctx, event.EventTypeVolumeBackupTargetKeyViewed, "hub", "Hub backup", actor.ID, actor.Username, "0", database.JSON{"targetId": "hub"}); err != nil {
+		return nil, huma.Error500InternalServerError("backup.failed")
+	}
+	key, err := h.service.CopyKey(ctx)
+	if errors.Is(err, sharedbackup.ErrRecoveryKeyNotConfigured) {
+		return nil, huma.Error404NotFound("backup.not_found")
+	}
+	if err != nil {
+		return nil, huma.Error500InternalServerError(errCopyKey.Error())
+	}
+	return &SystemBackupCopyKeyOutput{CacheControl: "no-store", Body: backup.SystemBackupCopyKeyValue{RecoveryKey: key}}, nil
+}
+
+func (h *Handler) DeletePlainCopy(ctx context.Context, input *PlainCopyInput) (*SystemBackupPoliciesOutput, error) {
+	if h.service == nil {
+		return nil, huma.Error501NotImplemented("backup.not_implemented")
+	}
+	err := h.service.DeletePlainCopy(ctx, input.TargetID, input.ID)
+	if errors.Is(err, ErrSystemBackupNotFound) {
+		return nil, huma.Error404NotFound("backup.not_found")
+	}
+	if err != nil {
+		return nil, huma.Error502BadGateway(err.Error())
+	}
+	return h.GetPolicies(ctx, nil)
 }

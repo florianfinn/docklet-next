@@ -348,6 +348,7 @@ export const deVolumes: typeof enVolumes = {
     "backup_copy_mount-failed": "Das Archiv wurde lokal gespeichert, aber das Kopierziel konnte nicht eingehängt werden.",
     "backup_copy_write-failed": "Das Archiv wurde lokal gespeichert, aber die Zielkopie ist fehlgeschlagen.",
     "backup_copy_insufficient-space": "Das Archiv wurde lokal gespeichert. Für die Zielkopie ist nicht genug Speicherplatz verfügbar.",
+    "backup_copy_key-unavailable": "Das Archiv wurde lokal gespeichert. Der Schlüssel für Zielkopien ist nicht lesbar, deshalb wurde nichts kopiert. Den Verschlüsselungsschlüssel des Hubs prüfen.",
     "runtime_interrupted": "Die Aktion wurde unterbrochen.",
     "backup_target_probe-host-mismatch": "Lokale Ziele und eingehängte Ziele auf ihrem zugehörigen Host testen.",
     "backup_target_location-conflict": "Der Host hat für dieses Ziel einen anderen Speicherort gespeichert.",

@@ -73,6 +73,7 @@ export const BACKUP_CODE_KEYS = {
   "backup.copy.mount-failed": "volumes.backupCodes.backup_copy_mount-failed",
   "backup.copy.write-failed": "volumes.backupCodes.backup_copy_write-failed",
   "backup.copy.insufficient-space": "volumes.backupCodes.backup_copy_insufficient-space",
+  "backup.copy.key-unavailable": "volumes.backupCodes.backup_copy_key-unavailable",
   "runtime.interrupted": "volumes.backupCodes.runtime_interrupted",
   "backup.target.probe-host-mismatch": "volumes.backupCodes.backup_target_probe-host-mismatch",
   "backup.target.location-conflict": "volumes.backupCodes.backup_target_location-conflict",

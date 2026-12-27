@@ -326,7 +326,7 @@ export const enSettings = {
     cancel: "Cancel",
     close: "Close",
     recoveryKey: "Recovery key",
-    keyWarning: "Keep this key securely with off-host copies. Anyone with the key and repository can read the backups. Hub database archives are unencrypted; encrypted fields still need the original hub encryption key.",
+    keyWarning: "Keep this key securely with off-host copies. Anyone with the key and repository can read the backups. Hub database archives on targets have their own key on the Hub backups page.",
     localKeyHint: "If no recovery key was set, the key is derived from this host’s encryption key and changes with it. A set recovery key does not change, but reading it needs the original encryption key.",
     confirmKey: "Confirm and show key",
     copyKey: "Copy key",

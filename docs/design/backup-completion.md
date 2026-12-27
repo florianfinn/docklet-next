@@ -31,13 +31,13 @@ the existing run columns (`copy_target_id`, `copy_state`, `copy_error_code`).
 - **Mechanism**: on host `0` the hub resolves the target, builds its mount plan (local
   driver volume for SMB/NFS, host bind plus device witness for mount targets, as for
   volume repositories), starts a tools helper with the target at `/target`, streams a
-  one-entry tar of the archive through the Docker archive API to
-  `<target path>/docklet-backups/hub/<archive>.tar.partial`, checks the size and
-  renames it to `<archive>.tar`. No client path, upload filename or runtime path is
+  one-entry tar of the [encrypted archive](hub-backup.md#encrypted-copies-on-backup-targets) through the Docker archive API to
+  `<target path>/docklet-backups/hub/<archive>.tar.age.partial`, checks the size and
+  renames it to `<archive>.tar.age`. No client path, upload filename or runtime path is
   involved. The hub archive directory stays a container path; nothing bind-mounts it.
 - **States**: `pending` when the copy starts, then `succeeded` or `failed` with
   `copy_error_code` (`backup.copy.mount-failed`, `backup.copy.write-failed`,
-  `backup.copy.insufficient-space`, `runtime.interrupted`). A crash leaves `pending`;
+  `backup.copy.insufficient-space`, `backup.copy.key-unavailable`, `runtime.interrupted`). A crash leaves `pending`;
   startup reconciliation sets such rows to `failed` with `runtime.interrupted`.
   Hub database restore keeps its existing reset to `none`.
 - **Maintenance**: the copy worker registers with the maintenance drain. A later hub
@@ -51,7 +51,8 @@ the existing run columns (`copy_target_id`, `copy_state`, `copy_error_code`).
   but a target copy whose removal a crash prevented after that commit stays on the
   target, and later retention cannot select it (#508). Deleting an archive by hand
   removes only the local file; the confirmation says so. Files the hub did not record
-  (other hubs, partial files) are never touched.
+  (other hubs, partial files) are never touched, except a listed unencrypted archive that an
+  administrator deletes on the page.
 - **Target references**: retiring a target that a hub policy names is refused under the
   existing per-target write fence (`409 backup.target.in-use`); the reference check
   reads `system_backup_policies.target_id` in the same fenced step.

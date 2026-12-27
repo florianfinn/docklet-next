@@ -163,6 +163,12 @@ and tunnel registration resolves one environment ID per token.
 H also receives the hub credentials of users whose requests reach it; that
 crossing is T11.
 
+A host that uses an SMB or NFS backup target knows the credentials of that share. It can
+read the Hub archive copies there only in [encrypted form](hub-backup.md#encrypted-copies-on-backup-targets);
+versions before the encrypted copy stored them plain, with the agent tokens of all hosts.
+It can still delete these copies, and read or delete the volume repositories of other hosts
+on the same share as far as their keys are known to it.
+
 Residual risk: registry credentials leak to every host, and that host's own view
 is untrustworthy. With one operator who uses the same registries everywhere this
 matches the operator's own trust in each host. Verdict: **accepted**; the

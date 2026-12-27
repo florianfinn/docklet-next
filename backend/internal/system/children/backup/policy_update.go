@@ -48,6 +48,12 @@ func (s *Service) UpdatePolicies(ctx context.Context, updates []backuptypes.Upda
 			ids = append(ids, update.TargetID)
 		}
 	}
+	if len(ids) > 0 {
+		// Before the schedule is saved: a target without a key could never get a copy.
+		if err := s.ensureCopyKey(ctx); err != nil {
+			return nil, ErrSystemBackupUnavailable
+		}
+	}
 	sort.Strings(ids)
 	var fenced func(int) error
 	fenced = func(index int) error {

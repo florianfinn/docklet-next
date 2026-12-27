@@ -162,6 +162,7 @@ func NewSystemService(
 		APIKeys:      apiKeys,
 	})
 	s.backup.SetExitUnready(exitUnready)
+	s.backup.SetEvents(eventService)
 	return s
 }
 

@@ -36,6 +36,8 @@ func TestHubBackupRegisteredPermissionsAndStubs(t *testing.T) {
 		{http.MethodPut, "/backups/policies", authz.PermSystemBackupsManage, `{"policies":[]}`, "application/json", true},
 		{http.MethodGet, "/backups/storage", authz.PermSystemBackupsRead, "", "", true},
 		{http.MethodGet, "/backups/maintenance", authz.PermSystemBackupsRead, "", "", true},
+		{http.MethodGet, "/backups/copy-key", authz.PermSystemBackupsRestore, "", "", true},
+		{http.MethodDelete, "/backups/plain-copies/{targetId}/{id}", authz.PermSystemBackupsManage, "", "", true},
 		{http.MethodPost, "/backups", authz.PermSystemBackupsManage, `{}`, "application/json", true},
 		{http.MethodPost, "/backups/upload", authz.PermSystemBackupsRestore, "archive", "application/octet-stream", true},
 		{http.MethodGet, "/backups/{id}/download", authz.PermSystemBackupsRead, "", "", true},
@@ -80,9 +82,9 @@ func TestHubBackupRegisteredPermissionsAndStubs(t *testing.T) {
 			require.NotNil(t, op)
 			require.Equal(t, row.permission, op.Metadata[authz.MetaRequiredPermission])
 			if row.path == "/backups/upload" {
-				require.Equal(t, backuptypes.MaxSystemArchiveBytes+1, op.MaxBodyBytes)
+				require.Equal(t, backuptypes.MaxSystemArchiveBytes+maxEncryptionOverhead+1, op.MaxBodyBytes)
 			}
-			requestPath := strings.ReplaceAll(row.path, "{id}", "backup1")
+			requestPath := strings.NewReplacer("{id}", "backup1", "{targetId}", "target1").Replace(row.path)
 			request := func(admin bool) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(row.method, "/api"+requestPath, bytes.NewBufferString(row.body))
 				if row.contentType != "" {
@@ -130,5 +132,5 @@ func TestUploadRejectsUnauthorizedTypeAndDeclaredOversize(t *testing.T) {
 	}
 	require.Equal(t, http.StatusForbidden, request(false, "application/octet-stream", 5))
 	require.Equal(t, http.StatusUnsupportedMediaType, request(true, "application/json", 5))
-	require.Equal(t, http.StatusRequestEntityTooLarge, request(true, "application/octet-stream", backuptypes.MaxSystemArchiveBytes+1))
+	require.Equal(t, http.StatusRequestEntityTooLarge, request(true, "application/octet-stream", backuptypes.MaxSystemArchiveBytes+maxEncryptionOverhead+1))
 }
