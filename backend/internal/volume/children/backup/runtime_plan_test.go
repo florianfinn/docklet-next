@@ -68,6 +68,7 @@ type runtimePlan struct {
 	exitFor        map[string]int64 // engine command (first argument) → exit code; overrides exit
 	execBudget     time.Duration
 	forgetEmpties  bool
+	onEngineImage  func()
 }
 
 func newRuntimePlan(t *testing.T) *runtimePlan {
@@ -173,6 +174,9 @@ func (f *runtimePlan) serve(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
 	case strings.Contains(path, "/images/") && strings.HasSuffix(path, "/json"):
+		if f.onEngineImage != nil {
+			f.onEngineImage()
+		}
 		_, _ = w.Write([]byte(`{"Id":"engine-image"}`))
 	case strings.HasSuffix(path, "/volumes"):
 		_, _ = w.Write([]byte(`{"Volumes":[{"Name":"data"}]}`))

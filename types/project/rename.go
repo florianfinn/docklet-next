@@ -60,8 +60,7 @@ type RenameRecoveryOperations struct {
 	WriteJournal         func(context.Context, *RenameJournal, string) error
 	ClearJournal         func(context.Context, string) error
 	ClearRollbackCleanup func(context.Context, string) error
-	// CommitState repeats the metadata move of a committed rename; it also completes journals of
-	// versions that did not move it.
+	// CommitState moves the backup metadata of a committed rename whose version did not move it.
 	CommitState          func(context.Context, *RenameJournal) error
 	RestoreState         func(context.Context, *RenameJournal) error
 	WriteRollbackCleanup func(context.Context, *RenameJournal) error

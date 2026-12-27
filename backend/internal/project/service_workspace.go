@@ -52,7 +52,7 @@ func (s *ProjectService) UpdateProject(ctx context.Context, projectID string, na
 
 	name = resolveAuthoritativeProjectName(ctx, &proj, name, composeContent)
 	newName := strings.TrimSpace(mo.PointerToOption(name).OrEmpty())
-	if recoverErr := s.updates.RecoverProject(ctx, projectID); recoverErr != nil {
+	if recoverErr := s.recoverPendingRename(ctx, projectID); recoverErr != nil {
 		if newName != "" && proj.Name != newName {
 			return nil, recoverErr
 		}
@@ -94,7 +94,7 @@ func (s *ProjectService) UpdateProject(ctx context.Context, projectID string, na
 		if volumeMigration, err = s.prepareProjectRenameVolumeMigration(ctx, &proj, newName, projectsDirectory, composeContent, envContent, overrideContent); err != nil {
 			return nil, err
 		}
-		releaseVolumes, lockErr := s.lockRenamedVolumes(volumeMigration)
+		releaseVolumes, lockErr := s.lockRenamedVolumes(ctx, volumeMigration)
 		if lockErr != nil {
 			return nil, lockErr
 		}

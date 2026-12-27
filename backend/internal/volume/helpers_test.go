@@ -27,9 +27,9 @@ import (
 func newVolumeServiceTestDockerClientInternal(t *testing.T, server *httptest.Server) *client.Client {
 	t.Helper()
 	dockerClient, err := client.New(
-		client.WithHost(server.URL),
+		// Attached output needs a dialable host, not a URL.
+		client.WithHost("tcp://"+server.Listener.Addr().String()),
 		client.WithAPIVersion("1.41"),
-		client.WithHTTPClient(server.Client()),
 	)
 	require.NoError(t, err)
 	// Usage is cached per daemon host; a reused test port must not see a previous fake daemon.

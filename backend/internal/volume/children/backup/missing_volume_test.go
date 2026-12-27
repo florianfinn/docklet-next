@@ -142,3 +142,35 @@ func TestStartupRetriesWhileTheDaemonDoesNotAnswer(t *testing.T) {
 	require.NoError(t, s.ReconcileStartup(t.Context(), false))
 	require.Equal(t, "failed volume.backup.restart-failed", settledCodes(t, s)["backup-broken"])
 }
+
+// All volumes share the local repository, so a run can wait long after its admission.
+func TestVolumeRemovedWhileTheBackupWaitsForTheRepository(t *testing.T) {
+	f := incompleteFixture(t)
+	f.exitFor = nil
+	// The engine image is resolved after the wait and before the container is created.
+	f.onEngineImage = func() { delete(f.volumeState, "data") }
+	stored, err := incompleteRun(t, f, "scheduled", 1)
+	require.Error(t, err)
+	require.Equal(t, "volume.not-found", stored.ErrorCode)
+	require.Empty(t, stored.LocalSnapshotID)
+}
+
+func TestOneSlowConsumerDoesNotKeepTheOthersDown(t *testing.T) {
+	previous := consumerStartLimit
+	consumerStartLimit = 50 * time.Millisecond
+	t.Cleanup(func() { consumerStartLimit = previous })
+	down, started := false, []string{}
+	s := brokenConsumerService(t, &down, &started)
+	start := s.deps.StartContainer
+	s.deps.StartContainer = func(ctx context.Context, id string, actor user.Actor) error {
+		if id == "broken" {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return start(ctx, id, actor)
+	}
+	err := s.restartConsumers(t.Context(), []volume.StoppedContainer{{ID: "broken"}, {ID: "healthy"}}, user.SystemUser)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NotErrorIs(t, err, restore.ErrDockerUnavailable)
+	require.Equal(t, []string{"healthy"}, started)
+}

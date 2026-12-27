@@ -89,9 +89,8 @@ func (f *stackRename) serve(t *testing.T) http.HandlerFunc {
 			w.WriteHeader(204)
 		case strings.HasSuffix(path, "/wait"):
 			_, _ = io.WriteString(w, `{"StatusCode":0}`)
-		case strings.HasSuffix(path, "/logs"):
-			listing := ".\n./file\n" + f.uncopied
-			_, _ = w.Write(append([]byte{1, 0, 0, 0, 0, 0, 0, byte(len(listing))}, listing...))
+		case strings.HasSuffix(path, "/attach"):
+			attachOutput(t, w, ".\n./file\n"+f.uncopied)
 		case strings.HasSuffix(path, "/archive") && r.Method == http.MethodGet:
 			stat, _ := json.Marshal(container.PathStat{Name: "volume"})
 			w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
@@ -332,12 +331,69 @@ func TestRecoveryCompletesTheHistoryOfACommittedRename(t *testing.T) {
 			f := newStackRename(t)
 			f.volumes["app_data"] = map[string]string{}
 			f.commitRow(t)
+			if movesBackups {
+				require.NoError(t, f.svc.MoveBackupsInDB(f.db.DB, "web_data", "app_data", nil))
+			}
 			f.interrupted(t, projecttypes.RenameJournalPhaseTargetsCopied, func(j *projecttypes.RenameJournal) { j.MovesBackups = movesBackups })
 			f.recover(t)
 			require.Equal(t, []string{"app_data"}, f.names())
 			require.Equal(t, ownHistory("app_data"), f.history(t))
 		})
 	}
+}
+
+// The source cleanup stayed pending, and meanwhile a new stack took the old volume name.
+func TestRecoveryLeavesTheHistoryOfANewStackAtTheOldName(t *testing.T) {
+	f := newStackRename(t)
+	f.volumes["app_data"] = map[string]string{}
+	f.commitRow(t)
+	require.NoError(t, f.svc.MoveBackupsInDB(f.db.DB, "web_data", "app_data", nil))
+	f.addHistory(t, "successor", "web_data")
+	f.interrupted(t, projecttypes.RenameJournalPhaseSourceCleanupPending, nil)
+	f.recover(t)
+	require.Equal(t, []string{"policy:own=app_data", "policy:successor=web_data", "backup:own=app_data", "backup:successor=web_data",
+		"restore:own=app_data/app_data", "restore:successor=web_data/web_data"}, f.history(t))
+}
+
+// The next save finishes a pending rename. It must own the names as the rename itself did.
+func TestPendingRenameIsNotRecoveredDuringABackup(t *testing.T) {
+	f := newStackRename(t)
+	f.volumes["app_data"] = map[string]string{}
+	f.commitRow(t)
+	f.interrupted(t, projecttypes.RenameJournalPhaseTargetsCopied, func(j *projecttypes.RenameJournal) { j.MovesBackups = false })
+	unlock, free := f.svc.workspaceLocks.TryLock("web_data")
+	require.True(t, free)
+	_, err := f.projects.UpdateProject(t.Context(), "stack", new("other"), nil, nil, nil, user.Actor{})
+	var problem *dto.Problem
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, []string{"app_data", "web_data"}, f.names())
+	require.Equal(t, ownHistory("web_data"), f.history(t))
+	unlock()
+	_, err = f.projects.UpdateProject(t.Context(), "stack", new("app"), nil, nil, nil, user.Actor{})
+	require.NoError(t, err)
+	require.Equal(t, []string{"app_data"}, f.names())
+}
+
+// lateTarget creates the target after the plan and before the locks, like a restore as new volume.
+type lateTarget struct {
+	*VolumeService
+	create func()
+}
+
+func (l lateTarget) LockForRename(names []string) (func(), error) {
+	l.create()
+	return l.VolumeService.LockForRename(names)
+}
+
+func TestStackRenameRefusesATargetCreatedAfterThePlan(t *testing.T) {
+	f := newStackRename(t)
+	f.projects.SetRenameVolumes(lateTarget{f.svc, func() { f.volumes["app_data"] = map[string]string{"owner": "other"} }})
+	var conflict *volumetypes.ProjectVolumeRenameConflictError
+	require.ErrorAs(t, f.rename(t), &conflict)
+	require.Equal(t, []string{"app_data", "web_data"}, f.names(), "the foreign volume stays")
+	release, err := f.svc.LockForRename([]string{"web_data"})
+	require.NoError(t, err)
+	release()
 }
 
 // The folder already had the new name, so the path of an uncommitted rename equals the target path.

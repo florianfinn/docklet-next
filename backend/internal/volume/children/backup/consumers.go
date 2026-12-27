@@ -85,8 +85,6 @@ func (s *Service) restartConsumers(ctx context.Context, stopped []volume.Stopped
 	if len(stopped) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	cli, err := s.deps.Docker.GetClient(ctx)
 	if err != nil {
 		return errors.Join(restore.ErrDockerUnavailable, err)
@@ -98,22 +96,7 @@ func (s *Service) restartConsumers(ctx context.Context, stopped []volume.Stopped
 			continue
 		}
 		seen[consumer.ID] = true
-		current, err := cli.ContainerInspect(ctx, consumer.ID, client.ContainerInspectOptions{})
-		if errdefs.IsNotFound(err) {
-			continue
-		}
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		if current.Container.State != nil && current.Container.State.Running {
-			continue
-		}
-		if s.deps.StartContainer == nil {
-			failures = append(failures, errors.New("container service unavailable"))
-			continue
-		}
-		if err = s.deps.StartContainer(ctx, consumer.ID, actor); err != nil {
+		if err := s.restartConsumer(ctx, cli, consumer.ID, actor); err != nil {
 			failures = append(failures, err)
 		}
 	}
@@ -124,3 +107,25 @@ func (s *Service) restartConsumers(ctx context.Context, stopped []volume.Stopped
 	}
 	return errors.Join(failures...)
 }
+
+// restartConsumer has its own limit, so one slow start does not keep the other consumers down.
+func (s *Service) restartConsumer(ctx context.Context, cli *client.Client, id string, actor user.Actor) error {
+	ctx, cancel := context.WithTimeout(ctx, consumerStartLimit)
+	defer cancel()
+	current, err := cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if current.Container.State != nil && current.Container.State.Running {
+		return nil
+	}
+	if s.deps.StartContainer == nil {
+		return errors.New("container service unavailable")
+	}
+	return s.deps.StartContainer(ctx, id, actor)
+}
+
+var consumerStartLimit = 30 * time.Second

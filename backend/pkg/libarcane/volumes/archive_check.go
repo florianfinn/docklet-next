@@ -111,44 +111,32 @@ func (c *copiedEntries) has(line string) bool {
 // daemon skips a source file that it cannot read and still ends the stream normally. Sockets are
 // skipped by design; an application creates them again.
 func verifyVolumeCopy(ctx context.Context, dockerClient *client.Client, image, sourceVolume string, copied *copiedEntries) error {
-	created, err := dockerClient.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config:     &container.Config{Image: image, Cmd: []string{"find", "."}, WorkingDir: projectVolumeCopyMountPathInternal, NetworkDisabled: true, Labels: volumehelper.Labels()},
-		HostConfig: &container.HostConfig{Binds: []string{sourceVolume + ":" + projectVolumeCopyMountPathInternal + ":ro"}},
-	})
-	if err != nil {
-		return fmt.Errorf("create volume listing: %w", err)
+	const batch = 100
+	var absent, missing []string
+	complete := false
+	check := func() (err error) {
+		missing, err = withoutSockets(ctx, dockerClient, image, sourceVolume, absent)
+		absent = nil
+		return err
 	}
-	defer removeHelper(ctx, dockerClient, created.ID)
-	listing, err := runHelper(ctx, dockerClient, created.ID, false)
+	err := helperLines(ctx, dockerClient, image, sourceVolume, []string{"find", "."}, false, func(line string) error {
+		complete = complete || line == "."
+		if line != "" && !copied.has(line) {
+			absent = append(absent, line)
+		}
+		if len(absent) < batch || len(missing) > 0 {
+			return nil
+		}
+		return check()
+	})
+	if err == nil && !complete {
+		err = errors.New("the listing has no beginning")
+	}
+	if err == nil && len(missing) == 0 {
+		err = check()
+	}
 	if err != nil {
 		return fmt.Errorf("list source volume: %w", err)
-	}
-	defer func() { _ = listing.Close() }()
-	lines, writer := io.Pipe()
-	go func() {
-		_, copyErr := stdcopy.StdCopy(writer, io.Discard, listing)
-		_ = writer.CloseWithError(copyErr)
-	}()
-	defer func() { _ = lines.Close() }()
-
-	const limit = 100
-	var missing []string
-	reader := bufio.NewReader(lines)
-	for {
-		line, readErr := reader.ReadString('\n')
-		if line = strings.TrimSuffix(line, "\n"); line != "" && !copied.has(line) && len(missing) < limit {
-			missing = append(missing, line)
-		}
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			return fmt.Errorf("read source volume listing: %w", readErr)
-		}
-	}
-	missing, err = withoutSockets(ctx, dockerClient, image, sourceVolume, missing)
-	if err != nil {
-		return err
 	}
 	if len(missing) > 0 {
 		slog.ErrorContext(ctx, "volume copy lacks source files; the source stays", "volume", sourceVolume, "files", strings.Join(missing, ", "))
@@ -157,56 +145,84 @@ func verifyVolumeCopy(ctx context.Context, dockerClient *client.Client, image, s
 	return nil
 }
 
+// withoutSockets drops the names that are sockets in the source volume.
 func withoutSockets(ctx context.Context, dockerClient *client.Client, image, sourceVolume string, names []string) ([]string, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
-	created, err := dockerClient.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: image, WorkingDir: projectVolumeCopyMountPathInternal, NetworkDisabled: true, Labels: volumehelper.Labels(),
-			Cmd: append([]string{"stat", "-c", "%F", "--"}, names...)},
-		HostConfig: &container.HostConfig{Binds: []string{sourceVolume + ":" + projectVolumeCopyMountPathInternal + ":ro"}},
+	var kinds []string
+	err := helperLines(ctx, dockerClient, image, sourceVolume, append([]string{"stat", "-c", "%F", "--"}, names...), true, func(line string) error {
+		kinds = append(kinds, line)
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("create volume entry check: %w", err)
+		return nil, err
 	}
-	defer removeHelper(ctx, dockerClient, created.ID)
-	output, err := runHelper(ctx, dockerClient, created.ID, true)
-	if err != nil {
-		return nil, fmt.Errorf("check source volume entries: %w", err)
-	}
-	defer func() { _ = output.Close() }()
-	var kinds bytes.Buffer
-	if _, err := stdcopy.StdCopy(&kinds, io.Discard, output); err != nil {
-		return nil, fmt.Errorf("read source volume entries: %w", err)
-	}
-	answers := strings.Split(strings.TrimSpace(kinds.String()), "\n")
-	if len(answers) != len(names) {
+	if len(kinds) != len(names) {
 		// An entry disappeared meanwhile, so the volume is in use and the copy is not a stable state.
 		return names, nil
 	}
 	var kept []string
 	for i, name := range names {
-		if answers[i] != "socket" {
+		if kinds[i] != "socket" {
 			kept = append(kept, name)
 		}
 	}
 	return kept, nil
 }
 
-// runHelper starts a created helper, waits for it and returns its output. With partial, a failed
-// helper still answers; its caller checks the output.
-func runHelper(ctx context.Context, dockerClient *client.Client, id string, partial bool) (io.ReadCloser, error) {
-	wait := dockerClient.ContainerWait(ctx, id, client.ContainerWaitOptions{Condition: container.WaitConditionNextExit})
-	if _, err := dockerClient.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
-		return nil, err
+// helperLines runs a command on the read-only source volume and passes each output line to visit. It
+// reads the attached output: a container log would change names that are not valid UTF-8 and can
+// lose its first lines. With partial, a failed command still answers; its caller checks the output.
+func helperLines(ctx context.Context, dockerClient *client.Client, image, sourceVolume string, command []string, partial bool, visit func(string) error) error {
+	created, err := dockerClient.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{Image: image, Cmd: command, WorkingDir: projectVolumeCopyMountPathInternal, NetworkDisabled: true, Labels: volumehelper.Labels(),
+			AttachStdout: true, AttachStderr: true},
+		HostConfig: &container.HostConfig{Binds: []string{sourceVolume + ":" + projectVolumeCopyMountPathInternal + ":ro"}},
+	})
+	if err != nil {
+		return err
+	}
+	defer removeHelper(ctx, dockerClient, created.ID)
+	attached, err := dockerClient.ContainerAttach(ctx, created.ID, client.ContainerAttachOptions{Stream: true, Stdout: true, Stderr: true})
+	if err != nil {
+		return err
+	}
+	defer attached.Close()
+	defer context.AfterFunc(ctx, attached.Close)()
+	wait := dockerClient.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNextExit})
+	if _, err := dockerClient.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
+		return err
+	}
+
+	lines, writer := io.Pipe()
+	defer func() { _ = lines.Close() }()
+	go func() {
+		_, copyErr := stdcopy.StdCopy(writer, io.Discard, attached.Reader)
+		_ = writer.CloseWithError(copyErr)
+	}()
+	reader := bufio.NewReader(lines)
+	for {
+		line, readErr := reader.ReadString('\n')
+		if line = strings.TrimSuffix(line, "\n"); line != "" || readErr == nil {
+			if err := visit(line); err != nil {
+				return err
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return cmp.Or(ctx.Err(), readErr)
+		}
 	}
 	select {
 	case err := <-wait.Error:
-		return nil, cmp.Or(err, errors.New("helper ended without a result"))
+		return cmp.Or(err, errors.New("helper ended without a result"))
 	case status := <-wait.Result:
 		if status.StatusCode != 0 && !partial {
-			return nil, fmt.Errorf("helper exited with code %d", status.StatusCode)
+			return fmt.Errorf("helper exited with code %d", status.StatusCode)
 		}
 	}
-	return dockerClient.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true})
+	return nil
 }

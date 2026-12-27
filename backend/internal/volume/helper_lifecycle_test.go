@@ -10,6 +10,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -60,6 +61,21 @@ func copyArchive(t *testing.T) []byte {
 	require.NoError(t, err)
 	require.NoError(t, archive.Close())
 	return buffer.Bytes()
+}
+
+// attachOutput answers an attach request with the whole output of a helper.
+func attachOutput(t *testing.T, w http.ResponseWriter, text string) {
+	t.Helper()
+	connection, _, err := http.NewResponseController(w).Hijack()
+	if !assert.NoError(t, err) {
+		return
+	}
+	defer func() { _ = connection.Close() }()
+	header := make([]byte, 8)
+	header[0] = 1
+	binary.BigEndian.PutUint32(header[4:], uint32(len(text)))
+	_, _ = io.WriteString(connection, "HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+	_, _ = connection.Write(append(header, text...))
 }
 
 func (f *helperLifecycleFixture) service(t *testing.T) *VolumeService {
@@ -117,9 +133,8 @@ func (f *helperLifecycleFixture) service(t *testing.T) *VolumeService {
 			w.WriteHeader(204)
 		case strings.Contains(r.URL.Path, "/containers/holder-") && strings.HasSuffix(r.URL.Path, "/wait"):
 			_, _ = io.WriteString(w, `{"StatusCode":0}`)
-		case strings.Contains(r.URL.Path, "/containers/holder-") && strings.HasSuffix(r.URL.Path, "/logs"):
-			listing := ".\n./file\n" + f.uncopied
-			_, _ = w.Write(append([]byte{1, 0, 0, 0, 0, 0, 0, byte(len(listing))}, listing...))
+		case strings.Contains(r.URL.Path, "/containers/holder-") && strings.HasSuffix(r.URL.Path, "/attach"):
+			attachOutput(t, w, ".\n./file\n"+f.uncopied)
 		case strings.HasSuffix(r.URL.Path, "/archive"):
 			if r.Method == "GET" {
 				stat, err := json.Marshal(container.PathStat{Name: "volume", Size: int64(len(copyArchive(t)))})

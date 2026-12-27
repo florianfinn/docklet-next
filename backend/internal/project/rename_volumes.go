@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/volumes"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
 	"github.com/florianfinn/docklet-next/types/volume"
 )
@@ -26,17 +27,55 @@ type RenameVolumes interface {
 // SetRenameVolumes connects the volume service, which is built after this one.
 func (s *ProjectService) SetRenameVolumes(volumes RenameVolumes) { s.renameVolumes = volumes }
 
-// lockRenamedVolumes owns the old and new names of a planned migration.
-func (s *ProjectService) lockRenamedVolumes(migration volume.Migration) (func(), error) {
+// lockRenamedVolumes owns the old and new names of a planned migration. The plan was made before, so
+// it then checks again that nobody uses the source or created the target.
+func (s *ProjectService) lockRenamedVolumes(ctx context.Context, migration volume.Migration) (func(), error) {
 	source, ok := migration.(volume.JournalSource)
 	if !ok || s.renameVolumes == nil {
 		return func() {}, nil
 	}
-	var names []string
+	release, err := s.renameVolumes.LockForRename(renamedNames(source.JournalVolumes()))
+	if err != nil {
+		return nil, err
+	}
+	cli, err := s.dockerService.GetClient(ctx)
 	for _, entry := range source.JournalVolumes() {
+		if err == nil {
+			err = volumes.EnsureRenameTargetAbsent(ctx, cli, entry.NewName)
+		}
+		if err == nil {
+			err = volumes.EnsureRenameSourceDetached(ctx, cli, entry.OldName)
+		}
+	}
+	if err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+func renamedNames(entries []volume.JournalVolume) []string {
+	var names []string
+	for _, entry := range entries {
 		names = append(names, entry.OldName, entry.NewName)
 	}
-	return s.renameVolumes.LockForRename(names)
+	return names
+}
+
+// recoverPendingRename completes or reverts an unfinished rename while it owns the volume names.
+func (s *ProjectService) recoverPendingRename(ctx context.Context, projectID string) error {
+	journal, err := s.updates.PendingJournal(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if journal != nil && s.renameVolumes != nil {
+		release, err := s.renameVolumes.LockForRename(renamedNames(journal.Volumes))
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	return s.updates.RecoverProject(ctx, projectID)
 }
 
 // prepareRenamedBackups records in the journal, before any effect, what a rollback must not move.

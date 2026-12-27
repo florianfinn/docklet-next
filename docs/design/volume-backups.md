@@ -88,26 +88,30 @@ caller's ownership. Busy responses identify the running activity when that
 information is available. Restore-as-new also owns its destination name before
 persisting the creation intent; creation, rename and prune share that fence.
 
-A backup of a volume that does not exist fails with `volume.not-found` before the engine
-starts. Docker would create the missing volume on mount, and the empty snapshots of a
+A backup of a volume that does not exist fails with `volume.not-found`. The check runs
+directly before the engine container is created, after the wait for the shared repository. Docker would create the missing volume on mount, and the empty snapshots of a
 schedule would then push the good ones out of retention. No retention runs either.
 
 ## Renaming a volume or a stack
 
-A rename copies each volume to its new name and removes the source afterwards. It owns the
-old and the new names from the plan until the source is gone, so a running backup, restore,
-file change or unconfirmed writer refuses it (`volume.workspace-busy`) before any effect.
+A rename copies each volume to its new name and removes the source afterwards. Before the
+first effect it takes the locks of the old and new names and checks again that the source is
+unused and the target absent. A running backup, restore, file change or unconfirmed writer
+refuses it (`volume.workspace-busy`). It holds the locks until it ends; finishing an
+interrupted rename at the next save takes them again.
 
 - **Complete copy:** the copy stream must reach its end-of-archive blocks, and every entry
   of the source must be in it. The daemon skips a file that it cannot read and still ends
   the stream normally, so the tools image lists the source for comparison. Sockets are
-  excused. Otherwise the rename ends with `volume.copy-incomplete`, removes the target and
+  excused. The listing is read from the attached output, because a container log changes names
+  that are not valid UTF-8 and may rotate. Otherwise the rename ends with `volume.copy-incomplete`, removes the target and
   keeps the source; the missing names are in the log. File contents are not compared.
 - **Schedules and history** move in the transaction that saves the stack row, or in one of
   their own for a single volume. Before the copy, a schedule that a deleted volume left at
   the new name is removed. History at that name stays, and the rename journal records its IDs.
-- **Recovery after a crash:** a rename that reached the stack row completes the move, also
-  for a journal of an older version, and then removes the sources. Any other rename goes
+- **Recovery after a crash:** a rename that reached the stack row has moved the rows with it,
+  so recovery only removes the sources. For a journal of an older version, which did not move
+  them, it moves the rows first. Any other rename goes
   back, and only the rows that it moved go with it. A folder that already had the new name
   is no proof that the stack row was saved.
 

@@ -44,8 +44,17 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 			return err
 		}
 		sourceMount = bindpath.SourceMount(source, kind, true)
-	} else if err := s.requireVolume(ctx, entry.VolumeName); err != nil {
-		return err
+	} else {
+		// Directly before the engine container: the run may have waited long for the repository.
+		before := repository.BeforeRun
+		repository.BeforeRun = func(ctx context.Context) error {
+			if before != nil {
+				if err := before(ctx); err != nil {
+					return err
+				}
+			}
+			return s.requireVolume(ctx, entry.VolumeName)
+		}
 	}
 	input := backup.RootSnapshotInput(sourceMount, backup.RunSnapshotTag(entry.ID))
 	input.Sources = []string{"/volume"}

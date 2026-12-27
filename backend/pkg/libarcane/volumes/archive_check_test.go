@@ -39,6 +39,21 @@ func copyStream(t *testing.T, names ...string) []byte {
 	return buffer.Bytes()
 }
 
+// attachOutput answers an attach request with the whole output of a helper.
+func attachOutput(t *testing.T, w http.ResponseWriter, text string) {
+	t.Helper()
+	connection, _, err := http.NewResponseController(w).Hijack()
+	if !assert.NoError(t, err) {
+		return
+	}
+	defer func() { _ = connection.Close() }()
+	header := make([]byte, 8)
+	header[0] = 1
+	binary.BigEndian.PutUint32(header[4:], uint32(len(text)))
+	_, _ = io.WriteString(connection, "HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+	_, _ = connection.Write(append(header, text...))
+}
+
 func TestVolumeCopyMustContainEverySourceFile(t *testing.T) {
 	complete := copyStream(t, "./app.db", "./line\nbreak")
 	for _, tc := range []struct {
@@ -46,19 +61,23 @@ func TestVolumeCopyMustContainEverySourceFile(t *testing.T) {
 		stream          []byte
 		listing, kinds  string
 		code, wantError string
+		sockets         int
 	}{
 		{name: "complete", stream: complete, listing: ".\n./app.db\n./line\nbreak\n"},
 		{name: "skipped file", stream: complete, listing: ".\n./app.db\n./secret.key\n", kinds: "regular file\n", code: "volume.copy-incomplete"},
 		{name: "socket", stream: complete, listing: ".\n./app.db\n./app.sock\n", kinds: "socket\n"},
-		{name: "socket and skipped file", stream: complete, listing: "./app.sock\n./secret.key\n", kinds: "socket\nregular file\n", code: "volume.copy-incomplete"},
-		{name: "vanished meanwhile", stream: complete, listing: "./app.sock\n./gone\n", kinds: "socket\n", code: "volume.copy-incomplete"},
+		{name: "socket and skipped file", stream: complete, listing: ".\n./app.sock\n./secret.key\n", kinds: "socket\nregular file\n", code: "volume.copy-incomplete"},
+		{name: "vanished meanwhile", stream: complete, listing: ".\n./app.sock\n./gone\n", kinds: "socket\n", code: "volume.copy-incomplete"},
+		{name: "missing file after many sockets", stream: complete, listing: ".\n" + strings.Repeat("./app.sock\n", 100) + "./secret.key\n", sockets: 100, kinds: "regular file\n", code: "volume.copy-incomplete"},
+		{name: "name that is not valid UTF-8", stream: copyStream(t, "./B\xfccher.pdf"), listing: ".\n./B\xfccher.pdf\n"},
+		{name: "listing without its beginning", stream: complete, listing: "./app.db\n", wantError: "no beginning"},
 		{name: "cut inside a file", stream: complete[:1200], listing: ".\n./app.db\n", wantError: ErrIncompleteArchive.Error()},
 		{name: "cut between files", stream: complete[:512+512+1024], listing: ".\n./app.db\n", wantError: ErrIncompleteArchive.Error()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var received []byte
 			commands := map[string]string{}
-			created, removed := 0, 0
+			created, removed, checks := 0, 0, 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				path := r.URL.Path
@@ -90,15 +109,16 @@ func TestVolumeCopyMustContainEverySourceFile(t *testing.T) {
 						code = 1
 					}
 					_ = json.NewEncoder(w).Encode(map[string]int{"StatusCode": code})
-				case strings.HasSuffix(path, "/logs"):
+				case strings.HasSuffix(path, "/attach"):
 					text := tc.listing
 					if commands[strings.Split(path, "/")[3]] == "stat" {
+						checks++
 						text = tc.kinds
+						if tc.sockets > 0 && checks == 1 {
+							text = strings.Repeat("socket\n", tc.sockets)
+						}
 					}
-					header := make([]byte, 8)
-					header[0] = 1
-					binary.BigEndian.PutUint32(header[4:], uint32(len(text)))
-					_, _ = w.Write(append(header, text...))
+					attachOutput(t, w, text)
 				case r.Method == http.MethodDelete:
 					removed++
 					w.WriteHeader(204)

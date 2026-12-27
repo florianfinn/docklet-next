@@ -174,6 +174,10 @@ func (s *ProjectService) initChildren(kvService *kv.KVService, buildService buil
 		})
 	}
 	commitRenamed := func(ctx context.Context, journal *projecttypes.RenameJournal) error {
+		if journal.MovesBackups {
+			// Moved with the stack row. The old name may belong to a new stack by now.
+			return nil
+		}
 		return s.moveRenamedBackups(s.db.WithContext(ctx), journal, true)
 	}
 	s.updates = update.New(kvService, s.dockerService, s.containerRegistryService, s.ResolveRegistryCredentials, renameState, restoreRenamed, commitRenamed)
