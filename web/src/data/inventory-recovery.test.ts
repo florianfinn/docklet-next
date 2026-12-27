@@ -7,7 +7,8 @@
 import { expect, it } from "vitest";
 import type { Host } from "@/domain/model";
 import { AdapterOutcomeError } from "./capability";
-import { inventoryRecovery, inventoryRecoveryInterval, inventoryStructuralSharing } from "./inventory-recovery";
+import { QueryClient } from "@tanstack/react-query";
+import { inventoryReadTag, inventoryRecovery, inventoryRecoveryInterval, inventoryStructuralSharing } from "./inventory-recovery";
 import { createResourceReader } from "./http/resources";
 import { createUserInventory } from "./http/user-inventory";
 import { resourceFixture } from "./http/resources.test-support";
@@ -102,4 +103,12 @@ it("reads a starting or unhealthy container again, because its return to healthy
   expect(inventoryRecoveryInterval([row("unhealthy")], [{ ...host, status: "standby" }])).toBe(false);
   const recovery = inventoryRecovery(); recovery.failed(host, "http.error");
   expect(inventoryRecoveryInterval(recovery.result([row("unhealthy")]), [host])).toBe(15_000);
+});
+
+it("tags only the health recheck as a poll, which leaves standby hosts asleep", () => {
+  const client = new QueryClient(), key = ["containers"], aged = (seconds: number) => client.setQueryData(key, [], { updatedAt: Date.now() - seconds * 1000 });
+  expect(inventoryReadTag(client, key)).toBe("background");
+  aged(60); expect(inventoryReadTag(client, key)).toBe("poll");
+  for (const seconds of [0, 15, 40, 600]) { aged(seconds); expect(inventoryReadTag(client, key)).toBe("background"); }
+  aged(60); void client.invalidateQueries({ queryKey: key }); expect(inventoryReadTag(client, key)).toBe("background");
 });

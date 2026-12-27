@@ -7,12 +7,12 @@
 /** At most one refresh in this time, however often a container restarts. */
 export const CONTAINER_EVENT_REFRESH_MS = 2_000;
 
-/** A crash or a stop outside Docklet reaches the page only as a Docker event: read the shown state again. */
+/** A crash or a stop outside Docklet starts no run; the hub only marks the event frame: read the shown state again. */
 export function createContainerEvents(refresh: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
-    observe(type: string) {
-      if (timer || !type.startsWith("container.")) return;
+    observe(containers: boolean | undefined) {
+      if (timer || !containers) return;
       timer = setTimeout(() => { timer = undefined; refresh(); }, CONTAINER_EVENT_REFRESH_MS);
     },
     reset() { clearTimeout(timer); timer = undefined; },

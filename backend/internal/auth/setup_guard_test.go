@@ -8,6 +8,7 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -533,4 +534,21 @@ func TestHumaViewerKeepsTheAuthenticationPolicy(t *testing.T) {
 	rec := <-result
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), `"stale":true`, "a viewer bound after the publication belongs to the none policy it authenticated under")
+}
+
+func TestFirstRunWithoutSignInNeedsAnAcceptedHost(t *testing.T) {
+	f := newSetupFixture(t, &config.Config{}, nil)
+	claim := func(host string) error {
+		_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://"+host+"/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
+		return err
+	}
+	require.ErrorIs(t, claim("backend.example.net"), errNoneHost)
+	require.True(t, f.svc.CurrentPolicy().Pending)
+	require.NoError(t, claim("hub.example.com"))
+}
+
+func TestModeChangeThatMeetsAResetAsksForSignIn(t *testing.T) {
+	var status huma.StatusError
+	require.ErrorAs(t, policyProblemInternal(t.Context(), fmt.Errorf("issue tokens: %w", ErrInvalidCredentials)), &status)
+	require.Equal(t, http.StatusUnauthorized, status.GetStatus())
 }

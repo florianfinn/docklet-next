@@ -26,7 +26,7 @@ func (s *EventService) DeleteOldEvents(ctx context.Context, olderThan time.Durat
 		return nil
 	})
 	if err == nil && deleted > 0 {
-		s.changes.Publish(struct{}{})
+		s.changes.Publish("")
 	}
 	return err
 }
@@ -43,7 +43,7 @@ func (s *EventService) PruneEvents(ctx context.Context, maxEntries int) (int64, 
 		return 0, fmt.Errorf("prune events: %w", result.Error)
 	}
 	if result.RowsAffected > 0 {
-		s.changes.Publish(struct{}{})
+		s.changes.Publish("")
 	}
 	return result.RowsAffected, nil
 }

@@ -607,7 +607,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
       return;
     }
     if (envelope.channel === "events" && envelope.eventLog && typeof envelope.eventLog.type === "string") {
-      events.changed(); dashboardEvents.frame(); containerEvents.observe(envelope.eventLog.type);
+      events.changed(); dashboardEvents.frame(); containerEvents.observe(envelope.eventLog.containers);
       changeListeners.forEach((listener) => listener(["events"]));
       return;
     }

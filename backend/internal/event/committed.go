@@ -7,4 +7,4 @@
 package event
 
 // NotifyCommitted invalidates event readers after a collaborating domain commits events.
-func (s *EventService) NotifyCommitted() { s.changes.Publish(struct{}{}) }
+func (s *EventService) NotifyCommitted() { s.changes.Publish("") }

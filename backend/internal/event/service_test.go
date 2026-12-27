@@ -476,7 +476,7 @@ func TestEventStreamPublishesCommittedMutations(t *testing.T) {
 	service := NewEventService(db, nil, nil)
 	changes := 0
 	var persistedCounts []int64
-	unsubscribe := service.changes.Subscribe(func(struct{}) {
+	unsubscribe := service.changes.Subscribe(func(EventType) {
 		changes++
 		var count int64
 		require.NoError(t, db.Model(&Event{}).Count(&count).Error)
@@ -520,7 +520,7 @@ func TestEventStreamProducerCoalescesAndCancels(t *testing.T) {
 		synctest.Wait()
 		// Initial send is blocked, but subscriptions must already be ready.
 		for range 100 {
-			service.changes.Publish(struct{}{})
+			service.changes.Publish("")
 		}
 		initial := <-output
 		require.Equal(t, "changed", initial.Type)
@@ -533,11 +533,11 @@ func TestEventStreamProducerCoalescesAndCancels(t *testing.T) {
 		default:
 		}
 		// A stalled client must not hold up publishers or prevent shutdown.
-		service.changes.Publish(struct{}{})
+		service.changes.Publish("")
 		synctest.Wait()
 		cancel()
 		<-stopped
-		service.changes.Publish(struct{}{})
+		service.changes.Publish("")
 	})
 }
 
@@ -553,7 +553,7 @@ func TestEventStreamProducerBroadcasts(t *testing.T) {
 		synctest.Wait()
 		<-first
 		<-second
-		service.changes.Publish(struct{}{})
+		service.changes.Publish("")
 		synctest.Wait()
 		require.Equal(t, "changed", (<-first).Type)
 		require.Equal(t, "changed", (<-second).Type)
@@ -786,7 +786,7 @@ func TestDockerEventSubscriptionsReadyAndStop(t *testing.T) {
 				sqlDB.SetMaxOpenConns(1)
 				svc := NewEventService(db, nil, nil)
 				var recovered, published atomic.Int64
-				stopChanges := svc.changes.Subscribe(func(struct{}) { published.Add(1) })
+				stopChanges := svc.changes.Subscribe(func(EventType) { published.Add(1) })
 				defer stopChanges()
 				eventBus := bus.NewDockerEventBus(bus.WithDroppedEventCallback(func(message events.Message) {
 					recovered.Add(1)

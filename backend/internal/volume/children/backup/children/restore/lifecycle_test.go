@@ -530,7 +530,10 @@ func TestIncompleteSafetySnapshotStopsBeforeTheWrite(t *testing.T) {
 		t.Error("wrote without a safety snapshot")
 		return nil
 	}
+	pruned := 0
+	l.Effects.PruneSafety = func(context.Context, string) error { pruned++; return nil }
 	require.Error(t, l.Execute(t.Context(), r, StartRequest{}))
+	require.Equal(t, 1, pruned, "repeated refused attempts must not pile up safety snapshots")
 	var run Run
 	require.NoError(t, l.DB.First(&run, "id = ?", r.ID).Error)
 	require.Equal(t, "failed", run.Status)

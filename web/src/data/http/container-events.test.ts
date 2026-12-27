@@ -13,22 +13,23 @@ import { CONTAINER_EVENT_REFRESH_MS } from "./container-events";
 afterEach(() => vi.useRealTimers());
 const at = "2026-12-27T00:00:00Z";
 
-it("reads the container state again after Docker events, at most once per interval", async () => {
+it("reads the container state again after Docker container events, at most once per interval", async () => {
   const f = activityFixture(); await f.adapter.getCurrentUser();
   const changes = vi.fn(); const stop = f.adapter.subscribeChanges(changes);
-  const event = (type: string) => f.sources.at(-1)!.onmessage?.({ data: JSON.stringify({ channel: "events", timestamp: at, eventLog: { type, timestamp: at } }), lastEventId: "" } as MessageEvent);
+  // The hub's only frame (event.StreamEvent): every change is "changed"; container events carry the mark.
+  const event = (containers?: true) => f.sources.at(-1)!.onmessage?.({ data: JSON.stringify({ channel: "events", timestamp: at, eventLog: { type: "changed", ...(containers && { containers }), timestamp: at } }), lastEventId: "" } as MessageEvent);
   const refreshes = () => changes.mock.calls.filter(([topics]) => topics.includes("containers")).map(([topics]) => topics);
   vi.useFakeTimers();
   try {
-    event("image.pull"); await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
+    event(); await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
     expect(refreshes()).toEqual([]);
-    // A crash loop: ten rounds of die and start within one interval.
-    for (let i = 0; i < 10; i++) { event("container.die"); event("container.start"); }
-    await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
-    expect(refreshes()).toEqual([["containers", "stacks", "topology"]]);
-    event("container.die"); await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
+    // A crash loop: an event every 200 ms for two and a half intervals.
+    for (let i = 0; i < 25; i++) { event(true); await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS / 10); }
     expect(refreshes()).toHaveLength(2);
-    event("container.die"); await f.adapter.logout(); changes.mockClear();
+    expect(refreshes()[0]).toEqual(["containers", "stacks", "topology"]);
+    await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
+    expect(refreshes()).toHaveLength(3);
+    event(true); await f.adapter.logout(); changes.mockClear();
     await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
     expect(refreshes()).toEqual([]);
   } finally { stop(); }

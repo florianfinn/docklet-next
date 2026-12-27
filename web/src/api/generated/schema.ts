@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 723a549b6f7e5c341453acde9d8f2d5688621e9ba7a35b07cc95fe1f2f9f10d0
+// Revision: a0a15f2aba0961ca10888e1025a75f3a18f15de89dc791a999bbeb2676dd2c2a
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -11026,6 +11026,7 @@ export interface components {
             warning: number;
         };
         EventStreamEvent: {
+            containers?: boolean;
             /** Format: date-time */
             timestamp: string;
             type: string;

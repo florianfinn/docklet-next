@@ -106,6 +106,8 @@ func (f *stackRename) serve(t *testing.T) http.HandlerFunc {
 			_, _ = io.WriteString(w, `{"Id":"tools"}`)
 		case strings.HasSuffix(path, "/system/df"):
 			_, _ = io.WriteString(w, `{"Volumes":[]}`)
+		case strings.HasSuffix(path, "/volumes"):
+			_, _ = io.WriteString(w, `{"Volumes":[]}`)
 		case strings.HasSuffix(path, "/volumes/create"):
 			var options client.VolumeCreateOptions
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&options))
@@ -475,4 +477,41 @@ func TestVolumeRenameNeedsACompleteCopyDirectAndEdge(t *testing.T) {
 			require.Equal(t, []string{"renamed"}, f.removed, "only the incomplete target is removed")
 		})
 	}
+}
+
+func TestRunsWaitForARenameAndForTheWriterSearch(t *testing.T) {
+	f := newStackRename(t)
+	admitted := map[string]bool{}
+	f.onCopy = func() {
+		for _, name := range []string{"web_data", "app_data"} {
+			release, ok := f.svc.HoldForRun([]string{name})
+			if admitted[name] = ok; ok {
+				release()
+			}
+		}
+	}
+	running, ok := f.svc.HoldForRun([]string{"web_data"})
+	require.True(t, ok)
+	require.Error(t, f.rename(t), "a run uses the volume")
+	running()
+	require.NoError(t, f.rename(t))
+	require.Equal(t, map[string]bool{"web_data": false, "app_data": false}, admitted, "a run during the copy would write into the volume that is removed afterwards")
+	release, ok := f.svc.HoldForRun([]string{"web_data", "app_data"})
+	require.True(t, ok, "the rename must release its claims")
+	release()
+
+	// Docker does not answer yet: a container of the killed hub may still write to any volume.
+	f = newStackRename(t)
+	f.failList = true
+	require.NoError(t, f.svc.backup.ReconcileStartup(t.Context(), false))
+	_, ok = f.svc.HoldForRun([]string{"web_data"})
+	require.False(t, ok)
+	release, ok = f.svc.HoldForRun(nil)
+	require.True(t, ok, "a run without volumes does not wait")
+	release()
+	f.failList = false
+	require.NoError(t, f.svc.backup.ReconcileStartup(t.Context(), false))
+	release, ok = f.svc.HoldForRun([]string{"web_data"})
+	require.True(t, ok)
+	release()
 }

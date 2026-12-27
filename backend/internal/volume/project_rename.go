@@ -17,7 +17,7 @@ import (
 )
 
 // LockForRename owns every volume name of a rename until release. A running backup, restore, file
-// change or unconfirmed engine container refuses it.
+// change, container run or unconfirmed engine container refuses it, and it refuses new container runs.
 func (s *VolumeService) LockForRename(names []string) (release func(), err error) {
 	names = slices.Compact(slices.Sorted(slices.Values(names)))
 	var releases []func()
@@ -31,7 +31,11 @@ func (s *VolumeService) LockForRename(names []string) (release func(), err error
 		if acquired {
 			releases = append(releases, unlock)
 		}
-		if !acquired || s.backup.WriterFenced(name) {
+		unclaim, claimErr := s.backup.ClaimForRename(name)
+		if claimErr == nil {
+			releases = append(releases, unclaim)
+		}
+		if !acquired || claimErr != nil || s.backup.WriterFenced(name) {
 			release()
 			return nil, dto.NewProblem(409, "volume.workspace-busy", &volumeWorkspaceBusyError{name: name})
 		}

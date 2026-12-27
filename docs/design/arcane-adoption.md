@@ -42,7 +42,7 @@ and adds its own.
 | 2026-11-27 | v2.15.1 to v3.2.0 | only what a port needed | #681 |
 | 2026-11-29 | none | acfs `8f0dd881`, updater `c2b1c9ec` | #718 |
 | 2026-11-30 | none | acfs v0.10.4 | #714 |
-| 2026-12-26 | v3.2.0 to v3.5.0 | up to `487641c` | none selected yet |
+| 2026-12-26 | v3.2.0 to v3.5.0 | up to `487641c` | docker/convert re-adopted at v0.5.1; by hand: container recreate, raw env files, build options and ignore files, engine password files; Francis call to a halting actor and retry delay |
 
 ## Local layout and identities
 

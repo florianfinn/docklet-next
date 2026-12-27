@@ -113,12 +113,22 @@ func (s *Service) HoldForRun(keys []string) (release func(), ok bool) {
 func (s *Service) anyWriterFenced(keys []string) bool {
 	s.fenceMu.Lock()
 	defer s.fenceMu.Unlock()
+	// Until Docker has listed its containers, any volume may still have a writer of a killed hub. A
+	// settlement that fails later does not block runs: it knows its volumes and fences them by name.
+	if s.writerDiscoveryPending && len(keys) > 0 {
+		return true
+	}
 	for name, fenced := range s.writerFences {
 		if fenced && slices.ContainsFunc(keys, func(key string) bool { return sameVolume(key, name) }) {
 			return true
 		}
 	}
 	return false
+}
+
+// ClaimForRename keeps runs away from a volume while a rename copies and removes it.
+func (s *Service) ClaimForRename(name string) (release func(), err error) {
+	return s.holds.claim(exclusiveWork{name: name})
 }
 
 // claimVolume registers exclusive work on a volume with the containers that use it now.

@@ -29,7 +29,6 @@ import (
 	"github.com/samber/mo/option"
 	"go.getarcane.app/kit/pkg"
 	"go.getarcane.app/kit/pkg/mapping"
-	"go.getarcane.app/streams/agg"
 	"go.getarcane.app/streams/bus"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -61,7 +60,7 @@ func NewEventService(db *database.DB, cfg *config.Config, httpClient *http.Clien
 		}
 	}
 	return &EventService{
-		changes:     concurrency.NewSignal[struct{}](),
+		changes:     concurrency.NewSignal[EventType](),
 		correlation: correlation.NewService(time.Now),
 		db:          db,
 		cfg:         cfg,
@@ -118,7 +117,7 @@ func (s *EventService) CreateEvent(ctx context.Context, req CreateEventRequest) 
 		return eventRecord, nil
 	}
 	s.correlateCreatedEventInternal(req)
-	s.changes.Publish(struct{}{})
+	s.changes.Publish(req.Type)
 	s.forwardEventToManager(ctx, eventRecord)
 
 	return eventRecord, nil
@@ -430,7 +429,7 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID string) error {
 		return nil
 	})
 	if err == nil {
-		s.changes.Publish(struct{}{})
+		s.changes.Publish("")
 	}
 	return err
 }
@@ -645,34 +644,6 @@ func (s *EventService) getEventSeverity(eventType EventType) EventSeverity {
 	return option.Map(func(def eventDefinition) EventSeverity {
 		return def.Severity
 	})(mo.TupleToOption(definition, ok)).OrElse(EventSeverityInfo)
-}
-
-// RunStreamProducer signals committed event changes so clients can refresh their current query.
-func (s *EventService) RunStreamProducer(ctx context.Context, streamEvents chan<- event.StreamEvent) {
-	changed := make(chan struct{}, 1)
-	unsubscribe := s.changes.Subscribe(func(struct{}) {
-		// One pending invalidation covers all changes, without blocking event persistence.
-		select {
-		case changed <- struct{}{}:
-		default:
-		}
-	})
-	defer unsubscribe()
-
-	// Subscribe first so connecting and reconnecting clients cannot miss a change.
-	if !agg.Send(ctx, streamEvents, event.StreamEvent{Type: "changed", Timestamp: time.Now()}) {
-		return
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-			if !agg.Send(ctx, streamEvents, event.StreamEvent{Type: "changed", Timestamp: time.Now()}) {
-				return
-			}
-		}
-	}
 }
 
 const daemonEventChanBuffer = 256

@@ -13,14 +13,14 @@ func (s *EventService) SetSubscriptionBarrierForTest(before func()) {
 
 type subscriptionBarrier struct {
 	signal interface {
-		Subscribe(func(struct{})) func()
-		Publish(struct{})
+		Subscribe(func(EventType)) func()
+		Publish(EventType)
 	}
 	before func()
 }
 
-func (b subscriptionBarrier) Subscribe(f func(struct{})) func() {
+func (b subscriptionBarrier) Subscribe(f func(EventType)) func() {
 	b.before()
 	return b.signal.Subscribe(f)
 }
-func (b subscriptionBarrier) Publish(v struct{}) { b.signal.Publish(v) }
+func (b subscriptionBarrier) Publish(v EventType) { b.signal.Publish(v) }

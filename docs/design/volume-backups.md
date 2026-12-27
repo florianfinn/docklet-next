@@ -136,7 +136,8 @@ anything that starts containers outside Docklet.
 A rename copies each volume to its new name and removes the source afterwards. Before the
 first effect it takes the locks of the old and new names and checks again that the source is
 unused and the target absent. A running backup, restore, file change or unconfirmed writer
-refuses it (`volume.workspace-busy`). It holds the locks until it ends; finishing an
+refuses it (`volume.workspace-busy`), and so does a run that can start containers with these
+volumes; until the rename ends such runs are refused in turn. It holds the locks until it ends; finishing an
 interrupted rename at the next save takes them again.
 
 - **Complete copy:** the copy stream must reach its end-of-archive blocks, and every entry
