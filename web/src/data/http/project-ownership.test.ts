@@ -83,6 +83,13 @@ describe("effective Compose label across actual HTTP mappings", () => {
   const alias = project({ id: "a-alias", name: "Beta_Stack", composeProjectName: "beta_stack" });
   for (const rows of [[alias, owner], [owner, alias]]) assertOwners(rows);
  });
+ it("gives a shared name to the stack with the containers, then to the older one", () => {
+  const running = project({ createdAt: "2026-02-02T00:00:00Z", runtimeServices: [{ name: "web", image: container.image, status: "running", containerId: container.id }] });
+  const old = project({ id: "a-old", createdAt: "2026-01-01T00:00:00Z" });
+  for (const rows of [[running, old], [old, running]]) assertOwners(rows);
+  const young = project({ createdAt: "2026-03-03T00:00:00Z" });
+  for (const rows of [[young, { ...old, id: "z-old" }], [{ ...old, id: "z-old" }, young]]) assertOwners(rows, "z-old");
+ });
  it("does not let a stale runtime ID or default displace a conflicting observed label owner", () => {
   const wrong = project({ id: "a-wrong", name: "beta_stack", composeProjectName: "other_stack", runtimeServices: [{ name: "web", image: container.image, status: "running", containerId: container.id }] });
   for (const rows of [[wrong, project()], [project(), wrong]]) {

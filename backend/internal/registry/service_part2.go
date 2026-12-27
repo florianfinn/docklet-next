@@ -321,6 +321,7 @@ func (
 
 		credential, credErr := s.credentialForRegistryInternal(ctx, reg)
 		if credErr != nil {
+			slog.WarnContext(ctx, "registry credential is not usable; skipping it", "registryId", reg.ID, "code", "registry.credential-unavailable")
 			unusable = imageDTO.Neutral(credErr, "registry.credential-unavailable", 503)
 			continue
 		}

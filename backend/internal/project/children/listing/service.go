@@ -90,11 +90,11 @@ func ObservedComposeName(p project.Record) string {
 }
 
 // ComposeProjectOwners gives recorded overrides priority over legacy defaults.
-// Equal observations retain deterministic ID order; this is not runtime admission.
+// Between equal observations StackClaim decides; this is not runtime admission.
 func ComposeProjectOwners(records []project.Record) map[string]string {
 	owners := make(map[string]string, len(records))
 	for _, observed := range []bool{true, false} {
-		candidates := make(map[string]string)
+		candidates := make(map[string]projects.StackClaim)
 		for _, p := range records {
 			hasObservation := p.ComposeProjectName != nil && *p.ComposeProjectName != ""
 			if hasObservation != observed {
@@ -104,13 +104,14 @@ func ComposeProjectOwners(records []project.Record) map[string]string {
 			if name == "" {
 				continue
 			}
-			if id, exists := candidates[name]; !exists || p.ID < id {
-				candidates[name] = p.ID
+			claim := projects.StackClaim{ID: p.ID, Path: p.Path, CreatedAt: p.CreatedAt}
+			if first, exists := candidates[name]; !exists || claim.Before(first) {
+				candidates[name] = claim
 			}
 		}
-		for name, id := range candidates {
+		for name, claim := range candidates {
 			if _, exists := owners[name]; !exists {
-				owners[name] = id
+				owners[name] = claim.ID
 			}
 		}
 	}

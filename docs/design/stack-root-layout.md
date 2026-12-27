@@ -69,8 +69,8 @@ before the stack starts again, so the two sets of containers do not clash.
 
 A stack is identified by its path. Two stacks in different folders, such as `media/app` and
 `games/app`, may have the same folder name; until schema 10 the second one never appeared. Without a
-top-level `name:` both also share the Compose project name, so only the stack that started the
-containers can act on them ([shared names](stack-env-and-peers.md#peers-547)).
+top-level `name:` both also share the Compose project name, so only a stack that owns all
+containers with that name can act on them ([shared names](stack-env-and-peers.md#peers-547)).
 
 ## Lifecycle and restore
 

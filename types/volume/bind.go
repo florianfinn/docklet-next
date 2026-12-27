@@ -89,7 +89,7 @@ func MountKey(kind, name, source string) string {
 	case kind == "volume":
 		return name
 	case kind == "bind" && source != "":
-		return BindKey(source)
+		return BindKey(path.Clean(source))
 	}
 	return ""
 }

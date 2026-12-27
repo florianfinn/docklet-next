@@ -164,10 +164,13 @@ Listing selects the observed group before directory fallback and never substitut
 a replaced default group. Known-name discovery and system-project exclusion use
 the effective label, so a stale default does not hide orphan groups or unrelated
 projects. Listing and image/dashboard maps rank recorded metadata before legacy
-fallbacks, then stable ID, over all persisted rows before pagination or filtering.
+fallbacks over all persisted rows before pagination or filtering. Between equal
+candidates a stack whose folder exists comes before a left-over record of a moved
+one, then the older stack, then the stable ID, so a stack that appears later never
+takes the containers of a running one.
 Legacy lookup additionally favors exact observation spelling and exact stored
 names. The visible web projection ranks differing observations, then exact default
-spellings, then stable ID. The wire does not distinguish recorded metadata from
+spellings, then the stack that the response gives containers to, then the older one. The wire does not distinguish recorded metadata from
 legacy fallback, so genuine duplicate labels can select different read owners,
 including archived/system/off-page cases; these ties do not prove unique runtime
 ownership. Image/dashboard maps retain their existing short cache lifetime. These are metadata

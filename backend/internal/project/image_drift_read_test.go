@@ -185,7 +185,7 @@ func TestImageDriftRequestObservationShared(t *testing.T) {
 	svc.initChildren(nil, nil)
 	var ownerReads atomic.Int32
 	require.NoError(t, svc.db.Callback().Query().Before("gorm:query").Register("count_drift_owners", func(tx *gorm.DB) {
-		if tx.Statement.Table == "projects" && strings.Join(tx.Statement.Selects, ",") == "id,name,compose_project_name" {
+		if tx.Statement.Table == "projects" && strings.Join(tx.Statement.Selects, ",") == "id,name,path,compose_project_name,created_at" {
 			ownerReads.Add(1)
 		}
 	}))

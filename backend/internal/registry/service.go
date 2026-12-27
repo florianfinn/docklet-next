@@ -55,7 +55,6 @@ const (
 	registryRateLimitKeyPrefix          = "container_registry:rate_limits:"
 	dockerHubRateLimitRepository        = "ratelimitpreview/test"
 	dockerHubRateLimitTag               = "latest"
-	pullCredentialTimeout               = 20 * time.Second
 )
 
 type RegistryDaemonClient interface {
@@ -476,32 +475,11 @@ func (s *ContainerRegistryService) GetRegistryAuthForImage(ctx context.Context, 
 	if err != nil || len(credentials) == 0 {
 		return "", err
 	}
-	chosen := credentials[0]
+	chosen := credentials[len(credentials)-1]
 	if len(credentials) > 1 {
 		chosen = s.credentialForPull(ctx, imageRef, credentials)
 	}
 	return registryauth.EncodeAuthHeader(chosen.Username, chosen.Token, chosen.ServerAddress)
-}
-
-// credentialForPull returns the first credential that reads the image. Without one the first is used,
-// and the pull reports the reason.
-func (s *ContainerRegistryService) credentialForPull(ctx context.Context, imageRef string, credentials []resolvedRegistryCredential) resolvedRegistryCredential {
-	dockerClient, err := s.getDockerClientInternal(ctx)
-	if err != nil {
-		return credentials[0]
-	}
-	ctx, cancel := context.WithTimeout(ctx, pullCredentialTimeout)
-	defer cancel()
-	for _, credential := range credentials {
-		auth, err := registryauth.EncodeAuthHeader(credential.Username, credential.Token, credential.ServerAddress)
-		if err != nil {
-			continue
-		}
-		if _, err := dockerClient.DistributionInspect(ctx, imageRef, client.DistributionInspectOptions{EncodedRegistryAuth: auth}); err == nil {
-			return credential
-		}
-	}
-	return credentials[0]
 }
 
 // GetRegistryAuthForHost returns X-Registry-Auth for a configured and enabled registry.
@@ -513,10 +491,11 @@ func (s *ContainerRegistryService) GetRegistryAuthForHost(ctx context.Context, r
 	if err != nil || len(credentials) == 0 {
 		return "", err
 	}
-	return registryauth.EncodeAuthHeader(credentials[0].Username, credentials[0].Token, credentials[0].ServerAddress)
+	last := credentials[len(credentials)-1]
+	return registryauth.EncodeAuthHeader(last.Username, last.Token, last.ServerAddress)
 }
 
-// GetAllRegistryAuthConfigs returns the first usable credential of every host. An unusable one is
+// GetAllRegistryAuthConfigs returns the last usable credential of every host. An unusable one is
 // left out, so it affects only its own registry.
 func (s *ContainerRegistryService) GetAllRegistryAuthConfigs(ctx context.Context) (map[string]dockerregistry.AuthConfig, error) {
 	if s == nil {
@@ -538,9 +517,7 @@ func (s *ContainerRegistryService) GetAllRegistryAuthConfigs(ctx context.Context
 			continue
 		}
 		for _, key := range registryauth.LookupKeys(registries[i].URL) {
-			if _, exists := authConfigs[key]; !exists {
-				authConfigs[key] = dockerregistry.AuthConfig{Username: credential.Username, Password: credential.Token, ServerAddress: credential.ServerAddress}
-			}
+			authConfigs[key] = dockerregistry.AuthConfig{Username: credential.Username, Password: credential.Token, ServerAddress: credential.ServerAddress}
 		}
 	}
 

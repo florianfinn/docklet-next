@@ -52,8 +52,9 @@ Docklet keeps only the checks that protect the action's own target.
   stacks that both have containers under the name are both refused, because an action
   on either would reach the other's. Without containers either stack may start, and
   the first one owns the name.
-  A record whose folder no longer exists is no second stack. The scan keeps such
-  records after several folders were moved at once.
+  A record whose folder does not exist owns no containers. The scan keeps such
+  records after several folders were moved at once. For volumes it still counts,
+  because a missing folder can also be a share that is not mounted.
   A stack that gets its own name while another one has the former name keeps no
   volumes: they stay under the former name with their schedules and history,
   because they may hold the data of the other stack.

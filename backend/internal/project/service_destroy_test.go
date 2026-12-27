@@ -21,11 +21,13 @@ import (
 
 	compose "github.com/compose-spec/compose-go/v2/types"
 	"github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"github.com/florianfinn/docklet-next/backend/internal/common"
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
+	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/internal/runtimeintent"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -511,4 +513,61 @@ func TestContainerStopFindsAStackWithAnUnusualName(t *testing.T) {
 	require.NoError(t, d.svc.db.First(&row).Error)
 	require.Equal(t, "stack", row.ProjectID)
 	require.Equal(t, map[string]string{"myapp": "stack"}, ComposeOwners([]Project{{ID: "stack", Name: "My App"}}))
+}
+
+// The folder of the other stack is missing: moved, or its share is not mounted. Its volumes stay.
+func TestDestroyKeepsVolumesOfAStackThatIsNotMounted(t *testing.T) {
+	d := newDestroySetup(t)
+	named := "name: app\n" + destroyCompose
+	here := runtimeIdentityProject(t, d.svc, d.root, "here", "here", named)
+	away := runtimeIdentityProject(t, d.svc, d.root, "away", "share/app", named)
+	require.NoError(t, d.svc.db.Model(&Project{}).Where("1 = 1").Update("compose_project_name", "app").Error)
+	require.NoError(t, os.RemoveAll(away.Path))
+	d.volume("app_data", "app")
+	kept, err := d.svc.DestroyProject(t.Context(), here.ID, true, true, usertypes.Actor{})
+	require.NoError(t, err)
+	require.Empty(t, d.removed)
+	require.Equal(t, []string{"app_data"}, kept)
+}
+
+// An archived stack owns containers from an unknown folder only when no other stack is left.
+func TestArchivedStacksCanStillBeDestroyedTogether(t *testing.T) {
+	d := newDestroySetup(t)
+	named := "name: app\n" + destroyCompose
+	first := runtimeIdentityProject(t, d.svc, d.root, "first", "first", named)
+	second := runtimeIdentityProject(t, d.svc, d.root, "second", "second", named)
+	require.NoError(t, d.svc.db.Model(&Project{}).Where("1 = 1").Updates(map[string]any{"compose_project_name": "app", "is_archived": true}).Error)
+	d.container("app", "/somewhere/else")
+	_, err := d.svc.DestroyProject(t.Context(), second.ID, false, false, usertypes.Actor{})
+	requireDuplicate(t, err)
+	_, err = d.svc.DestroyProject(t.Context(), first.ID, false, false, usertypes.Actor{})
+	require.NoError(t, err)
+}
+
+// A stack that was invisible before the upgrade gets a random ID; the running one keeps its containers.
+func TestANewNamesakeDoesNotTakeTheContainers(t *testing.T) {
+	for _, id := range []string{"a-new", "z-new"} {
+		t.Run(id, func(t *testing.T) {
+			d := newDestroySetup(t)
+			old := runtimeIdentityProject(t, d.svc, d.root, "m-old", "media/app", destroyCompose)
+			young := runtimeIdentityProject(t, d.svc, d.root, id, "games/app", destroyCompose)
+			require.NoError(t, d.svc.db.Model(&Project{}).Where("1 = 1").Update("name", "app").Error)
+			require.NoError(t, d.svc.db.Model(old).Update("created_at", time.Now().Add(-time.Hour)).Error)
+			d.container("app", old.Path)
+			owner := func() string {
+				t.Helper()
+				owners, _, err := d.svc.projectComposeOwners(t.Context())
+				require.NoError(t, err)
+				byName, err := d.svc.GetProjectByComposeName(t.Context(), "app")
+				require.NoError(t, err)
+				require.Equal(t, owners["app"], byName.ID, "one answer everywhere")
+				require.Equal(t, owners["app"], image.NewImageService(d.svc.db, nil, nil, nil, nil, nil, nil, nil).
+					BuildProjectIDMap(t.Context(), []container.Summary{{Labels: map[string]string{"com.docker.compose.project": "app"}}})["app"])
+				return byName.ID
+			}
+			require.Equal(t, old.ID, owner())
+			require.NoError(t, os.RemoveAll(old.Path))
+			require.Equal(t, young.ID, owner(), "a record without a folder comes last")
+		})
+	}
 }

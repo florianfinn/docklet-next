@@ -7,12 +7,18 @@
 package projects
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	composetypes "github.com/compose-spec/compose-go/v2/types"
+	"github.com/moby/moby/api/types/registry"
 	"github.com/stretchr/testify/require"
+
+	projecttypes "github.com/florianfinn/docklet-next/types/project"
 )
 
 func TestPullRespectsTheServicePolicyAndLocalBuilds(t *testing.T) {
@@ -42,14 +48,15 @@ func TestRawEnvFileLoadsAndNeverQuotesItsLines(t *testing.T) {
 	write := func(content string) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "raw.env"), []byte(content), 0o600))
 	}
-	write("# comment\nPLAIN=a $HOME 'b'\nEMPTY=\nQUOTED=\"x\"\n")
+	t.Setenv("TZ", "Etc/UTC")
+	write("# comment\nTZ\nUNSET\nPLAIN=a $HOME 'b'\nEMPTY=\nQUOTED=\"x\"\n")
 	project, err := LoadComposeProject(t.Context(), compose, "demo", dir, false, nil, nil, nil, false, nil, nil, nil)
 	require.NoError(t, err)
 	got := map[string]string{}
 	for key, value := range project.Services["app"].Environment {
 		got[key] = *value
 	}
-	require.Equal(t, map[string]string{"PLAIN": "a $HOME 'b'", "EMPTY": "", "QUOTED": `"x"`}, got)
+	require.Equal(t, map[string]string{"TZ": "Etc/UTC", "PLAIN": "a $HOME 'b'", "EMPTY": "", "QUOTED": `"x"`}, got)
 
 	write("TWO WORDS=synthetic\n")
 	_, err = LoadComposeProject(t.Context(), compose, "demo", dir, false, nil, nil, nil, false, nil, nil, nil)
@@ -69,18 +76,18 @@ func unwrapFirst(err error) error {
 	return nil
 }
 
-func TestBindSourceKeepsItsTrailingSlash(t *testing.T) {
+func TestContainerToHostAcceptsNamesWithLeadingDots(t *testing.T) {
 	for name, mapper := range map[string]*PathMapper{
 		"prefix": NewPathMapper("/app/data/projects", "/srv/stacks"),
 		"mounts": {isNonMatching: true, mounts: []HostMount{{Source: "/srv/stacks", Destination: "/app/data/projects"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for source, want := range map[string]string{
-				"/app/data/projects/demo/data/": "/srv/stacks/demo/data/",
+				"/app/data/projects/demo/data/": "/srv/stacks/demo/data",
 				"/app/data/projects/demo/data":  "/srv/stacks/demo/data",
 				"/app/data/projects/..hidden":   "/srv/stacks/..hidden",
-				"/elsewhere/data/":              "/elsewhere/data/",
-				"/app/data/projects/../x/":      "/app/data/x/",
+				"/elsewhere/data/":              "/elsewhere/data",
+				"/app/data/projects/../x/":      "/app/data/x",
 				"/":                             "/",
 			} {
 				got, _, err := mapper.ContainerToHost(source)
@@ -88,5 +95,44 @@ func TestBindSourceKeepsItsTrailingSlash(t *testing.T) {
 				require.Equal(t, want, got, source)
 			}
 		})
+	}
+}
+
+// The operator named a local image that is not built yet; the running service must not stop for it.
+func TestServiceUpdateChecksLocalImagesBeforeTheStop(t *testing.T) {
+	for _, exists := range []bool{false, true} {
+		var calls []string
+		c := NewCoordinator(projecttypes.ComposeCommands{
+			Stop: func(context.Context, *composetypes.Project, []string) error {
+				calls = append(calls, "stop")
+				return nil
+			},
+			Up: func(context.Context, *composetypes.Project, []string, bool, bool, bool, map[string]registry.AuthConfig, time.Duration) error {
+				calls = append(calls, "up")
+				return nil
+			},
+		})
+		err := c.UpdateServices(t.Context(), projecttypes.ComposeServiceUpdate{
+			Project: &composetypes.Project{Name: "stack", Services: composetypes.Services{
+				"app":   {Name: "app", Image: "local/app:2", PullPolicy: "never"},
+				"other": {Name: "other", Image: "local/other:1", PullPolicy: "never"},
+			}},
+			Services: []string{"app"},
+			Images: projecttypes.ComposeImageOperations{
+				Exists: func(_ context.Context, image string) (bool, error) {
+					require.Equal(t, "local/app:2", image)
+					return exists, nil
+				},
+			},
+			RestoreBeforeMutation: func(context.Context) { calls = append(calls, "restore") },
+			Progress:              io.Discard,
+		})
+		if exists {
+			require.NoError(t, err)
+			require.Equal(t, []string{"stop", "up"}, calls)
+			continue
+		}
+		require.ErrorContains(t, err, "local/app:2 is not available locally")
+		require.Equal(t, []string{"restore"}, calls)
 	}
 }

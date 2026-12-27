@@ -252,3 +252,14 @@ func TestPruneProtectsContainersThatABackupStartsAgain(t *testing.T) {
 		require.Equal(t, want, got, id)
 	}
 }
+
+// Compose keeps a slash at the end of a bind source.
+func TestRunHoldsKnowAFolderWithASlashAtTheEnd(t *testing.T) {
+	for source, free := range map[string]bool{"/srv/data": false, "/srv/data/": false, "/srv/data/sub/": false, "/srv/database/": true} {
+		var holds runHolds
+		_, err := holds.claim(exclusiveWork{name: volume.BindKey("/srv/data")})
+		require.NoError(t, err)
+		_, started := holds.run([]string{volume.MountKey("bind", "", source)})
+		require.Equal(t, free, started, source)
+	}
+}

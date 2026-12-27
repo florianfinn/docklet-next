@@ -9,7 +9,6 @@ package project
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -27,19 +26,15 @@ func ComposeOwners(rows []Project) map[string]string {
 	return listing.ComposeProjectOwners(projectRecords(rows))
 }
 
-// sameNameStacks returns the other stacks with a Compose name. A record whose folder was moved or
-// deleted does not count: it cannot act any more, and the scan may keep it for long.
+// sameNameStacks returns the other registered stacks with a Compose name. All of them can have data in
+// the volumes with that name, also one whose folder is missing: its share may not be mounted.
 func (s *ProjectService) sameNameStacks(ctx context.Context, id, name string) ([]Project, error) {
 	var rows []Project
-	if err := s.db.WithContext(ctx).Select("id", "name", "path", "compose_project_name", "is_archived").Find(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Select("id", "name", "path", "compose_project_name", "is_archived", "created_at").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(rows, func(row Project) bool {
-		if row.ID == id || observedComposeName(row) != name {
-			return true
-		}
-		_, err := os.Lstat(row.Path)
-		return errors.Is(err, os.ErrNotExist)
+		return row.ID == id || observedComposeName(row) != name
 	}), nil
 }
 
@@ -47,16 +42,18 @@ func (s *ProjectService) sameNameStacks(ctx context.Context, id, name string) ([
 // Compose acts on every container with the name, so the second of two stacks with one name would
 // replace, stop or remove the containers of the first. The folder that a container was started from
 // decides; without a known folder one stack owns it, an archived one last. With proven set, a container
-// from an unknown folder refuses, too. duplicate reports another stack with the name.
+// from an unknown folder refuses, too. A record whose folder is missing owns no container: it cannot act,
+// and the scan may keep it for long after a move. duplicate reports another record with the name.
 func (s *ProjectService) requireOwnContainers(ctx context.Context, proj *Project, name string, proven bool) (duplicate bool, err error) {
 	peers, err := s.sameNameStacks(ctx, proj.ID, name)
 	if err != nil {
 		return false, err
 	}
-	stacks := append([]Project{*proj}, peers...)
 	duplicate = len(peers) > 0
-	if !duplicate && !proven {
-		return false, nil
+	peers = slices.DeleteFunc(peers, func(peer Project) bool { return projects.FolderGone(peer.Path) })
+	stacks := append([]Project{*proj}, peers...)
+	if len(peers) == 0 && !proven {
+		return duplicate, nil
 	}
 	cli, err := s.dockerService.GetClient(ctx)
 	if err != nil {

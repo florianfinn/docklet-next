@@ -21,6 +21,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/project/children/tags"
 	"github.com/florianfinn/docklet-next/backend/internal/project/children/workspace"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/registryauth"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/iconcatalog"
@@ -50,6 +51,9 @@ import (
 	"strings"
 	"time"
 )
+
+// slowPullFailure is how long a pull may take to fail before other images of the registry are skipped.
+var slowPullFailure = 10 * time.Second
 
 func (s *ProjectService) DownProject(ctx context.Context, projectID string, user usertypes.Actor) error {
 	ctx = s.composeInputContext(ctx)
@@ -300,7 +304,13 @@ func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string
 	}
 	projects.DeployReporterFromContext(ctx).ConfigureProject(reporterModel)
 	var failures []error
+	silent := map[string]bool{}
 	for _, imageRef := range selectImages(compProj) {
+		host, started := registryauth.ExtractRegistryHost(imageRef), time.Now()
+		if silent[host] {
+			failures = append(failures, fmt.Errorf("%s was not pulled because its registry did not answer", imageRef))
+			continue
+		}
 		projects.DeployReporterFromContext(ctx).Phase("pull")
 		pull := func() error { return s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials) }
 		primary := false
@@ -316,10 +326,11 @@ func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string
 			pullErr = pull()
 		}
 		if ctx.Err() != nil {
-			return errors.Join(append(failures, pullErr)...)
+			return errors.Join(append(failures, pullErr, ctx.Err())...)
 		}
 		if pullErr != nil {
 			failures = append(failures, pullErr)
+			silent[host] = time.Since(started) > slowPullFailure
 		}
 	}
 	return errors.Join(failures...)

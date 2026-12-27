@@ -232,7 +232,6 @@ func TestStackRenameMovesSchedulesAndHistory(t *testing.T) {
 	release()
 }
 
-// A volume that was deleted earlier can leave history and a schedule at the new name.
 // The advice for a shared name is an own name; the volumes may hold the data of the other stack.
 func TestAnOwnNameLeavesTheVolumesOfASharedOne(t *testing.T) {
 	f := newStackRename(t)
@@ -242,12 +241,15 @@ func TestAnOwnNameLeavesTheVolumesOfASharedOne(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "compose.yaml"), []byte("name: web\n"+body), 0o600))
 	require.NoError(t, f.db.Create(&project.Project{ID: "second", Name: "second", ComposeProjectName: new("web"), DirName: new("second"), Path: folder, Status: project.ProjectStatusStopped}).Error)
 	volumes, history := f.names(), f.history(t)
+	// The same when the share of the other stack is not mounted.
+	require.NoError(t, os.RemoveAll(filepath.Join(f.dir, "web")))
 	_, err := f.projects.UpdateProject(t.Context(), "second", nil, new("name: own\n"+body), nil, nil, user.Actor{})
 	require.NoError(t, err)
 	require.Equal(t, volumes, f.names())
 	require.Equal(t, history, f.history(t))
 }
 
+// A volume that was deleted earlier can leave history and a schedule at the new name.
 func TestStackRenameKeepsForeignHistoryAndDropsItsSchedule(t *testing.T) {
 	f := newStackRename(t)
 	f.addHistory(t, "old", "app_data")

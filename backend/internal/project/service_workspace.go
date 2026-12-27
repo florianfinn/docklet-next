@@ -771,7 +771,7 @@ func (s *ProjectService) reconcileComposeProjectTags(ctx context.Context, projec
 func (s *ProjectService) projectComposeOwners(ctx context.Context) (map[string]string, []projecttypes.Record, error) {
 	read := func() (map[string]string, []projecttypes.Record, error) {
 		var records []Project
-		if err := s.db.WithContext(ctx).Select("id", "name", "compose_project_name").Find(&records).Error; err != nil {
+		if err := s.db.WithContext(ctx).Select("id", "name", "path", "compose_project_name", "created_at").Find(&records).Error; err != nil {
 			return nil, nil, fmt.Errorf("load Compose project owners: %w", err)
 		}
 		identities := projectRecords(records)

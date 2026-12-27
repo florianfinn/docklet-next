@@ -44,11 +44,19 @@ func TestPullUsesTheCredentialThatReadsTheImage(t *testing.T) {
 
 	createTestPullRegistryInternal(t, db, "https://ghcr.io/example", "second", "second-token")
 	createTestPullRegistryInternal(t, db, "registry.example.com", "elsewhere", "other-token")
-	readable = "second"
-	require.Equal(t, "second", user())
-	require.Equal(t, []string{"first", "second"}, asked)
+	readable = "first"
+	require.Equal(t, "first", user())
+	require.Equal(t, []string{"second", "first"}, asked)
 	readable = "none"
-	require.Equal(t, "first", user(), "the pull itself reports why")
+	require.Equal(t, "second", user(), "the pull itself reports why")
+
+	// Builds, patches and attestations cannot ask; they keep using the last entry.
+	all, err := svc.GetAllRegistryAuthConfigs(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "second", all["ghcr.io"].Username)
+	auth, err := svc.GetRegistryAuthForHost(t.Context(), "ghcr.io")
+	require.NoError(t, err)
+	require.Equal(t, "second", decodeRegistryAuthInternal(t, auth).Username)
 }
 
 func TestAnUnusableCredentialAffectsOnlyItself(t *testing.T) {

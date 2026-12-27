@@ -176,22 +176,17 @@ func joinHostRelativePathInternal(base, rel string) string {
 // whether a mounted directory contains the path; an identity mount leaves the
 // path unchanged yet still counts as mapped, while a path outside every mount
 // is never mapped, even when no translation could occur.
-// A trailing slash stays, because Compose hashes the source as written.
 func (pm *PathMapper) ContainerToHost(containerPath string) (string, bool, error) {
-	cleaned := filepath.Clean(containerPath)
-	slash := ""
-	if cleaned != "/" && strings.HasSuffix(containerPath, "/") {
-		slash = "/"
-	}
-
 	// Auto-discovery mode: resolve against Arcane's real mount table so nested,
 	// independently bind-mounted directories map to their own host path.
 	if len(pm.mounts) > 0 {
 		if host, ok := ResolveHostPath(pm.mounts, containerPath).Get(); ok {
-			return host + slash, true, nil
+			return host, true, nil
 		}
-		return cleaned + slash, false, nil // outside all mounts: leave unchanged
+		return filepath.Clean(containerPath), false, nil // outside all mounts: leave unchanged
 	}
+
+	cleaned := filepath.Clean(containerPath)
 
 	// Calculate relative path
 	relPath, err := filepath.Rel(pm.containerPrefix, cleaned)
@@ -201,7 +196,7 @@ func (pm *PathMapper) ContainerToHost(containerPath string) (string, bool, error
 
 	// Only translate paths within container prefix
 	if !filepath.IsLocal(relPath) {
-		return cleaned + slash, false, nil
+		return cleaned, false, nil
 	}
 
 	// Join with host prefix
@@ -213,7 +208,7 @@ func (pm *PathMapper) ContainerToHost(containerPath string) (string, bool, error
 		hostPath = filepath.ToSlash(hostPath)
 	}
 
-	return hostPath + slash, true, nil
+	return hostPath, true, nil
 }
 
 // TranslateVolumeSources translates bind mount sources in a Compose project.
@@ -363,7 +358,7 @@ func RemapEscapedRelativeSources(
 		if !isRemappableSourceInternal(rawSource) {
 			continue
 		}
-		if filepath.Clean(target.current) != filepath.Join(containerWorkingDir, rawSource) {
+		if target.current != filepath.Clean(filepath.Join(containerWorkingDir, rawSource)) {
 			continue // already translated through the mount table
 		}
 
