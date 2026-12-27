@@ -12,6 +12,7 @@ import (
 	"fmt"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	kit "go.getarcane.app/kit/pkg"
+	"go.getarcane.app/updater/refs"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -54,6 +55,7 @@ const (
 	registryRateLimitKeyPrefix          = "container_registry:rate_limits:"
 	dockerHubRateLimitRepository        = "ratelimitpreview/test"
 	dockerHubRateLimitTag               = "latest"
+	pullCredentialTimeout               = 20 * time.Second
 )
 
 type RegistryDaemonClient interface {
@@ -456,7 +458,8 @@ func (s *ContainerRegistryService) GetEnabledRegistries(ctx context.Context) ([]
 	return registries, nil
 }
 
-// GetRegistryAuthForImage returns X-Registry-Auth for the image's registry host.
+// GetRegistryAuthForImage returns X-Registry-Auth for a pull. With several credentials for the host
+// the daemon says which one may read the image, so a pull does not depend on their order.
 //
 // The registry-auth methods tolerate a nil receiver: callers such as build.BuildService may
 // hold no registry service, and are wired in as a buildtypes.RegistryAuthProvider where a
@@ -465,11 +468,40 @@ func (s *ContainerRegistryService) GetRegistryAuthForImage(ctx context.Context, 
 	if s == nil {
 		return "", nil
 	}
-	registryHost, err := registryauth.GetRegistryAddress(imageRef)
+	parts, err := refs.NormalizeReference(imageRef)
 	if err != nil {
 		return "", err
 	}
-	return s.GetRegistryAuthForHost(ctx, registryHost)
+	credentials, err := s.getMatchingRegistryCredentialsInternal(ctx, parts.RegistryHost, nil)
+	if err != nil || len(credentials) == 0 {
+		return "", err
+	}
+	chosen := credentials[0]
+	if len(credentials) > 1 {
+		chosen = s.credentialForPull(ctx, imageRef, credentials)
+	}
+	return registryauth.EncodeAuthHeader(chosen.Username, chosen.Token, chosen.ServerAddress)
+}
+
+// credentialForPull returns the first credential that reads the image. Without one the first is used,
+// and the pull reports the reason.
+func (s *ContainerRegistryService) credentialForPull(ctx context.Context, imageRef string, credentials []resolvedRegistryCredential) resolvedRegistryCredential {
+	dockerClient, err := s.getDockerClientInternal(ctx)
+	if err != nil {
+		return credentials[0]
+	}
+	ctx, cancel := context.WithTimeout(ctx, pullCredentialTimeout)
+	defer cancel()
+	for _, credential := range credentials {
+		auth, err := registryauth.EncodeAuthHeader(credential.Username, credential.Token, credential.ServerAddress)
+		if err != nil {
+			continue
+		}
+		if _, err := dockerClient.DistributionInspect(ctx, imageRef, client.DistributionInspectOptions{EncodedRegistryAuth: auth}); err == nil {
+			return credential
+		}
+	}
+	return credentials[0]
 }
 
 // GetRegistryAuthForHost returns X-Registry-Auth for a configured and enabled registry.
@@ -477,27 +509,15 @@ func (s *ContainerRegistryService) GetRegistryAuthForHost(ctx context.Context, r
 	if s == nil {
 		return "", nil
 	}
-	normalizedRegistryHost := registryauth.NormalizeRegistryForComparison(registryHost)
-	if normalizedRegistryHost == "" {
-		return "", nil
-	}
-
-	authConfigs, err := s.GetAllRegistryAuthConfigs(ctx)
-	if err != nil {
+	credentials, err := s.getMatchingRegistryCredentialsInternal(ctx, registryHost, nil)
+	if err != nil || len(credentials) == 0 {
 		return "", err
 	}
-	if len(authConfigs) == 0 {
-		return "", nil
-	}
-
-	cfg, ok := authConfigs[normalizedRegistryHost]
-	if !ok {
-		return "", nil
-	}
-
-	return registryauth.EncodeAuthHeader(cfg.Username, cfg.Password, cfg.ServerAddress)
+	return registryauth.EncodeAuthHeader(credentials[0].Username, credentials[0].Token, credentials[0].ServerAddress)
 }
 
+// GetAllRegistryAuthConfigs returns the first usable credential of every host. An unusable one is
+// left out, so it affects only its own registry.
 func (s *ContainerRegistryService) GetAllRegistryAuthConfigs(ctx context.Context) (map[string]dockerregistry.AuthConfig, error) {
 	if s == nil {
 		return nil, nil
@@ -509,63 +529,18 @@ func (s *ContainerRegistryService) GetAllRegistryAuthConfigs(ctx context.Context
 
 	authConfigs := make(map[string]dockerregistry.AuthConfig, len(registries))
 	for i := range registries {
-		reg := &registries[i]
-		if !reg.Enabled {
+		credential, err := s.credentialForRegistryInternal(ctx, &registries[i])
+		if err != nil {
+			slog.WarnContext(ctx, "registry credential is not usable; skipping it", "registryId", registries[i].ID, "code", "registry.credential-unavailable")
 			continue
 		}
-
-		normalizedHost := strings.TrimSpace(registryauth.NormalizeRegistryForComparison(reg.URL))
-		if normalizedHost == "" {
+		if credential == nil || credential.ServerAddress == "" {
 			continue
 		}
-
-		serverAddress := normalizedHost
-		if normalizedHost == "docker.io" {
-			serverAddress = registryauth.NormalizeRegistryURL(reg.URL)
-		}
-		if serverAddress == "" {
-			continue
-		}
-
-		if reg.Token != "" || reg.AWSSecretAccessKey != "" {
-			if err := settings.ValidateCredentialEncryption(); err != nil {
-				return nil, err
+		for _, key := range registryauth.LookupKeys(registries[i].URL) {
+			if _, exists := authConfigs[key]; !exists {
+				authConfigs[key] = dockerregistry.AuthConfig{Username: credential.Username, Password: credential.Token, ServerAddress: credential.ServerAddress}
 			}
-		}
-		var username, token string
-
-		if reg.RegistryType == "ecr" {
-			if reg.AWSAccessKeyID == "" && reg.AWSSecretAccessKey == "" {
-				continue
-			}
-			ecrUser, ecrPass, ecrErr := s.GetOrRefreshECRToken(ctx, reg)
-			if ecrErr != nil {
-				return nil, imageDTO.Neutral(ecrErr, "registry.credential-unavailable", 503)
-			}
-			username = ecrUser
-			token = ecrPass
-		} else {
-			username = strings.TrimSpace(reg.Username)
-			if username == "" || reg.Token == "" {
-				continue
-			}
-			decryptedToken, decryptErr := crypto.Decrypt(reg.Token)
-			if decryptErr != nil {
-				return nil, imageDTO.Failure("registry.credential-unavailable", 503)
-			}
-			token = strings.TrimSpace(decryptedToken)
-			if token == "" {
-				continue
-			}
-		}
-
-		authConfig := dockerregistry.AuthConfig{
-			Username:      username,
-			Password:      token,
-			ServerAddress: serverAddress,
-		}
-		for _, key := range registryauth.LookupKeys(normalizedHost) {
-			authConfigs[key] = authConfig
 		}
 	}
 

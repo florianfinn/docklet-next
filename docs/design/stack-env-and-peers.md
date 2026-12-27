@@ -180,6 +180,9 @@ Docklet keeps only the checks that protect the action's own target.
   - Old snapshots without `External` decode as an empty list and so differ from
     a recorded selection. Deploying once captures the new baseline. No
     migration is needed because the payload is versionless encrypted JSON.
+- **Raw env files.** `env_file` with `format: raw` is read like
+  `docker run --env-file`: no quotes and no interpolation. An invalid line is
+  reported without its text, because it can hold a secret.
 - **Env files beside the stack.** A Compose file may read an `env_file`
   outside its own directory but inside the projects directory, for example
   `env_file: ../.env` when the Compose file lives in a subfolder of a

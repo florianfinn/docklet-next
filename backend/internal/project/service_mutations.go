@@ -264,7 +264,7 @@ func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, 
 		if cerr != nil {
 			slog.WarnContext(ctx, "failed to resolve registry credentials for redeploy pull", "error", cerr)
 		}
-		if pullProjectImagesErr := s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, options); pullProjectImagesErr != nil {
+		if pullProjectImagesErr := s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, options, projects.RedeployImageRefs); pullProjectImagesErr != nil {
 			projects.DeployReporterFromContext(ctx).PullWarning()
 			slog.WarnContext(ctx, "failed to pull project images", "error", pullProjectImagesErr)
 		}
@@ -274,10 +274,10 @@ func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, 
 }
 
 func (s *ProjectService) PullProjectImages(ctx context.Context, projectID string, progressWriter io.Writer, user usertypes.Actor, credentials []containerregistry.Credential) error {
-	return s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, nil)
+	return s.pullProjectImages(ctx, projectID, progressWriter, user, credentials, nil, projects.PullableImageRefs)
 }
 
-func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string, progressWriter io.Writer, user usertypes.Actor, credentials []containerregistry.Credential, options *projecttypes.DeployOptions) error {
+func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string, progressWriter io.Writer, user usertypes.Actor, credentials []containerregistry.Credential, options *projecttypes.DeployOptions, selectImages func(*types.Project) []string) error {
 	ctx = s.composeInputContext(ctx)
 	proj, err := s.getMutableProject(ctx, projectID)
 	if err != nil {
@@ -299,7 +299,8 @@ func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string
 		projects.ForceLocalImages(projectID, reporterModel)
 	}
 	projects.DeployReporterFromContext(ctx).ConfigureProject(reporterModel)
-	for _, imageRef := range projects.PullableImageRefs(compProj) {
+	var failures []error
+	for _, imageRef := range selectImages(compProj) {
 		projects.DeployReporterFromContext(ctx).Phase("pull")
 		pull := func() error { return s.deployment.Pull(ctx, imageRef, progressWriter, user, credentials) }
 		primary := false
@@ -314,11 +315,14 @@ func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string
 		} else {
 			pullErr = pull()
 		}
+		if ctx.Err() != nil {
+			return errors.Join(append(failures, pullErr)...)
+		}
 		if pullErr != nil {
-			return pullErr
+			failures = append(failures, pullErr)
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 func (s *ProjectService) BuildProjectServices(ctx context.Context, projectID string, options projecttypes.BuildOptions, progressWriter io.Writer, user *usertypes.Actor) error {

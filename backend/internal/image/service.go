@@ -23,7 +23,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/registry"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/vulnerability"
-	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/registryauth"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/runs"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
 	"github.com/florianfinn/docklet-next/types/containerregistry"
@@ -458,21 +457,19 @@ func (s *ImageService) ImageExistsLocally(ctx context.Context, imageName string)
 func (s *ImageService) PullOptionsWithAuth(ctx context.Context, imageRef string, externalCreds []containerregistry.Credential) (client.ImagePullOptions, error) {
 	pullOptions := client.ImagePullOptions{}
 
-	registryHost := registryauth.ExtractRegistryHost(imageRef)
-
 	// Legacy internal credential arguments never override saved host auth.
 
 	if s.registryService == nil {
 		return pullOptions, nil
 	}
 
-	authStr, err := s.registryService.GetRegistryAuthForHost(ctx, registryHost)
+	authStr, err := s.registryService.GetRegistryAuthForImage(ctx, imageRef)
 	if err != nil {
 		return pullOptions, fmt.Errorf("failed to get registry credentials: %w", err)
 	}
 	if authStr != "" {
 		pullOptions.RegistryAuth = authStr
-		slog.DebugContext(ctx, "Using database credentials for image pull", "registry", registryHost)
+		slog.DebugContext(ctx, "Using database credentials for image pull", "image", imageRef)
 	}
 
 	return pullOptions, nil

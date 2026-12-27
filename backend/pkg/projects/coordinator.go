@@ -618,19 +618,21 @@ func ShouldPullDeployImage(decision DeployImageDecision, exists bool, lastTagged
 	return false
 }
 
-// SelectedImageRefs returns the distinct pullable image refs of the selected
-// services — build services are excluded, since their images come from a build.
+// SelectedImageRefs returns the distinct pullable image refs of the selected services. It leaves out
+// images that the stack builds and services with pull_policy never.
 func SelectedImageRefs(compProj *composetypes.Project, servicesToUpdate []string) []string {
 	if compProj == nil {
 		return nil
 	}
 
 	selected := NormalizeBuildSelections(servicesToUpdate)
-	refs := make([]string, 0, len(compProj.Services))
+	built := builtImageRefs(compProj)
+	images := make([]string, 0, len(compProj.Services))
 	for name, svc := range compProj.Services {
-		if ServiceSelected(selected, name) && svc.Build == nil {
-			refs = append(refs, svc.Image)
+		if ServiceSelected(selected, name) && svc.Build == nil && !built[refs.NormalizeImageUpdateRef(svc.Image)] &&
+			NormalizePullPolicy(svc.PullPolicy) != composetypes.PullPolicyNever {
+			images = append(images, svc.Image)
 		}
 	}
-	return kit.Unique(kit.TrimNonEmpty(refs))
+	return kit.Unique(kit.TrimNonEmpty(images))
 }

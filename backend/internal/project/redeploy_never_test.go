@@ -7,6 +7,9 @@
 package project
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/florianfinn/docklet-next/backend/internal/activity"
@@ -60,4 +63,24 @@ func TestRedeployNeverMissingLocal(t *testing.T) {
 	defer f.mu.Unlock()
 	require.Zero(t, f.pulls)
 	require.Zero(t, f.deploys)
+}
+
+// The policy of a service counts without a request policy, too. A due refresh window is pulled once,
+// by the deploy.
+func TestRedeployFollowsThePolicyOfTheService(t *testing.T) {
+	for policy, want := range map[string]int{"never": 0, "daily": 1} {
+		t.Run(policy, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			f.normalDeploy = true
+			file := filepath.Join(f.project.Path, "compose.yaml")
+			content, err := os.ReadFile(file)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(file, []byte(strings.Replace(string(content), "    image:", "    pull_policy: "+policy+"\n    image:", 1)), 0o600))
+			require.NoError(t, f.service.RedeployProject(t.Context(), f.project.ID, user.Actor{ID: "operator"}, nil))
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			require.Equal(t, want, f.pulls)
+			require.Equal(t, 1, f.deploys)
+		})
+	}
 }

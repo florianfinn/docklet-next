@@ -7,19 +7,28 @@
 package di
 
 import (
+	"cmp"
+	"strings"
+
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 	"github.com/florianfinn/docklet-next/backend/internal/image"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/system"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/rustic"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/volumehelper"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/runs"
 )
 
 func wireImageSafety(images *image.ImageService, sys *system.SystemService, gate *runs.Admission, cfg *config.Config, settings *settings.SettingsService) {
-	refs := func() []string {
-		agent, _ := config.AgentImageReference(cfg.AgentImage)
-		return []string{agent, volumehelper.ToolsImage(settings.GetSettingsConfig().ToolsImage.Value)}
-	}
-	images.SetImageAdmission(gate, refs)
+	images.SetImageAdmission(gate, systemImages(cfg, settings))
 	sys.SetImageGuard(images.ImageGuard())
+}
+
+// systemImages names the images that Docklet itself runs. No prune removes them, also between two runs.
+func systemImages(cfg *config.Config, settings *settings.SettingsService) func() []string {
+	return func() []string {
+		agent, _ := config.AgentImageReference(cfg.AgentImage)
+		return []string{agent, volumehelper.ToolsImage(settings.GetSettingsConfig().ToolsImage.Value),
+			cmp.Or(strings.TrimSpace(cfg.BackupEngineImage), rustic.DefaultImage)}
+	}
 }

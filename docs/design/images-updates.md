@@ -235,7 +235,7 @@ Resolve the inspected full image ID on the executor. All aliases and digests of
 that ID share its protection. Query all containers (`all=true`), including stopped
 and internal containers; compare inspected image IDs, not display tags. A failed
 usage scan refuses removal/prune rather than reporting zero consumers. Protect
-running hub/agent images, configured release/override agent and tools images,
+running hub/agent images, configured agent, tools and backup engine images,
 active helper images, every restore-point pin and active-update image ID.
 Resolve system references freshly and retain known pinned IDs; unresolved
 protection evidence fails closed.

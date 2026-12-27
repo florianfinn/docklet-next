@@ -21,6 +21,7 @@ import (
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 	kit "go.getarcane.app/kit/pkg"
+	"go.getarcane.app/updater/refs"
 )
 
 // ParseImageRefsJSON parses a JSON array of image references, returning nil
@@ -108,13 +109,38 @@ func uniqueImageRefsInternal(size int, collect func(yield func(string))) []strin
 	return kit.Unique(kit.TrimNonEmpty(refs))
 }
 
-// PullableImageRefs includes service images and registry-only hook and volume images.
+// PullableImageRefs lists the images that a pull refreshes: service images and registry-only hook
+// and volume images. It leaves out services with pull_policy never and images that a service of
+// the stack builds.
 func PullableImageRefs(project *composetypes.Project) []string {
+	return pullableImageRefs(project, func(composetypes.ServiceConfig) bool { return true })
+}
+
+// RedeployImageRefs also leaves out services with a refresh window (daily, weekly, every_<duration>);
+// the deploy itself pulls them once the window has passed.
+func RedeployImageRefs(project *composetypes.Project) []string {
+	return pullableImageRefs(project, func(service composetypes.ServiceConfig) bool {
+		_, window := refreshWindowForPolicyInternal(service, NormalizePullPolicy(service.PullPolicy))
+		return !window
+	})
+}
+
+func pullableImageRefs(project *composetypes.Project, include func(composetypes.ServiceConfig) bool) []string {
 	if project == nil {
 		return nil
 	}
-	return uniqueImageRefsInternal(len(project.Services), func(yield func(string)) {
-		for _, service := range project.Services {
+	built := builtImageRefs(project)
+	return uniqueImageRefsInternal(len(project.Services), func(add func(string)) {
+		yield := func(image string) {
+			if !built[refs.NormalizeImageUpdateRef(image)] {
+				add(image)
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(project.Services)) {
+			service := project.Services[name]
+			if NormalizePullPolicy(service.PullPolicy) == composetypes.PullPolicyNever || !include(service) {
+				continue
+			}
 			if service.Build == nil {
 				yield(service.Image)
 			}
@@ -128,6 +154,22 @@ func PullableImageRefs(project *composetypes.Project) []string {
 			}
 		}
 	})
+}
+
+// builtImageRefs lists the named images that services of the stack build.
+func builtImageRefs(project *composetypes.Project) map[string]bool {
+	built := map[string]bool{}
+	for _, service := range project.Services {
+		if service.Build == nil {
+			continue
+		}
+		for _, image := range append([]string{service.Image}, service.Build.Tags...) {
+			if strings.TrimSpace(image) != "" {
+				built[refs.NormalizeImageUpdateRef(image)] = true
+			}
+		}
+	}
+	return built
 }
 
 // RefreshComposeImageLabel updates an existing Compose digest label in place.

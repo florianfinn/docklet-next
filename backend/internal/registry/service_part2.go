@@ -90,8 +90,8 @@ func (s *ContainerRegistryService) InspectImageDigest(ctx context.Context, image
 	fallbackWarningLogged := false
 
 	bo := backoff.NewExponentialBackOff()
-	bo.InitialInterval = 500 * time.Millisecond
-	bo.MaxInterval = 10 * time.Second
+	bo.InitialInterval = rateLimitInitialInterval
+	bo.MaxInterval = rateLimitMaxWait
 	bo.RandomizationFactor = 0.3
 
 	_, retryErr := backoff.Retry(ctx, func() (*containerregistry.DigestResult, error) {
@@ -104,10 +104,10 @@ func (s *ContainerRegistryService) InspectImageDigest(ctx context.Context, image
 		if isRateLimitErrorInternal(inspectImageDigestViaDaemonErr) {
 			lastResult = result
 			lastErr = inspectImageDigestViaDaemonErr
-			slog.DebugContext(ctx, "rate limited by registry, will retry",
+			slog.DebugContext(ctx, "rate limited by registry",
 				"registry", parts.RegistryHost,
 				"imageRef", parts.NormalizedRef)
-			return nil, inspectImageDigestViaDaemonErr
+			return nil, rateLimitRetryError(inspectImageDigestViaDaemonErr)
 		}
 
 		if !isDistributionFallbackEligibleInternal(inspectImageDigestViaDaemonErr) {
@@ -133,10 +133,10 @@ func (s *ContainerRegistryService) InspectImageDigest(ctx context.Context, image
 		if isRateLimitErrorInternal(fallbackErr) {
 			lastResult = fallbackResult
 			lastErr = fallbackErr
-			slog.DebugContext(ctx, "rate limited by registry on fallback, will retry",
+			slog.DebugContext(ctx, "rate limited by registry on fallback",
 				"registry", parts.RegistryHost,
 				"imageRef", parts.NormalizedRef)
-			return nil, fallbackErr
+			return nil, rateLimitRetryError(fallbackErr)
 		}
 
 		lastResult = fallbackResult
@@ -311,6 +311,7 @@ func (
 		return nil, fmt.Errorf("failed to load enabled registries: %w", err)
 	}
 
+	var unusable error
 	creds := make([]resolvedRegistryCredential, 0, len(registries))
 	for i := range registries {
 		reg := &registries[i]
@@ -320,11 +321,16 @@ func (
 
 		credential, credErr := s.credentialForRegistryInternal(ctx, reg)
 		if credErr != nil {
-			return nil, imageDTO.Neutral(credErr, "registry.credential-unavailable", 503)
+			unusable = imageDTO.Neutral(credErr, "registry.credential-unavailable", 503)
+			continue
 		}
 		if credential != nil {
 			creds = append(creds, *credential)
 		}
+	}
+	// Another credential of the host may still work; without one the reason must not be lost.
+	if len(creds) == 0 {
+		return nil, unusable
 	}
 
 	return creds, nil
@@ -648,6 +654,26 @@ func normalizeRegistryServerAddressInternal(registryURL string) string {
 	}
 
 	return normalizedHost
+}
+
+const (
+	rateLimitInitialInterval = 500 * time.Millisecond
+	rateLimitMaxWait         = 10 * time.Second
+)
+
+// rateLimitRetryError follows the wait that the registry names ("retry-after: 1s"). A long or unknown
+// wait is final, because more attempts would only use up the limit.
+func rateLimitRetryError(err error) error {
+	_, hint, _ := strings.Cut(strings.ToLower(err.Error()), "retry-after:")
+	hint, _, _ = strings.Cut(hint, ",")
+	wait, parseErr := time.ParseDuration(strings.TrimSpace(hint))
+	switch {
+	case parseErr != nil || wait > rateLimitMaxWait:
+		return backoff.Permanent(err)
+	case wait <= rateLimitInitialInterval:
+		return err
+	}
+	return &backoff.RetryAfterError{Duration: wait}
 }
 
 func isRateLimitErrorInternal(err error) bool {
