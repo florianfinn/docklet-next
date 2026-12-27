@@ -31,6 +31,25 @@ func (s *RuntimeService) HeldForContainer(ctx context.Context, containerID, proj
 	if resolved.Target.ParentProjectID != nil {
 		projectID = *resolved.Target.ParentProjectID
 	}
+	return s.heldScopes(ctx, containerID, projectID, labels)
+}
+
+// HeldForPrune reports a stopped container that an unfinished run still needs. A Compose container
+// without a known stack is checked by its own ID and replacement label only; it stays prunable.
+func (s *RuntimeService) HeldForPrune(ctx context.Context, containerID string, labels map[string]string) (bool, error) {
+	if s == nil || s.activity == nil || s.activity.db == nil || s.resolver == nil {
+		return true, errors.New("runtime snapshot unavailable")
+	}
+	projectID := ""
+	if resolved, err := s.resolver.ResolveRuntimeTarget(ctx, RuntimeTarget{Kind: "container", ID: containerID}); err == nil && resolved.Target.ParentProjectID != nil {
+		projectID = *resolved.Target.ParentProjectID
+	} else if ctx.Err() != nil {
+		return true, ctx.Err()
+	}
+	return s.heldScopes(ctx, containerID, projectID, labels)
+}
+
+func (s *RuntimeService) heldScopes(ctx context.Context, containerID, projectID string, labels map[string]string) (bool, error) {
 	if err := replacementHoldTxInternal(s.activity.db.WithContext(ctx), "0", labels["io.docklet.run"], ""); err != nil {
 		var gate *GateConflict
 		if errors.As(err, &gate) {

@@ -18,6 +18,7 @@ var reasonPhrases = map[string]string{
 	"restore.unavailable":                     "the previous version is unavailable",
 	"restore.files-changed":                   "the saved configuration changed",
 	"restore.shared-reference":                "the image reference is shared",
+	"runtime.volume-busy":                     "a restore or backup is using a volume of the target",
 	"image.busy":                              "another image operation is running",
 	"container.auto-remove":                   "--rm",
 	"runtime.failed":                          "the deployment failed",

@@ -645,6 +645,11 @@ func (
 	*container.InspectResponse,
 	error,
 ) {
+	release, err := s.holdRunVolumes(requestedVolumes(hostConfig))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	dockerClient, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		s.eventService.LogErrorEvent(ctx, event.EventTypeContainerError, "container", "", containerName, user.ID, user.Username, "0", err, database.JSON{"action": "create", "image": config.Image})

@@ -56,6 +56,7 @@ type Service struct {
 	targets                         *backuptarget.Service
 	targetStore                     *backuptarget.Store
 	rekeyed                         sync.Map
+	holds                           runHolds
 	recoveryMu                      sync.Mutex
 	sweepMu                         sync.Mutex
 	sweepStarted                    bool
@@ -160,7 +161,7 @@ type volumeBackupRecoveryInternal struct {
 }
 
 func (s *Service) prepareBackupInternal(ctx context.Context, volumeName, trigger, policyID string, plan backupPlanInternal) (*volume.Backup, *operationOwnership, error) {
-	_, lease, err := s.acquireOperation(ctx, volumeName, "")
+	lease, err := s.acquireBackup(ctx, volumeName, trigger, plan)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -207,6 +208,12 @@ func (s *Service) executeBackupInternal(ctx context.Context, entry *volume.Backu
 	var stopped []volume.StoppedContainer
 	restarted := false
 	if entry.StopContainers {
+		// Released after the consumers run again. Until then no run starts them on the way.
+		release, claimErr := s.holds.claimed(volumeName)
+		if claimErr != nil {
+			return claimErr
+		}
+		defer release()
 		stopped, err = s.listConsumers(ctx, volumeName, false)
 		if err != nil {
 			return err
@@ -358,28 +365,6 @@ func (s *Service) forgetSnapshotsInternal(ctx context.Context, dockerClient *cli
 	return s.deps.Engine.ForgetSnapshots(ctx, dockerClient, repository, password, snapshotIDs)
 }
 
-func (s *Service) logBackupDeleteEventInternal(ctx context.Context, volumeName, backupID string, user *usertypes.Actor) {
-	actingUser := user
-	if actingUser == nil {
-		actingUser = &usertypes.SystemUser
-	}
-	if logErr := s.deps.Events.LogVolumeEvent(
-		ctx,
-		event.EventTypeVolumeBackupDelete,
-		volumeName,
-		volumeName,
-		actingUser.ID,
-		actingUser.Username,
-		"0",
-		database.JSON{
-			"action":    "backup_delete",
-			"backup_id": backupID,
-		},
-	); logErr != nil {
-		slog.WarnContext(ctx, "could not log volume backup delete event", "volume", volumeName, "error", logErr)
-	}
-}
-
 func (s *Service) MigrateRepositoryPasswords(ctx context.Context) error {
 	if s.deps.RecoveryKeys == nil || s.deps.Engine == nil {
 		return nil
@@ -401,8 +386,4 @@ func (s *Service) MigrateRepositoryPasswords(ctx context.Context) error {
 	}
 	s.rekeyRepositoryInternal(ctx, dockerClient, local, key)
 	return nil
-}
-
-func (s *Service) SetNotificationDispatch(dispatch backupnotify.Dispatch) {
-	s.notifier.Dispatch = dispatch
 }

@@ -111,6 +111,7 @@ export const deImageErrors = {
   "update_target-changed": deBackend.errors.update["target-changed"],
   "update_target-not-found": deBackend.errors.update["target-not-found"],
   "image_active-update-protected": "Ein aktives Update schützt dieses Image.",
+  "runtime_volume-busy": "Eine Wiederherstellung oder ein Backup verwendet gerade ein Volume dieses Ziels. Es wurde nichts geändert. Danach erneut versuchen.",
   "image_busy": "Ein anderer Image-Vorgang läuft. Bitte danach erneut versuchen.",
   "image_changed": "Das Image hat sich geändert. Vor einem neuen Versuch die Liste aktualisieren.",
   "image_in-use": "Das Image wird verwendet, auch von gestoppten Containern, und bleibt erhalten.",

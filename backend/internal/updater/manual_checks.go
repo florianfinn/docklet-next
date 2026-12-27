@@ -14,6 +14,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
 	"github.com/florianfinn/docklet-next/backend/pkg/authz"
+	activitylib "github.com/florianfinn/docklet-next/backend/pkg/libarcane/activity"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
 	activityDTO "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/base"
@@ -22,15 +23,17 @@ import (
 	dto "github.com/florianfinn/docklet-next/types/updater"
 )
 
-func (s *UpdaterService) manualCheckActivity(ctx context.Context, env, name, kind, action string) func(error) {
+func (s *UpdaterService) manualCheckActivity(ctx context.Context, env, name, kind, action string) (context.Context, func(error)) {
 	var id string
 	if s.deps.Activity != nil {
 		row, err := s.deps.Activity.StartActivity(ctx, activity.StartActivityRequest{EnvironmentID: env, Type: activityDTO.TypeImageUpdateCheck, ResourceType: &kind, ResourceName: &name, Metadata: database.JSON{"action": action}, Step: "Checking image updates", LatestMessage: "Update check started"})
 		if err == nil {
 			id = row.ID
 		}
+		// An untracked activity counts as abandoned after two minutes.
+		ctx = s.deps.Activity.Track(ctx, id)
 	}
-	return func(err error) {
+	return ctx, func(err error) {
 		if id == "" {
 			return
 		}
@@ -40,6 +43,9 @@ func (s *UpdaterService) manualCheckActivity(ctx context.Context, env, name, kin
 			status = activityDTO.StatusFailed
 			message = "Update check failed"
 			failure = &message
+			if activitylib.CancelledByContext(ctx) {
+				status, message, failure = activityDTO.StatusCancelled, "Update check cancelled", nil
+			}
 		}
 		_, _ = s.deps.Activity.CompleteActivity(context.WithoutCancel(ctx), id, status, message, failure, "Update check complete")
 	}
@@ -60,7 +66,7 @@ func (s *UpdaterService) CheckPolicyProject(ctx context.Context, env, target str
 			}
 		}
 	}
-	complete := s.manualCheckActivity(ctx, env, name, "project", "check_project_update")
+	ctx, complete := s.manualCheckActivity(ctx, env, name, "project", "check_project_update")
 	defer func() { complete(err) }()
 	return s.checkPolicyProject(ctx, env, target)
 }
@@ -86,7 +92,7 @@ func (s *UpdaterService) CheckPolicyContainer(ctx context.Context, env, containe
 	if !target.Eligible {
 		return nil, imageDTO.Failure("container.origin-locked", 409)
 	}
-	complete := s.manualCheckActivity(ctx, env, target.Name, "container", "check_container_update")
+	ctx, complete := s.manualCheckActivity(ctx, env, target.Name, "container", "check_container_update")
 	defer func() { complete(err) }()
 	reg, err := p.ports.host(ctx, env)
 	if err != nil {

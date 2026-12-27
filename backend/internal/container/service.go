@@ -49,6 +49,7 @@ import (
 type ContainerService struct {
 	operations      *containerOperations
 	containerImages containerImagePort
+	holdVolumes     func(keys []string) (release func(), ok bool)
 	dockerService   *dockerInternal.DockerClientService
 	eventService    *event.EventService
 	imageService    *image.ImageService

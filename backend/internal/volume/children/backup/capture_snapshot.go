@@ -10,11 +10,15 @@ import (
 	"context"
 	"fmt"
 	"github.com/florianfinn/docklet-next/backend/internal/backup"
+	"github.com/florianfinn/docklet-next/backend/internal/database"
+	"github.com/florianfinn/docklet-next/backend/internal/event"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/bindpath"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/jobcontext"
 	"github.com/florianfinn/docklet-next/types/scheduler"
+	usertypes "github.com/florianfinn/docklet-next/types/user"
 	"github.com/florianfinn/docklet-next/types/volume"
 	"github.com/moby/moby/client"
+	"log/slog"
 )
 
 func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerClient *client.Client, entry *volume.Backup) error {
@@ -87,4 +91,26 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 		return progressErr
 	}
 	return nil
+}
+
+func (s *Service) logBackupDeleteEventInternal(ctx context.Context, volumeName, backupID string, user *usertypes.Actor) {
+	actingUser := user
+	if actingUser == nil {
+		actingUser = &usertypes.SystemUser
+	}
+	if logErr := s.deps.Events.LogVolumeEvent(
+		ctx,
+		event.EventTypeVolumeBackupDelete,
+		volumeName,
+		volumeName,
+		actingUser.ID,
+		actingUser.Username,
+		"0",
+		database.JSON{
+			"action":    "backup_delete",
+			"backup_id": backupID,
+		},
+	); logErr != nil {
+		slog.WarnContext(ctx, "could not log volume backup delete event", "volume", volumeName, "error", logErr)
+	}
 }

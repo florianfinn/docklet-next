@@ -32,6 +32,7 @@ import (
 	life "github.com/florianfinn/docklet-next/backend/internal/project/children/lifecycle"
 	"github.com/florianfinn/docklet-next/backend/internal/registry"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
+	"github.com/florianfinn/docklet-next/backend/internal/volume"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/runs"
 	francistest "github.com/florianfinn/docklet-next/backend/pkg/utils/francis/testing"
@@ -173,7 +174,7 @@ func TestRuntimeStartupReconcilesDeployPointsOnHubAndAgent(t *testing.T) {
 				next := startupLifecycleOpen(t, path, root, cfg, daemon.URL)
 				defer next.close(t)
 				lifecycle := fxtest.NewLifecycle(t)
-				result, err := provideRuntimeInternal(t.Context(), lifecycle, next.activity, next.projects, next.containers, next.environments, next.settings, cfg, http.DefaultClient, edge.NewTunnelRegistry(), next.db)
+				result, err := provideRuntimeInternal(t.Context(), lifecycle, next.activity, next.projects, next.containers, volume.NewVolumeService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), next.environments, next.settings, cfg, http.DefaultClient, edge.NewTunnelRegistry(), next.db)
 				require.NoError(t, err)
 				require.NoError(t, lifecycle.Start(t.Context()))
 				defer func() {
@@ -223,7 +224,7 @@ func TestRuntimeStartupReconcileFailureStillBecomesReady(t *testing.T) {
 					defer release()
 				}
 				lifecycle := fxtest.NewLifecycle(t)
-				_, err := provideRuntimeInternal(t.Context(), lifecycle, s.activity, s.projects, s.containers, s.environments, s.settings, cfg, http.DefaultClient, edge.NewTunnelRegistry(), s.db)
+				_, err := provideRuntimeInternal(t.Context(), lifecycle, s.activity, s.projects, s.containers, volume.NewVolumeService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), s.environments, s.settings, cfg, http.DefaultClient, edge.NewTunnelRegistry(), s.db)
 				require.NoError(t, err)
 				// OnStart sets readiness last, so a successful start means the executor is ready.
 				require.NoError(t, lifecycle.Start(t.Context()), "executor must become ready despite a failed reconcile")

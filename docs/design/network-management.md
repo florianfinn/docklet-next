@@ -105,7 +105,9 @@ these networks from scheduled prune. It can therefore remove a network used by a
 stopped container; individual delete remains protected. Its internal removal
 entry bypasses the user-facing guards after selection/recheck, while retaining
 Docker's final checks and audit events. Recovery uses the same removal entry.
-Interactive network prune and system prune retain native Docker prune semantics. Interactive prune requires
+Interactive network prune and system prune retain native Docker prune semantics, except that system
+prune leaves networks of containers that a run, restore or backup
+[starts again](volume-backups.md#runs-restores-and-backups-that-stop-containers). Interactive prune requires
 an acting user and attributes the activity and audit event to that user. M9 has
 no prune UI; unused networks are removed individually. Per-network usage details
 are exposed in the table by an icon with hover and focus detail.

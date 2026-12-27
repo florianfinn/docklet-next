@@ -38,7 +38,7 @@ type Dependencies struct {
 	ZoneProvider   scheduleutil.ZoneProvider
 	Location       *time.Location
 	Activity       *activity.ActivityService
-	Acquire        func(context.Context, string) (context.Context, func(), error)
+	Acquire        func(ctx context.Context, name string, exclusive bool) (context.Context, func(), error)
 	AlreadyRunning error
 	LatestRun      func(ctx context.Context, policyID string) (*volume.BackupEntry, error)
 	CreateBackup   func(ctx context.Context, volumeName, policyID string) (*volume.Backup, error)

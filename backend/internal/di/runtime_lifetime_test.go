@@ -19,6 +19,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/internal/project"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
+	"github.com/florianfinn/docklet-next/backend/internal/volume"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -54,6 +55,7 @@ func TestRuntimeActivationConstructionFailureCancelsContext(t *testing.T) {
 			(*database.DB)(nil),
 			(*project.ProjectService)(nil),
 			(*container.ContainerService)(nil),
+			(*volume.VolumeService)(nil),
 			(*environment.EnvironmentService)(nil),
 			(*settings.SettingsService)(nil),
 			&config.Config{}, &http.Client{}, edge.NewTunnelRegistry(),

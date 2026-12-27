@@ -92,6 +92,39 @@ A backup of a volume that does not exist fails with `volume.not-found`. The chec
 directly before the engine container is created, after the wait for the shared repository. Docker would create the missing volume on mount, and the empty snapshots of a
 schedule would then push the good ones out of retention. No retention runs either.
 
+## Runs, restores and backups that stop containers
+
+A restore in place and a backup with "stop containers" need the containers of the volume to
+stay down. A run that starts containers would let the application write into half-restored
+data or into a running snapshot. Both sides therefore exclude each other on the host that
+owns the volume, hub or agent. A plain backup only reads and blocks nothing; a restore into
+a new volume stops nobody.
+
+- **Registry:** one list in memory per host process. A run registers the volumes and bind
+  mounts of its Compose model and of its existing containers; exclusive work registers its
+  volume. Each side checks and registers in one step, so exactly one wins. Bind mounts also
+  overlap when one folder contains the other. A crash leaves nothing held. An unconfirmed
+  writer counts as exclusive work.
+- **Runs:** start, restart, deploy, redeploy, recreate, image update and image restore of
+  stacks and containers register before their first effect. A manual run ends as
+  `runtime.volume-busy` without any change. A scheduled update waits up to 15 minutes and is
+  then skipped with that code. Create container and the bulk starts are refused or skip the
+  container with `volume.workspace-busy`. Stop and down always work.
+- **Exclusive work:** a person who starts a restore or such a backup during a run gets
+  `volume.workspace-busy` at once. A scheduled backup waits in the waiting state of its run
+  without holding anything. The first attempt after 15 minutes runs, or fails with a history
+  row and the normal notice.
+- **Prune:** manual and scheduled container prune check each container directly before its
+  removal. They keep containers of an unfinished run, and containers that an unfinished
+  backup or restore stopped or that wait for a new restore after a failed one. Networks of
+  such containers stay as well, because Docker counts them as unused while the container is
+  stopped. A Compose container without a known stack is checked by its own ID only and
+  stays prunable.
+
+Limits: a waiting scheduled update occupies its image slot, so other image updates of the
+host queue behind it. The proxy module restarts its own proxy without this check, and so
+does anything that starts containers outside Docklet.
+
 ## Renaming a volume or a stack
 
 A rename copies each volume to its new name and removes the source afterwards. Before the

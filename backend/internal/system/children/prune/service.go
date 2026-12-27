@@ -50,6 +50,7 @@ type Service struct {
 	networkService     *network.NetworkService
 	pruneMu            sync.Mutex
 	runningPrunes      map[string]string
+	containerInUse     ContainerGuard
 }
 
 func (s *Service) SetZoneProvider(provider scheduleutil.ZoneProvider) { s.zones = provider }
@@ -359,31 +360,6 @@ func (s *Service) completeSystemPruneActivityInternal(ctx context.Context, activ
 	}
 }
 
-func (s *Service) pruneContainersInternal(ctx context.Context, options system.PruneContainersOptions, result *system.PruneAllResult) error {
-	dockerClient, err := s.dockerClient(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to connect to Docker: %w", err)
-	}
-
-	filterArgs := make(client.Filters)
-	if options.Mode == system.PruneContainerModeOlderThan {
-		if strings.TrimSpace(options.Until) == "" {
-			return errors.New("container prune mode olderThan requires until")
-		}
-		filterArgs = filterArgs.Add("until", options.Until)
-	}
-
-	report, err := dockerClient.ContainerPrune(ctx, client.ContainerPruneOptions{Filters: filterArgs})
-	if err != nil {
-		return fmt.Errorf("failed to prune containers: %w", err)
-	}
-
-	result.ContainersPruned = report.Report.ContainersDeleted
-	result.SpaceReclaimed += report.Report.SpaceReclaimed
-	result.ContainerSpaceReclaimed += report.Report.SpaceReclaimed
-	return nil
-}
-
 func (s *Service) pruneBuildCacheInternal(ctx context.Context, options system.PruneBuildCacheOptions, result *system.PruneAllResult) error {
 	dockerClient, err := s.dockerClient(ctx)
 	if err != nil {
@@ -436,6 +412,14 @@ func (s *Service) pruneNetworksInternal(ctx context.Context, options system.Prun
 		return fmt.Errorf("failed to connect to Docker: %w", err)
 	}
 
+	needed, err := s.neededNetworks(ctx, dockerClient)
+	if err != nil {
+		return fmt.Errorf("failed to prune networks: %w", err)
+	}
+	if len(needed) > 0 {
+		return s.pruneNetworksAround(ctx, dockerClient, options, result)
+	}
+
 	filterArgs := make(client.Filters)
 	if options.Mode == system.PruneNetworkModeOlderThan {
 		if strings.TrimSpace(options.Until) == "" {
@@ -478,6 +462,7 @@ func (s *Service) PruneScheduled(ctx context.Context, environmentID string, req 
 		return result, false, nil
 	}
 	defer s.finishSystemPruneInternal(environmentID)
+	ctx = s.activityService.Track(ctx, prune.activityID)
 	fail := func(err error) (*system.PruneAllResult, bool, error) {
 		result.Success = false
 		result.Errors = append(result.Errors, err.Error())
@@ -506,9 +491,11 @@ func (s *Service) PruneScheduled(ctx context.Context, environmentID string, req 
 		return fail(progressErr)
 	}
 	previous, _ := jobcontext.Run(ctx)
-	err = s.executePrunePlanInternal(ctx, plan, previous, result, false)
+	if err = s.executePrunePlanInternal(ctx, plan, previous, result, false); err != nil {
+		return fail(err)
+	}
 	s.completeSystemPruneActivityInternal(ctx, prune.activityID, result)
-	if err == nil && result.Success {
+	if result.Success {
 		err = jobcontext.Progress(ctx, scheduler.TargetOutcome{ID: "scheduled-prune", Status: scheduler.Succeeded, ActivityID: prune.activityID})
 	}
 	return result, true, err

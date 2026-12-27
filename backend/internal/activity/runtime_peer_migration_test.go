@@ -27,6 +27,7 @@ func TestS4MigrationPreservesLegacyReceiptsAndReopenedConfirmation(t *testing.T)
 	// same forward migrator used at startup. No earlier migration is edited.
 	// Later migrations are undone first so the version history stays contiguous.
 	for _, sql := range []string{
+		"ALTER TABLE volume_backups DROP COLUMN incomplete", "DELETE FROM goose_db_version WHERE version_id = 11",
 		"DROP TABLE runtime_stop_intents", `CREATE TABLE "runtime_stop_intents" ("container_id" TEXT NOT NULL,"container_name" TEXT NOT NULL,"project_id" TEXT NOT NULL,"recorded_at" datetime NOT NULL,PRIMARY KEY ("container_id"))`,
 		"DELETE FROM goose_db_version WHERE version_id = 10",
 		"ALTER TABLE image_updates DROP COLUMN latest_manifest", "DROP TABLE image_update_first_seen", "DELETE FROM goose_db_version WHERE version_id = 9",

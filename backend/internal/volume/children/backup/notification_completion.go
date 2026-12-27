@@ -52,3 +52,7 @@ func (s *Service) completeBackupInternal(ctx context.Context, entry *volume.Back
 	}
 	return err
 }
+
+func (s *Service) SetNotificationDispatch(dispatch backupnotify.Dispatch) {
+	s.notifier.Dispatch = dispatch
+}

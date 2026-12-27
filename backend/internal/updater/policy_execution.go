@@ -371,7 +371,7 @@ func imagePolicySnapshotTarget(target, id string, snapshot activityDTO.RuntimeSn
 		}
 	}
 	switch code {
-	case "job.skipped", "image.busy", "update.candidate-failed",
+	case "job.skipped", "image.busy", "runtime.volume-busy", "update.candidate-failed",
 		"update.minimum-age", "update.minimum-age-young", "update.minimum-age-unknown", "update.minimum-age-agent":
 		status = st.Skipped
 	}

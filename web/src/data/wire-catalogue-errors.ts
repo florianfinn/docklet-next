@@ -105,6 +105,7 @@ export const IMAGE_ERROR_KEYS = {
   "runtime.parent-unresolved": "images.errors.runtime_parent-unresolved",
   "runtime.target-changed": "images.errors.runtime_target-changed",
   "runtime.target-unavailable": "images.errors.runtime_target-unavailable",
+  "runtime.volume-busy": "images.errors.runtime_volume-busy",
   "update.agent-local-job-disabled": "images.errors.update_agent-local-job-disabled",
   "update.auto-excluded": "images.errors.update_auto-excluded",
   "update.baseline-unavailable": "images.errors.update_baseline-unavailable",

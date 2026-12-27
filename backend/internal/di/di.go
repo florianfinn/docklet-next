@@ -70,6 +70,14 @@ var ServiceOptions = fx.Options(
 	fx.Invoke(func(projects *project.ProjectService, volumes *volume.VolumeService) {
 		projects.SetRenameVolumes(volumes)
 	}),
+	fx.Invoke(func(systems *system.SystemService, runtime *activity.RuntimeService, volumes *volume.VolumeService) {
+		systems.SetContainerGuard(func(ctx context.Context, id string, labels map[string]string) (bool, error) {
+			if held, err := runtime.HeldForPrune(ctx, id, labels); held || err != nil {
+				return held, err
+			}
+			return volumes.StoppedByBackup(ctx, id)
+		})
+	}),
 	RuntimeOptions,
 	fx.Supply(
 		resources.FS,

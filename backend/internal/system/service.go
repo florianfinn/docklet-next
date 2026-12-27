@@ -15,6 +15,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/authz"
 	"log/slog"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -308,7 +309,8 @@ func (s *SystemService) startMatchingContainersInternal(ctx context.Context, env
 	}
 
 	result := s.performBatchContainerAction(ctx, containers, "start", opts.ShouldStart, func(ctx context.Context, id string) error {
-		return s.containerService.StartContainer(ctx, id, usertypes.SystemUser)
+		i := slices.IndexFunc(containers, func(c mobycontainer.Summary) bool { return c.ID == id })
+		return s.containerService.StartFreeContainer(ctx, containers[i], usertypes.SystemUser)
 	})
 	result.ActivityID = mo.EmptyableToOption(strings.TrimSpace(activityID)).ToPointer()
 	s.completeSystemContainerActivityInternal(ctx, activityID, opts.SuccessMessage, result)
@@ -650,4 +652,8 @@ func (s *SystemService) backupPoliciesInternal(ctx context.Context) ([]SystemBac
 	return policies, nil
 }
 
+// SetContainerGuard protects stopped containers that a run, restore or backup still needs from prune.
+func (s *SystemService) SetContainerGuard(inUse prune.ContainerGuard) {
+	s.prune.SetContainerGuard(inUse)
+}
 func (s *SystemService) SetImageGuard(g *guard.Service) { s.prune.SetImageGuard(g) }

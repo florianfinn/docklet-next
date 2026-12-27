@@ -39,6 +39,17 @@ func (s *VolumeService) LockForRename(names []string) (release func(), err error
 	return release, nil
 }
 
+// HoldForRun registers a run that can start containers with these volumes. ok is false while a
+// restore or a backup with stopped containers owns one of them.
+func (s *VolumeService) HoldForRun(keys []string) (release func(), ok bool) {
+	return s.backup.HoldForRun(keys)
+}
+
+// StoppedByBackup reports a container that an unfinished backup or restore stopped and starts again.
+func (s *VolumeService) StoppedByBackup(ctx context.Context, id string) (bool, error) {
+	return s.backup.StoppedByBackup(ctx, id)
+}
+
 // PrepareRenameTargets clears schedules that a deleted volume left at a new name and returns the IDs
 // of its backup history, which a rollback must leave there. The caller owns the names.
 func (s *VolumeService) PrepareRenameTargets(ctx context.Context, names []string) ([]string, error) {

@@ -11,14 +11,8 @@ import "github.com/florianfinn/docklet-next/backend/internal/volume/children/bac
 
 func (s *Service) newPolicies(deps Dependencies) *policies.Service {
 	return policies.NewService(policies.Dependencies{
-		DB: deps.DB,
-		Acquire: func(ctx context.Context, name string) (context.Context, func(), error) {
-			owned, owner, err := s.acquireOperation(ctx, name, "")
-			if err != nil {
-				return ctx, nil, err
-			}
-			return owned, func() { owner.Release(ctx) }, nil
-		},
+		DB:             deps.DB,
+		Acquire:        s.acquireScheduled,
 		ValidateTarget: s.validatePolicyTarget,
 		Location:       deps.Location,
 		ZoneProvider:   deps.ZoneProvider,
@@ -28,4 +22,18 @@ func (s *Service) newPolicies(deps Dependencies) *policies.Service {
 		CreateBackup:   s.scheduledBackupInternal,
 		Reconcile:      s.ReconcileBackup,
 	})
+}
+
+// acquireScheduled owns a scheduled backup before its activity exists. With exclusive, a run on the
+// volume counts as busy, so the schedule waits without holding anything.
+func (s *Service) acquireScheduled(ctx context.Context, name string, exclusive bool) (context.Context, func(), error) {
+	owned, owner, err := s.acquireOperation(ctx, name, "")
+	if err != nil {
+		return ctx, nil, err
+	}
+	if exclusive && s.claimExclusive(owner, name) != nil {
+		owner.Release(ctx)
+		return ctx, nil, s.deps.AlreadyRunning
+	}
+	return owned, func() { owner.Release(ctx) }, nil
 }

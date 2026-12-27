@@ -41,6 +41,12 @@ func (s *Service) configureRestoreLifecycle() {
 			if err != nil {
 				return ctx, nil, err
 			}
+			if destination == "" {
+				if err = s.claimExclusive(owner, source); err != nil {
+					owner.Release(owned)
+					return ctx, nil, err
+				}
+			}
 			return owned, func() { owner.Release(owned) }, nil
 		},
 		Prepare: s.restore.PrepareRestore,
