@@ -116,7 +116,8 @@ export function createStackAuthoring({ baseUrl, client, capability, up, labels, 
         throw error;
       }
       if (typeof data.dockerCompose !== "string" || typeof data.serviceName !== "string") throw failure("stack.convert-failed");
-      return { compose: data.dockerCompose, env: typeof data.envVars === "string" ? data.envVars : "", serviceName: data.serviceName };
+      return { compose: data.dockerCompose, env: typeof data.envVars === "string" ? data.envVars : "", serviceName: data.serviceName,
+        ignoredFlags: Array.isArray(data.ignoredFlags) ? data.ignoredFlags.filter((flag): flag is string => typeof flag === "string") : [] };
     },
   };
 }

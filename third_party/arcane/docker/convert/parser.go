@@ -2,7 +2,7 @@
 // Revision: faeef601b76560edecde508d3ac35b6579a007cd
 // Retrieved: 2026-12-27
 // License: BSD-3-Clause
-// Deviations: Local module namespace
+// Deviations: Local module namespace; --net, --net-alias and -P are known
 
 package convert
 
@@ -32,6 +32,8 @@ var (
 		"-e":               "environment",
 		"--env-file":       "env_file",
 		"--network":        "network",
+		"--net":            "network",
+		"--net-alias":      "aliases",
 		"--restart":        "restart",
 		"--workdir":        "working_dir",
 		"-w":               "working_dir",
@@ -78,6 +80,8 @@ var (
 		"--init":             "init",
 		"--read-only":        "read_only",
 		"--oom-kill-disable": "oom_kill_disable",
+		"--publish-all":      "publish-all",
+		"-P":                 "publish-all",
 	}
 
 	// unsupportedValueFlags are docker run flags with no compose mapping that

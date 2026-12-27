@@ -75,6 +75,7 @@ func TestContainerIDFromMountInfo(t *testing.T) {
 	for name, tc := range map[string]struct{ data, want string }{
 		"default data root": {"900 880 0:120 /var/lib/docker/containers/" + id + "/resolv.conf /etc/resolv.conf rw - ext4 /dev/sda1 rw\n", id},
 		"own filesystem":    {foreign + "900 880 0:120 /containers/" + id + "/hostname /etc/hostname rw - zfs pool/docker rw\n", id},
+		"other source":      {"900 880 0:120 / /etc/hostname rw - ext4 /containers/" + other + "/image rw\n", ""},
 		"operator folder":   {foreign, ""},
 		"no container ID":   {"900 880 0:120 /containers/short/hostname /etc/hostname rw - zfs pool/docker rw\n", ""},
 	} {

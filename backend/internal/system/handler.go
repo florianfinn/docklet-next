@@ -20,6 +20,7 @@ import (
 	dockersystem "github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 	"go.getarcane.app/docker/convert"
+	kit "go.getarcane.app/kit/pkg"
 	"go.getarcane.app/sys/cgroup"
 
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
@@ -237,6 +238,26 @@ func (h *SystemHandler) ConvertDockerRun(ctx context.Context, input *ConvertDock
 			DockerCompose: string(result.YAML),
 			EnvVars:       strings.TrimSuffix(string(result.EnvFile), "\n"),
 			ServiceName:   serviceName,
+			IgnoredFlags:  ignoredRunFlags(result.Warnings),
 		},
 	}, nil
+}
+
+// ignoredRunFlags names the options that the converted service lacks, without their values.
+func ignoredRunFlags(warnings []convert.Warning) []string {
+	var flags []string
+	for _, warning := range warnings {
+		if flag, ok := strings.CutPrefix(warning.Message, "ignored unsupported Docker flag "); ok {
+			flag, _, _ = strings.Cut(flag, " ")
+			flag, _, _ = strings.Cut(flag, "=")
+			flags = append(flags, flag)
+		} else if flag, ok := strings.CutPrefix(warning.Message, "ignored Docker flag without a compose mapping: "); ok {
+			flags = append(flags, "--"+flag)
+		} else if option, ok := strings.CutPrefix(warning.Message, "ignored unsupported mount option "); ok {
+			flags = append(flags, "--mount "+option)
+		} else {
+			flags = append(flags, "--ip, --network-alias")
+		}
+	}
+	return kit.Unique(flags)
 }

@@ -14,7 +14,7 @@ export type Declarations = Partial<Record<"networks" | "volumes", Record<string,
 export type HubResult = { ok: true; conv: Conversion; env: string; declarations: Declarations } | { ok: false; reason: "invalid" | "failed" };
 
 /** Takes the converted service out of the hub's Compose document. */
-export function hubConversion(compose: string, env: string, serviceName: string, existing: string[]): HubResult {
+export function hubConversion(compose: string, env: string, serviceName: string, existing: string[], ignoredFlags: string[] = []): HubResult {
   const doc = parse(compose) as { services?: Record<string, unknown>; networks?: unknown; volumes?: unknown } | null;
   const services = doc?.services;
   const body = services?.[serviceName];
@@ -28,5 +28,5 @@ export function hubConversion(compose: string, env: string, serviceName: string,
   }
   // Other top-level sections (configs, secrets) cannot be imported losslessly as one service.
   if (Object.keys(doc ?? {}).some((k) => !["services", "networks", "volumes", "name"].includes(k))) return { ok: false, reason: "failed" };
-  return { ok: true, declarations, conv: { key: uniqueKey(existing, serviceName || "app"), body: body as Record<string, unknown>, hints: [] }, env };
+  return { ok: true, declarations, conv: { key: uniqueKey(existing, serviceName || "app"), body: body as Record<string, unknown>, hints: ignoredFlags.map((value) => ({ code: "flag-ignored" as const, value })) }, env };
 }

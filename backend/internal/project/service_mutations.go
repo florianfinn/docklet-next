@@ -308,7 +308,7 @@ func (s *ProjectService) pullProjectImages(ctx context.Context, projectID string
 	for _, imageRef := range selectImages(compProj) {
 		host, started := registryauth.ExtractRegistryHost(imageRef), time.Now()
 		if silent[host] {
-			failures = append(failures, fmt.Errorf("%s was not pulled because its registry did not answer", imageRef))
+			failures = append(failures, fmt.Errorf("%s was not pulled because a pull from the same registry failed only after a long time", imageRef))
 			continue
 		}
 		projects.DeployReporterFromContext(ctx).Phase("pull")

@@ -79,4 +79,6 @@ type ConvertDockerRunResponse struct {
 	DockerCompose string `json:"dockerCompose"`
 	EnvVars       string `json:"envVars"`
 	ServiceName   string `json:"serviceName"`
+	// IgnoredFlags names options of the command that the service lacks.
+	IgnoredFlags []string `json:"ignoredFlags,omitempty"`
 }

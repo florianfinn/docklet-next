@@ -167,7 +167,8 @@ projects. Listing and image/dashboard maps rank recorded metadata before legacy
 fallbacks over all persisted rows before pagination or filtering. Between equal
 candidates a stack whose folder exists comes before a left-over record of a moved
 one, then the older stack, then the stable ID, so a stack that appears later never
-takes the containers of a running one.
+takes the containers of a running one. The folder is looked up only between such
+candidates; on a hanging network share these reads wait for it.
 Legacy lookup additionally favors exact observation spelling and exact stored
 names. The visible web projection ranks differing observations, then exact default
 spellings, then the stack that the response gives containers to, then the older one. The wire does not distinguish recorded metadata from

@@ -2,7 +2,7 @@
 // Revision: a878b2c572d8fbaa38e638bc2368229c0b88d99f
 // Retrieved: 2026-12-27
 // License: BSD-3-Clause
-// Deviations: Local function names.
+// Deviations: Local function names; own test for re-included folders.
 
 //go:build unix
 
@@ -109,4 +109,20 @@ func TestPrepareBuildContextInternal_StagesReincludedSymlink(t *testing.T) {
 	target, err := os.Readlink(filepath.Join(dir, "logs", "current"))
 	require.NoError(t, err)
 	assert.Equal(t, "../app.txt", target)
+}
+
+func TestStagingKeepsTheParentOfAReincludedFolderReadable(t *testing.T) {
+	contextDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(contextDir, "packages", "api"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(contextDir, "packages", "api", "app"), []byte("x"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(contextDir, ".dockerignore"), []byte("*\n!packages/api\n"), 0o644))
+
+	dir, _, cleanup, err := prepareBuildContextInternal(buildFilesystemInput{contextDir: contextDir, relDockerfile: ".arcane.inline.Dockerfile", dockerfileInline: "FROM scratch\n", dockerfileOutsideCtx: true})
+	require.NoError(t, err)
+	defer cleanup()
+	for _, folder := range []string{"packages", "packages/api"} {
+		info, err := os.Stat(filepath.Join(dir, folder))
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o755), info.Mode().Perm(), folder)
+	}
 }

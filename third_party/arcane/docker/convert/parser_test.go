@@ -2,7 +2,7 @@
 // Revision: faeef601b76560edecde508d3ac35b6579a007cd
 // Retrieved: 2026-12-27
 // License: BSD-3-Clause
-// Deviations: Local module namespace
+// Deviations: Local module namespace; --publish-all is a known flag
 
 package convert_test
 
@@ -62,7 +62,7 @@ func TestParseSplitsStatements(t *testing.T) {
 		{name: "service options", input: "docker service create --replicas 3 --constraint node.role==worker nginx", want: [][]string{{"ignored=--replicas=3", "ignored=--constraint=node.role==worker", "nginx"}}},
 		{name: "short equals separator", input: "docker run -p=8080:80 -e=KEY=a=b nginx", want: [][]string{{"ports=8080:80", "environment=KEY=a=b", "nginx"}}},
 		{name: "short hostname", input: "docker run -h web alpine", want: [][]string{{"hostname=web", "alpine"}}},
-		{name: "unknown long flag keeps the image", input: "docker run --publish-all --made-up nginx", want: [][]string{{"ignored=--publish-all", "ignored=--made-up", "nginx"}}},
+		{name: "unknown long flag keeps the image", input: "docker run --publish-all --made-up nginx", want: [][]string{{"publish-all=true", "ignored=--made-up", "nginx"}}},
 		{name: "unsupported value flags skip their value", input: "docker run --memory-swap 1g -c 512 nginx", want: [][]string{{"ignored=--memory-swap=1g", "ignored=-c 512", "nginx"}}},
 		{name: "non-ascii before operator", input: "docker run --label note=héllo✓ alpine;docker run busybox", want: [][]string{{"labels=note=héllo✓", "alpine"}, {"busybox"}}},
 	}

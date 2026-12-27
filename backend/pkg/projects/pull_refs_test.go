@@ -8,6 +8,7 @@ package projects
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -100,7 +101,9 @@ func TestContainerToHostAcceptsNamesWithLeadingDots(t *testing.T) {
 
 // The operator named a local image that is not built yet; the running service must not stop for it.
 func TestServiceUpdateChecksLocalImagesBeforeTheStop(t *testing.T) {
-	for _, exists := range []bool{false, true} {
+	unknown := errors.New("no answer")
+	for _, answer := range []error{os.ErrNotExist, nil, unknown} {
+		exists := answer == nil
 		var calls []string
 		c := NewCoordinator(projecttypes.ComposeCommands{
 			Stop: func(context.Context, *composetypes.Project, []string) error {
@@ -121,13 +124,16 @@ func TestServiceUpdateChecksLocalImagesBeforeTheStop(t *testing.T) {
 			Images: projecttypes.ComposeImageOperations{
 				Exists: func(_ context.Context, image string) (bool, error) {
 					require.Equal(t, "local/app:2", image)
+					if errors.Is(answer, unknown) {
+						return false, unknown // Not known is no reason to refuse.
+					}
 					return exists, nil
 				},
 			},
 			RestoreBeforeMutation: func(context.Context) { calls = append(calls, "restore") },
 			Progress:              io.Discard,
 		})
-		if exists {
+		if exists || errors.Is(answer, unknown) {
 			require.NoError(t, err)
 			require.Equal(t, []string{"stop", "up"}, calls)
 			continue

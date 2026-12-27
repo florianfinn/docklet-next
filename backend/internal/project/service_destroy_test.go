@@ -566,7 +566,12 @@ func TestANewNamesakeDoesNotTakeTheContainers(t *testing.T) {
 				return byName.ID
 			}
 			require.Equal(t, old.ID, owner())
+			// "A pp" is found only through the normalized names of all stacks.
+			require.NoError(t, d.svc.db.Model(&Project{}).Where("1 = 1").Update("name", "A pp").Error)
+			d.svc.composeNames.invalidate("app")
+			require.Equal(t, old.ID, owner())
 			require.NoError(t, os.RemoveAll(old.Path))
+			d.svc.composeNames.invalidate("app")
 			require.Equal(t, young.ID, owner(), "a record without a folder comes last")
 		})
 	}

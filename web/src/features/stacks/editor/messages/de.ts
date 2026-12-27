@@ -211,7 +211,7 @@ export const deEditor: typeof enEditor = {
     preview: "Ergebnis",
     hints: "Hinweise",
     add: "Als Service hinzufügen",
-    notRun: "Befehl muss mit „docker run“ beginnen.",
+    notRun: "Der Befehl beginnt nicht mit „docker run“ oder enthält eine Option, die nicht gelesen werden kann.",
     convert: "Auf dem Hub umwandeln",
     hubFailed: "Der Hub konnte den Befehl nicht umwandeln. Erneut versuchen oder den Dienst manuell anlegen.",
     hint: {

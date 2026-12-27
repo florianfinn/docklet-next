@@ -1,5 +1,5 @@
 // Source: api/openapi.json
-// Revision: 7193a34140bf6b22a2a44e989e50fdbfc217638dea77dbcf676a6e46fda01cf4
+// Revision: 723a549b6f7e5c341453acde9d8f2d5688621e9ba7a35b07cc95fe1f2f9f10d0
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
 // Deviations: Generated TypeScript declarations from the local Huma export.
@@ -13993,6 +13993,7 @@ export interface components {
             readonly $schema?: string;
             dockerCompose: string;
             envVars: string;
+            ignoredFlags?: string[] | null;
             serviceName: string;
             success: boolean;
         };

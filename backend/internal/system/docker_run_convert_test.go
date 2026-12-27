@@ -28,6 +28,9 @@ func TestConvertDockerRunKeepsTheMeaning(t *testing.T) {
 		"docker run --memory-swap 1g --name web nginx:1": {"image": "nginx:1", "container_name": "web"},
 		"docker run --network lan --ip 192.0.2.10 --network-alias web nginx:1": {"image": "nginx:1",
 			"networks": map[string]any{"lan": map[string]any{"ipv4_address": "192.0.2.10", "aliases": []any{"web"}}}},
+		"docker run --net=container:vpn app:1":    {"image": "app:1", "network_mode": "container:vpn"},
+		"docker run --net none app:1":             {"image": "app:1", "network_mode": "none"},
+		"docker run -Pp 80:80 --net=host nginx:1": {"image": "nginx:1", "ports": []any{"80:80"}, "network_mode": "host"},
 		"docker run --mount type=bind,source=/srv/data,target=/data,readonly nginx:1": {"image": "nginx:1",
 			"volumes": []any{map[string]any{"type": "bind", "source": "/srv/data", "target": "/data", "read_only": true}}},
 	} {
@@ -39,4 +42,15 @@ func TestConvertDockerRunKeepsTheMeaning(t *testing.T) {
 			require.Equal(t, want, file.Services[out.Body.ServiceName])
 		})
 	}
+}
+
+func TestConvertDockerRunNamesWhatItLeavesOut(t *testing.T) {
+	out, err := (&SystemHandler{}).ConvertDockerRun(t.Context(), &ConvertDockerRunInput{Body: dto.ConvertDockerRunRequest{
+		DockerRunCommand: "docker run -P --rm --pid host --tmpfs=/run/example --tmpfs /tmp --ip 192.0.2.10 --mount type=volume,target=/data,volume-driver=example nginx:1",
+	}})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"--publish-all", "--rm", "--pid", "--tmpfs", "--ip, --network-alias", "--mount volume-driver"}, out.Body.IgnoredFlags)
+	out, err = (&SystemHandler{}).ConvertDockerRun(t.Context(), &ConvertDockerRunInput{Body: dto.ConvertDockerRunRequest{DockerRunCommand: "docker run -d nginx:1"}})
+	require.NoError(t, err)
+	require.Empty(t, out.Body.IgnoredFlags)
 }

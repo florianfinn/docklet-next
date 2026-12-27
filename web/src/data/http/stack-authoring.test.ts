@@ -138,8 +138,8 @@ describe("existing stack", () => {
 
 describe("docker run conversion", () => {
   it("posts the command for the host and maps the unwrapped hub response", async () => {
-    const f = fixture([new Response(JSON.stringify({ success: true, dockerCompose: "services:\n  web: {}\n", envVars: "A=1", serviceName: "web" }))]);
-    await expect(f.authoring.convertDockerRun("h1", "docker run nginx")).resolves.toEqual({ compose: "services:\n  web: {}\n", env: "A=1", serviceName: "web" });
+    const f = fixture([new Response(JSON.stringify({ success: true, dockerCompose: "services:\n  web: {}\n", envVars: "A=1", serviceName: "web", ignoredFlags: ["--pid", 7] }))]);
+    await expect(f.authoring.convertDockerRun("h1", "docker run nginx")).resolves.toEqual({ compose: "services:\n  web: {}\n", env: "A=1", serviceName: "web", ignoredFlags: ["--pid"] });
     expect(f.call(0).url).toBe("/api/environments/h1/system/convert");
     expect(JSON.parse(f.call(0).init.body as string)).toEqual({ dockerRunCommand: "docker run nginx" });
     expect(f.capability).toHaveBeenCalledWith("convertDockerRun", { kind: "host", id: "h1" });

@@ -299,3 +299,14 @@ func TestHostGatewayIsResolvedOnce(t *testing.T) {
 	_, err = resolveHostGatewayInternal("a=host-gateway", func() ([]*buildkit.WorkerInfo, error) { return nil, nil })
 	require.ErrorContains(t, err, "host-gateway")
 }
+
+func TestHostGatewayReachesTheBuilderAsAnAddress(t *testing.T) {
+	control, provider, _, req, service := newLifetimeBuild(t, nil, nil)
+	close(control.solveRelease)
+	req.Push, req.Load, req.ExtraHosts = false, true, []string{"gate:host-gateway"}
+	session, err := provider.NewSession(t.Context(), req)
+	require.NoError(t, err)
+	_, err = service.buildWithBuildkitSessionInternal(t.Context(), req, io.Discard, "local", session)
+	require.NoError(t, err)
+	require.Equal(t, "gate=192.0.2.1", control.solveRequest().FrontendAttrs["add-hosts"])
+}

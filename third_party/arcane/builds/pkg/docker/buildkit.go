@@ -57,7 +57,7 @@ func SessionDialer(c client.HijackDialer) session.Dialer {
 		case got := <-result:
 			return got.conn, got.err
 		case <-ctx.Done():
-			// The client does not watch the context while it waits for the answer of the daemon.
+			// Docker clients before v0.6.2 do not watch the context while they wait for the daemon.
 			go func() {
 				if got := <-result; got.conn != nil {
 					_ = got.conn.Close()

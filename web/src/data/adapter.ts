@@ -54,6 +54,8 @@ export interface DockerRunConversion {
   compose: string;
   env: string;
   serviceName: string;
+  /** Options of the command that the service lacks; older agents do not report them. */
+  ignoredFlags?: string[];
 }
 
 /** The stack exists on its host; its first deploy was refused or its admission is unknown. */

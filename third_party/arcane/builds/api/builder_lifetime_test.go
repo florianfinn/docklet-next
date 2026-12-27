@@ -20,6 +20,7 @@ import (
 	"time"
 
 	controlapi "github.com/moby/buildkit/api/services/control"
+	apitypes "github.com/moby/buildkit/api/types"
 	buildkit "github.com/moby/buildkit/client"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -63,6 +64,10 @@ func (s *lifetimeControlServer) Solve(ctx context.Context, req *controlapi.Solve
 	case <-ctx.Done():
 		return nil, status.Error(codes.Canceled, ctx.Err().Error())
 	}
+}
+
+func (s *lifetimeControlServer) ListWorkers(context.Context, *controlapi.ListWorkersRequest) (*controlapi.ListWorkersResponse, error) {
+	return &controlapi.ListWorkersResponse{Record: []*apitypes.WorkerRecord{{ID: "worker", Labels: map[string]string{hostGatewayLabel: "192.0.2.1"}}}}, nil
 }
 
 func (s *lifetimeControlServer) Status(_ *controlapi.StatusRequest, stream grpc.ServerStreamingServer[controlapi.StatusResponse]) error {

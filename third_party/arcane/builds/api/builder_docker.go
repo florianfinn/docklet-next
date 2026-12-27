@@ -270,13 +270,13 @@ func copyContextTreeInternal(srcRoot, dstRoot string, matcher *patternmatcher.Pa
 			return err
 		}
 
+		// The parent of a re-included entry is excluded itself, so nothing recorded its mode.
+		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+			return err
+		}
 		if d.IsDir() {
 			staged = append(staged, stagedDir{path: targetPath, mode: info.Mode()})
 			return os.MkdirAll(targetPath, 0o700)
-		}
-
-		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
-			return err
 		}
 		if d.Type()&os.ModeSymlink != 0 {
 			linkTarget, readlinkErr := os.Readlink(path)

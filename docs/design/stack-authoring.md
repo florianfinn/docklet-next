@@ -79,9 +79,10 @@ and `.env` separately through `get-project-compose`, which is not cached.
 
 ## docker run conversion
 
-The hub maps the flags that Compose knows, `--mount` in its long form, a fixed
-address and network aliases included. A `$` in the command is escaped, so Compose
-does not replace it. An unknown flag that may take a value is refused, because its
+The hub maps the common flags, `--mount` in its long form, a fixed address and
+network aliases included. A `$` in the command is escaped, so Compose
+does not replace it; in environment values, labels and health commands it stays as
+written, because it may name a variable on purpose. An unknown flag that may take a value is refused, because its
 value could be mistaken for the image.
 
 Production converts on the hub for the draft host after an explicit request; it
@@ -93,8 +94,10 @@ other failures are shown as conversion failures. The dialog imports the named
 service together with the returned top-level `networks` and `volumes` in one
 edit. Structurally equal existing declarations are kept regardless of key
 order; a differing one refuses the whole edit. Documents with other top-level sections are refused. Returned environment
-lines are appended to the draft `.env`. The hub reports no per-flag notes, so the
-production dialog shows none; the demo keeps the local converter and its notes.
+lines are appended to the draft `.env`. The answer names the options that
+Compose lacks or the converter does not map, without their values, and the dialog
+lists them. Agents before contract 36 name none and still convert with their older
+rules. The demo keeps the local converter and its notes.
 
 ## Acceptance focus
 
