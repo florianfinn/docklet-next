@@ -18,7 +18,7 @@ it("reads the container state again after Docker container events, at most once 
   const changes = vi.fn(); const stop = f.adapter.subscribeChanges(changes);
   // The hub's only frame (event.StreamEvent): every change is "changed"; container events carry the mark.
   const event = (containers?: true) => f.sources.at(-1)!.onmessage?.({ data: JSON.stringify({ channel: "events", timestamp: at, eventLog: { type: "changed", ...(containers && { containers }), timestamp: at } }), lastEventId: "" } as MessageEvent);
-  const refreshes = () => changes.mock.calls.filter(([topics]) => topics.includes("containers")).map(([topics]) => topics);
+  const refreshes = () => changes.mock.calls.filter(([topics]) => topics.includes("runtime")).map(([topics]) => topics);
   vi.useFakeTimers({ now: new Date("2026-12-27T00:00:20Z") });
   try {
     event(); await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
@@ -26,7 +26,7 @@ it("reads the container state again after Docker container events, at most once 
     // A crash loop: an event every 200 ms for two and a half intervals.
     for (let i = 0; i < 25; i++) { event(true); await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS / 10); }
     expect(refreshes()).toHaveLength(2);
-    expect(refreshes()[0]).toEqual(["containers", "stacks", "topology"]);
+    expect(refreshes()[0]).toEqual(["runtime"]);
     await vi.advanceTimersByTimeAsync(CONTAINER_EVENT_REFRESH_MS);
     expect(refreshes()).toHaveLength(3);
     event(true); await f.adapter.logout(); changes.mockClear();

@@ -555,7 +555,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): DockletAdap
     targets.notify(environmentId, activityId, terminal, discoverOnTerminal);
   }
 
-  const containerEvents = createContainerEvents(() => { sharedReads.clear(); changeListeners.forEach((listener) => listener(["containers", "stacks", "topology"])); });
+  const containerEvents = createContainerEvents(() => { sharedReads.clear(); changeListeners.forEach((listener) => listener(["runtime"])); });
   function securityChanged() { sharedReads.clear(); changeListeners.forEach((listener) => listener(["security", "images", "settings"])); }
 
   function refreshSubscribed(reopen = false): void {

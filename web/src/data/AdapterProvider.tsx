@@ -28,6 +28,9 @@ const TOPIC_KEYS: Record<Topic, readonly (readonly unknown[])[]> = {
   // Images derive their consumers from containers, so container and stack changes refresh them too.
   stacks: [queryKeys.stacks, queryKeys.stackRoot, queryKeys.images, queryKeys.navInventory],
   containers: [queryKeys.containers, queryKeys.images, queryKeys.navInventory, ["container"]],
+  // A container changed its state outside Docklet: images and capability descriptors do not depend on it, and reading
+  // them for every event would be the largest part of the load.
+  runtime: [queryKeys.stacks, queryKeys.stackRoot, queryKeys.containers, ["container"], queryKeys.navInventory, queryKeys.topology],
   security: [queryKeys.security],
   topology: [queryKeys.topology, queryKeys.networks],
   events: [queryKeys.events],
