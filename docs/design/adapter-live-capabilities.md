@@ -309,7 +309,9 @@ envelope names a narrower affected topic, invalidate that topic; otherwise
 refresh the subscribed M3 topics. An event frame says only that something
 changed; `containers: true` marks Docker container events among the changes. It
 reads containers, stacks and topology again after two seconds, at most once in that
-time: a crash or a stop outside Docklet starts no run. The return to healthy is no recorded event, so lists
+time: a crash or a stop outside Docklet starts no run. Whether a stopped container
+failed comes from the hub's [minute sample](runtime-history.md), so the page reads again ten seconds
+after each of the next two full minutes; until then a crash can show as stopped. The return to healthy is no recorded event, so lists
 with a starting or unhealthy container on an online host read again every 60 seconds.
 This read includes standby Edge hosts: a skipped host would count as unavailable.
 Background failures without a visible place are named once in the browser console.
