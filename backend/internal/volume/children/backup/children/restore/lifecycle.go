@@ -57,9 +57,9 @@ type StartRequest struct {
 	User                                                 user.Actor
 }
 
-// restoreAction names the activity by restore kind; clients classify every restore by the shared prefix.
 const codeRestartFailed = "volume.restore.restart-failed"
 
+// restoreAction names the activity by restore kind; clients classify every restore by the shared prefix.
 func restoreAction(kind string) string {
 	switch kind {
 	case "files":
@@ -276,6 +276,9 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 				if errors.As(err, &problem) && problem.Code == "volume.backup.source-unreadable" {
 					// Without a complete safety snapshot the write could destroy files that exist nowhere else.
 					run.ErrorCode = "volume.restore.safety-incomplete"
+					if l.Effects.PruneSafety != nil {
+						_ = l.Effects.PruneSafety(ctx, run.VolumeName) // The next attempt or restore prunes again.
+					}
 				}
 				return err
 			}

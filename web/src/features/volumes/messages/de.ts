@@ -376,7 +376,7 @@ export const deVolumes: typeof enVolumes = {
     "volume_backup_writer-unconfirmed": "Vor einem weiteren Vorgang muss bestätigt werden, dass der vorherige Schreibprozess beendet ist.",
     "volume_restore_self-mounted": "Docklet kann kein Volume wiederherstellen, das im eigenen Container eingebunden ist.",
     "volume_restore_safety-failed": "Das Sicherheitsbackup ist vor dem Schreiben ins Ziel fehlgeschlagen.",
-    "volume_restore_safety-incomplete": "Das Sicherheitsbackup konnte nicht alle Dateien lesen, deshalb wurde nichts geändert. Stelle stattdessen in ein neues Volume wieder her.",
+    "volume_restore_safety-incomplete": "Das Sicherheitsbackup konnte nicht alle Dateien lesen, deshalb wurde nichts geändert. Mache die Dateien lesbar oder entferne sie und versuche es erneut. Ein Volume lässt sich auch in ein neues wiederherstellen.",
     "volume_restore_failed-partial": "Die Wiederherstellung ist nach Beginn der Zielschreibvorgänge fehlgeschlagen. Verbraucher bleiben gestoppt.",
     volume_restore_interrupted: "Die Wiederherstellung wurde beim Schreiben unterbrochen. Verbraucher bleiben gestoppt.",
     "volume_restore_interrupted-before-write": "Die Wiederherstellung wurde vor dem Schreiben ins Ziel unterbrochen.",

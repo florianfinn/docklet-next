@@ -197,7 +197,8 @@ and restored metadata for externally forgotten snapshots is unavailable.
 
 The runtime engine is the upstream Rustic v0.12.0 OCI index pinned by digest;
 `DOCKLET_BACKUP_ENGINE_IMAGE` may override the complete reference. v0.11.2 could not
-restore over existing hard links. A repository that v0.12.0 has written can contain an
+restore over existing hard links and reports a backup with unreadable files as complete;
+both return with an older override. A repository that v0.12.0 has written can contain an
 index form that older versions do not know, so an engine downgrade is unsupported. The index digest
 was resolved on 2026-12-27 using the registry manifest response and independently
 checked against the SHA-256 of the response bytes. Rustic is
@@ -207,6 +208,7 @@ The upstream image is executed as supplied and is not republished by Docklet.
 The engine exits with code 3 when it stored a snapshot but could not read every source
 file. Docklet records that snapshot, marks the row incomplete and ends the run as
 `partial` with `volume.backup.source-unreadable`. The hub or agent log names the files.
+Files that disappear during a backup count too, so a busy volume may need "stop containers".
 Code 3 without a snapshot, and every other code, is a failure.
 
 Repository passwords reach the engine as files copied into the created container before

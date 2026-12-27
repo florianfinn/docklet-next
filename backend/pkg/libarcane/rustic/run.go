@@ -42,7 +42,7 @@ func Run(ctx context.Context, dockerClient *client.Client, password string, comm
 	env = append(env,
 		"RUSTIC_PASSWORD_FILE=/"+keyFilesDir+"/"+currentKeyFile,
 		"RUSTIC_NO_PROGRESS=true",
-		"RUSTIC_LOG_LEVEL=error",
+		"RUSTIC_LOG_LEVEL="+logLevel(command),
 		"RUSTIC_CACHE_DIR=/cache",
 	)
 	command, secrets := secretFiles(password, command)

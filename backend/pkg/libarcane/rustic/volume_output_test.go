@@ -50,15 +50,14 @@ func TestVolumeOutputRejectsFrameLengthBeforePayloadRead(t *testing.T) {
 	require.ErrorAs(t, err, &problem)
 	require.Equal(t, "volume.backup.engine-output-invalid", problem.Code)
 }
-func TestVolumeOutputBudgetIncludesBothStreamsAndRefusesTruncation(t *testing.T) {
+func TestVolumeOutputBudgetAndTruncation(t *testing.T) {
 	body := strings.Repeat("a", dto.MaxVolumeResponseBytes)
 	output, diagnostics, err := readVolumeOutput(bytes.NewReader(dockerFrame(1, body)))
 	require.NoError(t, err)
 	require.Len(t, output, dto.MaxVolumeResponseBytes)
 	require.Empty(t, diagnostics)
 	for _, framed := range [][]byte{
-		append(dockerFrame(1, body), dockerFrame(2, "x")...),
-		append(dockerFrame(2, body), dockerFrame(1, "x")...),
+		append(dockerFrame(1, body), dockerFrame(1, "x")...),
 		dockerFrame(1, "truncated")[:10],
 		{1, 0},
 		dockerFrame(3, "daemon-error"),
@@ -72,4 +71,22 @@ func TestVolumeOutputBudgetIncludesBothStreamsAndRefusesTruncation(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, "ok", output)
 	require.Equal(t, "warning", diagnostics)
+}
+
+func TestVolumeOutputKeepsTheResultNextToManyWarnings(t *testing.T) {
+	framed := dockerFrame(2, "first warning\n"+strings.Repeat("w", dto.MaxVolumeResponseBytes))
+	framed = append(framed, dockerFrame(1, "result")...)
+	framed = append(framed, dockerFrame(2, "\nlast message")...)
+	output, diagnostics, err := readVolumeOutput(bytes.NewReader(framed))
+	require.NoError(t, err)
+	require.Equal(t, "result", output)
+	require.Len(t, diagnostics, maxDiagnosticBytes)
+	require.True(t, strings.HasPrefix(diagnostics, "first warning\n"))
+	require.True(t, strings.HasSuffix(diagnostics, "\nlast message"))
+}
+
+func TestOnlyBackupsLogWarnings(t *testing.T) {
+	require.Equal(t, "warn", logLevel([]string{"backup", "--json"}))
+	require.Equal(t, "error", logLevel([]string{"restore"}))
+	require.Equal(t, "error", logLevel(nil))
 }

@@ -68,6 +68,11 @@ type overviewRecord struct {
 	HostID                                                                                                       *string
 }
 
+// successful reports a complete stored snapshot; a later step of its run may have failed.
+func (r *overviewRecord) successful() bool {
+	return (r.Status == "succeeded" || r.Status == "partial") && r.LocalSnapshotID != "" && !r.Incomplete
+}
+
 // backupInternal restores the stored backup row so the overview shares the
 // entry projection of every other backup route.
 func (r *overviewRecord) backupInternal() *volume.Backup {
@@ -170,7 +175,7 @@ func (s *Service) Overview(ctx context.Context) (volume.BackupOverview, error) {
 			if item.LastBackup == nil && r.Status != "running" {
 				item.LastBackup = new(entryInternal(r.backupInternal()))
 			}
-			if item.LastSuccessAt == nil && (r.Status == "succeeded" || r.Status == "partial") && r.LocalSnapshotID != "" && !r.Incomplete {
+			if item.LastSuccessAt == nil && r.successful() {
 				item.LastSuccessAt = r.CreatedAt
 			}
 			if r.Status == "running" && item.Running == nil {

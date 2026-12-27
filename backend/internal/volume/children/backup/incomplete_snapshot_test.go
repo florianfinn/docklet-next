@@ -33,7 +33,7 @@ func snapshotOutput(id string) string {
 func incompleteFixture(t *testing.T) *runtimePlan {
 	t.Helper()
 	f := newRuntimePlan(t)
-	f.stdout, f.stderr = snapshotOutput("b"), "could not read /volume/private"
+	f.stdout, f.stderr = snapshotOutput("b"), "[WARN] error: archival /volume/private: Error: Failed to open ReadSourceOpen"
 	f.exitFor = map[string]int64{"backup": 3}
 	f.service.deps.EncryptionKey = "synthetic-encryption-key-at-least-32-bytes"
 	f.service.deps.ResolveBackupVolume = func(context.Context) (string, error) { return "arcane-backups", nil }
@@ -134,4 +134,21 @@ func TestConsumersIncludeRestartLoopsAndPausedContainers(t *testing.T) {
 		}
 		require.Equal(t, []string{"running", "restarting", "paused"}, ids, name)
 	}
+}
+
+func TestRestartFailureKeepsTheIncompleteMarker(t *testing.T) {
+	f := incompleteFixture(t)
+	f.service.deps.StartContainer = nil
+	f.service.deps.StopContainer = func(context.Context, string, user.Actor) error { return nil }
+	entry := &volume.Backup{ID: "both", VolumeName: "data", CreatedAt: time.Now().UTC(), Status: "running", Trigger: "manual", Destination: "local", Format: volume.BackupFormatRustic, ErrorCode: "volume.backup.restart-failed"}
+	require.Error(t, f.service.completeBackupInternal(t.Context(), entry, f.service.executeBackupInternal(t.Context(), entry, user.SystemUser, backupPlanInternal{localEnabled: true})))
+	require.Equal(t, "volume.backup.restart-failed", entry.ErrorCode)
+	require.True(t, entry.Incomplete)
+}
+
+func TestOverviewDoesNotCountAnIncompleteSnapshotAsSuccess(t *testing.T) {
+	record := overviewRecord{Status: "partial", LocalSnapshotID: "snapshot"}
+	require.True(t, record.successful())
+	record.Incomplete = true
+	require.False(t, record.successful())
 }

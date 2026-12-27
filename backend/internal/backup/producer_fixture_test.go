@@ -199,7 +199,7 @@ func TestVolumeSnapshotUnknownSizeRemainsUnknown(t *testing.T) {
 // Producer: Rustic v0.12.0, index sha256:b357591d911ec72f14a8d9cf1382da4371f3c5829eb2075e23b27f1b6702c59f.
 // Recorded 2026-12-27 with one unreadable file: exit code 3, a stored snapshot on stdout and
 // {"message_type":"exit_error","code":3,"message":"Warning: at least one source file could not be read"}
-// on stderr. Raw stdout SHA-256: 283846f1e7afdfe7a4abc3507d8073ab916abc8f20aa4f283356e80f4e956d50; only the command field is omitted.
+// on stderr at log level error. Raw stdout SHA-256: 283846f1e7afdfe7a4abc3507d8073ab916abc8f20aa4f283356e80f4e956d50; only the command field is omitted.
 const producerIncompleteBackup = `{
   "time": "2026-12-26T23:33:04.586086015+00:00",
   "program_version": "rustic v0.12.0",
@@ -240,6 +240,24 @@ const producerIncompleteBackup = `{
   "id": "1f84fce801f726a2a715bf9475d3669e732cc2cd4b56718c541909e54853a6f9"
 }
 `
+
+// Recorded stderr of the same version with one unreadable directory and file, log level warn.
+const producerUnreadableWarnings = `[WARN] failed to get system time zone, falling back to ` + "`Etc/Unknown`" + ` (which behaves like UTC): failed to find system time zone
+[WARN] error: scan /volume/dir: Error: Failed to read source path (kind: related to input/output operations): caused by: /volume/dir: Permission denied (os error 13)
+[WARN] error: archival /volume/b: Error: Failed to open ReadSourceOpen at /volume/b
+Failed to open file at /volume/b. Please make sure the file exists and is accessible. (kind: related to input/output operations): caused by: Permission denied (os error 13)
+[WARN] failed to get system time zone, falling back to ` + "`Etc/Unknown`" + ` (which behaves like UTC): failed to find system time zone
+{"message_type":"exit_error","code":3,"message":"Warning: at least one source file could not be read"}
+`
+
+func TestUnreadableSourcesNamesTheFiles(t *testing.T) {
+	text := unreadableSources(producerUnreadableWarnings)
+	require.Contains(t, text, "scan /volume/dir")
+	require.Contains(t, text, "archival /volume/b")
+	require.NotContains(t, text, "time zone")
+	require.Equal(t, "plain", unreadableSources(" plain\n"))
+	require.Less(t, len(unreadableSources(strings.Repeat("[WARN] error: archival /volume/file\n", 10000))), 4200)
+}
 
 func TestIncompleteProducerSnapshotNeedsCodeThreeAndAnID(t *testing.T) {
 	code := func(exit int64) error {

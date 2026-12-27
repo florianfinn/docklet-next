@@ -153,7 +153,6 @@ func (s *Service) CreateBackup(ctx context.Context, volumeName string, user user
 	return entry, s.completeBackupInternal(owner.ctx, entry, err)
 }
 
-// safetyBackupInternal takes the local pre-restore backup for a caller that already holds the volume's workspace lock.
 type volumeBackupRecoveryInternal struct {
 	BackupID     string                       `json:"backupId"`
 	LocalEnabled bool                         `json:"localEnabled"`

@@ -375,7 +375,7 @@ export const enVolumes = {
     "volume_backup_writer-unconfirmed": "A previous writer must be confirmed stopped before another operation.",
     "volume_restore_self-mounted": "Docklet cannot restore a volume mounted into its own container.",
     "volume_restore_safety-failed": "The safety backup failed before target writes.",
-    "volume_restore_safety-incomplete": "The safety backup could not read every file, so nothing was changed. Restore into a new volume instead.",
+    "volume_restore_safety-incomplete": "The safety backup could not read every file, so nothing was changed. Make the files readable or remove them, then try again. A volume can also be restored into a new one.",
     "volume_restore_failed-partial": "The restore failed after target writes began. Consumers remain stopped.",
     volume_restore_interrupted: "The restore was interrupted while writing. Consumers remain stopped.",
     "volume_restore_interrupted-before-write": "The restore was interrupted before target writes.",

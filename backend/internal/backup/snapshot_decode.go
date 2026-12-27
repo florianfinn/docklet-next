@@ -69,12 +69,23 @@ func volumeSnapshotResult(ctx context.Context, label, output string, err error) 
 		return Snapshot{}, err
 	}
 	snapshot.Incomplete = true
-	slog.WarnContext(ctx, "volume snapshot lacks source files that could not be read", "volume", label, "snapshotId", snapshot.ID, "detail", truncateDiagnostic(commandError.Diagnostic))
+	slog.WarnContext(ctx, "volume snapshot lacks source files that could not be read", "volume", label, "snapshotId", snapshot.ID, "files", unreadableSources(commandError.Diagnostic))
 	return snapshot, nil
 }
 
-func truncateDiagnostic(text string) string {
-	const limit = 2048
+// unreadableSources returns the engine's messages about source files, without its other warnings.
+func unreadableSources(diagnostic string) string {
+	const prefix, limit = "[WARN] error: ", 4096
+	var lines []string
+	for line := range strings.Lines(diagnostic) {
+		if text, found := strings.CutPrefix(line, prefix); found {
+			lines = append(lines, strings.TrimSpace(text))
+		}
+	}
+	text := strings.Join(lines, "; ")
+	if text == "" {
+		text = strings.TrimSpace(diagnostic)
+	}
 	if len(text) > limit {
 		text = strings.ToValidUTF8(text[:limit], "") + " …"
 	}

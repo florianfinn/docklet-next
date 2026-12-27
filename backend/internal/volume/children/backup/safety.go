@@ -16,6 +16,7 @@ import (
 	"github.com/florianfinn/docklet-next/types/volume"
 )
 
+// safetyBackupInternal takes the local pre-restore backup for a caller that already holds the volume's workspace lock.
 func (s *Service) safetyBackupInternal(ctx context.Context, volumeName string, user usertypes.Actor) (string, error) {
 	entry := &volume.Backup{ID: uuid.New().String(), VolumeName: volumeName, CreatedAt: time.Now().UTC(), Status: backuptypes.VolumeBackupStatusRunning, Trigger: backuptypes.VolumeBackupTriggerSafety, Destination: volume.BackupDestinationLocal, Format: volume.BackupFormatRustic}
 	if err := s.deps.Store.Create(ctx, entry); err != nil {
