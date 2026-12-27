@@ -157,6 +157,9 @@ interrupted rename at the next save takes them again.
 
 Limit: a schedule of a bind mount inside the renamed stack folder keeps its old path. Its next
 run fails with a notice, and the schedule has to be created again for the new path.
+A hub that is killed while the volumes are still being copied goes back to the old name, but
+keeps the partial copies under the new name: the journal cannot prove that they belong to the
+rename. The same rename is refused with `volume.exists` until these volumes are deleted.
 
 ## Restore responsibility
 
