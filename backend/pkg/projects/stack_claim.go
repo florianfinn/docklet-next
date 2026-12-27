@@ -15,14 +15,19 @@ import (
 
 // StackClaim is what decides which of several stacks with one Compose name shows its containers.
 type StackClaim struct {
+	// Recorded marks a stack whose Compose name was read, not derived from its folder.
+	Recorded  bool
 	ID        string
 	Path      string
 	CreatedAt time.Time
 }
 
-// Before reports whether a comes first: a stack whose folder exists before a left-over record of a moved
-// one, then the older stack. A stack that appears later never takes the containers of a running one.
+// Before reports whether a comes first: a recorded name before a derived one, a stack whose folder exists
+// before a left-over record of a moved one, then the older stack. A stack that appears later never takes the containers of a running one.
 func (a StackClaim) Before(b StackClaim) bool {
+	if a.Recorded != b.Recorded {
+		return a.Recorded
+	}
 	if goneA, goneB := FolderGone(a.Path), FolderGone(b.Path); goneA != goneB {
 		return goneB
 	}
