@@ -67,6 +67,11 @@ Set `name:` in the Compose file or `COMPOSE_PROJECT_NAME` in the root `.env` to 
 Existing containers keep their name: the hint says to stop them with `docker compose -p <observed> down`
 before the stack starts again, so the two sets of containers do not clash.
 
+A stack is identified by its path. Two stacks in different folders, such as `media/app` and
+`games/app`, may have the same folder name; until schema 10 the second one never appeared. Without a
+top-level `name:` both also share the Compose project name, so only the stack that started the
+containers can act on them ([shared names](stack-env-and-peers.md#peers-547)).
+
 ## Lifecycle and restore
 
 Capture stays relative to the stack root, so `repo/docker-compose.yml` is captured and restored inside the

@@ -9,5 +9,5 @@
   "sqlite/008_image_build_dates.sql": "e55e995b316f26d2a6d92a7859e12b03740976fdbfbe52e9f75d7ab7d8efcb36",
   "sqlite/009_image_update_age.sql": "5c0c988d9035189247c38eb2469a54fad822c1c8294877dc7243c5ec9b4180e4",
   "sqlite/010_stop_acknowledgement.sql": "ae837d88d4a2682088f565fab6dfb53e17d40dd24ccd88d769d0f4fdb7f3f65a",
-  "sqlite/011_backup_results.sql": "e6c08fae5908c40e39542664ae833d7b8b7e03162acb416bb95d86d9e3e14c82"
+  "sqlite/011_backup_results.sql": "75f33a869157e04753506fd00f9086db751016844ef673df666ce3d0b6582e85"
 }
