@@ -194,9 +194,10 @@ func (f *runtimePlan) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"Name": input.Name})
-	case strings.Contains(path, "/volumes/") && r.Method == http.MethodGet && f.volumeState != nil:
+	case strings.Contains(path, "/volumes/") && r.Method == http.MethodGet:
 		name := path[strings.LastIndex(path, "/")+1:]
 		labels, found := f.volumeState[name]
+		found = found || f.volumeState == nil
 		if !found {
 			w.WriteHeader(404)
 			_, _ = w.Write([]byte(`{"message":"not found"}`))

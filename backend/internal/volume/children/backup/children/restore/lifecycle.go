@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/florianfinn/docklet-next/backend/internal/notification/backupnotify"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -58,6 +59,10 @@ type StartRequest struct {
 }
 
 const codeRestartFailed = "volume.restore.restart-failed"
+
+// ErrDockerUnavailable means that no consumer could be restarted because the daemon did not answer.
+// Startup settlement then tries again; any other restart failure is a result of its own row.
+var ErrDockerUnavailable = errors.New("docker daemon is unavailable")
 
 // restoreAction names the activity by restore kind; clients classify every restore by the shared prefix.
 func restoreAction(kind string) string {
@@ -318,19 +323,29 @@ func (l *Lifecycle) Reconcile(ctx context.Context, restored bool, fenced func(st
 		if fenced != nil && fenced(row.VolumeName) {
 			continue
 		}
+		restartFailed := false
 		if restored {
 			row.PendingRestart = false
 			row.CleanupPending = false
 		} else if row.Mode == "new" && (row.Status == "running" || row.CleanupPending) {
 			row.CleanupPending = l.Effects.CleanupNew(ctx, row) != nil
 		} else if row.Status == "running" && row.Phase == "preparing" {
-			if err := l.Effects.Restart(ctx, ownContainers(row), user.SystemUser); err != nil {
+			err := l.Effects.Restart(ctx, ownContainers(row), user.SystemUser)
+			if errors.Is(err, ErrDockerUnavailable) {
 				return err
+			}
+			if err != nil {
+				slog.ErrorContext(ctx, "consumers of an interrupted restore could not be restarted", "volume", row.VolumeName, "error", err)
+				restartFailed = true
 			}
 		}
 		if row.Status == "running" {
 			row.Status = "failed"
 			row.ErrorCode = "volume.restore.interrupted-before-write"
+			if restartFailed {
+				// Nothing was written; the restore variant of this code says that the data is back.
+				row.ErrorCode = "volume.backup.restart-failed"
+			}
 			if row.Phase == "writing" {
 				row.ErrorCode = "volume.restore.interrupted"
 				row.PendingRestart = !restored && row.Mode != "new"
@@ -339,6 +354,9 @@ func (l *Lifecycle) Reconcile(ctx context.Context, restored bool, fenced func(st
 		}
 		if err := l.persist(ctx, row); err != nil {
 			return err
+		}
+		if restartFailed && l.Notify != nil {
+			l.Notify(ctx, backupnotify.Run{ID: row.ID, Operation: "restore", Volume: row.VolumeName, Status: row.Status, Reason: row.ErrorCode, ActivityID: row.ActivityID})
 		}
 	}
 	return nil

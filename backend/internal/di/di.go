@@ -67,6 +67,9 @@ var ServiceOptions = fx.Options(
 	fx.Invoke(wireSelfUpdates),
 	fx.Invoke(wireNotifications),
 	fx.Invoke(wireHistory),
+	fx.Invoke(func(projects *project.ProjectService, volumes *volume.VolumeService) {
+		projects.SetRenameVolumes(volumes)
+	}),
 	RuntimeOptions,
 	fx.Supply(
 		resources.FS,

@@ -7,7 +7,6 @@
 package backup
 
 import (
-	"archive/tar"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -27,6 +26,7 @@ import (
 	activitylib "github.com/florianfinn/docklet-next/backend/pkg/libarcane/activity"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/rustic"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/volumehelper"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/volumes"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	dto "github.com/florianfinn/docklet-next/types/backup"
 	"github.com/florianfinn/docklet-next/types/user"
@@ -255,8 +255,6 @@ func (d *StreamingDownload) awaitExecExit(id string) (int, error) {
 
 var execExitWait = 5 * time.Second
 
-var errIncompleteArchive = errors.New("archive stream ended before the tar end-of-archive blocks")
-
 // archiveCheck reads the stream through archive/tar, which follows header and declared entry lengths, so zero
 // bytes inside file content are never taken for the end-of-archive blocks.
 type archiveCheck struct {
@@ -270,7 +268,7 @@ func newArchiveCheck() *archiveCheck {
 	reader, writer := io.Pipe()
 	c := &archiveCheck{writer: writer, result: make(chan error, 1)}
 	go func() {
-		err := verifyArchiveEnd(reader)
+		err := volumes.VerifyArchive(reader, nil)
 		if err != nil {
 			_, _ = io.Copy(io.Discard, reader)
 		}
@@ -288,57 +286,6 @@ func (c *archiveCheck) Close() error {
 		c.err = <-c.result
 	})
 	return c.err
-}
-
-// verifyArchiveEnd accepts the stream when the tar reader stops at its end-of-archive blocks before the
-// stream ends; only zero record padding may follow them.
-func verifyArchiveEnd(r io.Reader) error {
-	source := &endAwareReader{r: r}
-	archive := tar.NewReader(source)
-	for {
-		_, err := archive.Next()
-		if err == nil {
-			_, err = io.Copy(io.Discard, archive)
-		}
-		switch {
-		case err == io.EOF && !source.ended:
-			return zeroPadding(r)
-		case err == io.EOF || errors.Is(err, io.ErrUnexpectedEOF):
-			return errIncompleteArchive
-		case err != nil:
-			return err
-		}
-	}
-}
-
-type endAwareReader struct {
-	r     io.Reader
-	ended bool
-}
-
-func (e *endAwareReader) Read(p []byte) (int, error) {
-	n, err := e.r.Read(p)
-	if err == io.EOF {
-		e.ended = true
-	}
-	return n, err
-}
-
-func zeroPadding(r io.Reader) error {
-	buffer, zero := make([]byte, 32<<10), make([]byte, 32<<10)
-	var err error
-	for {
-		n, readErr := r.Read(buffer)
-		if err == nil && !bytes.Equal(buffer[:n], zero[:n]) {
-			err = errors.New("archive stream carries data after the tar end-of-archive blocks")
-		}
-		if readErr == io.EOF {
-			return err
-		}
-		if readErr != nil {
-			return readErr
-		}
-	}
 }
 
 type boundedBuffer struct {

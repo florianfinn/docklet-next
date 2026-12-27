@@ -343,6 +343,7 @@ export const enVolumes = {
     "volume_helper-unavailable": "The file helper is temporarily unavailable.",
     "volume_operation-failed": "The volume operation failed.",
     "volume_workspace-busy": "Another operation is using this volume. Try again after it finishes.",
+    "volume_copy-incomplete": "The copy lacks files that could not be read. Nothing was renamed. The hub or agent log names the files.",
     "backup_copy_mount-failed": "The archive was saved locally, but the copy target could not be mounted.",
     "backup_copy_write-failed": "The archive was saved locally, but its target copy failed.",
     "backup_copy_insufficient-space": "The archive was saved locally. There is not enough space for the target copy.",

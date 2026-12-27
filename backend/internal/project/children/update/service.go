@@ -57,6 +57,7 @@ type Service struct {
 	credentials     func(ctx context.Context) ([]containerregistry.Credential, error)
 	projectState    func(ctx context.Context, projectID string) (name, path string, found bool, err error)
 	restoreState    func(ctx context.Context, journal *project.RenameJournal) error
+	commitState     func(ctx context.Context, journal *project.RenameJournal) error
 }
 
 func New(
@@ -65,7 +66,7 @@ func New(
 	registryService *registry.ContainerRegistryService,
 	credentials func(ctx context.Context) ([]containerregistry.Credential, error),
 	projectState func(ctx context.Context, projectID string) (name, path string, found bool, err error),
-	restoreState func(ctx context.Context, journal *project.RenameJournal) error,
+	restoreState, commitState func(ctx context.Context, journal *project.RenameJournal) error,
 ) *Service {
 	return &Service{
 		kv:              kvService,
@@ -74,6 +75,7 @@ func New(
 		credentials:     credentials,
 		projectState:    projectState,
 		restoreState:    restoreState,
+		commitState:     commitState,
 	}
 }
 
@@ -290,7 +292,10 @@ func (s *Service) recoverJournal(ctx context.Context, journal *project.RenameJou
 		return fmt.Errorf("load project for rename recovery: %w", stateErr)
 	}
 
-	projectCommitted := found && (name == journal.NewName || filepath.Clean(path) == filepath.Clean(journal.NewPath))
+	// A folder that already had the new name proves nothing: treating it as committed would remove the
+	// source volumes of a rename that never reached the project row.
+	oldPath, newPath := filepath.Clean(journal.OldPath), filepath.Clean(journal.NewPath)
+	projectCommitted := found && (name == journal.NewName || oldPath != newPath && filepath.Clean(path) == newPath)
 	return projects.RecoverRenameJournal(ctx, journal, projectCommitted, s.Operations())
 }
 
@@ -344,6 +349,7 @@ func (s *Service) Operations() project.RenameRecoveryOperations {
 		ClearRollbackCleanup: s.clearRollbackCleanup,
 		WriteRollbackCleanup: s.writeRollbackCleanup,
 		RestoreState:         s.restoreState,
+		CommitState:          s.commitState,
 	}
 }
 

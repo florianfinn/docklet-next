@@ -94,9 +94,17 @@ func (s *ProjectService) UpdateProject(ctx context.Context, projectID string, na
 		if volumeMigration, err = s.prepareProjectRenameVolumeMigration(ctx, &proj, newName, projectsDirectory, composeContent, envContent, overrideContent); err != nil {
 			return nil, err
 		}
+		releaseVolumes, lockErr := s.lockRenamedVolumes(volumeMigration)
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		defer releaseVolumes()
 	}
 
 	renameJournal := s.updates.Prepare(proj.ID, proj.Name, proj.Path, proj.DirName, name, projectsDirectory, volumeMigration)
+	if prepareErr := s.prepareRenamedBackups(ctx, renameJournal); prepareErr != nil {
+		return nil, prepareErr
+	}
 
 	contentChanged := composeContent != nil || envContent != nil || overrideContent != nil
 	var backup *projects.ProjectUpdateBackup
@@ -180,7 +188,12 @@ func (s *ProjectService) applyProjectUpdate(
 	if migrationErr := projects.ApplyRenameVolumeMigration(ctx, s.updates.Operations(), volumeMigration, renameJournal, &volumeMigrationApplied); migrationErr != nil {
 		return migrationErr
 	}
-	if saveErr := s.db.WithContext(ctx).Save(proj).Error; saveErr != nil {
+	if saveErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(proj).Error; err != nil {
+			return err
+		}
+		return s.moveRenamedBackups(tx, renameJournal, true)
+	}); saveErr != nil {
 		return fmt.Errorf("failed to update project: %w", saveErr)
 	}
 	*projectStateCommitted = true

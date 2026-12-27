@@ -326,6 +326,11 @@ func cleanupRenameJournalSourcesInternal(ctx context.Context, operations project
 		}
 	}
 
+	if operations.CommitState != nil {
+		if err := operations.CommitState(ctx, journal); err != nil {
+			return fmt.Errorf("complete project rename metadata: %w", err)
+		}
+	}
 	return volumes.RemoveSourceVolumes(ctx, dockerClient, journal.Volumes)
 }
 

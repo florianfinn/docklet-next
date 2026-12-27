@@ -84,6 +84,7 @@ type ProjectService struct {
 	syncMu           sync.Mutex
 	contentMu        sync.Mutex
 	lifecycleCheck   func(context.Context, string) (*projecttypes.UpdateInfo, error)
+	renameVolumes    RenameVolumes
 	observationClock stability.Clock
 
 	composeNames  composeNameCache
@@ -160,11 +161,22 @@ func (s *ProjectService) initChildren(kvService *kv.KVService, buildService buil
 		return proj.Name, proj.Path, true, nil
 	}
 	restoreRenamed := func(ctx context.Context, journal *projecttypes.RenameJournal) error {
-		return s.db.WithContext(ctx).Model(&Project{}).Where("id = ?", journal.ProjectID).Updates(map[string]any{
-			"name": journal.OldName, "path": journal.OldPath, "dir_name": journal.OldDirName,
-		}).Error
+		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&Project{}).Where("id = ?", journal.ProjectID).Updates(map[string]any{
+				"name": journal.OldName, "path": journal.OldPath, "dir_name": journal.OldDirName,
+			}).Error; err != nil {
+				return err
+			}
+			if !journal.MovesBackups {
+				return nil
+			}
+			return s.moveRenamedBackups(tx, journal, false)
+		})
 	}
-	s.updates = update.New(kvService, s.dockerService, s.containerRegistryService, s.ResolveRegistryCredentials, renameState, restoreRenamed)
+	commitRenamed := func(ctx context.Context, journal *projecttypes.RenameJournal) error {
+		return s.moveRenamedBackups(s.db.WithContext(ctx), journal, true)
+	}
+	s.updates = update.New(kvService, s.dockerService, s.containerRegistryService, s.ResolveRegistryCredentials, renameState, restoreRenamed, commitRenamed)
 }
 
 // RecoverProjectRenameJournals replays renames interrupted by a restart.

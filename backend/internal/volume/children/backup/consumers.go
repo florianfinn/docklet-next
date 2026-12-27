@@ -14,6 +14,7 @@ import (
 
 	"github.com/containerd/errdefs"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/bindpath"
+	"github.com/florianfinn/docklet-next/backend/internal/volume/children/backup/children/restore"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane"
 	dto "github.com/florianfinn/docklet-next/types/backup"
 	"github.com/florianfinn/docklet-next/types/user"
@@ -88,7 +89,7 @@ func (s *Service) restartConsumers(ctx context.Context, stopped []volume.Stopped
 	defer cancel()
 	cli, err := s.deps.Docker.GetClient(ctx)
 	if err != nil {
-		return err
+		return errors.Join(restore.ErrDockerUnavailable, err)
 	}
 	seen := map[string]bool{}
 	var failures []error
@@ -114,6 +115,11 @@ func (s *Service) restartConsumers(ctx context.Context, stopped []volume.Stopped
 		}
 		if err = s.deps.StartContainer(ctx, consumer.ID, actor); err != nil {
 			failures = append(failures, err)
+		}
+	}
+	if len(failures) > 0 {
+		if _, err := cli.Ping(context.WithoutCancel(ctx), client.PingOptions{}); err != nil {
+			return errors.Join(restore.ErrDockerUnavailable, err)
 		}
 	}
 	return errors.Join(failures...)

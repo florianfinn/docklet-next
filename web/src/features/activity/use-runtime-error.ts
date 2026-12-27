@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { AdapterOutcomeError } from "@/data/capability";
 import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
+import { VOLUME_COPY_KEYS } from "@/data/wire-catalogue-backup";
 import { REQUEST_CODE_KEYS } from "@/data/wire-catalogue-errors";
 import type { CommandFailure } from "@/shared/components/command-failure";
 import { openActivity } from "./activity-store";
@@ -22,8 +23,8 @@ export function useRuntimeError() {
     if (error instanceof ProjectEnvUnreadableError) { report(t("envUnreadable", { uid: error.uid, gid: error.gid, file: error.file })); return true; }
     const outcome = error.outcome;
     const code = outcome.kind === "conflict" || outcome.kind === "error" ? outcome.code : outcome.kind === "not-available" ? outcome.reasonCode : "unavailable";
-    // Request problems have their own catalogue text in the command formatter.
-    if (Object.hasOwn(REQUEST_CODE_KEYS, code)) return false;
+    // Request problems and refused volume copies have their own catalogue text in the command formatter.
+    if (Object.hasOwn(REQUEST_CODE_KEYS, code) || Object.hasOwn(VOLUME_COPY_KEYS, code)) return false;
     // A named blocking stack has its own text in the command formatter.
     if (outcome.kind === "error" && outcome.code === "runtime.target-unavailable" && outcome.blocker) return false;
     const specific = operationReasonKey(code);

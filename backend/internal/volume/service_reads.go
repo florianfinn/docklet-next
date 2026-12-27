@@ -439,6 +439,13 @@ func (s *VolumeService) RenameVolume(ctx context.Context, oldName, newName strin
 		s.logVolumeRenameErrorInternal(ctx, oldName, newName, user, "plan", err)
 		return nil, err
 	}
+	var retained []string
+	if s.db != nil {
+		if retained, err = s.PrepareRenameTargets(ctx, []string{newName}); err != nil {
+			s.logVolumeRenameErrorInternal(ctx, oldName, newName, user, "metadata", err)
+			return nil, err
+		}
+	}
 	if applyErr := migration.Apply(ctx); applyErr != nil {
 		if errdefs.IsInvalidArgument(applyErr) {
 			applyErr = common.Classify(common.ErrBadRequest, applyErr)
@@ -447,7 +454,7 @@ func (s *VolumeService) RenameVolume(ctx context.Context, oldName, newName strin
 		return nil, applyErr
 	}
 
-	if renameVolumeMetadataErr := s.renameVolumeMetadataInternal(ctx, oldName, newName); renameVolumeMetadataErr != nil {
+	if renameVolumeMetadataErr := s.renameVolumeMetadataInternal(ctx, oldName, newName, nil); renameVolumeMetadataErr != nil {
 		rollbackErr := migration.Rollback(ctx)
 		combinedErr := errors.Join(fmt.Errorf("rename volume metadata: %w", renameVolumeMetadataErr), rollbackErr)
 		s.logVolumeRenameErrorInternal(ctx, oldName, newName, user, "metadata", combinedErr)
@@ -461,7 +468,7 @@ func (s *VolumeService) RenameVolume(ctx context.Context, oldName, newName strin
 				// failed, so the rename itself succeeded.
 				slog.WarnContext(ctx, "volume renamed but source volume could not be removed", "oldVolume", oldName, "newVolume", newName, "error", commitErr.Error())
 			} else {
-				metadataErr := s.renameVolumeMetadataInternal(ctx, newName, oldName)
+				metadataErr := s.renameVolumeMetadataInternal(ctx, newName, oldName, retained)
 				rollbackErr := migration.Rollback(ctx)
 				combinedErr := errors.Join(commitErr, metadataErr, rollbackErr)
 				s.logVolumeRenameErrorInternal(ctx, oldName, newName, user, "commit", combinedErr)
@@ -489,25 +496,12 @@ func (s *VolumeService) RenameVolume(ctx context.Context, oldName, newName strin
 
 // Backup jobs are keyed by policy ID and re-read the policy row on every run,
 // so renaming volume_name requires no job rescheduling.
-func (s *VolumeService) renameVolumeMetadataInternal(ctx context.Context, oldName, newName string) error {
+func (s *VolumeService) renameVolumeMetadataInternal(ctx context.Context, oldName, newName string, except []string) error {
 	if s.db == nil {
 		return nil
 	}
-
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&VolumeBackup{}).Where("volume_name = ?", oldName).Update("volume_name", newName).Error; err != nil {
-			return fmt.Errorf("rename volume backup history: %w", err)
-		}
-		if err := tx.Table("volume_restore_runs").Where("volume_name = ?", oldName).Update("volume_name", newName).Error; err != nil {
-			return fmt.Errorf("rename volume restore history: %w", err)
-		}
-		if err := tx.Table("volume_restore_runs").Where("new_volume_name = ?", oldName).Update("new_volume_name", newName).Error; err != nil {
-			return fmt.Errorf("rename restore destination history: %w", err)
-		}
-		if err := s.backup.RenamePolicies(tx, oldName, newName); err != nil {
-			return fmt.Errorf("rename volume backup policies: %w", err)
-		}
-		return nil
+		return s.MoveBackupsInDB(tx, oldName, newName, except)
 	})
 }
 

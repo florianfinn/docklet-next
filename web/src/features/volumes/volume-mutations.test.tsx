@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { simulationStore } from "@/data/demo/simulation";
 import { AdapterError } from "@/data/api";
+import { AdapterOutcomeError } from "@/data/capability";
 import type { Volume } from "@/domain/volumes";
 import { renderRoutes } from "@/test/render";
 import { CreateVolumeDialog } from "./CreateVolumeDialog";
@@ -34,6 +35,18 @@ it("renames a volume and navigates to its returned identity", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Umbenennen" }));
   await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/volumes/atlas~new"));
   expect(adapter.renameVolume).toHaveBeenCalledWith(volume.id, "new");
+});
+
+it.each([
+  ["volume.workspace-busy", "Eine andere Aktion verwendet dieses Volume. Nach deren Abschluss erneut versuchen."],
+  ["volume.copy-incomplete", "In der Kopie fehlen Dateien, die nicht lesbar waren. Es wurde nichts umbenannt. Das Protokoll des Hubs oder Agenten nennt die Dateien."],
+])("explains a refused rename in the open dialog (%s)", async (code, text) => {
+  const adapter = createDemoAdapter();
+  adapter.renameVolume = vi.fn(async () => { throw new AdapterOutcomeError({ kind: "error", code, status: 409 }); });
+  renderRoutes([{ path: "*", element: <RenameVolumeDialog volume={volume} onClose={() => {}} /> }], ["/volumes/old"], adapter);
+  await userEvent.type(screen.getByRole("textbox", { name: "Neuer Name" }), "-new");
+  await userEvent.click(screen.getByRole("button", { name: "Umbenennen" }));
+  expect((await within(await screen.findByRole("dialog")).findByText(text)) !== null).toBe(true);
 });
 
 it("keeps a pending rename open through cancel, escape, close and outside clicks", async () => {

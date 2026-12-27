@@ -88,6 +88,32 @@ caller's ownership. Busy responses identify the running activity when that
 information is available. Restore-as-new also owns its destination name before
 persisting the creation intent; creation, rename and prune share that fence.
 
+A backup of a volume that does not exist fails with `volume.not-found` before the engine
+starts. Docker would create the missing volume on mount, and the empty snapshots of a
+schedule would then push the good ones out of retention. No retention runs either.
+
+## Renaming a volume or a stack
+
+A rename copies each volume to its new name and removes the source afterwards. It owns the
+old and the new names from the plan until the source is gone, so a running backup, restore,
+file change or unconfirmed writer refuses it (`volume.workspace-busy`) before any effect.
+
+- **Complete copy:** the copy stream must reach its end-of-archive blocks, and every entry
+  of the source must be in it. The daemon skips a file that it cannot read and still ends
+  the stream normally, so the tools image lists the source for comparison. Sockets are
+  excused. Otherwise the rename ends with `volume.copy-incomplete`, removes the target and
+  keeps the source; the missing names are in the log. File contents are not compared.
+- **Schedules and history** move in the transaction that saves the stack row, or in one of
+  their own for a single volume. Before the copy, a schedule that a deleted volume left at
+  the new name is removed. History at that name stays, and the rename journal records its IDs.
+- **Recovery after a crash:** a rename that reached the stack row completes the move, also
+  for a journal of an older version, and then removes the sources. Any other rename goes
+  back, and only the rows that it moved go with it. A folder that already had the new name
+  is no proof that the stack row was saved.
+
+Limit: a schedule of a bind mount inside the renamed stack folder keeps its old path. Its next
+run fails with a notice, and the schedule has to be created again for the new path.
+
 ## Restore responsibility
 
 Restore admission returns an activity and restore ID. Its durable phases are
@@ -112,6 +138,11 @@ Restored reconciliation keeps admissions closed until the whole settlement,
 including the engine step, succeeds. Failed passes retain restored classification
 on admission and timer retries. A routine retry settles interrupted runs only for
 the volumes it recovered; queued or running backups of other volumes keep running.
+A consumer that cannot be started again after a restart settles its own run as failed with
+`volume.backup.restart-failed` and sends the failure notice; the other runs settle normally.
+Only an unreachable Docker daemon keeps the settlement open for the next retry. The notice of
+an agent needs a connection to its hub at that moment; without one the failure is only in
+the history.
 
 Restore-as-new persists its intent before Docker creation and verifies the unique
 restore label afterward. Cleanup removes only a volume still carrying that run's

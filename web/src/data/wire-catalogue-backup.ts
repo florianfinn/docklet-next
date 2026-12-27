@@ -69,6 +69,7 @@ export const BACKUP_CODE_KEYS = {
   "volume.helper-unavailable": "volumes.backupCodes.volume_helper-unavailable",
   "volume.operation-failed": "volumes.backupCodes.volume_operation-failed",
   "volume.workspace-busy": "volumes.backupCodes.volume_workspace-busy",
+  "volume.copy-incomplete": "volumes.backupCodes.volume_copy-incomplete",
   "backup.copy.mount-failed": "volumes.backupCodes.backup_copy_mount-failed",
   "backup.copy.write-failed": "volumes.backupCodes.backup_copy_write-failed",
   "backup.copy.insufficient-space": "volumes.backupCodes.backup_copy_insufficient-space",
@@ -97,6 +98,12 @@ export const BACKUP_REASON_KEYS = {
   | Schema["BackupProblem"]["reason"]
   | Schema["VolumeRestoreRun"]["reason"]
 >, CatalogueKey>;
+
+/** Refusals of a volume copy: renaming a volume or a stack reports them outside the backup pages. */
+export const VOLUME_COPY_KEYS = {
+  "volume.workspace-busy": BACKUP_CODE_KEYS["volume.workspace-busy"],
+  "volume.copy-incomplete": BACKUP_CODE_KEYS["volume.copy-incomplete"],
+} satisfies Partial<Record<Schema["BackupProblem"]["code"], CatalogueKey>>;
 
 export const VOLUME_COMMAND_KEYS = {
   "volume.exists": "volumes.errors.exists",

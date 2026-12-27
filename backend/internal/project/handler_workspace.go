@@ -23,6 +23,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
 	"github.com/florianfinn/docklet-next/backend/pkg/workspace"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
+	"github.com/florianfinn/docklet-next/types/backup"
 	"github.com/florianfinn/docklet-next/types/base"
 	"github.com/florianfinn/docklet-next/types/project"
 	"github.com/florianfinn/docklet-next/types/volume"
@@ -45,6 +46,9 @@ func projectUpdateHTTPErrorInternal(err error) error {
 	}
 	if spaceErr, ok := errors.AsType[*volume.ProjectVolumeRenameInsufficientSpaceError](err); ok {
 		return huma.NewError(http.StatusInsufficientStorage, spaceErr.Error())
+	}
+	if problem, ok := errors.AsType[*backup.Problem](err); ok && backup.IsProblemCode(problem.Code) {
+		return problem
 	}
 	return projectWorkspaceRequestHTTPErrorInternal(err)
 }

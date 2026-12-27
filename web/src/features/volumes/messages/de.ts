@@ -344,6 +344,7 @@ export const deVolumes: typeof enVolumes = {
     "volume_helper-unavailable": "Der Dateihelfer ist vorübergehend nicht verfügbar.",
     "volume_operation-failed": "Die Volume-Aktion ist fehlgeschlagen.",
     "volume_workspace-busy": "Eine andere Aktion verwendet dieses Volume. Nach deren Abschluss erneut versuchen.",
+    "volume_copy-incomplete": "In der Kopie fehlen Dateien, die nicht lesbar waren. Es wurde nichts umbenannt. Das Protokoll des Hubs oder Agenten nennt die Dateien.",
     "backup_copy_mount-failed": "Das Archiv wurde lokal gespeichert, aber das Kopierziel konnte nicht eingehängt werden.",
     "backup_copy_write-failed": "Das Archiv wurde lokal gespeichert, aber die Zielkopie ist fehlgeschlagen.",
     "backup_copy_insufficient-space": "Das Archiv wurde lokal gespeichert. Für die Zielkopie ist nicht genug Speicherplatz verfügbar.",

@@ -27,6 +27,7 @@ import { AdapterOutcomeError } from "@/data/capability";
 import { ProjectEnvUnreadableError } from "@/data/project-env-problem";
 import { useRuntimeError } from "@/features/activity/use-runtime-error";
 import { useCapability } from "@/data/use-capability";
+import { useCommandError } from "@/data/use-command-error";
 import { useAdapter } from "@/data/use-adapter";
 import { ops, uniqueKey, type Mutator } from "@/domain/compose/ops";
 import type { Host, Stack } from "@/domain/model";
@@ -86,6 +87,7 @@ function StackWorkspaceBody({ draft, stack, hosts, labelSuggestions, mode, onMod
   const navigate = useNavigate();
   const text = useEditorText();
   const runtimeError = useRuntimeError();
+  const commandError = useCommandError();
   // Local completion effects (navigation) belong to this workspace; the hub work continues regardless.
   const mounted = useRef(true);
   useEffect(() => {
@@ -134,7 +136,9 @@ function StackWorkspaceBody({ draft, stack, hosts, labelSuggestions, mode, onMod
     const code = e instanceof AdapterOutcomeError && e.outcome.kind === "error" ? e.outcome.code : "";
     if (code === "stack.host-immutable") toast.error(t("hostImmutable"));
     else if (code.startsWith("stack.") && code.endsWith("-unknown")) toast.error(t("writeUnknown"));
-    else if (!runtimeError(e)) throw e;
+    else if (runtimeError(e)) return;
+    else if (e instanceof AdapterOutcomeError) toast.error(commandError(e));
+    else throw e;
   };
 
   /** docker run results arrive as one atomic edit including their top-level declarations. */

@@ -44,6 +44,8 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 			return err
 		}
 		sourceMount = bindpath.SourceMount(source, kind, true)
+	} else if err := s.requireVolume(ctx, entry.VolumeName); err != nil {
+		return err
 	}
 	input := backup.RootSnapshotInput(sourceMount, backup.RunSnapshotTag(entry.ID))
 	input.Sources = []string{"/volume"}
