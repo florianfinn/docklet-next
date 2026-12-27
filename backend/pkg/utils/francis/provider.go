@@ -2,7 +2,7 @@
 // Revision: 095cb778daba1034e2a39961199e712a75d4ba29
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: SQLite sidecar with caller-owned single-connection persistence.
+// Deviations: SQLite sidecar with caller-owned single-connection persistence; host registrations of a killed process or copied store are cleared before the start.
 
 package francis
 
@@ -57,29 +57,32 @@ func openProvider(ctx context.Context, storeURL string) (components.ActorProvide
 	return &ownedProvider{ActorProvider: provider, pool: pool}, nil
 }
 
-// ClearRestoredHosts removes copied live host ownership from an offline restored database.
-func ClearRestoredHosts(ctx context.Context, databaseURL string) (err error) {
+// ClearHosts removes every host registration with its actor placements and their
+// alarm leases. A killed process and a copied store leave them behind, and the
+// next start would wait until they expire. The caller holds the hub database
+// lock, which proves that no other process uses this store.
+func ClearHosts(ctx context.Context, databaseURL string) (err error) {
 	storeURL, err := StoreURL(databaseURL)
 	if err != nil {
 		return err
 	}
 	provider, err := openProvider(ctx, storeURL)
 	if err != nil {
-		return fmt.Errorf("open restored actor storage: %w", err)
+		return fmt.Errorf("open actor storage: %w", err)
 	}
 	defer func() {
 		if closeErr := provider.Close(); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("close restored actor provider: %w", closeErr))
+			err = errors.Join(err, fmt.Errorf("close actor provider: %w", closeErr))
 		}
 	}()
 	hosts, err := provider.ListHosts(ctx)
 	if err != nil {
-		return fmt.Errorf("list restored actor hosts: %w", err)
+		return fmt.Errorf("list actor hosts: %w", err)
 	}
 	for _, host := range hosts {
 		err = provider.UnregisterHost(ctx, host.HostID, components.UnregisterHostOpts{})
 		if err != nil && !errors.Is(err, components.ErrHostUnregistered) {
-			return fmt.Errorf("remove restored actor host: %w", err)
+			return fmt.Errorf("remove actor host: %w", err)
 		}
 	}
 	return nil

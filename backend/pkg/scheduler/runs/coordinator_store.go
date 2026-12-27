@@ -12,6 +12,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -53,6 +54,7 @@ func (q *Coordinator) mutateInternal(ctx context.Context, environmentID, jobID s
 func (q *Coordinator) prepareMutationInternal(state *st.CoordinatorState, environmentID, jobID string, change func(*st.QueueRecord) error) error {
 	normalizeRecordTimesInternal(&state.Record)
 	previousRuns := slices.Clone(state.Record.Runs)
+	previousReceipts := maps.Clone(state.Record.Receipts)
 	previous, versions, err := snapshotRunsInternal(state.Record)
 	if err != nil {
 		return err
@@ -64,6 +66,7 @@ func (q *Coordinator) prepareMutationInternal(state *st.CoordinatorState, enviro
 		return changeErr
 	}
 	preserveUnsyncedRunsInternal(state, previousRuns)
+	preserveUnsyncedReceiptsInternal(state, previousReceipts)
 	for i := range state.Record.Runs {
 		q.associateActivityInternal(&state.Record.Runs[i])
 		if markChangedActivityErr := markChangedActivityInternal(state, &state.Record.Runs[i], previous, versions); markChangedActivityErr != nil {
@@ -128,6 +131,18 @@ func preserveUnsyncedRunsInternal(state *st.CoordinatorState, previous []st.Run)
 		}
 	}
 	state.Record.Runs = runs
+}
+
+// preserveUnsyncedReceiptsInternal keeps an expired receipt until the observer
+// has stored its last version.
+func preserveUnsyncedReceiptsInternal(state *st.CoordinatorState, previous map[string]st.Run) {
+	for id := range state.PendingActivitySync {
+		receipt, existed := previous[id]
+		if _, exists := state.Record.Receipts[id]; !existed || exists || slices.ContainsFunc(state.Record.Runs, func(run st.Run) bool { return run.ID == id }) {
+			continue
+		}
+		state.Record.Receipts[id] = receipt
+	}
 }
 
 func pruneDispatchesInternal(state *st.CoordinatorState) {
@@ -294,6 +309,10 @@ func (q *Coordinator) pruneInternal(ctx context.Context) error {
 	return nil
 }
 
+// receiptRetention bounds how long a settled manual or remote run ID stays known
+// after its history entry is gone; within it a repeated submission is not run again.
+const receiptRetention = 90 * 24 * time.Hour
+
 func pruneRunsInternal(record *st.QueueRecord, now time.Time) bool {
 	changed := false
 	terminal := 0
@@ -315,6 +334,12 @@ func pruneRunsInternal(record *st.QueueRecord, now time.Time) bool {
 		}
 		record.Runs = append(record.Runs[:index], record.Runs[index+1:]...)
 		changed = true
+	}
+	for id, receipt := range record.Receipts {
+		if now.Sub(receipt.UpdatedAt) >= receiptRetention {
+			delete(record.Receipts, id)
+			changed = true
+		}
 	}
 	return changed
 }

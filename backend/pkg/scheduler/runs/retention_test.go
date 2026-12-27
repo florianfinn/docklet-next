@@ -92,3 +92,30 @@ func TestJobRunsPruneAfterSevenDaysWithinCount(t *testing.T) {
 	require.Equal(t, []string{"recent"}, []string{record.Runs[0].ID})
 	require.False(t, pruneRunsInternal(&record, now))
 }
+
+func TestReceiptsExpireAfterNinetyDays(t *testing.T) {
+	now := time.Now().UTC()
+	receipt := func(id string, age time.Duration) st.Run {
+		return st.Run{ID: id, ActivityID: "activity-" + id, Trigger: "manual", Status: st.Succeeded, UpdatedAt: now.Add(-age)}
+	}
+	state := st.CoordinatorState{
+		Record: st.QueueRecord{JobID: "cleanup", EnvironmentID: "0", Receipts: map[string]st.Run{
+			"expired":  receipt("expired", 90*24*time.Hour),
+			"unsynced": receipt("unsynced", 91*24*time.Hour),
+			"known":    receipt("known", 90*24*time.Hour-time.Minute),
+		}},
+		PendingActivitySync: map[string]time.Time{"unsynced": now.Add(-91 * 24 * time.Hour)},
+	}
+	q := New(nil, time.UTC)
+	prune := func(record *st.QueueRecord) error { pruneRunsInternal(record, now); return nil }
+	require.NoError(t, q.prepareMutationInternal(&state, "0", "cleanup", prune))
+	require.NotContains(t, state.Record.Receipts, "expired")
+	require.Contains(t, state.Record.Receipts, "known")
+	require.Contains(t, state.Record.Receipts, "unsynced", "a receipt stays until its activity is stored")
+	require.Contains(t, state.PendingActivitySync, "unsynced")
+
+	delete(state.PendingActivitySync, "unsynced")
+	require.NoError(t, q.prepareMutationInternal(&state, "0", "cleanup", prune))
+	require.Len(t, state.Record.Receipts, 1)
+	require.False(t, pruneRunsInternal(&state.Record, now))
+}

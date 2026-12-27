@@ -183,6 +183,9 @@ acquired before opening/migrating either database, startup repair, Francis,
 jobs or HTTP readiness. Keep its descriptor open for the whole hub lifetime.
 A second process fails immediately with `hub.already_running`, starts no HTTP
 or jobs and changes no migration state. The OS releases the lock on crash.
+The holder therefore removes a Francis host registration left by a killed
+process before it starts its own host, on the hub and on an agent; otherwise the
+start waits up to 90 seconds until that registration expires.
 Never unlink the lock file on release, because replacing its inode could admit
 two holders. On shutdown, stop work and close every database handle before
 unlocking. Failed startup closes all resources and releases the lock.

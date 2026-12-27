@@ -131,6 +131,11 @@ func provideActorRuntimeInternal(
 		if configureIdentityErr := runtime.ConfigureIdentity(cfg.EncryptionKey, settingsService.GetSettingsConfig().InstanceID.Value); configureIdentityErr != nil {
 			return configureIdentityErr
 		}
+		// The database lock is held since the hub or agent opened its database.
+		// Start still waits for a registration that could not be removed here.
+		if err := francis.ClearHosts(ctx, cfg.DatabaseURL); err != nil {
+			slog.WarnContext(ctx, "Could not clear the previous actor host registration", "error", err)
+		}
 		return runtime.Start(ctx, appCtx, actorHostFailureHandler(appCtx, failApp))
 	}, OnStop: runtime.Stop})
 	return runtime, nil

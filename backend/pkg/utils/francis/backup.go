@@ -53,7 +53,7 @@ func InitializeStore(ctx context.Context, databaseURL string) error {
 }
 
 func ClearRestoredOwnership(ctx context.Context, databaseURL string) error {
-	if err := ClearRestoredHosts(ctx, databaseURL); err != nil {
+	if err := ClearHosts(ctx, databaseURL); err != nil {
 		return err
 	}
 	path, err := sqlitestore.Path(databaseURL)
