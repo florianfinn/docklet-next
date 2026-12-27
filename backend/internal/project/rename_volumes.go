@@ -13,28 +13,31 @@ import (
 
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/volumes"
 	projecttypes "github.com/florianfinn/docklet-next/types/project"
+	usertypes "github.com/florianfinn/docklet-next/types/user"
 	"github.com/florianfinn/docklet-next/types/volume"
 )
 
-// RenameVolumes is what a stack rename needs from the volume service: exclusive names, and backup
-// schedules and history that follow the volumes in the transaction of the project row.
-type RenameVolumes interface {
+// StackVolumes is what a stack needs from the volume service: for a rename exclusive names, and backup
+// schedules and history that follow the volumes in the transaction of the project row; for a destroy
+// the removal of a volume together with its schedules.
+type StackVolumes interface {
 	LockForRename(names []string) (release func(), err error)
 	PrepareRenameTargets(ctx context.Context, names []string) (retained []string, err error)
+	DeleteVolume(ctx context.Context, name string, force bool, user usertypes.Actor) error
 	MoveBackupsInDB(tx *gorm.DB, oldName, newName string, except []string) error
 }
 
-// SetRenameVolumes connects the volume service, which is built after this one.
-func (s *ProjectService) SetRenameVolumes(volumes RenameVolumes) { s.renameVolumes = volumes }
+// SetStackVolumes connects the volume service, which is built after this one.
+func (s *ProjectService) SetStackVolumes(volumes StackVolumes) { s.stackVolumes = volumes }
 
 // lockRenamedVolumes owns the old and new names of a planned migration. The plan was made before, so
 // it then checks again that nobody uses the source or created the target.
 func (s *ProjectService) lockRenamedVolumes(ctx context.Context, migration volume.Migration) (func(), error) {
 	source, ok := migration.(volume.JournalSource)
-	if !ok || s.renameVolumes == nil {
+	if !ok || s.stackVolumes == nil {
 		return func() {}, nil
 	}
-	release, err := s.renameVolumes.LockForRename(renamedNames(source.JournalVolumes()))
+	release, err := s.stackVolumes.LockForRename(renamedNames(source.JournalVolumes()))
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +71,8 @@ func (s *ProjectService) recoverPendingRename(ctx context.Context, projectID str
 	if err != nil {
 		return err
 	}
-	if journal != nil && s.renameVolumes != nil {
-		release, err := s.renameVolumes.LockForRename(renamedNames(journal.Volumes))
+	if journal != nil && s.stackVolumes != nil {
+		release, err := s.stackVolumes.LockForRename(renamedNames(journal.Volumes))
 		if err != nil {
 			return err
 		}
@@ -80,14 +83,14 @@ func (s *ProjectService) recoverPendingRename(ctx context.Context, projectID str
 
 // prepareRenamedBackups records in the journal, before any effect, what a rollback must not move.
 func (s *ProjectService) prepareRenamedBackups(ctx context.Context, journal *projecttypes.RenameJournal) error {
-	if journal == nil || len(journal.Volumes) == 0 || s.renameVolumes == nil {
+	if journal == nil || len(journal.Volumes) == 0 || s.stackVolumes == nil {
 		return nil
 	}
 	names := make([]string, 0, len(journal.Volumes))
 	for _, entry := range journal.Volumes {
 		names = append(names, entry.NewName)
 	}
-	retained, err := s.renameVolumes.PrepareRenameTargets(ctx, names)
+	retained, err := s.stackVolumes.PrepareRenameTargets(ctx, names)
 	if err != nil {
 		return err
 	}
@@ -96,7 +99,7 @@ func (s *ProjectService) prepareRenamedBackups(ctx context.Context, journal *pro
 }
 
 func (s *ProjectService) moveRenamedBackups(tx *gorm.DB, journal *projecttypes.RenameJournal, forward bool) error {
-	if journal == nil || s.renameVolumes == nil {
+	if journal == nil || s.stackVolumes == nil {
 		return nil
 	}
 	for _, entry := range journal.Volumes {
@@ -104,7 +107,7 @@ func (s *ProjectService) moveRenamedBackups(tx *gorm.DB, journal *projecttypes.R
 		if !forward {
 			from, to, except = entry.NewName, entry.OldName, journal.RetainedBackups
 		}
-		if err := s.renameVolumes.MoveBackupsInDB(tx, from, to, except); err != nil {
+		if err := s.stackVolumes.MoveBackupsInDB(tx, from, to, except); err != nil {
 			return err
 		}
 	}

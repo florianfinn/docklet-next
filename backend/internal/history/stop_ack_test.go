@@ -219,3 +219,14 @@ func TestStopAcknowledgementHookCountsForStackCondition(t *testing.T) {
 	require.Equal(t, dto.Down, state)
 	require.Equal(t, dto.Down, stackState([]dto.Condition{{Kind: "container", ProjectID: "project", Condition: state}}, "running"))
 }
+
+// Compose labels the containers of "My App" with "myapp".
+func TestSampleFindsTheStackOfAnUnusualName(t *testing.T) {
+	db := historyDB(t)
+	require.NoError(t, db.Exec("INSERT INTO projects(id,name,path,status,created_at) VALUES('stack','My App','/stack','running',CURRENT_TIMESTAMP)").Error)
+	daemon := &ackDaemon{started: map[string]string{"app": "2026-11-03T10:00:00Z"}, labels: map[string]map[string]string{"app": {"com.docker.compose.project": "myapp"}}}
+	sample, err := ackProducer(t, db, daemon).Sample(t.Context())
+	require.NoError(t, err)
+	require.Len(t, sample.Containers, 1)
+	require.Equal(t, "stack", sample.Containers[0].ProjectID)
+}

@@ -229,7 +229,12 @@ func (s *ImageUpdateService) CleanupOrphanedRecords(ctx context.Context) error {
 		return fmt.Errorf("failed to delete orphaned container records: %w", containerResult.Error)
 	}
 
-	if deleted := imageResult.RowsAffected + containerResult.RowsAffected; deleted > 0 {
+	projectResult := s.db.WithContext(ctx).Where("project_id <> ? AND project_id NOT IN (SELECT id FROM projects)", "").Delete(&ImageUpdateRecord{})
+	if projectResult.Error != nil {
+		return fmt.Errorf("failed to delete update records of removed projects: %w", projectResult.Error)
+	}
+
+	if deleted := imageResult.RowsAffected + containerResult.RowsAffected + projectResult.RowsAffected; deleted > 0 {
 		slog.InfoContext(ctx, "Cleaned up orphaned image update records", "deletedCount", deleted)
 	} else {
 		slog.InfoContext(ctx, "No orphaned image update records found")

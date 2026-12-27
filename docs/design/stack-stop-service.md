@@ -55,6 +55,37 @@ migration items are in [container and host operations](container-host-operations
 6. Version 10 agents are update-required; actions are disabled with the typed
    reason.
 
+## Destroy
+
+`DELETE …/projects/{id}/destroy` has no caller in the web app. It works in a fixed
+order, and a failure leaves everything after it untouched, so the call can be
+repeated:
+
+1. **Refusals.** `removeFiles` is refused with 409 when the stack folder is or
+   contains the projects directory, or contains another stack. A Compose file in
+   the projects directory makes the directory itself a stack. Without
+   `removeFiles` such a folder also stays where it is, so the next scan finds the
+   stack again.
+2. **Containers and networks** by Compose project name. An archived stack can be
+   destroyed. When the Compose file does not load, the recorded name is used, and
+   only if every container with it was started from the stack folder. Containers of
+   another stack with the same name refuse
+   ([shared names](stack-env-and-peers.md#peers-547)).
+3. **Volumes**, only with `removeVolumes`: those that this project created (project
+   label) and still declares without `external`. Their backup schedules go with them.
+   Compose itself would remove a declared volume by its name, also when another
+   project created it. The answer names the volumes that stay. All stay when the
+   Compose file does not load or another stack has the same name.
+4. **Files**, with `removeFiles`; otherwise the folder is hidden from the scan.
+5. **Record.** Update results of a removed stack disappear with the next check.
+
+Creating and destroying a stack exclude the folder scan, which would otherwise
+register a half-written folder or a stack that was just removed.
+
+A stack whose folder lies outside the projects directory, for example after the
+directory setting changed, can be read, started and stopped, but not edited or
+updated. Docklet never writes to a folder of the same name elsewhere instead.
+
 ## Web
 
 The general settings page stores the hub-wide stop mode. Both a filtered view

@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/base"
+	imageDTO "github.com/florianfinn/docklet-next/types/image"
 	"github.com/florianfinn/docklet-next/types/project"
 	usertypes "github.com/florianfinn/docklet-next/types/user"
 	"github.com/samber/mo"
@@ -634,19 +635,30 @@ func (h *ProjectHandler) DestroyProject(ctx context.Context, input *DestroyProje
 	)
 	activityWriter := activitylib.NewWriter(runtimeCtx, h.activityService, activityID, io.Discard, "Destroying project")
 	destroyCtx := context.WithValue(runtimeCtx, types.ProgressWriterKey{}, activityWriter)
-	if destroyProjectErr := h.projectService.DestroyProject(destroyCtx, input.ProjectID, removeFiles, removeVolumes, *user); destroyProjectErr != nil {
+	keptVolumes, destroyProjectErr := h.projectService.DestroyProject(destroyCtx, input.ProjectID, removeFiles, removeVolumes, *user)
+	if destroyProjectErr != nil {
 		activitylib.FlushWriter(activityWriter)
 		activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Project destroyed", destroyProjectErr)
+		if problem, ok := errors.AsType[*imageDTO.OperationError](destroyProjectErr); ok {
+			return nil, problem
+		}
+		if errors.Is(destroyProjectErr, common.ErrConflict) {
+			return nil, huma.Error409Conflict("Failed to destroy project: " + destroyProjectErr.Error())
+		}
 		return nil, huma.Error500InternalServerError("Failed to destroy project: " + destroyProjectErr.Error())
 	}
 	activitylib.FlushWriter(activityWriter)
 	activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Project destroyed", nil)
+	message := "Project destroyed successfully"
+	if len(keptVolumes) > 0 {
+		message += "; kept volumes that do not belong to this stack alone: " + strings.Join(keptVolumes, ", ")
+	}
 
 	return &handlerutil.Out[base.MessageResponse]{
 		Body: base.ApiResponse[base.MessageResponse]{
 			Success: true,
 			Data: base.MessageResponse{
-				Message:    "Project destroyed successfully",
+				Message:    message,
 				ActivityID: mo.EmptyableToOption(strings.TrimSpace(activityID)).ToPointer(),
 			},
 		},

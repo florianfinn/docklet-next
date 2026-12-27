@@ -68,7 +68,7 @@ var ServiceOptions = fx.Options(
 	fx.Invoke(wireNotifications),
 	fx.Invoke(wireHistory),
 	fx.Invoke(func(projects *project.ProjectService, volumes *volume.VolumeService) {
-		projects.SetRenameVolumes(volumes)
+		projects.SetStackVolumes(volumes)
 	}),
 	fx.Invoke(func(systems *system.SystemService, runtime *activity.RuntimeService, volumes *volume.VolumeService) {
 		systems.SetContainerGuard(func(ctx context.Context, id string, labels map[string]string) (bool, error) {

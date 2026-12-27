@@ -46,7 +46,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -84,7 +83,7 @@ type ProjectService struct {
 	syncMu           sync.Mutex
 	contentMu        sync.Mutex
 	lifecycleCheck   func(context.Context, string) (*projecttypes.UpdateInfo, error)
-	renameVolumes    RenameVolumes
+	stackVolumes     StackVolumes
 	observationClock stability.Clock
 
 	composeNames  composeNameCache
@@ -342,45 +341,6 @@ func (s *ProjectService) ComposeServiceImage(ctx context.Context, composeName, s
 		return "", "", fmt.Errorf("service %s is not active in project %s", serviceName, proj.Name)
 	}
 	return proj.ID, service.Image, nil
-}
-
-// EnsureProjectPathUnderRoot validates that the project's path is a safe subdirectory of the configured projects root.
-// If not, it normalizes the path to `<projectsRoot>/<dirName or sanitized project name>`. When persist=true, it saves
-// the updated project path to the database.
-func (s *ProjectService) EnsureProjectPathUnderRoot(ctx context.Context, proj *Project, persist bool) error {
-	projectsDirectory, err := s.GetProjectsDirectory(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to get projects directory: %w", err)
-	}
-
-	rootAbs, _ := filepath.Abs(projectsDirectory)
-	rootAbs = filepath.Clean(rootAbs)
-
-	projPathAbs := proj.Path
-	if abs, aerr := filepath.Abs(proj.Path); aerr == nil {
-		projPathAbs = filepath.Clean(abs)
-	}
-
-	if projects.IsSafeSubdirectory(rootAbs, projPathAbs) {
-		return nil
-	}
-
-	// Attempt to repair using known directory name or sanitized project name
-	dirName := mo.PointerToOption(proj.DirName).OrEmpty()
-	if strings.TrimSpace(dirName) == "" {
-		dirName = projects.SanitizeProjectName(proj.Name)
-	}
-	candidate := filepath.Join(projectsDirectory, dirName)
-
-	slog.WarnContext(ctx, "Normalizing project path to projects root", "projectId", proj.ID, "oldPath", proj.Path, "newPath", candidate, "root", projectsDirectory)
-	proj.Path = filepath.Clean(candidate)
-
-	if persist {
-		if saveErr := s.db.WithContext(ctx).Save(proj).Error; saveErr != nil {
-			slog.WarnContext(ctx, "failed to persist normalized project path", "error", saveErr)
-		}
-	}
-	return nil
 }
 
 func (s *ProjectService) projectPathMapper(ctx context.Context) *projects.PathMapper {

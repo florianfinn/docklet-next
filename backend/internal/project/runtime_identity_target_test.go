@@ -32,6 +32,7 @@ type runtimeTargetReads struct {
 	inputs map[string]int
 	models map[string]int
 	rows   []string
+	peers  []string
 }
 
 func countRuntimeTargetReads(t *testing.T, svc *ProjectService) *runtimeTargetReads {
@@ -75,11 +76,11 @@ func (r *runtimeTargetReads) assertAndReset(t *testing.T, phase string, target *
 	if exists {
 		inputs[target.Path] = 1
 		models[filepath.Join(target.Path, "compose.yaml")] = 2
-		rows = []string{target.ID}
+		rows = append([]string{target.ID, target.ID}, r.peers...)
 	}
 	assert.Equal(t, inputs, r.inputs, "%s resolves only target inputs", phase)
 	assert.Equal(t, models, r.models, "%s keeps both fresh target identity loads and reads no peer models", phase)
-	assert.Equal(t, rows, r.rows, "%s loads only the target database row", phase)
+	assert.Equal(t, rows, r.rows, "%s loads the target row, then the recorded names of all rows", phase)
 	r.inputs, r.models, r.rows = map[string]int{}, map[string]int{}, nil
 }
 
@@ -129,6 +130,9 @@ func TestRuntimeIdentityTargetOnlyAdmissionAndPreEffectReads(t *testing.T) {
 				runtimeIdentityProject(t, svc, root, fmt.Sprintf("example-peer-%02d", i), fmt.Sprintf("peer-%02d", i), body)
 			}
 			reads := countRuntimeTargetReads(t, svc)
+			for i := range peers {
+				reads.peers = append(reads.peers, fmt.Sprintf("example-peer-%02d", i))
+			}
 			port := &runtimeTargetEffectPort{ProjectService: svc}
 			adapter := activity.NewRuntimeServiceAdapter(port, nil)
 			held := &runtimeTargetHeldExecutor{adapter: adapter, entered: make(chan struct{}), release: make(chan struct{})}

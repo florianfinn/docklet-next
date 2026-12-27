@@ -58,7 +58,7 @@ var lifecycleLoadCompose = projects.LoadComposeProject
 
 func (s *ProjectService) lifecycleInputs(ctx context.Context, p *Project) (*life.Snapshot, error) {
 	ctx = s.composeInputContext(ctx)
-	if err := s.EnsureProjectPathUnderRoot(ctx, p, false); err != nil {
+	if err := s.requirePathUnderRoot(ctx, p); err != nil {
 		return nil, lifecycleFailure("update.snapshot-unavailable")
 	}
 	ctx, input, err := s.resolvedProjectInputContext(ctx, p.Path)

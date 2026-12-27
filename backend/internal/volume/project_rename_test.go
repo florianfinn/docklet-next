@@ -157,7 +157,7 @@ func newStackRename(t *testing.T) *stackRename {
 	f.kv = kv.NewKVService(f.db)
 	f.svc = NewVolumeService(f.db, daemon, events, nil, configured, nil, nil, nil, nil, nil)
 	f.projects = project.NewProjectService(f.db, configured, events, nil, daemon, nil, nil, config.Load(), f.kv, nil)
-	f.projects.SetRenameVolumes(f.svc)
+	f.projects.SetStackVolumes(f.svc)
 
 	folder := filepath.Join(f.dir, "web")
 	require.NoError(t, os.MkdirAll(folder, 0o755))
@@ -387,7 +387,7 @@ func (l lateTarget) LockForRename(names []string) (func(), error) {
 
 func TestStackRenameRefusesATargetCreatedAfterThePlan(t *testing.T) {
 	f := newStackRename(t)
-	f.projects.SetRenameVolumes(lateTarget{f.svc, func() { f.volumes["app_data"] = map[string]string{"owner": "other"} }})
+	f.projects.SetStackVolumes(lateTarget{f.svc, func() { f.volumes["app_data"] = map[string]string{"owner": "other"} }})
 	var conflict *volumetypes.ProjectVolumeRenameConflictError
 	require.ErrorAs(t, f.rename(t), &conflict)
 	require.Equal(t, []string{"app_data", "web_data"}, f.names(), "the foreign volume stays")

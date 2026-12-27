@@ -133,13 +133,8 @@ func (p *Producer) Sample(ctx context.Context) (dto.Sample, error) {
 	if err = p.db.WithContext(ctx).Find(&projects).Error; err != nil {
 		return out, err
 	}
-	projectIDs := map[string]string{}
+	projectIDs := project.ComposeOwners(projects)
 	for _, v := range projects {
-		name := v.Name
-		if v.ComposeProjectName != nil && *v.ComposeProjectName != "" {
-			name = *v.ComposeProjectName
-		}
-		projectIDs[name] = v.ID
 		out.Projects = append(out.Projects, dto.ProjectSample{ID: v.ID, Name: v.Name, Status: string(v.Status)})
 	}
 	out.Containers = make([]dto.ContainerSample, len(list.Items))

@@ -25,13 +25,13 @@ func (s *ProjectService) RecordContainerStopIntent(ctx context.Context, id, name
 	// Docker has already stopped the container; finish its intent despite request cancellation.
 	durable, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	var stored Project
 	projectID := ""
 	if composeProject != "" {
-		if err := s.db.WithContext(durable).Where("compose_project_name=? OR ((compose_project_name IS NULL OR compose_project_name='') AND name=?)", composeProject, composeProject).Find(&stored).Error; err != nil {
+		owners, _, err := s.projectComposeOwners(durable)
+		if err != nil {
 			return err
 		}
-		projectID = stored.ID
+		projectID = owners[composeProject]
 	}
 	return runtimeintent.Record(ctx, s.db, []runtimeintent.Row{{ContainerID: id, StartedAt: startedAt, ContainerName: strings.TrimPrefix(name, "/"), ProjectID: projectID}}, time.Now().UTC())
 }

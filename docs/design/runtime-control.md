@@ -209,7 +209,8 @@ Peers do not gate other targets ([independent stacks](stack-env-and-peers.md)).
 A peer whose model cannot be read is skipped. A shared effective Compose name
 refuses only name-addressed lookups with `compose.duplicate`, because such a
 lookup needs an unambiguous parent; a container's parent from its project label
-is the typical case. An action addressed by project ID proceeds, and the
+is the typical case. An action addressed by project ID proceeds unless the
+containers with that name belong to another stack, and the
 duplicate is a warning on both stacks. A read failure of the target itself stays
 non-overridable. Archived identity remains usable as a parent while the archived
 stack mutation guard remains in force. The existing definition-invalid marker

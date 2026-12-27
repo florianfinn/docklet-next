@@ -147,7 +147,7 @@ func (s *Service) Apply(
 		ComposeFileName:  composeFileName,
 	}
 	if applyErr := projects.ApplyProjectWorkspaceChanges(ctx, projectPath, manifest.FileChanges, uploads, opts); applyErr != nil {
-		if restoreErr := projects.RestoreProjectUpdateBackup(ctx, projectPath, backup); restoreErr != nil {
+		if restoreErr := projects.RestoreProjectUpdateBackup(context.WithoutCancel(ctx), projectPath, backup); restoreErr != nil {
 			return errors.Join(WrapProjectWorkspaceError(applyErr), fmt.Errorf("rollback project workspace: %w", restoreErr))
 		}
 		return WrapProjectWorkspaceError(applyErr)

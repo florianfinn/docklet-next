@@ -20,8 +20,6 @@ import (
 	projectsync "github.com/florianfinn/docklet-next/backend/internal/project/children/sync"
 	"github.com/florianfinn/docklet-next/backend/internal/project/children/tags"
 	"github.com/florianfinn/docklet-next/backend/internal/project/children/workspace"
-	"github.com/florianfinn/docklet-next/backend/internal/runtimeintent"
-	policy "github.com/florianfinn/docklet-next/backend/internal/updater/children/policies"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
@@ -65,16 +63,7 @@ func (s *ProjectService) DownProject(ctx context.Context, projectID string, user
 		return fmt.Errorf("failed to load compose project: %w", lerr)
 	}
 
-	defer s.eventService.BeginComposeSuppressionWindow(proj.Name)()
-	intents, err := s.projectStopIntents(ctx, *projectFromDb, proj.Name, proj.ServiceNames())
-	if err != nil {
-		return err
-	}
-
-	if composeDownErr := composeDownProject(ctx, proj, false); composeDownErr != nil {
-		return fmt.Errorf("failed to bring down project: %w", composeDownErr)
-	}
-	if err := runtimeintent.Record(ctx, s.db, intents, time.Now().UTC()); err != nil {
+	if err := s.downStack(ctx, *projectFromDb, proj); err != nil {
 		return err
 	}
 
@@ -124,6 +113,10 @@ func (s *ProjectService) CreateProject(
 	if err != nil {
 		return nil, fmt.Errorf("failed to get projects directory: %w", err)
 	}
+
+	// A folder scan between the first file and the row would register the folder itself.
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
 
 	basePath := filepath.Join(projectsDirectory, sanitized)
 	var projectPath, folderName string
@@ -228,79 +221,6 @@ func (s *ProjectService) CreateProject(
 	s.logProjectEvent(ctx, event.EventTypeProjectCreate, proj.ID, proj.Name, user, metadata, "could not log project creation")
 
 	return proj, nil
-}
-
-func (s *ProjectService) DestroyProject(ctx context.Context, projectID string, removeFiles, removeVolumes bool, user usertypes.Actor) error {
-	slog.DebugContext(ctx, "DestroyProject service called",
-		"projectId", projectID,
-		"removeFiles", removeFiles,
-		"removeVolumes", removeVolumes,
-		"userId", user.ID,
-		"username", user.Username)
-
-	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
-	if err != nil {
-		return err
-	}
-
-	slog.DebugContext(ctx, "Found project to destroy",
-		"projectName", proj.Name,
-		"projectPath", proj.Path)
-
-	if downProjectErr := s.DownProject(ctx, projectID, usertypes.SystemUser); downProjectErr != nil {
-		slog.WarnContext(ctx, "failed to bring down project", "error", downProjectErr)
-	}
-
-	if removeVolumes {
-		if compProj, _, lerr := s.loadComposeProjectForProject(ctx, proj, nil); lerr == nil {
-			defer s.eventService.BeginComposeSuppressionWindow(compProj.Name)()
-			if derr := projects.ComposeDown(ctx, compProj, true); derr != nil {
-				slog.WarnContext(ctx, "failed to remove volumes", "error", derr)
-			}
-		} else {
-			slog.WarnContext(ctx, "failed to load compose project for volume removal", "problem", projects.ClassifyLoadError(lerr).String())
-		}
-	}
-
-	if removeFiles {
-		slog.DebugContext(ctx, "Removing project files", "path", proj.Path)
-		// An imported project can live anywhere, so the removal is rooted at the
-		// parent directory and names the project directory itself.
-		if removeAllErr := (acfs.Root{Path: filepath.Dir(proj.Path)}).RemoveAll(ctx, "/"+filepath.Base(proj.Path)); removeAllErr != nil {
-			slog.ErrorContext(ctx, "Failed to remove project files", "path", proj.Path, "error", removeAllErr)
-			return projects.FilesystemError(ctx, "remove project directory", proj.Path, removeAllErr)
-		}
-		slog.InfoContext(ctx, "Project files removed successfully", "path", proj.Path)
-	}
-
-	if transactionErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := policy.DeleteStack(tx, "0", projectID); err != nil {
-			return err
-		}
-		return deleteProjectWithTags(tx, projectID)
-	}); transactionErr != nil {
-		return fmt.Errorf("failed to delete project from database: %w", transactionErr)
-	}
-
-	if !removeFiles {
-		if projectsDir, dirErr := s.GetProjectsDirectory(ctx); dirErr != nil {
-			slog.WarnContext(ctx, "Failed to resolve projects directory for quarantine", "error", dirErr)
-		} else if projects.IsSafeSubdirectory(projectsDir, proj.Path) && filepath.Clean(projectsDir) != filepath.Clean(proj.Path) {
-			trashName := fmt.Sprintf("%s%s-%d", projects.ArcaneTrashPrefix, filepath.Base(proj.Path), time.Now().Unix())
-			trashPath := filepath.Join(filepath.Dir(proj.Path), trashName)
-			if renameErr := (acfs.Root{Path: filepath.Dir(proj.Path)}).Rename(ctx, "/"+filepath.Base(proj.Path), "/"+trashName); renameErr != nil {
-				slog.WarnContext(ctx, "Failed to quarantine project files", "path", proj.Path, "trashPath", trashPath, "error", renameErr)
-			} else {
-				slog.InfoContext(ctx, "Project files quarantined successfully", "path", proj.Path, "trashPath", trashPath)
-			}
-		}
-	}
-	s.invalidateProjectCaches(projectID)
-
-	metadata := database.JSON{"action": "destroy", "projectID": projectID, "projectName": proj.Name, "removeFiles": removeFiles, "removeVolumes": removeVolumes}
-	s.logProjectEvent(ctx, event.EventTypeProjectDelete, projectID, proj.Name, user, metadata, "could not log project destroy action")
-
-	return nil
 }
 
 func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, user usertypes.Actor, options *projecttypes.DeployOptions) error {

@@ -216,6 +216,8 @@ func (s *ProjectService) handleProjectUpdateFailure(
 		return err
 	}
 
+	// A shutdown must not leave half of the update behind.
+	ctx = context.WithoutCancel(ctx)
 	if backup != nil {
 		if restoreErr := projects.RestoreProjectDirectoryBackup(ctx, projectsDirectory, proj.Path, backup); restoreErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to restore project files after update failure: %w", restoreErr))
@@ -258,8 +260,8 @@ func (s *ProjectService) getProjectForUpdate(ctx context.Context, projectID stri
 		return Project{}, "", fmt.Errorf("failed to get projects directory: %w", err)
 	}
 
-	if ensureProjectPathUnderRootErr := s.EnsureProjectPathUnderRoot(ctx, &proj, false); ensureProjectPathUnderRootErr != nil {
-		return Project{}, "", ensureProjectPathUnderRootErr
+	if pathErr := s.requirePathUnderRoot(ctx, &proj); pathErr != nil {
+		return Project{}, "", pathErr
 	}
 
 	return proj, projectsDirectory, nil
@@ -517,9 +519,6 @@ func (s *ProjectService) GetProjectWorkspace(ctx context.Context, projectID stri
 	if err != nil {
 		return nil, err
 	}
-	if ensureProjectPathUnderRootErr := s.EnsureProjectPathUnderRoot(ctx, proj, false); ensureProjectPathUnderRootErr != nil {
-		return nil, ensureProjectPathUnderRootErr
-	}
 	return s.workspace.Read(ctx, proj.Path, s.workspaceComposeFileName(ctx, proj))
 }
 
@@ -556,8 +555,8 @@ func (s *ProjectService) UpdateProjectWorkspace(
 	if err != nil {
 		return nil, err
 	}
-	if ensureProjectPathUnderRootErr := s.EnsureProjectPathUnderRoot(ctx, proj, true); ensureProjectPathUnderRootErr != nil {
-		return nil, ensureProjectPathUnderRootErr
+	if pathErr := s.requirePathUnderRoot(ctx, proj); pathErr != nil {
+		return nil, pathErr
 	}
 
 	projectsDirectory, err := s.GetProjectsDirectory(ctx)

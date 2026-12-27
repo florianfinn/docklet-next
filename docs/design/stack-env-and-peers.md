@@ -27,7 +27,8 @@ Docklet keeps only the checks that protect the action's own target.
   - When effective names are equal (readable model, or peer name evidence), both
     stacks show a warning.
   - An action addressed by project ID runs with neither a refusal nor a
-    confirmation.
+    confirmation, unless the containers with that name belong to another stack
+    (maintainer decision of 2026-12-27, see below).
   - Peer names are other stacks' display names, so a user restricted to
     assigned stacks never receives them. The hub strips the field from that
     user's lists. For detail reads it marks the request: locally through the
@@ -38,6 +39,16 @@ Docklet keeps only the checks that protect the action's own target.
   - Evidence used for the warning never selects or authorizes a target. The
     current guards in `runtime_identity.go` stay in place: a recovered name
     never authorizes a row as target, and the target must match exactly.
+- **Containers of a shared name.** Compose acts on every container that carries
+  the project name. The second of two stacks with one name would therefore
+  replace, stop or remove the containers of the first. When another registered
+  stack has the same recorded name, Docklet lists the containers with that name.
+  Each belongs to the stack whose folder holds its `working_dir` label, seen from
+  Docklet or from the host; the closest folder wins. A container from an unknown
+  folder belongs to the stack that shows it. If any belongs to another stack, every
+  action on this one is refused with `compose.duplicate`: at admission, before the
+  effect and in a destroy. The blocker carries only the shared name, no peer. Without
+  containers either stack may start, and the first one owns the name.
 - **Name-addressed lookups (AUTO-1).** A lookup that has only a Compose name
   keeps `compose.duplicate` when two projects own that name. The typical case is
   the parent of a container taken from its project label. Scope locking needs an
@@ -51,7 +62,8 @@ Docklet keeps only the checks that protect the action's own target.
     reasons (`runtime-control.md`). Recreate, redeploy and image actions stay hard.
 - **Pre-effect recheck.** `ExecuteRuntime` (`activity/runtime_executor.go`) calls
   the same resolver.
-  - A newly appearing peer duplicate does not stop a project-ID action.
+  - A newly appearing peer duplicate does not stop a project-ID action, unless
+    it owns the containers by then.
   - A changed target, parent or name still settles with zero effects.
   - Image operations keep their own effect-time identity path.
 
@@ -300,7 +312,7 @@ Rejected alternatives:
 |---|---|---|---|---|---|---|
 | 1 | persisted state | 1.2.0 receipt with acknowledged canonical command, digest, snapshot | same-key replay with digest returns the same run, no extra dispatch after restart; retry without digest is a mismatch | `runtime_ownership.go:88`, `runtime_command.go:344`, `runtime_remote.go:127` | extend `runtime_peer_migration_test.go` with an acknowledged command | drop the digest from the retry comparison |
 | 2 | behaviour | healthy A, peer B with `${VAR:?}` and literal `name: edge` | all stack operations and Compose-container operations on A run, no acknowledgement | `runtime_identity.go:31` via admission, agent receiver, executor | resolver + admission + executor tests | restore the uncertainty branch |
-| 3 | behaviour | A and B with equal effective or evidenced names | project-ID action runs; `composeNamePeers` on both, archived and off-page peers included | resolver; list/detail producer | resolver test; DTO test; web rendering test | re-add the duplicate refusal / drop the field |
+| 3 | behaviour | A and B with equal effective or evidenced names | project-ID action of the container owner runs, the other is refused; `composeNamePeers` on both, archived and off-page peers included | resolver; list/detail producer | resolver test; DTO test; web rendering test | re-add the duplicate refusal / drop the field |
 | 4 | behaviour | container labelled with a duplicated name | `compose.duplicate`; containers of other names unaffected | resolver parent lookup | resolver test | resolve first owner |
 | 5 | identity change | peer turns duplicate between admission and effect; target or parent changes | duplicate proceeds; target/parent change zero-effect | `runtime_executor.go:157` | two tests, peer and target mutated separately | refuse on new duplicate / ignore target change |
 | 6 | external data | recorded path relative, `..`, prefix sibling of root, symlink out of root, parent symlink swapped after check, directory, FIFO, growth past 1 MiB, missing, permission denied, symlink loop | named problem; zero bytes read outside root | recorded-input reader | table test with a counting reader seam; swap test | one mutation per guard: drop root, drop regular check, drop size cap, reopen by path |
