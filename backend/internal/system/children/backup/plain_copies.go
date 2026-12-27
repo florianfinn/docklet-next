@@ -86,7 +86,8 @@ func (s *Service) replaceRecordedCopies(ctx context.Context, targetID string) er
 	return errors.Join(append(failures, ctx.Err())...)
 }
 
-// replaceCopy changes the record last, so an interruption repeats the other steps.
+// replaceCopy changes the record last, so an interruption repeats the other steps. A backup deleted by
+// hand meanwhile keeps its copy, as every deletion by hand does.
 func (s *Service) replaceCopy(ctx context.Context, run *backuptypes.SystemBackupRun) error {
 	if err := s.writeArchiveCopy(ctx, run); err != nil {
 		return err
@@ -94,12 +95,7 @@ func (s *Service) replaceCopy(ctx context.Context, run *backuptypes.SystemBackup
 	if err := s.removeCopyFiles(ctx, run, ""); err != nil {
 		return err
 	}
-	changed := s.db.WithContext(ctx).Table("system_backup_runs").Where("id = ?", run.ID).Update("copy_format", backuptypes.SystemBackupCopyEncrypted)
-	if changed.Error == nil && changed.RowsAffected == 0 {
-		// Retention or a person removed the backup meanwhile; its copy must not outlive it.
-		return s.removeCopyFiles(ctx, run, encryptedSuffix)
-	}
-	return changed.Error
+	return s.db.WithContext(ctx).Table("system_backup_runs").Where("id = ?", run.ID).Update("copy_format", backuptypes.SystemBackupCopyEncrypted).Error
 }
 
 func (s *Service) notePlainCopies(ctx context.Context, targetID string) error {

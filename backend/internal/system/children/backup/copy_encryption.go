@@ -45,6 +45,7 @@ var (
 type hubCopies struct {
 	keyMu     sync.Mutex
 	replaceMu sync.Mutex
+	deriveMu  sync.Mutex
 	events    *event.EventService
 }
 
@@ -165,6 +166,19 @@ func encryptArchive(w io.Writer, plain io.Reader, size int64, encrypt func(io.Wr
 	return encrypted.Close()
 }
 
+// serialIdentity limits uploads to one key derivation at a time: each may take 64 MiB, and it runs
+// before the upload is admitted.
+type serialIdentity struct {
+	age.Identity
+	mu *sync.Mutex
+}
+
+func (i serialIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.Identity.Unwrap(stanzas)
+}
+
 // openUpload returns the plain archive of an upload. An encrypted one opens with the key of this Hub or
 // with the key that came with the request.
 func (s *Service) openUpload(ctx context.Context, reader io.Reader, key string) (io.Reader, error) {
@@ -176,7 +190,7 @@ func (s *Service) openUpload(ctx context.Context, reader io.Reader, key string) 
 	add := func(key string) {
 		if identity, err := age.NewScryptIdentity(key); err == nil {
 			identity.SetMaxWorkFactor(maxCopyWorkFactor)
-			identities = append(identities, identity)
+			identities = append(identities, serialIdentity{identity, &s.copies.deriveMu})
 		}
 	}
 	if s.recoveryKeys != nil {

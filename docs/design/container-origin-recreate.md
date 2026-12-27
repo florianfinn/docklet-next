@@ -138,7 +138,9 @@ follows Arcane #4488 (v2.17.0).
 The replacement keeps the configured endpoint settings of every attached network: aliases,
 driver options and a fixed IPv4 or IPv6 address. Port forwards, DNS entries and firewall rules
 point to such an address. The original is stopped before the replacement starts, so the
-address is free. This holds for image update and restore, redeploy, edit without a
+address is free. If another container takes it in between, neither the replacement nor the original
+can start: the run ends as `container.recreate-ambiguous` and the original stays stopped, as with a
+taken port. This holds for image update and restore, redeploy, edit without a
 network change, and the rebuilt original of an auto-remove container.
 
 Docker keeps the network mode of the creation when a container moves to another network

@@ -273,14 +273,15 @@ func TestOneBadArchiveDoesNotStopTheOthers(t *testing.T) {
 	require.FileExists(t, filepath.Join(dir, "bad.tar"))
 }
 
-func TestReplacementOfADeletedBackupLeavesNoCopy(t *testing.T) {
+// Deleting an archive by hand removes only the local file, also while its copy is being replaced.
+func TestReplacementOfADeletedBackupKeepsItsCopy(t *testing.T) {
 	f, dir := plainCopyFixture(t)
 	rows, err := f.service.plainCopyRuns(t.Context(), f.run.CopyTargetID)
 	require.NoError(t, err)
 	require.NoError(t, f.service.db.Where("id = ?", "earlier").Delete(&copyRunRow{}).Error)
 	require.NoError(t, f.service.replaceCopy(t.Context(), rows[0]))
 	require.NoFileExists(t, filepath.Join(dir, "earlier.tar"))
-	require.NoFileExists(t, filepath.Join(dir, "earlier.tar.age"))
+	require.FileExists(t, filepath.Join(dir, "earlier.tar.age"))
 }
 
 func TestMaintenanceStopsTheReplacement(t *testing.T) {
