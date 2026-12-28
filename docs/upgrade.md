@@ -841,6 +841,11 @@ the web interface, which the hub serves.
 - "Refresh run" appears only while a run's outcome is unconfirmed or its
   permissions could not be read; other runs update live.
 
+Upgrading to 1.25.0: a security release with migration 011 (schema 11) on the hub and on
+every agent, agent contract 36 and encrypted Hub archive copies. Copy the databases of
+the hub and of every agent first; 1.24.1 cannot open them afterwards. Then update the hub,
+then every agent, and save the new copy key. Read [Upgrade to 1.25.0](upgrade-1.25.md).
+
 ## Recover a failed in-app update
 
 The helper keeps a per-operation backup beside the interpolation env file:
