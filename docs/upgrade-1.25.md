@@ -8,7 +8,7 @@ Deviations: Original upgrade notes for 1.25.0, kept apart from the general guide
 
 # Upgrade to 1.25.0
 
-1.25.0 fixes security, backup and stack defects of all earlier releases. Upgrade
+1.25.0 fixes security, backup and stack defects. Earlier releases are affected: upgrade
 soon, and update every agent too: many fixes run on the host itself. The general
 steps are in the [upgrade guide](upgrade.md).
 
@@ -16,8 +16,8 @@ steps are in the [upgrade guide](upgrade.md).
 
 - **Copy every database.** Migration 011 (schema 11) runs on the hub and on each
   agent. 1.24.1 refuses a schema 11 database. Create and download a hub archive, and
-  with each agent stopped copy the host directory mounted as its `/app/data`. Going
-  back means restoring these copies with the 1.24.1 image pins.
+  with each agent stopped copy the host directory mounted as its `/app/data`. You need
+  these copies for [going back](#going-back-to-1241).
 - **Order:** hub first, then every agent. The agent contract moves from 35 to 36;
   agents from contract 18 on stay compatible. See [compatibility](compatibility.md).
 - **Own Compose file:** the packaged file now forwards `TRUSTED_PROXIES`. Add the line
@@ -27,24 +27,42 @@ steps are in the [upgrade guide](upgrade.md).
 
 ## After the upgrade
 
-1. Open the Hub backups page and save the new copy key outside the hub. Hub archive
-   copies on backup targets are now encrypted (`.tar.age`); without the key nobody can
-   read them.
-2. The first new copy replaces the recorded plain copies. The page lists other plain
-   archives on that target: delete them. Check targets that no schedule uses any more
-   by hand: folder `docklet-backups/hub`, files ending in `.tar` or `.tar.partial`.
+1. If a schedule copies Hub archives to a backup target: open **Hub database** (`/hub-backups`) and
+   save the new copy key outside the hub. These copies are now encrypted (`.tar.age`);
+   without the key nobody can read them.
+2. The first new copy replaces the recorded plain copies whose local archive still
+   exists. The page lists other plain archives on that target: delete them. Check targets
+   that no schedule uses any more by hand: folder `docklet-backups/hub`, files ending in `.tar` or `.tar.partial`.
 3. If others could read such a share, rotate agent tokens and stored credentials.
 4. Check the backup page after earlier stack renames. A schedule that stayed at the old
-   volume name does not move by itself: create it again. A schedule for a bind mount
-   below a renamed folder too.
+   volume name does not move by itself and fails with a notice: delete it and create it again
+   at the new name. The same holds for a schedule of a bind mount below a renamed folder.
 5. Update all agents. Until then an in-place restore of a volume with hard links still
    fails on that host and leaves the container stopped, its runtime view still returns
    Compose values, and a `docker run` import still uses the old rules, for example
    `--privileged=false` becomes `privileged: true`.
 
+## Going back to 1.24.1
+
+Going back is supported only until the first 1.25.0 backup into a repository. A schedule
+makes that backup soon after the upgrade, so decide early, or turn the schedules off
+before the upgrade. Everything changed after the copies is lost.
+
+1. Hub: keep the current data volume and give 1.24.1 an empty one. Restore the hub archive
+   from before the upgrade as described in
+   [offline hub database recovery](upgrade.md#offline-hub-database-recovery); on the
+   existing volume the command refuses.
+2. The archive holds only the databases. In the packaged installation the stack files are
+   in the same volume under `/app/data/projects`: copy that folder from the old volume to
+   the new one with its owner and modes. Without it the stacks are listed but cannot be opened.
+3. Agents: stop the agent, put the copy of its `/app/data` back and start it with the
+   1.24.1 image pin.
+4. Keep the copy key. After a later upgrade the hub creates a new one, and copies written
+   before need the old key.
+
 ## Sign-in and access
 
-- Without sign-in (none mode) the hub answers only under `APP_URL`, IP addresses and
+- Without sign-in (none mode) the hub gives data only under `APP_URL`, IP addresses and
   local names. An own domain or tailnet name works only as `APP_URL`, and a reverse
   proxy has to pass the original `Host` header.
 - `PUT /users/{id}` no longer takes a password; use `reset-password`. `/api/docs` is gone,
@@ -57,6 +75,8 @@ steps are in the [upgrade guide](upgrade.md).
   that reason. Enter the final address.
 - The deprecated multipart archive upload to an Edge host is limited to 512 MiB. Chunked
   uploads are not affected.
+- One save in a stack or volume folder may hold at most 20 times the configured file
+  size, about 200 MiB by default.
 
 ## Backup and restore
 
@@ -80,10 +100,11 @@ steps are in the [upgrade guide](upgrade.md).
 
 - A stack rename now moves the schedules and history of its volumes.
 - Stacks in folders of the same name, such as `media/app` and `games/app`, now both
-  appear. Without a top-level `name:` they share one Compose project name: give one its
-  own. Until then actions run only for a stack that owns all containers with that
-  name; if both have some, both are refused. The volumes stay under the old name, so
-  move the data by hand if needed.
+  appear. Without a top-level `name:` they share one Compose project name.
+- With two stacks of the same Compose project name, also in different folders, actions run
+  only for a stack that owns all containers with that name. If both have some, both are
+  refused, although 1.24.1 allowed it. Give one its own name. The volumes stay under the
+  old name, so move the data by hand if needed.
 - Deleting a stack never removes the projects directory or volumes of another project,
   and stops at the first failure.
 - A stack outside the projects directory can be read, started and stopped, but not edited
@@ -96,7 +117,8 @@ steps are in the [upgrade guide](upgrade.md).
 - Builds honour `<Dockerfile>.dockerignore` instead of `.dockerignore`, like `docker build`, and
   apply `network`, `extra_hosts`, `shm_size` and `ulimits` with BuildKit. A build that only worked
   because these were ignored can fail.
-- The `docker run` import maps many more flags and names the ones it leaves out.
+- The `docker run` import maps many more flags and names the ones it leaves out. It refuses
+  an unknown flag that may take a value, because the value could be taken for the image.
 
 ## Runs and pages
 
