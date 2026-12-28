@@ -1,17 +1,18 @@
 // Source: getarcaneapp/kit/docker/convert/go.mod
-// Revision: ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5
-// Retrieved: 2026-10-13
+// Revision: faeef601b76560edecde508d3ac35b6579a007cd
+// Retrieved: 2026-12-27
 // License: BSD-3-Clause
-// Deviations: Relative local helper replacements; M20 removes the unused sys/bytes replacement.
+// Deviations: Local module namespace; Docklet's versions of compose-go, shellwords and yaml; relative local helper replacements
 
 module go.getarcane.app/docker/convert
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/compose-spec/compose-go/v2 v2.16.1
 	github.com/docker/go-units v0.5.0
 	github.com/mattn/go-shellwords v1.0.16
+	go.getarcane.app/kit v0.4.0
 	go.yaml.in/yaml/v4 v4.0.0-rc.6
 )
 

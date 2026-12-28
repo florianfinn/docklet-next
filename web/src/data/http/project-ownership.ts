@@ -33,7 +33,10 @@ export function composeProjectOwner(rows: ProjectRow[], label: string | undefine
   // precede normalized aliases, including initial-discovery observations.
   candidates.sort((a, b) => {
     const rank = (project: ProjectRow) => project.composeProjectName && effectiveName(project) !== normalizeProjectName(project.name) ? 0 : project.name === label ? 1 : 2;
-    return rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    // Equal ranks: the stack that the backend gives the containers to, then the older one.
+    const empty = (project: ProjectRow) => Array.isArray(project.runtimeServices) && project.runtimeServices.some((service) => service?.containerId) ? 0 : 1;
+    const created = (project: ProjectRow) => Date.parse(project.createdAt ?? "") || 0;
+    return rank(a) - rank(b) || empty(a) - empty(b) || created(a) - created(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   });
   if (candidates.length) return candidates[0];
   // With no visible label owner, explicit backend runtime IDs retain container

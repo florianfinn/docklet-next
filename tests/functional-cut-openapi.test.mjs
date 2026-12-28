@@ -143,6 +143,8 @@ const laterOperations = new Map([
   ["GET /capabilities", "get-capabilities"],
   ["GET /backups/maintenance", "get-system-backup-maintenance"],
   ["GET /backups/storage", "get-system-backup-storage"],
+  ["GET /backups/copy-key", "get-system-backup-copy-key"],
+  ["DELETE /backups/plain-copies/{targetId}/{id}", "delete-plain-system-backup-copy"],
   ["POST /backups/upload", "import-system-backup-upload"],
   ["GET /backups/{id}/download", "download-system-backup"],
   ["GET /environments/0/runtime-runs/{runId}", "get-runtime-run-outcome"],

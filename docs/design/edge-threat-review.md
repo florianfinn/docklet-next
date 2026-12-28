@@ -163,6 +163,12 @@ and tunnel registration resolves one environment ID per token.
 H also receives the hub credentials of users whose requests reach it; that
 crossing is T11.
 
+A host that uses an SMB or NFS backup target knows the credentials of that share. It can
+read the Hub archive copies there only in [encrypted form](hub-backup.md#encrypted-copies-on-backup-targets);
+versions before the encrypted copy stored them plain, with the agent tokens of all hosts.
+It can still delete these copies, and read or delete the volume repositories of other hosts
+on the same share as far as their keys are known to it.
+
 Residual risk: registry credentials leak to every host, and that host's own view
 is untrustworthy. With one operator who uses the same registries everywhere this
 matches the operator's own trust in each host. Verdict: **accepted**; the
@@ -231,6 +237,10 @@ both sides: the hub fails a slow stream consumer, and the agent, when a stream's
 input buffer stays full that long, closes the stream with an error to the hub
 instead of dropping input. Browser frames on the Direct log and terminal
 bridges are limited to 1 MiB.
+
+Neither endpoint reads more than 64 KiB before the token is checked: poll
+resolves the token before the body, and the first WebSocket message is limited to
+64 KiB and 10 seconds ([request limits](request-limits.md)).
 
 Residual risk: an unauthenticated flood on the poll endpoint costs one indexed
 lookup per request. At this scale a reverse proxy or firewall in front of the hub
@@ -308,7 +318,9 @@ the response ends or the proxy deadline passes, and then writes it as one blob
 can therefore send many valid small messages and grow hub memory until that
 deadline. Direct responses are copied to the browser as they arrive
 (`CopyBodyWithFlush` in `remenv.go`); they have no tunnel message limit and are
-not collected in hub memory.
+not collected in hub memory. gRPC flow control holds back a sender that the hub does not
+read. Events and notification dispatches have a size and rate limit per host, which slows
+the growth of the database until the retention job runs ([request limits](request-limits.md)).
 
 Residual risk: an authenticated agent can slow or crash the single hub process by
 memory exhaustion; a restart recovers it. This is separate from the

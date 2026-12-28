@@ -21,6 +21,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/docker"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/httpx"
+	"github.com/florianfinn/docklet-next/types/environment"
 )
 
 // Service runs connectivity probes; the parent persists the resulting status.
@@ -28,6 +29,10 @@ type Service struct {
 	httpClient    *http.Client
 	dockerService *docker.DockerClientService
 }
+
+// ErrAddressRedirects reports that the stored agent address answers with a redirect. The hub does not
+// follow it, because the request carries the agent token.
+var ErrAddressRedirects = &environment.HostProblem{Code: "host.address-redirects", Status: http.StatusBadGateway}
 
 func New(httpClient *http.Client, dockerService *docker.DockerClientService) *Service {
 	return &Service{httpClient: httpClient, dockerService: dockerService}
@@ -54,7 +59,7 @@ func (s *Service) Probe(ctx context.Context, id, apiURL string, isEdge, customUR
 	if err != nil {
 		return "offline", fmt.Errorf("failed to create request: %w", err)
 	}
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpx.WithoutRedirects(s.httpClient).Do(req)
 	if err != nil {
 		return "offline", fmt.Errorf("connection failed: %w", err)
 	}
@@ -62,6 +67,9 @@ func (s *Service) Probe(ctx context.Context, id, apiURL string, isEdge, customUR
 
 	if resp.StatusCode == http.StatusOK {
 		return "online", nil
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return "error", ErrAddressRedirects
 	}
 	return "error", fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 }

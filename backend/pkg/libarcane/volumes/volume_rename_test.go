@@ -27,11 +27,10 @@ import (
 func newTestDockerClientInternal(t *testing.T, server *httptest.Server) *client.Client {
 	t.Helper()
 
-	httpClient := server.Client()
+	// Attached output needs a dialable host, not a URL.
 	cli, err := client.New(
-		client.WithHost(server.URL),
+		client.WithHost("tcp://"+server.Listener.Addr().String()),
 		client.WithAPIVersion("1.41"),
-		client.WithHTTPClient(httpClient),
 	)
 	require.NoError(t, err)
 

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -375,10 +376,27 @@ func copyProjectVolumeDataInternal(ctx context.Context, dockerClient *client.Cli
 	}
 	defer func() { _ = copyResult.Content.Close() }()
 
+	copied := newCopiedEntries()
+	checked, checker := io.Pipe()
+	archiveResult := make(chan error, 1)
+	go func() {
+		verifyErr := VerifyArchive(checked, copied.add)
+		_ = checked.CloseWithError(verifyErr)
+		archiveResult <- verifyErr
+	}()
+	content := io.TeeReader(copyResult.Content, checker)
 	_, err = dockerClient.CopyToContainer(ctx, targetID, client.CopyToContainerOptions{
 		DestinationPath: projectVolumeCopyMountPathInternal,
-		Content:         copyResult.Content,
+		Content:         content,
 	})
+	if err == nil {
+		// The daemon may stop reading at the end-of-archive blocks; the check needs the whole stream.
+		_, err = io.Copy(io.Discard, content)
+	}
+	_ = checker.CloseWithError(err)
+	if archiveErr := <-archiveResult; err == nil && archiveErr != nil {
+		err = archiveErr
+	}
 	if err != nil {
 		if isProjectVolumeCopyNoSpaceErrorInternal(err) {
 			return &volumetypes.ProjectVolumeRenameInsufficientSpaceError{
@@ -390,7 +408,7 @@ func copyProjectVolumeDataInternal(ctx context.Context, dockerClient *client.Cli
 		return fmt.Errorf("write target volume archive: %w", err)
 	}
 
-	return nil
+	return verifyVolumeCopy(ctx, dockerClient, copyRuntime.Image, sourceVolume, copied)
 }
 
 func createProjectVolumeCopyHolderContainerInternal(ctx context.Context,
@@ -424,15 +442,15 @@ func createProjectVolumeCopyHolderContainerInternal(ctx context.Context,
 		return "", nil, fmt.Errorf("create volume copy holder: %w", err)
 	}
 
-	cleanup := func() {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if _, containerRemoveErr := dockerClient.ContainerRemove(cleanupCtx, resp.ID, volumehelper.RemoveOptions()); containerRemoveErr != nil && !cerrdefs.IsNotFound(containerRemoveErr) {
-			slog.WarnContext(cleanupCtx, "failed to remove volume copy holder", "containerId", resp.ID, "error", containerRemoveErr)
-		}
-	}
+	return resp.ID, func() { removeHelper(ctx, dockerClient, resp.ID) }, nil
+}
 
-	return resp.ID, cleanup, nil
+func removeHelper(ctx context.Context, dockerClient *client.Client, id string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if _, containerRemoveErr := dockerClient.ContainerRemove(cleanupCtx, id, volumehelper.RemoveOptions()); containerRemoveErr != nil && !cerrdefs.IsNotFound(containerRemoveErr) {
+		slog.WarnContext(cleanupCtx, "failed to remove volume copy holder", "containerId", id, "error", containerRemoveErr)
+	}
 }
 
 func getProjectVolumeCopyRuntimeInternal(ctx context.Context, dockerClient *client.Client, toolsImage string) (projectVolumeCopyRuntimeInternal, error) {

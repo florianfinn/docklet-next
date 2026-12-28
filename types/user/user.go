@@ -57,7 +57,6 @@ type UpdateUser struct {
 	Email       *string     `json:"email,omitzero" doc:"Email address of the user"`
 	Locale      *string     `json:"locale,omitzero" doc:"Locale preference of the user"`
 	TimeFormat  *TimeFormat `json:"timeFormat,omitzero" enum:"auto,12h,24h" doc:"Preferred time display format"`
-	Password    *string     `json:"password,omitzero" minLength:"8" doc:"New password for the user"`
 }
 
 // RoleAssignmentSummary is a compact form of a user's role assignment used

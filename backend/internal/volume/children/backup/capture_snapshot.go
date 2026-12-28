@@ -10,11 +10,15 @@ import (
 	"context"
 	"fmt"
 	"github.com/florianfinn/docklet-next/backend/internal/backup"
+	"github.com/florianfinn/docklet-next/backend/internal/database"
+	"github.com/florianfinn/docklet-next/backend/internal/event"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/bindpath"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/jobcontext"
 	"github.com/florianfinn/docklet-next/types/scheduler"
+	usertypes "github.com/florianfinn/docklet-next/types/user"
 	"github.com/florianfinn/docklet-next/types/volume"
 	"github.com/moby/moby/client"
+	"log/slog"
 )
 
 func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerClient *client.Client, entry *volume.Backup) error {
@@ -44,6 +48,17 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 			return err
 		}
 		sourceMount = bindpath.SourceMount(source, kind, true)
+	} else {
+		// Directly before the engine container: the run may have waited long for the repository.
+		before := repository.BeforeRun
+		repository.BeforeRun = func(ctx context.Context) error {
+			if before != nil {
+				if err := before(ctx); err != nil {
+					return err
+				}
+			}
+			return s.requireVolume(ctx, entry.VolumeName)
+		}
 	}
 	input := backup.RootSnapshotInput(sourceMount, backup.RunSnapshotTag(entry.ID))
 	input.Sources = []string{"/volume"}
@@ -59,6 +74,7 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 		return fmt.Errorf("failed to create local Rustic snapshot: %w", err)
 	}
 	entry.LocalSnapshotID = localSnapshot.ID
+	entry.Incomplete = localSnapshot.Incomplete
 	entry.Size = localSnapshot.Size
 	if saveLocalBackupErr := s.deps.Store.Save(ctx, entry); saveLocalBackupErr != nil {
 		return saveLocalBackupErr
@@ -75,4 +91,26 @@ func (s *Service) createLocalBackupSnapshotInternal(ctx context.Context, dockerC
 		return progressErr
 	}
 	return nil
+}
+
+func (s *Service) logBackupDeleteEventInternal(ctx context.Context, volumeName, backupID string, user *usertypes.Actor) {
+	actingUser := user
+	if actingUser == nil {
+		actingUser = &usertypes.SystemUser
+	}
+	if logErr := s.deps.Events.LogVolumeEvent(
+		ctx,
+		event.EventTypeVolumeBackupDelete,
+		volumeName,
+		volumeName,
+		actingUser.ID,
+		actingUser.Username,
+		"0",
+		database.JSON{
+			"action":    "backup_delete",
+			"backup_id": backupID,
+		},
+	); logErr != nil {
+		slog.WarnContext(ctx, "could not log volume backup delete event", "volume", volumeName, "error", logErr)
+	}
 }

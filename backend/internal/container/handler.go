@@ -17,6 +17,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/danielgtaylor/huma/v2"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
+	"github.com/florianfinn/docklet-next/types/backup"
 	"github.com/florianfinn/docklet-next/types/base"
 	"github.com/florianfinn/docklet-next/types/container"
 	usertypes "github.com/florianfinn/docklet-next/types/user"
@@ -434,6 +435,9 @@ func (h *ContainerHandler) CreateContainer(ctx context.Context, input *CreateCon
 	}
 
 	containerJSON, err := h.containerService.CreateContainer(ctx, config, hostConfig, networkingConfig, input.Body.Name, *user, input.Body.Credentials)
+	if problem, ok := errors.AsType[*backup.Problem](err); ok {
+		return nil, problem
+	}
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Failed to create container: " + err.Error())
 	}

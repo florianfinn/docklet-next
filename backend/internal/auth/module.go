@@ -9,10 +9,12 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/florianfinn/docklet-next/backend/internal/middleware"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
@@ -119,6 +121,7 @@ func RegisterAuth(
 		Description: "Change the current user's password",
 		Tags:        []string{"Auth"},
 		Security:    handlerutil.DefaultOperationSecurity(),
+		Middlewares: middleware.PerUserRateLimit(api, 5, 5),
 	}, h.ChangePassword)
 
 	huma.Register(api, huma.Operation{
@@ -141,7 +144,7 @@ func RegisterAuth(
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, h.UpdateMyProfile)
 
-	huma.Register(api, huma.Operation{
+	huma.Register(api, handlerutil.BoundMultipart(api, huma.Operation{
 		OperationID: "upload-my-avatar",
 		Method:      http.MethodPost,
 		Path:        "/auth/me/avatar",
@@ -162,7 +165,9 @@ func RegisterAuth(
 				},
 			},
 		},
-	}, h.UploadMyAvatar)
+	}, func(ctx context.Context) int64 {
+		return handlerutil.SingleUploadLimit(int64(h.avatarMaxUploadSizeMbInternal(ctx)) << 20)
+	}), h.UploadMyAvatar)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-my-avatar",

@@ -21,6 +21,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/internal/project"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
+	"github.com/florianfinn/docklet-next/backend/internal/volume"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	activitytypes "github.com/florianfinn/docklet-next/types/activity"
 	"github.com/florianfinn/docklet-next/types/base"
@@ -38,7 +39,7 @@ type runtimeResult struct {
 	Remote   *activity.RuntimeRemoteCoordinator
 }
 
-func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activity.ActivityService, projects *project.ProjectService, containers *container.ContainerService,
+func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activity.ActivityService, projects *project.ProjectService, containers *container.ContainerService, volumes *volume.VolumeService,
 	environments *environment.EnvironmentService, settings *settings.SettingsService, cfg *config.Config, client *http.Client, tunnels *edge.TunnelRegistry, db *database.DB) (runtimeResult, error) {
 	runtimeCtx, cancelRuntime := context.WithCancel(ctx)
 	constructed := false
@@ -49,6 +50,7 @@ func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activ
 	}()
 
 	adapter := activity.NewRuntimeServiceAdapter(projects, containers)
+	adapter.UseVolumes(volumes.HoldForRun)
 	var runtime *activity.RuntimeService
 	newSender := func(ctx context.Context, id string) (*activity.RuntimeSender, error) {
 		env, err := environments.GetEnvironmentByID(ctx, id)
@@ -90,6 +92,7 @@ func provideRuntimeInternal(ctx context.Context, lc fx.Lifecycle, service *activ
 	if err != nil {
 		return runtimeResult{}, err
 	}
+	containers.SetRunVolumes(volumes.HoldForRun)
 	containers.ConfigureOperations(db.DB, settings.GetSettingsConfig().InstanceID.Value, !cfg.AgentMode && !cfg.EdgeAgent, func(ctx context.Context, environment, id string) (origin.Identity, error) {
 		var response base.ApiResponse[containerDTO.Details]
 		err := environments.ProxyJSONRequest(ctx, environment, http.MethodGet, "/api/environments/0/containers/"+url.PathEscape(id), nil, &response)

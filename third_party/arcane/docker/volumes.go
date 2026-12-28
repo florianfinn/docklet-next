@@ -2,7 +2,7 @@
 // Revision: e3d12f637964a6edd495f9b31a10d2f0a40fa127
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backport 45b7913 (shared refresh without the deadline of one caller).
 
 package docker
 
@@ -29,8 +29,8 @@ var volumeUsageCache = hot.NewHotCache[string, []volume.Volume](hot.LRU, 16).
 	Build()
 
 const (
-	volumeUsageCacheTTL               = 30 * time.Second
-	volumeUsageRefreshFallbackTimeout = 30 * time.Second
+	volumeUsageCacheTTL       = 30 * time.Second
+	volumeUsageRefreshTimeout = 2 * time.Minute
 )
 
 // GetVolumeUsageData returns current volume usage data, sharing an in-flight
@@ -151,12 +151,10 @@ func volumeUsageCacheKeyInternal(dockerClient *client.Client) string {
 	return fmt.Sprintf("client:%p", dockerClient)
 }
 
+// volumeUsageRefreshContextInternal does not inherit the deadline of a caller, because all callers share the
+// refresh. A large host needs longer for the scan than one Docker request may take.
 func volumeUsageRefreshContextInternal(ctx context.Context) (context.Context, context.CancelFunc) {
-	detached := context.WithoutCancel(ctx)
-	if deadline, ok := ctx.Deadline(); ok {
-		return context.WithDeadline(detached, deadline)
-	}
-	return context.WithTimeout(detached, volumeUsageRefreshFallbackTimeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), volumeUsageRefreshTimeout)
 }
 
 func cloneVolumeUsageInternal(volumes []volume.Volume) []volume.Volume {

@@ -6,19 +6,16 @@
 
 package backup
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 import "github.com/florianfinn/docklet-next/backend/internal/volume/children/backup/children/policies"
 
 func (s *Service) newPolicies(deps Dependencies) *policies.Service {
 	return policies.NewService(policies.Dependencies{
-		DB: deps.DB,
-		Acquire: func(ctx context.Context, name string) (context.Context, func(), error) {
-			owned, owner, err := s.acquireOperation(ctx, name, "")
-			if err != nil {
-				return ctx, nil, err
-			}
-			return owned, func() { owner.Release(ctx) }, nil
-		},
+		DB:             deps.DB,
+		Acquire:        s.acquireScheduled,
 		ValidateTarget: s.validatePolicyTarget,
 		Location:       deps.Location,
 		ZoneProvider:   deps.ZoneProvider,
@@ -28,4 +25,22 @@ func (s *Service) newPolicies(deps Dependencies) *policies.Service {
 		CreateBackup:   s.scheduledBackupInternal,
 		Reconcile:      s.ReconcileBackup,
 	})
+}
+
+// acquireScheduled owns a scheduled backup before its activity exists. A backup that stops containers
+// waits without holding anything: for other work on its containers like for another backup of its
+// volume, and for a run until waited. After that it goes on and reports the refusal in its own row.
+func (s *Service) acquireScheduled(ctx context.Context, name string, stopContainers, waited bool) (context.Context, func(), error) {
+	owned, owner, err := s.acquireOperation(ctx, name, "")
+	if err != nil {
+		return ctx, nil, err
+	}
+	if stopContainers {
+		err = s.claimExclusive(ctx, owner, name)
+		if errors.Is(err, errHeldByWork) || errors.Is(err, errHeldByRun) && !waited {
+			owner.Release(ctx)
+			return ctx, nil, s.deps.AlreadyRunning
+		}
+	}
+	return owned, func() { owner.Release(ctx) }, nil
 }

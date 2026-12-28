@@ -44,26 +44,18 @@ func (s *AuthService) AuthenticateLocalPrimary(ctx context.Context, username, pa
 	if err != nil && !errors.Is(err, common.ErrUserNotFound) {
 		return nil, err
 	}
-	// When the identifier looks like an email, resolve the email identity too:
-	// a collision between one account's username and a different account's
-	// email is rejected instead of silently validating against whichever
-	// account the username lookup happened to return.
-	if strings.Contains(username, "@") {
-		emailUser, emailErr := s.userService.GetUserByEmail(ctx, username)
-		switch {
-		case errors.Is(emailErr, common.ErrAmbiguousUserEmail):
+	// An exact username wins, so another account cannot block it by using the same text as email.
+	if localUser == nil && strings.Contains(username, "@") {
+		localUser, err = s.userService.GetUserByEmail(ctx, username)
+		if errors.Is(err, common.ErrAmbiguousUserEmail) {
 			slog.WarnContext(ctx, "Rejecting email login: multiple accounts share this email", "email", username)
-			return nil, ErrInvalidCredentials
-		case emailErr != nil && !errors.Is(emailErr, common.ErrUserNotFound):
-			return nil, emailErr
-		case emailErr == nil && localUser != nil && emailUser.ID != localUser.ID:
-			slog.WarnContext(ctx, "Rejecting login: identifier matches one account's username and a different account's email", "identifier", username)
-			return nil, ErrInvalidCredentials
-		case emailErr == nil && localUser == nil:
-			localUser = emailUser
+			localUser = nil
+		} else if err != nil && !errors.Is(err, common.ErrUserNotFound) {
+			return nil, err
 		}
 	}
-	if localUser == nil || localUser.DisabledAt != nil {
+	// Every refusal costs one password hash, so the answer time does not tell which accounts exist.
+	if localUser == nil || localUser.DisabledAt != nil || localUser.PasswordHash == "" {
 		_ = validateLocalPassword(s.userService, dummyLocalPasswordHash(), password)
 		return nil, ErrInvalidCredentials
 	}
@@ -71,11 +63,12 @@ func (s *AuthService) AuthenticateLocalPrimary(ctx context.Context, username, pa
 		return nil, ErrInvalidCredentials
 	}
 
-	localUser.LastLogin = new(time.Now())
-	userCopy := new(*localUser)
+	signedInAt := time.Now()
+	localUser.LastLogin = &signedInAt
+	userID := localUser.ID
 	s.runInBackground(ctx, "update_last_login", func(ctx context.Context) error {
-		if _, updateUserErr := s.userService.UpdateUser(ctx, userCopy, nil); updateUserErr != nil {
-			return fmt.Errorf("failed to update user's last login time: %w", updateUserErr)
+		if recordErr := s.userService.RecordLogin(ctx, userID, signedInAt); recordErr != nil {
+			return fmt.Errorf("failed to update user's last login time: %w", recordErr)
 		}
 		return nil
 	})

@@ -36,6 +36,9 @@ const genericPayloadTemplateID = "arcane"
 // bypassing the router's own per-send timeout.
 var genericHTTPClient = &http.Client{Timeout: 15 * time.Second}
 
+// maxWebhookAnswerBytes bounds the answer that is searched for the success text and quoted in errors.
+const maxWebhookAnswerBytes = 64 << 10
+
 // resolveWebhookURLInternal parses and normalises the configured webhook URL,
 // adding a default scheme when the user omitted one. It is the single source
 // of truth for scheme normalisation and host validation used by both
@@ -400,7 +403,7 @@ func sendGenericDirectInternal(ctx context.Context, config GenericConfig, title,
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxWebhookAnswerBytes))
 	if err != nil {
 		return fmt.Errorf("failed to read webhook response body: %w", err)
 	}

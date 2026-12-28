@@ -54,6 +54,10 @@ const (
 	maxProxiedWorkspaceManifestBytes = 1024 * 1024
 )
 
+// maxProxiedWorkspaceBytes is the largest workspace request any host accepts by default; the host
+// applies its configured limit. Variable so tests can lower it.
+var maxProxiedWorkspaceBytes int64 = 1<<30 + 1<<20
+
 // managementEndpointSet contains paths handled locally and never proxied to remote environments.
 var managementEndpointSet = map[string]struct{}{
 	"/test":            {},
@@ -151,6 +155,7 @@ func NewEnvProxyMiddlewareWithParamAndRegistry(
 			m.httpClient = options[0].HTTPClient
 		}
 	}
+	m.httpClient = httpx.WithoutRedirects(m.httpClient)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -489,7 +494,7 @@ func (m *EnvironmentMiddleware) setUpdateInitiatorHeadersInternal(c *echo.Contex
 // Sudo callers bypass the check. Requests whose (method, path) has no known
 // permission mapping are denied (default-deny), so a newly added proxied route
 // cannot silently bypass authorization before it is mapped.
-func (m *EnvironmentMiddleware) proxyPermissionDenied(c *echo.Context, ps *authz.PermissionSet, envID string) bool {
+func (m *EnvironmentMiddleware) proxyPermissionDenied(c *echo.Context, ps *authz.PermissionSet, envID string) (denied bool) {
 	if authorized, _ := c.Get("simpleUserAuthorized").(bool); !authorized {
 		if d := echoAccessDecision(c, ps); d != access.Allow {
 			return true
@@ -538,6 +543,11 @@ func (m *EnvironmentMiddleware) proxyPermissionDenied(c *echo.Context, ps *authz
 	var err error
 	if isVolumeWorkspaceUpdateRequestInternal(method, suffix) {
 		required, err = proxiedVolumeWorkspacePermissionsInternal(c.Request())
+		defer func() {
+			if denied {
+				_ = c.Request().Body.Close()
+			}
+		}()
 	}
 	if err != nil {
 		slog.DebugContext(c.Request().Context(), "Denying proxied request with invalid body",
@@ -597,11 +607,17 @@ func proxiedVolumeWorkspacePermissionsInternal(request *http.Request) ([]string,
 		return nil, errors.New("invalid multipart content type")
 	}
 
-	originalBody := request.Body
+	originalBody := http.MaxBytesReader(nil, request.Body, maxProxiedWorkspaceBytes)
 	// System temp scratch for the multipart replay buffer: no acfs root exists for it.
 	captured, err := os.CreateTemp("", "arcane-volume-workspace-manifest-*")
 	if err != nil {
 		return nil, fmt.Errorf("create workspace manifest buffer: %w", err)
+	}
+	// Uploaded files can be confidential. Without a name the buffer disappears with the request,
+	// also after a refusal, a disconnect or a crash.
+	if err := os.Remove(captured.Name()); err != nil {
+		_ = captured.Close()
+		return nil, fmt.Errorf("detach workspace manifest buffer: %w", err)
 	}
 	defer func() {
 		_, _ = captured.Seek(0, io.SeekStart)
@@ -609,7 +625,6 @@ func proxiedVolumeWorkspacePermissionsInternal(request *http.Request) ([]string,
 			Reader:   io.MultiReader(captured, originalBody),
 			captured: captured,
 			original: originalBody,
-			path:     captured.Name(),
 		}
 	}()
 
@@ -665,15 +680,12 @@ type proxiedReplayBodyInternal struct {
 
 	captured *os.File
 	original io.ReadCloser
-	path     string
 }
 
 func (b *proxiedReplayBodyInternal) Close() error {
 	capturedErr := b.captured.Close()
 	originalErr := b.original.Close()
-	// System temp scratch: no acfs root exists for it.
-	removeErr := os.Remove(b.path)
-	return errors.Join(capturedErr, originalErr, removeErr)
+	return errors.Join(capturedErr, originalErr)
 }
 
 func (m *EnvironmentMiddleware) proxyActiveEdgeTunnelInternal(c *echo.Context, envID string, accessToken *string) (bool, error) {

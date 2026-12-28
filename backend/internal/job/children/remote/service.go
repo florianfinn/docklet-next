@@ -146,6 +146,11 @@ func (s *Service) Confirm(ctx context.Context, run, remoteRun scheduler.Run, run
 func (s *Service) acknowledgeRemoteInternal(ctx context.Context, run scheduler.Run, path string, outcome scheduler.Outcome) (scheduler.Outcome, error) {
 	var response scheduler.Run
 	if err := s.environments.ProxyJSONRequest(ctx, run.EnvironmentID, http.MethodPost, path+"/ack", nil, &response); err != nil {
+		var status *remenv.StatusError
+		if errors.As(err, &status) && status.StatusCode == http.StatusNotFound {
+			// The outcome is confirmed and the agent no longer knows the run: nothing is left to acknowledge.
+			return outcome, s.runs.UpdateRun(ctx, run, func(current *scheduler.Run) error { current.RemoteSettled = true; return nil })
+		}
 		return scheduler.Outcome{Status: scheduler.Waiting, Message: "Remote operation completed; waiting for delivery acknowledgement", Targets: outcome.Targets, ActivityID: outcome.ActivityID}, err
 	}
 	status := response.Status

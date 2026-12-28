@@ -43,7 +43,7 @@ export function AuthGate() {
     const rejected = (currentUser.isSuccess && !currentUser.data) || unauthorized || (currentUser.error instanceof AdapterOutcomeError && currentUser.error.outcome.kind === "error" && currentUser.error.outcome.status === 401);
     if (rejected && mode.data === "local") return <Navigate to="/login" state={{ from: requestedLocation(location) }} replace />;
     const code = currentUser.error instanceof AdapterOutcomeError && currentUser.error.outcome.kind === "error" ? currentUser.error.outcome.code : undefined;
-    const refusal = code === "access.not-registered" || code === "access.disabled" ? operationReasonKey(code) : undefined;
+    const refusal = code === "access.not-registered" || code === "access.disabled" || code === "access.host-not-allowed" ? operationReasonKey(code) : undefined;
     if (refusal) return <GateScreen message={reasons(refusal)} />;
     if (rejected && mode.data === "proxy") return <GateScreen message={t("proxyRejected")} />;
     return <GateScreen message={t("sessionError")} action={<Button onClick={() => void currentUser.refetch()}>{t("retry")}</Button>} />;

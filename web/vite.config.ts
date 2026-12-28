@@ -16,6 +16,7 @@ export default defineConfig(({ command }) => ({
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
     ],
   },
-  server: { host: "0.0.0.0", port, strictPort: true },
-  preview: { host: "0.0.0.0", port, strictPort: true },
+  // Local only: the dev server hands out the source tree. `--host` opens it to the network.
+  server: { host: "127.0.0.1", port, strictPort: true },
+  preview: { host: "127.0.0.1", port, strictPort: true },
 }));

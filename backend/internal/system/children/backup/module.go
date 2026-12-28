@@ -29,15 +29,17 @@ func RegisterRoutes(api huma.API, h *Handler) {
 	maintenance := op("get-system-backup-maintenance", http.MethodGet, "/backups/maintenance", "Get Hub restore maintenance status")
 	maintenance.Description = "During restore maintenance, the router serves the active phase and activity ID without database access or authentication. Normal reads require system-backups:read."
 	middleware.RegisterWithPermission(api, maintenance, authz.PermSystemBackupsRead, h.Maintenance)
+	middleware.RegisterWithPermission(api, op("get-system-backup-copy-key", http.MethodGet, "/backups/copy-key", "Show the key that encrypts Hub archives on backup targets"), authz.PermSystemBackupsRestore, h.CopyKey)
+	middleware.RegisterWithPermission(api, op("delete-plain-system-backup-copy", http.MethodDelete, "/backups/plain-copies/{targetId}/{id}", "Delete an unencrypted Hub archive from a backup target"), authz.PermSystemBackupsManage, h.DeletePlainCopy)
 	create := op("create-system-backup", http.MethodPost, "/backups", "Create a Hub database archive")
 	create.DefaultStatus = http.StatusAccepted
 	middleware.RegisterWithPermission(api, create, authz.PermSystemBackupsManage, h.Create)
 	upload := op("import-system-backup-upload", http.MethodPost, "/backups/upload", "Upload and import a Hub database archive")
 	upload.DefaultStatus = http.StatusAccepted
-	upload.Description = "Stream one versioned two-file Docklet SQLite tar archive as application/octet-stream, up to 2 GiB."
-	upload.MaxBodyBytes = backuptypes.MaxSystemArchiveBytes + 1
+	upload.Description = "Stream one versioned two-file Docklet SQLite tar archive as application/octet-stream, up to 2 GiB, plain or encrypted in the age format."
+	upload.MaxBodyBytes = backuptypes.MaxSystemArchiveBytes + maxEncryptionOverhead + 1
 	upload.Errors = []int{http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType}
-	maxArchiveBytes := int(backuptypes.MaxSystemArchiveBytes)
+	maxArchiveBytes := int(backuptypes.MaxSystemArchiveBytes + maxEncryptionOverhead)
 	// RawBody would buffer the entire archive before the handler can stream it.
 	upload.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{
 		"application/octet-stream": {Schema: &huma.Schema{

@@ -104,6 +104,7 @@ func (s *Service) copyArchive(ctx context.Context, run *dto.SystemBackupRun) err
 		_ = s.store.SaveRun(context.WithoutCancel(work), run)
 		return errors.New("backup.copy.write-failed")
 	}
+	run.CopyFormat = dto.SystemBackupCopyEncrypted
 	copyErr := s.writeArchiveCopy(work, run)
 	run.CopyState = dto.SystemBackupCopySucceeded
 	if copyErr != nil {
@@ -118,6 +119,8 @@ func (s *Service) copyArchive(ctx context.Context, run *dto.SystemBackupRun) err
 	}
 	return copyErr
 }
+
+// writeArchiveCopy always writes the encrypted form.
 func (s *Service) writeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun) error {
 	session, err := s.copySession(ctx, run.CopyTargetID)
 	if err != nil {
@@ -129,11 +132,12 @@ func (s *Service) writeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun
 		return errors.New(copyCode(ctx, err, "write"))
 	}
 	exec := copyExec(cli)
-	dir := path.Join(session.Root, "docklet-backups", "hub")
-	name, err := dto.ArchiveNameForID(run.ID)
-	if err != nil || name != run.ArchiveName {
+	dir := copyDir(session)
+	archiveName, err := dto.ArchiveNameForID(run.ID)
+	if err != nil || archiveName != run.ArchiveName {
 		return errors.New("backup.copy.write-failed")
 	}
+	name := archiveName + encryptedSuffix
 	partial := path.Join(dir, name+".partial")
 	final := path.Join(dir, name)
 	defer func() {
@@ -144,18 +148,22 @@ func (s *Service) writeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun
 	if _, _, err = exec(ctx, session.ID, "", []string{"mkdir", "-p", "--", dir}); err != nil {
 		return errors.New(copyCode(ctx, err, "write"))
 	}
-	file, size, _, err := s.openArchiveFile(run, name)
+	file, plainSize, _, err := s.openArchiveFile(run, archiveName)
 	if err != nil {
 		return errors.New(copyCode(ctx, err, "write"))
 	}
 	defer file.Close()
+	encrypt, size, err := s.encryptedCopy(ctx, plainSize)
+	if err != nil {
+		return err
+	}
 	reader, writer := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
 		archive := tar.NewWriter(writer)
 		e := archive.WriteHeader(&tar.Header{Name: name + ".partial", Size: size, Mode: 0600})
 		if e == nil {
-			_, e = io.CopyN(archive, file, size)
+			e = encryptArchive(archive, file, plainSize, encrypt)
 		}
 		if closeErr := archive.Close(); e == nil {
 			e = closeErr
@@ -178,20 +186,27 @@ func (s *Service) writeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun
 	}
 	return nil
 }
+
+// removeArchiveCopy removes both forms: a restored older record can still name the plain one.
 func (s *Service) removeArchiveCopy(ctx context.Context, run *dto.SystemBackupRun) error {
-	session, err := s.copySession(ctx, run.CopyTargetID)
-	if err != nil {
-		return err
-	}
-	defer session.Close(ctx)
+	return s.removeCopyFiles(ctx, run, "", encryptedSuffix)
+}
+
+func (s *Service) removeCopyFiles(ctx context.Context, run *dto.SystemBackupRun, suffixes ...string) error {
 	name, err := dto.ArchiveNameForID(run.ID)
 	if err != nil || name != run.ArchiveName {
 		return errors.New("backup.copy.write-failed")
 	}
-	cli, err := s.docker.GetClient(ctx)
-	if err != nil {
+	return s.withCopyDir(ctx, run.CopyTargetID, func(exec func(args ...string) (string, error), dir string) error {
+		_, err := exec(removeFiles(dir, name, suffixes...)...)
 		return err
+	})
+}
+
+func removeFiles(dir, name string, suffixes ...string) []string {
+	args := []string{"rm", "-f", "--"}
+	for _, suffix := range suffixes {
+		args = append(args, path.Join(dir, name+suffix))
 	}
-	_, _, err = copyExec(cli)(ctx, session.ID, "", []string{"rm", "-f", "--", path.Join(session.Root, "docklet-backups", "hub", name)})
-	return err
+	return args
 }

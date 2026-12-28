@@ -162,7 +162,10 @@ the new hub repairs the still-active row. A job coordinator's completion also
 uses `activity_sync_receipts`: the run ID and last applied coordinator
 version are written transactionally with the projection and message.
 Replaying the same version adds no second effect, even after pruning activity
-history. Keep the receipt until the coordinator run has demonstrably left. A recent
+history. Keep the receipt until the coordinator run has demonstrably left. The
+coordinator keeps the ID of a settled manual or remote run for 90 days after its
+last change, so a repeated submission is not run again, and longer while its
+activity is not stored yet. A recent
 `synced_at` protects a receipt synchronized after the coordinator retention
 snapshot but before receipt pruning.
 These rules do not guarantee exactly one external agent action; its actual

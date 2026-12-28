@@ -2,7 +2,7 @@
 // Revision: cefb3a12f0e22cbd2123d51cf397508db9aedcf8
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Own test for the container path of b2b53b9.
 
 package cgroup
 
@@ -67,4 +67,20 @@ func TestParseARCStats_ClampsAndHandlesMissing(t *testing.T) {
 c_min 4  1073741824
 `
 	require.Equal(t, uint64(0), parseARCStats(strings.NewReader(atFloor)))
+}
+
+func TestContainerIDFromMountInfo(t *testing.T) {
+	const id, other = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	foreign := "899 880 0:120 /containers/" + other + "/data /srv/data rw - zfs pool/docker rw\n"
+	for name, tc := range map[string]struct{ data, want string }{
+		"default data root": {"900 880 0:120 /var/lib/docker/containers/" + id + "/resolv.conf /etc/resolv.conf rw - ext4 /dev/sda1 rw\n", id},
+		"own filesystem":    {foreign + "900 880 0:120 /containers/" + id + "/hostname /etc/hostname rw - zfs pool/docker rw\n", id},
+		"other source":      {"900 880 0:120 / /etc/hostname rw - ext4 /containers/" + other + "/image rw\n", ""},
+		"operator folder":   {foreign, ""},
+		"no container ID":   {"900 880 0:120 /containers/short/hostname /etc/hostname rw - zfs pool/docker rw\n", ""},
+	} {
+		if got := containerIDFromMountInfo(tc.data); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
 }

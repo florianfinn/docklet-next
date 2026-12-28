@@ -129,7 +129,7 @@ func TestRenameVolumeMetadataInternalPreservesPoliciesAndHistory(t *testing.T) {
 
 	require.NoError(t, gormDB.Create(&restore.Run{ID: "restore-history", VolumeName: "source-data", NewVolumeName: "source-data", StartedAt: time.Now().UTC()}).Error)
 	service := NewVolumeService(&database.DB{DB: gormDB}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	require.NoError(t, service.renameVolumeMetadataInternal(t.Context(), "source-data", "renamed-data"))
+	require.NoError(t, service.renameVolumeMetadataInternal(t.Context(), "source-data", "renamed-data", nil))
 
 	var renamedPolicy string
 	require.NoError(t, gormDB.Raw("SELECT volume_name FROM volume_backup_policies WHERE id = ?", "policy-1").Scan(&renamedPolicy).Error)

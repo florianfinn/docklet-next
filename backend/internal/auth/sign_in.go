@@ -44,6 +44,9 @@ func (s *AuthService) modeRequestUserInternal(ctx context.Context, req *http.Req
 	var identity string
 	switch p.Mode {
 	case authtypes.SignInModeNone:
+		if !browserHostAllowedInternal(req.Host, s.config.GetAppURL()) {
+			return nil, errNoneHost
+		}
 	case authtypes.SignInModeProxy:
 		var err error
 		if identity, err = proxyIdentityInternal(req, p); err != nil {

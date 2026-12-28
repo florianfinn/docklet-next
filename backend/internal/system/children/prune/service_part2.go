@@ -38,7 +38,11 @@ func (s *Service) pruneResourceEligibleInternal(ctx context.Context, dockerClien
 		if networkInspectWithCompatibilityErr != nil {
 			return false, false, networkInspectWithCompatibilityErr
 		}
-		return len(inspected.Network.Containers) == 0 && !inspected.Network.Ingress, true, nil
+		if len(inspected.Network.Containers) > 0 || inspected.Network.Ingress {
+			return false, true, nil
+		}
+		needed, err := s.neededNetworks(ctx, dockerClient)
+		return err == nil && !needed[inspected.Network.ID] && !needed[inspected.Network.Name], true, err
 	}
 	switch resource.Kind {
 	case "container":
@@ -50,7 +54,20 @@ func (s *Service) pruneResourceEligibleInternal(ctx context.Context, dockerClien
 			return false, false, err
 		}
 		state := item.Container.State
-		return state != nil && !state.Running && !state.Paused && !state.Restarting, true, nil
+		if state == nil || state.Running || state.Paused || state.Restarting {
+			return false, true, nil
+		}
+		if s.containerInUse != nil {
+			labels := map[string]string{}
+			if item.Container.Config != nil {
+				labels = item.Container.Config.Labels
+			}
+			inUse, err := s.containerInUse(ctx, resource.ID, labels)
+			if inUse || err != nil {
+				return false, true, err
+			}
+		}
+		return true, true, nil
 	case "image":
 		item, err := dockerClient.ImageInspect(ctx, resource.ID)
 		if errdefs.IsNotFound(err) {
@@ -119,6 +136,7 @@ func (s *Service) ReconcileScheduledPrune(ctx context.Context, previous schedule
 			return outcome, nil
 		}
 		defer s.finishSystemPruneInternal(previous.EnvironmentID) //nolint:gocritic // The matching recovery target always returns before the loop advances.
+		ctx = s.activityService.Track(ctx, prune.activityID)
 		result := &system.PruneAllResult{Success: true}
 		err := s.executePrunePlanInternal(ctx, plan, previous, result, true)
 		if err != nil {

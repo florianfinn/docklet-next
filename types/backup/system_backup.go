@@ -57,6 +57,10 @@ const (
 	SystemBackupCopyPending   SystemBackupCopyState = "pending"
 	SystemBackupCopySucceeded SystemBackupCopyState = "succeeded"
 	SystemBackupCopyFailed    SystemBackupCopyState = "failed"
+
+	// Formats of the copy on a backup target. Versions before the encrypted copy wrote plain archives.
+	SystemBackupCopyPlain     = "tar"
+	SystemBackupCopyEncrypted = "age"
 )
 
 // SystemBackupRun describes one versioned two-file SQLite archive.
@@ -74,7 +78,8 @@ type SystemBackupRun struct {
 	MigrationVersion int64                 `json:"migrationVersion,omitempty" minimum:"0"`
 	CopyTargetID     string                `json:"copyTargetId,omitempty"`
 	CopyState        SystemBackupCopyState `json:"copyState" enum:"none,pending,succeeded,failed"`
-	CopyErrorCode    string                `json:"copyErrorCode,omitempty" enum:"backup.copy.mount-failed,backup.copy.write-failed,backup.copy.insufficient-space,runtime.interrupted"`
+	CopyErrorCode    string                `json:"copyErrorCode,omitempty" enum:"backup.copy.mount-failed,backup.copy.write-failed,backup.copy.insufficient-space,backup.copy.key-unavailable,runtime.interrupted"`
+	CopyFormat       string                `json:"copyFormat,omitempty" enum:"tar,age" doc:"Format of the copy on the backup target: tar is unencrypted"`
 	ErrorCode        string                `json:"errorCode,omitempty"`
 
 	// System-managed volume policies still map their snapshot records through these Go-only fields.
@@ -112,7 +117,26 @@ type UpdateSystemBackupPolicy struct {
 }
 
 type SystemBackupPolicyCollection struct {
-	Policies []SystemBackupPolicy `json:"policies"`
+	Policies    []SystemBackupPolicy    `json:"policies"`
+	CopyKey     SystemBackupCopyKey     `json:"copyKey"`
+	PlainCopies []SystemBackupPlainCopy `json:"plainCopies" doc:"Unencrypted archives without a record that the last copy found on its target"`
+}
+
+// SystemBackupCopyKey describes the key that encrypts archives on backup targets, never its value.
+type SystemBackupCopyKey struct {
+	Configured bool `json:"configured"`
+	Viewed     bool `json:"viewed" doc:"Somebody has opened the key, so it may be saved outside the Hub"`
+}
+
+type SystemBackupCopyKeyValue struct {
+	RecoveryKey string `json:"recoveryKey"`
+}
+
+type SystemBackupPlainCopy struct {
+	TargetID   string    `json:"targetId"`
+	BackupID   string    `json:"backupId"`
+	Size       int64     `json:"size" minimum:"0"`
+	ModifiedAt time.Time `json:"modifiedAt"`
 }
 
 type UpdateSystemBackupPolicies struct {

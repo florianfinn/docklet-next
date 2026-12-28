@@ -65,7 +65,7 @@ func (s *RuntimeService) registerLocalInternal(request context.Context, command 
 	// cancel cause can leak through the helper's value lookup on later app stop.
 	ctx := utils.WithAppLifecycleContext(utils.ActivityRuntimeContext(context.WithoutCancel(request), s.localExecution.ApplicationContext))
 	ctx = context.WithValue(ctx, gateRunContextKey{}, runID)
-	ctx, deadlineCancel := context.WithTimeout(ctx, runtimeWorkflowLimit)
+	ctx, deadlineCancel := context.WithTimeout(ctx, runtimeLimit(command.command))
 	ctx, cancel := context.WithCancelCause(ctx)
 	owner := &runtimeOwnerInternal{command: command, id: command.identity(runID), ctx: ctx,
 		cancel: cancel, deadlineCancel: deadlineCancel, attemptDone: make(chan struct{})}

@@ -28,7 +28,8 @@ func (s *ProjectService) ResolveRuntimeProjectIdentity(ctx context.Context, proj
 	return ref, found, err
 }
 
-// ID-only actions read fresh evidence from their target alone. A supplied name
+// ID-only actions read fresh evidence from their target alone and refuse only
+// when another stack with the same name owns the containers. A supplied name
 // requires the full ownership scan; unreadable peers are skipped and duplicate
 // names refuse. The contract-20 acknowledgement is accepted but never needed.
 func (s *ProjectService) ResolveRuntimeProjectIdentityAcknowledged(ctx context.Context, projectID, composeName, _ string) (projecttypes.Reference, bool, *imageDTO.RuntimePeerOverrides, error) {
@@ -115,6 +116,11 @@ func (s *ProjectService) resolveRuntimeIdentity(ctx context.Context, projectID, 
 	}
 	if current.file != "" {
 		return empty, false, nil, fmt.Errorf("target service environment unavailable")
+	}
+	if composeName == "" {
+		if _, err := s.requireOwnContainers(ctx, current.row, current.name, false); err != nil {
+			return empty, false, nil, err
+		}
 	}
 	return projecttypes.Reference{ID: current.row.ID, Name: current.name}, true, nil, nil
 }

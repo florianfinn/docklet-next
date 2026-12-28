@@ -38,7 +38,7 @@ type Dependencies struct {
 	ZoneProvider   scheduleutil.ZoneProvider
 	Location       *time.Location
 	Activity       *activity.ActivityService
-	Acquire        func(context.Context, string) (context.Context, func(), error)
+	Acquire        func(ctx context.Context, name string, stopContainers, waited bool) (context.Context, func(), error)
 	AlreadyRunning error
 	LatestRun      func(ctx context.Context, policyID string) (*volume.BackupEntry, error)
 	CreateBackup   func(ctx context.Context, volumeName, policyID string) (*volume.Backup, error)
@@ -252,9 +252,12 @@ func (s *Service) Remove(ctx context.Context, volumeName string) {
 	}
 }
 
-// Rename moves a renamed volume's policies inside the caller's transaction.
+// Rename moves a renamed volume's policies inside the caller's transaction. A volume has one policy,
+// so a policy that already belongs to the new name stays and the old one is not moved.
 func (s *Service) Rename(tx *gorm.DB, oldName, newName string) error {
-	return tx.Model(&VolumeBackupPolicy{}).Where("volume_name = ?", oldName).Update("volume_name", newName).Error
+	return tx.Model(&VolumeBackupPolicy{}).Where("volume_name = ?", oldName).
+		Where("NOT EXISTS (SELECT 1 FROM volume_backup_policies AS taken WHERE taken.volume_name = ?)", newName).
+		Update("volume_name", newName).Error
 }
 
 // AdmissionLock shares policy/reference admission with the owning-host backup service.

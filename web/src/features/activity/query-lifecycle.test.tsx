@@ -29,7 +29,7 @@ it.each([false, true])("renewed ActivityCenter read (prior data=%s) revalidates,
   const hold = () => { f.state.hold = async (path, response) => path.endsWith("/good/activities") ? (reached.resolve(response), held.promise) : response; };
   if (!prior) hold();
   act(() => activityStore.set((s) => ({ ...s, open: true, tab: "actions" })));
-  const errors = vi.fn(); window.addEventListener("docklet:adapter-error", errors);
+  const errors = vi.spyOn(console, "warn").mockImplementation(() => {});
   const view = render(<AdapterContext.Provider value={f.adapter}><QueryClientProvider client={client}><IntlProvider locale="en-US" messages={catalogs["en-US"]} timeZone="UTC"><MemoryRouter><TooltipProvider><ActivityCenter /></TooltipProvider></MemoryRouter></IntlProvider></QueryClientProvider></AdapterContext.Provider>);
   const retry = () => within(screen.getByRole("alert")).getByRole<HTMLButtonElement>("button", { name: "Retry activity reads" });
   try {
@@ -64,7 +64,7 @@ it.each([false, true])("renewed ActivityCenter read (prior data=%s) revalidates,
     await waitFor(() => expect(screen.queryByRole("alert") === null).toBe(true));
     expect(query.state.status).toBe("success"); expect(query.state.fetchStatus).toBe("idle");
     expect(errors).not.toHaveBeenCalled();
-  } finally { view.unmount(); client.clear(); window.removeEventListener("docklet:adapter-error", errors); }
+  } finally { view.unmount(); client.clear(); errors.mockRestore(); }
 });
 
 it.each(["logout", "identity", "activity401"])("held current-user query across %s rejects and settles idle without stale success", async (boundary) => {

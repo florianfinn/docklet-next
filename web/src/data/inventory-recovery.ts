@@ -7,7 +7,7 @@
 import { transientInventoryReasons as transient } from "./http/inventory-observations";
 import type { ReadTag } from "./http/host-read-policy";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import type { Host, InventoryObservation } from "@/domain/model";
+import type { ContainerInfo, Host, InventoryObservation, Stack } from "@/domain/model";
 import { AdapterOutcomeError } from "./capability";
 
 export const INVENTORY_RECOVERY_MS = 15_000;
@@ -46,7 +46,17 @@ export function inventoryStructuralSharing(previous: unknown, next: unknown): un
 
 export function inventoryRecoveryInterval(data: unknown, hosts: readonly Host[] = []): number | false {
   const failed = data && typeof data === "object" ? failures.get(data) : undefined;
-  return hosts.some((host) => host.status === "online" && failed?.has(host.id)) ? INVENTORY_RECOVERY_MS : false;
+  if (hosts.some((host) => host.status === "online" && failed?.has(host.id))) return INVENTORY_RECOVERY_MS;
+  return healthPending(data, hosts) ? HEALTH_RECHECK_MS : false;
+}
+
+/** Docker's return to healthy is no recorded event, so a shown starting or unhealthy container is read again. */
+export const HEALTH_RECHECK_MS = 60_000;
+function healthPending(data: unknown, hosts: readonly Host[]): boolean {
+  if (!Array.isArray(data)) return false;
+  const online = new Set(hosts.filter((host) => host.status === "online").map((host) => host.id));
+  const pending = (health: unknown) => health === "starting" || health === "unhealthy";
+  return (data as (Partial<ContainerInfo & Stack> | null)[]).some((row) => !!row?.hostId && online.has(row.hostId) && (pending(row.health) || !!row.services?.some((service) => pending(service.health))));
 }
 
 /** Preserve result-local recovery when an owner copies retained data to annotate its scope. */
@@ -80,7 +90,7 @@ export function inventoryHostAnswer(data: unknown, host: Host | undefined, pendi
 }
 
 /**
- * The inventory queries have no interval poll: mount, remount after the stale time, invalidation and recovery are
- * all background reads, which still read standby hosts (Q-5a).
+ * Mount, remount after the stale time, invalidation, recovery and the health recheck are background reads, which
+ * still read standby hosts (Q-5a). A poll would skip them, and a skipped host counts as unavailable.
  */
 export const INVENTORY_READ_TAG: ReadTag = "background";

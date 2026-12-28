@@ -15,6 +15,7 @@ export const BACKUP_CODE_KEYS = {
   "volume.backup.busy": "volumes.backupCodes.volume_backup_busy",
   "volume.backup.interrupted": "volumes.backupCodes.volume_backup_interrupted",
   "volume.backup.restart-failed": "volumes.backupCodes.volume_backup_restart-failed",
+  "volume.backup.source-unreadable": "volumes.backupCodes.volume_backup_source-unreadable",
   "volume.backup.retention-failed": "volumes.backupCodes.volume_backup_retention-failed",
   "volume.backup.policy-single": "volumes.backupCodes.volume_backup_policy-single",
   "volume.backup.policy-invalid": "volumes.backupCodes.volume_backup_policy-invalid",
@@ -32,6 +33,7 @@ export const BACKUP_CODE_KEYS = {
   "volume.backup.writer-unconfirmed": "volumes.backupCodes.volume_backup_writer-unconfirmed",
   "volume.restore.self-mounted": "volumes.backupCodes.volume_restore_self-mounted",
   "volume.restore.safety-failed": "volumes.backupCodes.volume_restore_safety-failed",
+  "volume.restore.safety-incomplete": "volumes.backupCodes.volume_restore_safety-incomplete",
   "volume.restore.failed-partial": "volumes.backupCodes.volume_restore_failed-partial",
   "volume.restore.interrupted": "volumes.backupCodes.volume_restore_interrupted",
   "volume.restore.interrupted-before-write": "volumes.backupCodes.volume_restore_interrupted-before-write",
@@ -67,9 +69,11 @@ export const BACKUP_CODE_KEYS = {
   "volume.helper-unavailable": "volumes.backupCodes.volume_helper-unavailable",
   "volume.operation-failed": "volumes.backupCodes.volume_operation-failed",
   "volume.workspace-busy": "volumes.backupCodes.volume_workspace-busy",
+  "volume.copy-incomplete": "volumes.backupCodes.volume_copy-incomplete",
   "backup.copy.mount-failed": "volumes.backupCodes.backup_copy_mount-failed",
   "backup.copy.write-failed": "volumes.backupCodes.backup_copy_write-failed",
   "backup.copy.insufficient-space": "volumes.backupCodes.backup_copy_insufficient-space",
+  "backup.copy.key-unavailable": "volumes.backupCodes.backup_copy_key-unavailable",
   "runtime.interrupted": "volumes.backupCodes.runtime_interrupted",
   "backup.target.probe-host-mismatch": "volumes.backupCodes.backup_target_probe-host-mismatch",
   "backup.target.location-conflict": "volumes.backupCodes.backup_target_location-conflict",
@@ -95,6 +99,12 @@ export const BACKUP_REASON_KEYS = {
   | Schema["BackupProblem"]["reason"]
   | Schema["VolumeRestoreRun"]["reason"]
 >, CatalogueKey>;
+
+/** Refusals of a volume copy: renaming a volume or a stack reports them outside the backup pages. */
+export const VOLUME_COPY_KEYS = {
+  "volume.workspace-busy": BACKUP_CODE_KEYS["volume.workspace-busy"],
+  "volume.copy-incomplete": BACKUP_CODE_KEYS["volume.copy-incomplete"],
+} satisfies Partial<Record<Schema["BackupProblem"]["code"], CatalogueKey>>;
 
 export const VOLUME_COMMAND_KEYS = {
   "volume.exists": "volumes.errors.exists",

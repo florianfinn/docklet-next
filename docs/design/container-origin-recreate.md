@@ -133,6 +133,21 @@ creates a container, so nothing about volumes is journaled. Compose projects are
 excluded by the origin guard; Compose reuses its own anonymous volumes. The rule
 follows Arcane #4488 (v2.17.0).
 
+## Networks of the replacement
+
+The replacement keeps the configured endpoint settings of every attached network: aliases,
+driver options and a fixed IPv4 or IPv6 address. Port forwards, DNS entries and firewall rules
+point to such an address. The original is stopped before the replacement starts, so the
+address is free. If another container takes it in between, neither the replacement nor the original
+can start: the run ends as `container.recreate-ambiguous` and the original stays stopped, as with a
+taken port. This holds for image update and restore, redeploy, edit without a
+network change, and the rebuilt original of an auto-remove container.
+
+Docker keeps the network mode of the creation when a container moves to another network
+later, and engines before API 1.44 refuse a create whose mode names no attached network. The
+replacement therefore names an attached network: the one with the same ID, otherwise the first by
+name. Host, none and container modes stay.
+
 ## Recovery
 
 14. The executing host keeps `container_recreate_journal`: `run_id`, `old_id`,

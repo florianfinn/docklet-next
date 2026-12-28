@@ -3,7 +3,7 @@
 # Retrieved: 2026-10-22
 # License: BSD-3-Clause
 # Deviations: Local acfs replaces cloning (protocol alignment); amd64/arm64 only (supported targets).
-# Pinned Go Bookworm 1.27.2 replaces Alpine Go 1.27.0 (repository toolchain/offline build).
+# Pinned Go Bookworm 1.27.5 replaces Alpine Go 1.27.0 (repository toolchain/offline build).
 # Alpine 3.22.6 replaces 3.24 (retained reviewed musl 1.2.5/toolchain); build packages are inventoried.
 # Dated checksum-pinned curl CA PEM replaces Alpine CA output (stable source/version).
 # Neutral /var/cache/docklet-tools replaces the upstream home cache (publication policy).

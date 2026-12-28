@@ -69,11 +69,20 @@ describe("docker run conversion on the hub", () => {
     const box = screen.getByRole("textbox", { name: "Befehl" });
     await userEvent.type(box, "docker ps");
     await userEvent.click(screen.getByRole("button", { name: "Auf dem Hub umwandeln" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Befehl muss mit „docker run“ beginnen.");
+    expect((await screen.findByRole("alert")).textContent).toContain("beginnt nicht mit „docker run“");
     await userEvent.type(box, " -a");
     expect(screen.queryByRole("alert") === null).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Auf dem Hub umwandeln" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Der Hub konnte den Befehl nicht umwandeln");
+  });
+
+  it("shows the options that the hub could not carry over", async () => {
+    const convert = vi.fn(async () => ({ ...NGINX, ignoredFlags: ["--pid", "--tmpfs"] }));
+    renderWithApp(<DockerRunDialog open onOpenChange={() => {}} existing={[]} hostId="h1" onAdd={() => {}} />, hubAdapter(convert));
+    await userEvent.type(screen.getByRole("textbox", { name: "Befehl" }), "docker run --pid host nginx:1.29");
+    await userEvent.click(screen.getByRole("button", { name: "Auf dem Hub umwandeln" }));
+    expect((await screen.findByText("Nicht übernommen: --pid")) !== null).toBe(true);
+    expect(screen.getByText("Nicht übernommen: --tmpfs") !== null).toBe(true);
   });
 
   it("keeps the local live preview in the demo", async () => {

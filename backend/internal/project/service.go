@@ -40,13 +40,11 @@ import (
 	dockertypes "go.getarcane.app/docker/types"
 	kit "go.getarcane.app/kit/pkg"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -84,6 +82,7 @@ type ProjectService struct {
 	syncMu           sync.Mutex
 	contentMu        sync.Mutex
 	lifecycleCheck   func(context.Context, string) (*projecttypes.UpdateInfo, error)
+	stackVolumes     StackVolumes
 	observationClock stability.Clock
 
 	composeNames  composeNameCache
@@ -160,11 +159,26 @@ func (s *ProjectService) initChildren(kvService *kv.KVService, buildService buil
 		return proj.Name, proj.Path, true, nil
 	}
 	restoreRenamed := func(ctx context.Context, journal *projecttypes.RenameJournal) error {
-		return s.db.WithContext(ctx).Model(&Project{}).Where("id = ?", journal.ProjectID).Updates(map[string]any{
-			"name": journal.OldName, "path": journal.OldPath, "dir_name": journal.OldDirName,
-		}).Error
+		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&Project{}).Where("id = ?", journal.ProjectID).Updates(map[string]any{
+				"name": journal.OldName, "path": journal.OldPath, "dir_name": journal.OldDirName,
+			}).Error; err != nil {
+				return err
+			}
+			if !journal.MovesBackups {
+				return nil
+			}
+			return s.moveRenamedBackups(tx, journal, false)
+		})
 	}
-	s.updates = update.New(kvService, s.dockerService, s.containerRegistryService, s.ResolveRegistryCredentials, renameState, restoreRenamed)
+	commitRenamed := func(ctx context.Context, journal *projecttypes.RenameJournal) error {
+		if journal.MovesBackups {
+			// Moved with the stack row. The old name may belong to a new stack by now.
+			return nil
+		}
+		return s.moveRenamedBackups(s.db.WithContext(ctx), journal, true)
+	}
+	s.updates = update.New(kvService, s.dockerService, s.containerRegistryService, s.ResolveRegistryCredentials, renameState, restoreRenamed, commitRenamed)
 }
 
 // RecoverProjectRenameJournals replays renames interrupted by a restart.
@@ -255,41 +269,30 @@ func (s *ProjectService) GetProjectByComposeName(ctx context.Context, name strin
 	}
 	normalized := projects.NormalizeProjectName(name)
 
-	var proj Project
+	var found []Project
 	// An observed override replaces the stored default as the Compose label.
 	// Check exact observations before normalized aliases, including warm caches.
-	err := s.db.WithContext(ctx).
-		Where(observedComposeNameSQL+" = ? OR "+observedComposeNameSQL+" = ?", name, normalized).
-		Order(clause.OrderBy{Expression: gorm.Expr("CASE WHEN compose_project_name = ? THEN 0 WHEN compose_project_name = ? THEN 1 WHEN name = ? THEN 2 ELSE 3 END, id", name, normalized, name)}).
-		Take(&proj).Error
-	if err == nil {
+	if err := s.db.WithContext(ctx).
+		Where(observedComposeNameSQL+" = ? OR "+observedComposeNameSQL+" = ?", name, normalized).Find(&found).Error; err != nil {
+		return nil, fmt.Errorf("failed to get project by name: %w", err)
+	}
+	if len(found) > 0 {
+		proj := firstByName(found, name, normalized)
 		s.composeNames.put(normalized, proj.ID)
 		return &proj, nil
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, fmt.Errorf("failed to get project by name: %w", err)
-	}
 
-	if cachedProject, found, cacheErr := s.lookupProjectByCachedComposeName(ctx, normalized); cacheErr != nil {
+	if cachedProject, cached, cacheErr := s.lookupProjectByCachedComposeName(ctx, normalized); cacheErr != nil {
 		return nil, cacheErr
-	} else if found {
+	} else if cached {
 		return cachedProject, nil
 	}
 
 	var projectModels []Project
-	if listErr := s.db.WithContext(ctx).Select("id", "name", "compose_project_name").
-		Order("CASE WHEN compose_project_name IS NULL OR compose_project_name = '' THEN 1 ELSE 0 END").Order("id").Find(&projectModels).Error; listErr != nil {
+	if listErr := s.db.WithContext(ctx).Select("id", "name", "path", "compose_project_name", "created_at").Find(&projectModels).Error; listErr != nil {
 		return nil, fmt.Errorf("failed to list projects by compose name: %w", listErr)
 	}
-	byName := make(map[string]string, len(projectModels))
-	for _, projectModel := range projectModels {
-		if normalizedName := observedComposeName(projectModel); normalizedName != "" {
-			if _, exists := byName[normalizedName]; !exists {
-				byName[normalizedName] = projectModel.ID
-			}
-		}
-	}
-	s.composeNames.replace(byName)
+	s.composeNames.replace(ComposeOwners(projectModels))
 
 	if cachedProject, found, cacheErr := s.lookupProjectByCachedComposeName(ctx, normalized); cacheErr != nil {
 		return nil, cacheErr
@@ -298,6 +301,31 @@ func (s *ProjectService) GetProjectByComposeName(ctx context.Context, name strin
 	}
 
 	return nil, common.Classify(common.ErrNotFound, fmt.Errorf("project not found: %s", name))
+}
+
+// firstByName prefers the exact recorded spelling, then the order of StackClaim.
+func firstByName(found []Project, name, normalized string) Project {
+	rank := func(p Project) int {
+		switch recorded := mo.PointerToOption(p.ComposeProjectName).OrEmpty(); {
+		case recorded == name:
+			return 0
+		case recorded == normalized:
+			return 1
+		case p.Name == name:
+			return 2
+		}
+		return 3
+	}
+	claim := func(p Project) projects.StackClaim {
+		return projects.StackClaim{ID: p.ID, Path: p.Path, CreatedAt: p.CreatedAt}
+	}
+	first := found[0]
+	for _, p := range found[1:] {
+		if rank(p) < rank(first) || rank(p) == rank(first) && claim(p).Before(claim(first)) {
+			first = p
+		}
+	}
+	return first
 }
 
 const observedComposeNameSQL = "COALESCE(NULLIF(compose_project_name, ''), name)"
@@ -326,45 +354,6 @@ func (s *ProjectService) ComposeServiceImage(ctx context.Context, composeName, s
 		return "", "", fmt.Errorf("service %s is not active in project %s", serviceName, proj.Name)
 	}
 	return proj.ID, service.Image, nil
-}
-
-// EnsureProjectPathUnderRoot validates that the project's path is a safe subdirectory of the configured projects root.
-// If not, it normalizes the path to `<projectsRoot>/<dirName or sanitized project name>`. When persist=true, it saves
-// the updated project path to the database.
-func (s *ProjectService) EnsureProjectPathUnderRoot(ctx context.Context, proj *Project, persist bool) error {
-	projectsDirectory, err := s.GetProjectsDirectory(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to get projects directory: %w", err)
-	}
-
-	rootAbs, _ := filepath.Abs(projectsDirectory)
-	rootAbs = filepath.Clean(rootAbs)
-
-	projPathAbs := proj.Path
-	if abs, aerr := filepath.Abs(proj.Path); aerr == nil {
-		projPathAbs = filepath.Clean(abs)
-	}
-
-	if projects.IsSafeSubdirectory(rootAbs, projPathAbs) {
-		return nil
-	}
-
-	// Attempt to repair using known directory name or sanitized project name
-	dirName := mo.PointerToOption(proj.DirName).OrEmpty()
-	if strings.TrimSpace(dirName) == "" {
-		dirName = projects.SanitizeProjectName(proj.Name)
-	}
-	candidate := filepath.Join(projectsDirectory, dirName)
-
-	slog.WarnContext(ctx, "Normalizing project path to projects root", "projectId", proj.ID, "oldPath", proj.Path, "newPath", candidate, "root", projectsDirectory)
-	proj.Path = filepath.Clean(candidate)
-
-	if persist {
-		if saveErr := s.db.WithContext(ctx).Save(proj).Error; saveErr != nil {
-			slog.WarnContext(ctx, "failed to persist normalized project path", "error", saveErr)
-		}
-	}
-	return nil
 }
 
 func (s *ProjectService) projectPathMapper(ctx context.Context) *projects.PathMapper {

@@ -36,6 +36,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/system"
 	"github.com/florianfinn/docklet-next/backend/internal/user"
 	"github.com/florianfinn/docklet-next/backend/internal/version"
+	"github.com/florianfinn/docklet-next/backend/internal/volume"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/edge"
 	"github.com/florianfinn/docklet-next/backend/pkg/scheduler/runs"
 	francistest "github.com/florianfinn/docklet-next/backend/pkg/utils/francis/testing"
@@ -101,7 +102,8 @@ func activationApp(t *testing.T, agent bool, token string, setup ...activationSe
 	var httpService *activity.RuntimeHTTPService
 	var receiver *activity.RuntimeReceiver
 	var remote *activity.RuntimeRemoteCoordinator
-	app := fx.New(fx.NopLogger, fx.Supply(f.db, local, f.projects, f.containers, environments, f.settings, cfg, client, registry),
+	volumes := volume.NewVolumeService(f.db, f.docker, nil, local, f.settings, f.containers, f.images, nil, cfg, nil)
+	app := fx.New(fx.NopLogger, fx.Supply(f.db, local, f.projects, f.containers, volumes, environments, f.settings, cfg, client, registry),
 		fx.Provide(func() context.Context { return t.Context() }), di.RuntimeOptions, fx.Populate(&runtime, &httpService, &receiver, &remote))
 	require.NoError(t, app.Err())
 	activity.UseImmediateRuntimeReconcileScheduleForTest(remote)

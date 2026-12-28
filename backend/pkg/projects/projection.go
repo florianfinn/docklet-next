@@ -34,7 +34,7 @@ func ProjectServiceProjection(ctx context.Context, model *compose.Project, root 
 		o.SkipResolveEnvironment = true
 	}, false, nil, nil, nil)
 	if err != nil {
-		return valueFreeProjection(model), nil
+		return ValueFreeProjection(model), nil
 	}
 	for key, service := range projection.Services {
 		service.Image = model.Services[key].Image
@@ -43,9 +43,9 @@ func ProjectServiceProjection(ctx context.Context, model *compose.Project, root 
 	return projection, nil
 }
 
-// valueFreeProjection keeps only names, images, build presence, dependency keys
+// ValueFreeProjection keeps only names, images, build presence, dependency keys
 // and conditions; every other field could carry a recorded value.
-func valueFreeProjection(model *compose.Project) *compose.Project {
+func ValueFreeProjection(model *compose.Project) *compose.Project {
 	out := &compose.Project{Name: model.Name, WorkingDir: model.WorkingDir, ComposeFiles: model.ComposeFiles, Services: compose.Services{}}
 	for key, service := range model.Services {
 		minimal := compose.ServiceConfig{Name: service.Name, Image: service.Image}

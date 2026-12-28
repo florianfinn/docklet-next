@@ -359,6 +359,7 @@ export const deRunMessages = {
       "name-invalid": "Gib einen Host-Namen mit 1–40 Zeichen ein",
       "name-taken": "Host-Name ist bereits vergeben",
       "unreachable": "Host nicht erreichbar",
+      "address-redirects": "Host-Adresse leitet weiter",
     },
     edge: {
       "heartbeat-stale": "Agent-Heartbeat abgelaufen",

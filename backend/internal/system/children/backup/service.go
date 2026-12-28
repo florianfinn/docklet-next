@@ -102,6 +102,7 @@ type Service struct {
 	exitUnready     context.CancelFunc
 	refreshJobs     func(context.Context) error
 	runtime         *francis.Runtime
+	copies          hubCopies
 }
 
 func NewService(deps Dependencies) *Service {
@@ -249,6 +250,9 @@ func (s *Service) GetPolicies(ctx context.Context) (*backuptypes.SystemBackupPol
 		return nil, err
 	}
 	result := &backuptypes.SystemBackupPolicyCollection{Policies: make([]backuptypes.SystemBackupPolicy, 0, len(policies))}
+	if err := s.describeCopies(ctx, result); err != nil {
+		return nil, err
+	}
 	for _, policy := range policies {
 		last, err := s.store.LatestPolicyRun(ctx, policy.ID)
 		if err != nil {
@@ -298,8 +302,4 @@ func (s *Service) SetRecoveryKey(ctx context.Context, key string) (*backuptypes.
 		_ = s.volumeService.MigrateRepositoryPasswords(ctx)
 	}
 	return &backuptypes.SystemBackupRecoveryKeyStatus{Configured: true}, nil
-}
-
-func (s *Service) SetNotificationDispatch(dispatch backupnotify.Dispatch) {
-	s.notifier.Dispatch = dispatch
 }

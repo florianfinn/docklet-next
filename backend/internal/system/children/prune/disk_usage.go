@@ -25,7 +25,7 @@ func pruneDiskUsage(ctx context.Context, cli *client.Client, buildCache bool) (c
 	if err != nil {
 		return usage, err
 	}
-	stopped, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true, Size: true, Filters: make(client.Filters).Add("status", "created", "removing", "exited", "dead")})
+	stopped, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true, Size: true, Filters: stoppedContainers()})
 	if err != nil {
 		return usage, err
 	}
@@ -38,4 +38,9 @@ func pruneDiskUsage(ctx context.Context, cli *client.Client, buildCache bool) (c
 	}
 	usage.Containers.Items = all.Items
 	return usage, nil
+}
+
+// stoppedContainers limits the expensive size measurement to containers that a prune can remove.
+func stoppedContainers() client.Filters {
+	return make(client.Filters).Add("status", "created", "removing", "exited", "dead")
 }

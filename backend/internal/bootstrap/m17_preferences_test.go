@@ -38,7 +38,7 @@ func preferenceRequest(router http.Handler, method, section, body, credential, p
 	if section != "" {
 		path += "/" + section
 	}
-	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	request := httptest.NewRequest(method, "http://hub.example.com"+path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	if strings.HasPrefix(credential, "Bearer ") {
 		request.Header.Set("Authorization", credential)

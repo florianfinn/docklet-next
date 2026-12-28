@@ -28,6 +28,7 @@ import (
 	"go.getarcane.app/updater/refs"
 
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/recreatenet"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
 )
 
@@ -481,7 +482,7 @@ func UpgradeContainer(ctx context.Context, dockerClient *client.Client, oldConta
 	slog.InfoContext(ctx, "Creating new container", "name", originalName)
 	resp, err := compat.ContainerCreateWithCompatibilityForAPIVersion(ctx, dockerClient, client.ContainerCreateOptions{
 		Config:           &config,
-		HostConfig:       hostConfig,
+		HostConfig:       recreatenet.Host(hostConfig, networkConfig),
 		NetworkingConfig: networkConfig,
 		Name:             originalName,
 	}, apiVersion)

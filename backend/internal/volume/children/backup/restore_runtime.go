@@ -7,6 +7,7 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"github.com/florianfinn/docklet-next/backend/internal/notification/backupnotify"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/children/backup/children/restore"
@@ -39,6 +40,11 @@ func (s *Service) configureRestoreLifecycle() {
 		Admit: func(ctx context.Context, source, destination string) (context.Context, func(), error) {
 			owned, owner, err := s.acquireOperation(ctx, source, destination)
 			if err != nil {
+				return ctx, nil, err
+			}
+			// The volume that the restore writes: in place, or the new one, which is visible at once.
+			if err = s.claimExclusive(ctx, owner, cmp.Or(destination, source)); err != nil {
+				owner.Release(owned)
 				return ctx, nil, err
 			}
 			return owned, func() { owner.Release(owned) }, nil

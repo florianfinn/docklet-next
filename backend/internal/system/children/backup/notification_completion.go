@@ -97,8 +97,15 @@ func (s *Service) finishRun(workCtx context.Context, run *backuptypes.SystemBack
 	if copyErr != nil {
 		return copyErr
 	}
+	if run.CopyTargetID != "" {
+		go s.replacePlainCopies(context.WithoutCancel(workCtx), run.CopyTargetID)
+	}
 	if retentionErr != nil {
 		return ErrSystemBackupRetention
 	}
 	return nil
+}
+
+func (s *Service) SetNotificationDispatch(dispatch backupnotify.Dispatch) {
+	s.notifier.Dispatch = dispatch
 }

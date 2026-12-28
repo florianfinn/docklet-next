@@ -2,7 +2,7 @@
 // Revision: 83d91f19f60b2967cc85c46161c98203e80e4989
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Follows the ignore file argument of f0decec.
 
 package api
 
@@ -374,14 +374,14 @@ func TestReadDockerignoreInternal_ReturnsOpenError(t *testing.T) {
 	ignorePath := filepath.Join(contextDir, ".dockerignore")
 	require.NoError(t, os.WriteFile(ignorePath, []byte("Dockerfile\n"), 0o000))
 
-	patterns, err := readDockerignoreInternal(contextDir)
+	patterns, err := readDockerignoreInternal(contextDir, "")
 	require.Error(t, err)
 	assert.Nil(t, patterns)
 	assert.Contains(t, err.Error(), "failed to read .dockerignore")
 }
 
 func TestReadDockerignoreInternal_MissingFileHasNoPatterns(t *testing.T) {
-	patterns, err := readDockerignoreInternal(t.TempDir())
+	patterns, err := readDockerignoreInternal(t.TempDir(), "")
 	require.NoError(t, err)
 	assert.Nil(t, patterns)
 }

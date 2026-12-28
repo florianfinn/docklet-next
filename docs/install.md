@@ -118,7 +118,9 @@ First-run setup asks how people sign in and stores the choice; **Settings** ›
   `AUTH_PROXY_LOGOUT_URL` optionally sets an absolute HTTP(S) proxy sign-out URL
   and also needs explicit forwarding.
 - `none`: everyone who can reach the hub has full administrator access. Setup still
-  creates a named administrator account.
+  creates a named administrator account. Open the hub under the address in `APP_URL`, an IP
+  address, a name without a dot or a `.local`, `.lan`, `.home.arpa` or `.internal` name;
+  other names are refused.
 
 Every mode change revokes all sessions; users, API keys and agent tokens remain.
 Review users and rotate unwanted credentials after using `none`. Switching to

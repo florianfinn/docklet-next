@@ -111,6 +111,7 @@ export const enImageErrors = {
   "update_target-changed": enBackend.errors.update["target-changed"],
   "update_target-not-found": enBackend.errors.update["target-not-found"],
   "image_active-update-protected": "An active update protects this image.",
+  "runtime_volume-busy": "A restore or backup is using a volume of this target. Nothing was changed. Try again after it finishes.",
   "image_busy": "Another image operation is running. Wait and try again.",
   "image_changed": "The image changed. Refresh the list before trying again.",
   "image_in-use": "The image is in use, including by stopped containers, and is kept.",

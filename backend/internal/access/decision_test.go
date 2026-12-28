@@ -27,10 +27,10 @@ func TestAssignmentAndLevelOrder(t *testing.T) {
 	}
 	require.Equal(t, FullRequired, Decide(ctx, p, "update-project", "0", Params{ProjectID: "project-uuid"}))
 	require.Equal(t, AdminRequired, Decide(ctx, p, "destroy-project", "0", Params{ProjectID: "missing"}))
-	for _, body := range []string{`{}`, `null`, ``} {
+	for _, body := range []string{`{}`, `null`, ``, `{"acknowledgedUncertainty":"digest"}`} {
 		require.Equal(t, Allow, Decide(ctx, p, "deploy-project", "0", Params{ProjectID: "project-uuid", Body: []byte(body)}))
 	}
-	for _, body := range []string{`{"imageDriftAccepted":[]}`, `{"pullPolicy":"missing"}`, `{"forceRecreate":false}`, `{"removeOrphans":false}`, `{"recreateVolumes":false}`} {
+	for _, body := range []string{`{"imageDriftAccepted":[]}`, `{"pullPolicy":"missing"}`, `{"forceRecreate":false}`, `{"removeOrphans":false}`, `{"recreateVolumes":false}`, `{"driftUnavailableAccepted":true}`, `{"laterOption":null}`} {
 		require.Equal(t, FullRequired, Decide(ctx, p, "deploy-project", "0", Params{ProjectID: "project-uuid", Body: []byte(body)}))
 		require.Equal(t, Allow, Decide(ctx, testPrincipal("full"), "deploy-project", "0", Params{ProjectID: "project-uuid", Body: []byte(body)}))
 	}

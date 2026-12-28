@@ -128,7 +128,7 @@ func RegisterProjects(api huma.API, projectService *ProjectService, activityServ
 	activity.RegisterRuntimeLifecycle(api, activityService, activity.RuntimeStopProject, huma.Operation{
 		OperationID: "stop-project", Method: http.MethodPost, Path: "/environments/{id}/projects/{projectId}/stop", Summary: "Stop project containers", Description: "Stop every service from the resolved Compose model without removing containers", Tags: []string{"Projects"}, Security: handlerutil.DefaultOperationSecurity(),
 	})
-	middleware.RegisterWithPermission(api, huma.Operation{
+	middleware.RegisterWithPermission(api, handlerutil.BoundMultipart(api, huma.Operation{
 		OperationID: "create-project",
 		Method:      http.MethodPost,
 		Path:        "/environments/{id}/projects",
@@ -151,7 +151,7 @@ func RegisterProjects(api huma.API, projectService *ProjectService, activityServ
 				},
 			},
 		},
-	}, authz.PermProjectsCreate, h.CreateProject)
+	}, h.workspaceUploadLimit), authz.PermProjectsCreate, h.CreateProject)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-project",
@@ -322,6 +322,7 @@ func registerProjectWorkspaceRoutesInternal(api huma.API, h *ProjectHandler) {
 	)
 	updateOperation := handlerutil.Operation("update-project-workspace", http.MethodPut, basePath, "Update project workspace", "", tag)
 	updateOperation.RequestBody = handlerutil.WorkspaceMultipartRequestBody("JSON encoded project workspace manifest")
+	updateOperation = handlerutil.BoundMultipart(api, updateOperation, h.workspaceUploadLimit)
 	handlerutil.RegisterSecured(api, updateOperation, authz.PermProjectsUpdate, h.UpdateProjectWorkspace)
 	registerProjectWorkspaceProblemResponses(api)
 }

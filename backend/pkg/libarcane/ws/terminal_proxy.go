@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/florianfinn/docklet-next/backend/pkg/sessionlife"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/httpx"
 )
 
 type terminalFrame struct {
@@ -42,7 +43,7 @@ func proxyTerminalHTTP(w http.ResponseWriter, r *http.Request, address string, h
 	}
 	defer lease.Release()
 	dial, cancelDial := context.WithTimeout(viewer, 45*time.Second)
-	agent, response, err := websocket.Dial(dial, address, &websocket.DialOptions{HTTPHeader: headers, HTTPClient: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}}})
+	agent, response, err := websocket.Dial(dial, address, &websocket.DialOptions{HTTPHeader: headers, HTTPClient: httpx.WithoutRedirects(&http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}})})
 	cancelDial()
 	if response != nil && response.Body != nil {
 		_, _ = io.Copy(io.Discard, response.Body)

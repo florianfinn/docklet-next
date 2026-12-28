@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/environment"
 	"github.com/florianfinn/docklet-next/backend/pkg/remenv"
 	"github.com/florianfinn/docklet-next/types/base"
+	"github.com/florianfinn/docklet-next/types/contract"
 	dto "github.com/florianfinn/docklet-next/types/environment"
 	"github.com/stretchr/testify/require"
 )
@@ -169,13 +171,13 @@ func TestRestartAcknowledgementReachesAgentDirectAndEdge(t *testing.T) {
 			require.Equal(t, "failed", refused.State)
 			require.Equal(t, "host.backup-state-unknown", refused.Code)
 			header, body := f.seen()
-			require.Equal(t, "35", header)
+			require.Equal(t, strconv.Itoa(contract.AgentHubVersion), header)
 			require.Empty(t, body)
 
 			run := f.postHub(t, true)
 			accepted := f.settle(t, run.RunID)
 			header, body = f.seen()
-			require.Equal(t, "35", header)
+			require.Equal(t, strconv.Itoa(contract.AgentHubVersion), header)
 			require.JSONEq(t, ackBody, body)
 			require.Equal(t, "awaiting", accepted.State)
 			require.EqualValues(t, 2, f.postCalls.Load())
@@ -201,10 +203,10 @@ func TestRestartAcknowledgementNeverReachesV34Agent(t *testing.T) {
 			run := f.postHub(t, true)
 			refused := f.settle(t, run.RunID)
 			header, body := f.seen()
-			require.Equal(t, "35", header)
+			require.Equal(t, strconv.Itoa(contract.AgentHubVersion), header)
 			require.Empty(t, body, "a v34 agent never receives the acknowledgement body")
 			require.Equal(t, "failed", refused.State)
-			require.Equal(t, "host.backup-state-unknown", refused.Code, "the receiver under test still sees hub contract 35")
+			require.Equal(t, "host.backup-state-unknown", refused.Code, "the receiver under test still sees the current hub contract")
 		})
 	}
 }

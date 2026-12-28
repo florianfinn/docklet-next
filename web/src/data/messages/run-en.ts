@@ -359,6 +359,7 @@ export const enRunMessages = {
       "name-invalid": "Enter a host name with 1–40 characters",
       "name-taken": "Host name already exists",
       "unreachable": "Host unreachable",
+      "address-redirects": "Host address redirects",
     },
     edge: {
       "heartbeat-stale": "Agent heartbeat expired",

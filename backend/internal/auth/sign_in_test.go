@@ -151,7 +151,7 @@ func TestSignInRequestMatrix(t *testing.T) {
 			router := modeTestRouter(t, svc, surface, false, keyService)
 			for _, tc := range cases {
 				t.Run(mode+"/"+surface+"/"+tc.name, func(t *testing.T) {
-					req := httptest.NewRequest(http.MethodGet, "/api/secure", http.NoBody)
+					req := httptest.NewRequest(http.MethodGet, "http://hub.example.com/api/secure", http.NoBody)
 					req.RemoteAddr = tc.peer
 					req.Header.Set("Remote-User", tc.identity)
 					req.Header.Set("X-Forwarded-For", tc.xff)
@@ -207,7 +207,7 @@ func TestSignInStateChangeMatrix(t *testing.T) {
 					req.Header.Set("Remote-User", "operator")
 				}
 			}
-			get := httptest.NewRequest(http.MethodGet, "/api/secure", http.NoBody)
+			get := httptest.NewRequest(http.MethodGet, "http://hub.example.com/api/secure", http.NoBody)
 			authenticate(get)
 			preflight := httptest.NewRecorder()
 			router.ServeHTTP(preflight, get)
@@ -228,7 +228,7 @@ func TestSignInStateChangeMatrix(t *testing.T) {
 				{"valid state change", "https://hub.example.com", csrfToken, true, 200},
 			} {
 				t.Run(mode+"/"+surface+"/"+tc.name, func(t *testing.T) {
-					req := httptest.NewRequest(http.MethodPost, "/api/secure", http.NoBody)
+					req := httptest.NewRequest(http.MethodPost, "http://hub.example.com/api/secure", http.NoBody)
 					authenticate(req)
 					req.Header.Set("Origin", tc.origin)
 					req.Header.Set(middleware.CSRFHeader, tc.token)

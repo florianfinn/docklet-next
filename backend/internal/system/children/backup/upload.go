@@ -23,11 +23,16 @@ import (
 	sharedbackup "github.com/florianfinn/docklet-next/backend/internal/backup"
 )
 
-func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, reader io.Reader) (*backuptypes.SystemBackupOperation, error) {
+func (s *Service) UploadArchive(ctx context.Context, actor usertypes.Actor, reader io.Reader, key string) (*backuptypes.SystemBackupOperation, error) {
 	if s == nil || s.store.CreateRun == nil || s.activityService == nil {
 		return nil, ErrSystemBackupUnavailable
 	}
 	if err := s.databaseProviderError(); err != nil {
+		return nil, err
+	}
+	// Before the run exists: asking for a key must not leave a failed upload in the list.
+	reader, err := s.openUpload(ctx, &contextReader{ctx: ctx, reader: reader}, key)
+	if err != nil {
 		return nil, err
 	}
 	id := "system-" + uuid.New().String()
@@ -99,6 +104,10 @@ func uploadErrorCode(err error) string {
 		return "backup.tools_unavailable"
 	case errors.Is(err, ErrSystemBackupUnavailable):
 		return "backup.storage_unavailable"
+	case errors.Is(err, errArchiveKeyRequired):
+		return "backup.archive_key_required"
+	case errors.Is(err, errArchiveKeyInvalid):
+		return "backup.archive_key_invalid"
 	case errors.Is(err, errInvalidArchive):
 		return "backup.invalid_archive"
 	default:

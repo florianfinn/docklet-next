@@ -41,6 +41,7 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/project"
 	"github.com/florianfinn/docklet-next/backend/internal/settings"
 	"github.com/florianfinn/docklet-next/backend/internal/stability"
+	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/recreatenet"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/timeouts"
 	"github.com/florianfinn/docklet-next/backend/pkg/pagination"
 	"github.com/florianfinn/docklet-next/backend/pkg/projects"
@@ -49,6 +50,7 @@ import (
 type ContainerService struct {
 	operations      *containerOperations
 	containerImages containerImagePort
+	holdVolumes     func(keys []string) (release func(), ok bool)
 	dockerService   *dockerInternal.DockerClientService
 	eventService    *event.EventService
 	imageService    *image.ImageService
@@ -101,28 +103,15 @@ func NewContainerService(
 	}
 }
 
+// buildCleanNetworkingConfigInternal keeps the configured endpoint settings of a replacement. A fixed
+// address belongs to them: port forwards, DNS entries and firewall rules point to it. The original is
+// stopped before the replacement starts, so the address is free.
 func buildCleanNetworkingConfigInternal(containerInspect container.InspectResponse, apiVersion string) *network.NetworkingConfig {
 	if containerInspect.NetworkSettings == nil || len(containerInspect.NetworkSettings.Networks) == 0 {
 		return nil
 	}
-
-	endpointsConfig := compat.SanitizeContainerCreateEndpointSettingsForDockerAPI(containerInspect.NetworkSettings.Networks, apiVersion)
-	for networkName, endpoint := range endpointsConfig {
-		if endpoint == nil {
-			continue
-		}
-
-		endpointCopy := *endpoint
-		endpointCopy.IPAMConfig = nil
-		endpointsConfig[networkName] = &endpointCopy
-	}
-
-	if len(endpointsConfig) == 0 {
-		return nil
-	}
-
 	return &network.NetworkingConfig{
-		EndpointsConfig: endpointsConfig,
+		EndpointsConfig: compat.SanitizeContainerCreateEndpointSettingsForDockerAPI(containerInspect.NetworkSettings.Networks, apiVersion),
 	}
 }
 
@@ -320,10 +309,11 @@ func (
 	}
 
 	defer s.eventService.BeginDockerResourceSuppressionWindow("container", "", containerName)()
+	originalNetworks := buildCleanNetworkingConfigInternal(containerInfo, apiVersion)
 	createResp, err := compat.ContainerCreateWithCompatibilityForAPIVersion(ctx, dockerClient, client.ContainerCreateOptions{
 		Config:           &originalConfig,
-		HostConfig:       originalHostConfig,
-		NetworkingConfig: buildCleanNetworkingConfigInternal(containerInfo, apiVersion),
+		HostConfig:       recreatenet.Host(originalHostConfig, originalNetworks),
+		NetworkingConfig: originalNetworks,
 		Name:             containerName,
 	}, apiVersion)
 	if err != nil {
@@ -796,7 +786,7 @@ func (
 	defer s.eventService.BeginDockerResourceSuppressionWindow("container", "", newName)()
 	createResp, err := compat.ContainerCreateWithCompatibilityForAPIVersion(ctx, dockerClient, client.ContainerCreateOptions{
 		Config:           newConfig,
-		HostConfig:       newHostConfig,
+		HostConfig:       recreatenet.Host(newHostConfig, networkingConfig),
 		NetworkingConfig: networkingConfig,
 		Name:             newName,
 	}, apiVersion)

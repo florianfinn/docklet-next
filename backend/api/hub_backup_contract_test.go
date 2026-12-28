@@ -20,6 +20,7 @@ func TestHubBackupArchiveContract(t *testing.T) {
 		{"get", "/backups/storage"}, {"get", "/backups/maintenance"},
 		{"post", "/backups/upload"}, {"get", "/backups/{id}/download"},
 		{"post", "/backups/{id}/restore"}, {"delete", "/backups/{id}"},
+		{"get", "/backups/copy-key"}, {"delete", "/backups/plain-copies/{targetId}/{id}"},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			path := spec.Paths[route.path]
@@ -55,7 +56,7 @@ func TestHubBackupArchiveContract(t *testing.T) {
 	require.NotNil(t, upload.Content["application/octet-stream"])
 	require.Nil(t, upload.Content["application/json"])
 	require.Equal(t, "binary", upload.Content["application/octet-stream"].Schema.Format)
-	require.Equal(t, 2147483648, *upload.Content["application/octet-stream"].Schema.MaxLength)
+	require.Equal(t, 2147483648+1<<20, *upload.Content["application/octet-stream"].Schema.MaxLength)
 	for _, status := range []string{"413", "415"} {
 		require.NotNil(t, spec.Paths["/backups/upload"].Post.Responses[status], status)
 	}

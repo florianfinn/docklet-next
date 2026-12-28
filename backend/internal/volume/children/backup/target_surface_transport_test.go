@@ -90,9 +90,9 @@ func TestTargetReferencesAndLocalKeyAttachThroughAllTransports(t *testing.T) {
 			require.Equal(t, 200, status, string(body))
 			require.Contains(t, string(body), key)
 			require.Len(t, f.creates, 2)
-			for _, created := range f.creates {
+			for i, created := range f.creates {
 				require.Equal(t, []string{"snapshots", "--json"}, created.Cmd)
-				require.Contains(t, created.Env, "RUSTIC_PASSWORD="+key)
+				f.requirePassword(i, key)
 			}
 			var events []event.Event
 			require.NoError(t, db.Find(&events).Error)

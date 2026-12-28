@@ -164,10 +164,14 @@ Listing selects the observed group before directory fallback and never substitut
 a replaced default group. Known-name discovery and system-project exclusion use
 the effective label, so a stale default does not hide orphan groups or unrelated
 projects. Listing and image/dashboard maps rank recorded metadata before legacy
-fallbacks, then stable ID, over all persisted rows before pagination or filtering.
+fallbacks over all persisted rows before pagination or filtering. Between equal
+candidates a stack whose folder exists comes before a left-over record of a moved
+one, then the older stack, then the stable ID, so a stack that appears later never
+takes the containers of a running one. The folder is looked up only between such
+candidates; on a hanging network share these reads wait for it.
 Legacy lookup additionally favors exact observation spelling and exact stored
 names. The visible web projection ranks differing observations, then exact default
-spellings, then stable ID. The wire does not distinguish recorded metadata from
+spellings, then the stack that the response gives containers to, then the older one. The wire does not distinguish recorded metadata from
 legacy fallback, so genuine duplicate labels can select different read owners,
 including archived/system/off-page cases; these ties do not prove unique runtime
 ownership. Image/dashboard maps retain their existing short cache lifetime. These are metadata
@@ -209,7 +213,8 @@ Peers do not gate other targets ([independent stacks](stack-env-and-peers.md)).
 A peer whose model cannot be read is skipped. A shared effective Compose name
 refuses only name-addressed lookups with `compose.duplicate`, because such a
 lookup needs an unambiguous parent; a container's parent from its project label
-is the typical case. An action addressed by project ID proceeds, and the
+is the typical case. An action addressed by project ID proceeds unless the
+containers with that name belong to another stack, and the
 duplicate is a warning on both stacks. A read failure of the target itself stays
 non-overridable. Archived identity remains usable as a parent while the archived
 stack mutation guard remains in force. The existing definition-invalid marker

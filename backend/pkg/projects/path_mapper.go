@@ -195,7 +195,7 @@ func (pm *PathMapper) ContainerToHost(containerPath string) (string, bool, error
 	}
 
 	// Only translate paths within container prefix
-	if strings.HasPrefix(relPath, "..") || relPath == ".." || filepath.IsAbs(relPath) {
+	if !filepath.IsLocal(relPath) {
 		return cleaned, false, nil
 	}
 

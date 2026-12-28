@@ -143,6 +143,13 @@ func (b *Service) buildWithBuildkitSessionInternal(
 	}
 	defer cleanupSolveOpt()
 
+	if hosts := solveOpt.FrontendAttrs["add-hosts"]; strings.Contains(hosts, hostGatewayName) {
+		solveOpt.FrontendAttrs["add-hosts"], err = resolveHostGatewayInternal(hosts, func() ([]*buildkit.WorkerInfo, error) { return bkSession.Client.ListWorkers(ctx) })
+		if err != nil {
+			buildErr = err
+			return nil, err
+		}
+	}
 	solveOpt.Session = append(solveOpt.Session, b.newBuildkitAuthProviderInternal())
 
 	statusCh := make(chan *buildkit.SolveStatus, 16)

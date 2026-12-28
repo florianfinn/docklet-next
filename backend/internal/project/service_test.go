@@ -279,11 +279,10 @@ func setupProjectDestroyTestService(t *testing.T) (*ProjectService, *database.DB
 	require.NoError(t, settingsService.SetStringSetting(ctx, "projectsDirectory", projectsDir))
 
 	eventService := event.NewEventService(db, config.Load(), nil)
-	return NewProjectService(db, settingsService, eventService, nil, nil, nil, nil, config.Load(), nil, nil), db, projectsDir
+	return withEmptyDaemon(t, NewProjectService(db, settingsService, eventService, nil, nil, nil, nil, config.Load(), nil, nil)), db, projectsDir
 }
 
 func TestProjectService_DestroyProject_RemovesFilesWhenRequested(t *testing.T) {
-	ctx := t.Context()
 	svc, db, projectsDir := setupProjectDestroyTestService(t)
 
 	projectPath := filepath.Join(projectsDir, "demo-remove")
@@ -300,14 +299,13 @@ func TestProjectService_DestroyProject_RemovesFilesWhenRequested(t *testing.T) {
 	}
 	require.NoError(t, db.Create(project).Error)
 
-	require.NoError(t, svc.DestroyProject(ctx, project.ID, true, false, usertypes.Actor{}))
+	requireDestroyed(t, svc, project.ID, true)
 
 	_, statErr := os.Stat(projectPath)
 	assert.ErrorIs(t, statErr, os.ErrNotExist)
 }
 
 func TestProjectService_DestroyProject_PreservesFilesWhenRequested(t *testing.T) {
-	ctx := t.Context()
 	svc, db, projectsDir := setupProjectDestroyTestService(t)
 
 	projectPath := filepath.Join(projectsDir, "demo-preserve")
@@ -325,7 +323,7 @@ func TestProjectService_DestroyProject_PreservesFilesWhenRequested(t *testing.T)
 	}
 	require.NoError(t, db.Create(project).Error)
 
-	require.NoError(t, svc.DestroyProject(ctx, project.ID, false, false, usertypes.Actor{}))
+	requireDestroyed(t, svc, project.ID, false)
 
 	assert.NoDirExists(t, projectPath)
 	assert.NoFileExists(t, projectDataPath)

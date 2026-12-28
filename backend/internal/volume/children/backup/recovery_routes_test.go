@@ -140,7 +140,7 @@ func TestLocalDerivedKeyAndVerifiedAttachNeverRekeyRepository(t *testing.T) {
 		require.NotContains(t, strings.Join(created.Cmd, " "), "key")
 	}
 	// Repositories are read using the submitted key, never an empty/generated one.
-	for _, created := range f.creates {
-		require.Contains(t, created.Env, "RUSTIC_PASSWORD="+first)
+	for i := range f.creates {
+		f.requirePassword(i, first)
 	}
 }

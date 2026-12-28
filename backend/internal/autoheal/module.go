@@ -56,7 +56,7 @@ func (m *Module) RegisterRoutes(api huma.API) {
 	middleware.RegisterWithPermission(api, huma.Operation{OperationID: "get-auto-heal-settings", Method: http.MethodGet, Path: "/environments/{id}/auto-heal", Tags: []string{"Auto Heal"}, Security: handlerutil.DefaultOperationSecurity(), Middlewares: middleware.RequireGlobalAdmin(api)}, authz.PermSettingsRead, m.get)
 	inputSchema := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[dto.Update](), true, "")
 	requestBody := &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: inputSchema}}}
-	middleware.RegisterWithPermission(api, huma.Operation{RequestBody: requestBody, OperationID: "update-auto-heal-settings", SkipValidateBody: true, Method: http.MethodPut, Path: "/environments/{id}/auto-heal", Tags: []string{"Auto Heal"}, Security: handlerutil.DefaultOperationSecurity(), Middlewares: middleware.RequireGlobalAdmin(api)}, authz.PermSettingsWrite, m.put)
+	middleware.RegisterWithPermission(api, huma.Operation{RequestBody: requestBody, OperationID: "update-auto-heal-settings", SkipValidateBody: true, MaxBodyBytes: 1 << 20, Method: http.MethodPut, Path: "/environments/{id}/auto-heal", Tags: []string{"Auto Heal"}, Security: handlerutil.DefaultOperationSecurity(), Middlewares: middleware.RequireGlobalAdmin(api)}, authz.PermSettingsWrite, m.put)
 	failureSchema := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[dto.Problem](), true, "")
 	genericSchema := api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
 	for _, op := range []*huma.Operation{api.OpenAPI().Paths["/environments/{id}/auto-heal"].Get, api.OpenAPI().Paths["/environments/{id}/auto-heal"].Put} {

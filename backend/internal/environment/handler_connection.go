@@ -8,9 +8,11 @@ package environment
 
 import (
 	"context"
+	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/florianfinn/docklet-next/backend/internal/common"
+	"github.com/florianfinn/docklet-next/backend/internal/environment/children/health"
 	"github.com/florianfinn/docklet-next/backend/internal/middleware"
 	"github.com/florianfinn/docklet-next/backend/pkg/authz"
 	activitylib "github.com/florianfinn/docklet-next/backend/pkg/libarcane/activity"
@@ -54,6 +56,8 @@ func (h *EnvironmentHandler) TestConnection(ctx context.Context, input *TestConn
 	case err != nil:
 		if verdict := handlerutil.AgentVerdict(err); verdict != nil {
 			failure = verdict
+		} else if errors.Is(err, health.ErrAddressRedirects) {
+			failure = health.ErrAddressRedirects
 		} else if apiURL != nil {
 			apiErr := common.ToAPIError(err)
 			failure = huma.NewError(apiErr.HTTPStatus(), apiErr.Message)

@@ -18,7 +18,17 @@ import (
 	"github.com/florianfinn/docklet-next/types/volume"
 	"gorm.io/gorm"
 	"log/slog"
+	"time"
 )
+
+// runWait bounds how long a backup that stops containers waits for a run on its volume. The attempt
+// after it no longer waits: it runs, or it fails with a row and the normal notice.
+const runWait = 15 * time.Minute
+
+func waitedForRuns(ctx context.Context, now time.Time) bool {
+	run, ok := jobcontext.Run(ctx)
+	return ok && len(run.Attempts) > 0 && now.Sub(run.Attempts[0].StartedAt) >= runWait
+}
 
 func (s *Service) runScheduledBackupInternal(ctx context.Context, policyID string) (scheduler.Outcome, error) {
 	var policy VolumeBackupPolicy
@@ -35,7 +45,7 @@ func (s *Service) runScheduledBackupInternal(ctx context.Context, policyID strin
 		}
 	}
 	if s.deps.Acquire != nil {
-		workCtx, release, err := s.deps.Acquire(ctx, policy.VolumeName)
+		workCtx, release, err := s.deps.Acquire(ctx, policy.VolumeName, policy.StopContainers, waitedForRuns(ctx, time.Now()))
 		if errors.Is(err, s.deps.AlreadyRunning) {
 			return scheduler.Outcome{Status: scheduler.Waiting, Code: "run.busy"}, nil
 		}

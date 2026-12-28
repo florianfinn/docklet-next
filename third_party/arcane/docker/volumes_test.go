@@ -2,7 +2,7 @@
 // Revision: e3d12f637964a6edd495f9b31a10d2f0a40fa127
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backported test of 45b7913.
 
 package docker
 
@@ -62,6 +62,29 @@ func TestVolumeUsageCacheBehaviorInternal(t *testing.T) {
 		close(release)
 		require.NoError(t, <-firstResult)
 		require.Equal(t, int32(1), requests.Load())
+	})
+
+	t.Run("refresh outlives the caller deadline", func(t *testing.T) {
+		resetVolumeUsageCacheForTestInternal()
+
+		release := make(chan struct{})
+		dockerClient := newVolumeUsageTestClientInternal(t, func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-release:
+				writeVolumeUsageResponseInternal(t, w, "slow", 7)
+			case <-r.Context().Done():
+			}
+		})
+
+		callerCtx, callerCancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer callerCancel()
+		_, err := GetVolumeUsageData(callerCtx, dockerClient)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		close(release)
+		require.Eventually(t, func() bool {
+			_, found := volumeUsageCache.Peek(volumeUsageCacheKeyInternal(dockerClient))
+			return found
+		}, 2*time.Second, 10*time.Millisecond)
 	})
 
 	t.Run("serves stale data while one refresh runs", func(t *testing.T) {

@@ -2,16 +2,20 @@
 // Revision: 83d91f19f60b2967cc85c46161c98203e80e4989
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backports e85f62a (context mounted as is) and 17994ed (network, hosts, shm and ulimits); a staged Dockerfile keeps its own ignore file; host-gateway resolved from the worker.
 
 package api
 
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	buildkit "github.com/moby/buildkit/client"
@@ -91,6 +95,14 @@ func (b *Service) buildSolveOptInternal(ctx context.Context, req types.BuildRequ
 		return buildkit.SolveOpt{}, nil, nil, err
 	}
 
+	if isolation := strings.ToLower(strings.TrimSpace(req.Isolation)); isolation != "" && isolation != "default" {
+		return buildkit.SolveOpt{}, nil, nil, fmt.Errorf("unsupported build options for provider %s: isolation", providerName)
+	}
+	ulimits, err := parseUlimitsInternal(req.Ulimits)
+	if err != nil {
+		return buildkit.SolveOpt{}, nil, nil, err
+	}
+
 	cacheImports, err := parseBuildkitCacheEntriesInternal(req.CacheFrom)
 	if err != nil {
 		return buildkit.SolveOpt{}, nil, nil, err
@@ -100,16 +112,9 @@ func (b *Service) buildSolveOptInternal(ctx context.Context, req types.BuildRequ
 		return buildkit.SolveOpt{}, nil, nil, err
 	}
 
-	contextDir, dockerfilePath, cleanup, err := prepareBuildContextInternal(fsInput)
+	dockerfileDir, dockerfileFilename, cleanup, err := dockerfileMountInternal(fsInput)
 	if err != nil {
 		return buildkit.SolveOpt{}, nil, nil, err
-	}
-
-	dockerfileDir := contextDir
-	dockerfileFilename := dockerfilePath
-	if dockerfileRelDir := filepath.Dir(filepath.FromSlash(dockerfilePath)); dockerfileRelDir != "." {
-		dockerfileDir = filepath.Join(contextDir, dockerfileRelDir)
-		dockerfileFilename = filepath.Base(dockerfilePath)
 	}
 
 	frontendAttrs := map[string]string{
@@ -127,6 +132,23 @@ func (b *Service) buildSolveOptInternal(ctx context.Context, req types.BuildRequ
 	if len(req.Platforms) > 0 {
 		frontendAttrs["platform"] = strings.Join(req.Platforms, ",")
 	}
+	networkMode := strings.ToLower(strings.TrimSpace(req.Network))
+	if networkMode != "" && networkMode != "default" {
+		frontendAttrs["force-network-mode"] = networkMode
+	}
+	if extraHosts := formatBuildkitExtraHostsInternal(req.ExtraHosts); extraHosts != "" {
+		frontendAttrs["add-hosts"] = extraHosts
+	}
+	if req.ShmSize > 0 {
+		frontendAttrs["shm-size"] = strconv.FormatInt(req.ShmSize, 10)
+	}
+	if len(ulimits) > 0 {
+		formatted := make([]string, len(ulimits))
+		for i, ulimit := range ulimits {
+			formatted[i] = ulimit.String()
+		}
+		frontendAttrs["ulimit"] = strings.Join(formatted, ",")
+	}
 	for key, val := range req.BuildArgs {
 		frontendAttrs["build-arg:"+key] = val
 	}
@@ -138,7 +160,7 @@ func (b *Service) buildSolveOptInternal(ctx context.Context, req types.BuildRequ
 		frontendAttrs["label:"+k] = val
 	}
 
-	contextMount, err := fsutil.NewFS(contextDir)
+	contextMount, err := fsutil.NewFS(fsInput.contextDir)
 	if err != nil {
 		cleanup()
 		return buildkit.SolveOpt{}, nil, nil, fmt.Errorf("failed to prepare build context mount: %w", err)
@@ -152,6 +174,9 @@ func (b *Service) buildSolveOptInternal(ctx context.Context, req types.BuildRequ
 	entitlements := kit.TrimNonEmpty(req.Entitlements)
 	if req.Privileged {
 		entitlements = append(entitlements, "security.insecure")
+	}
+	if networkMode == "host" {
+		entitlements = append(entitlements, "network.host")
 	}
 
 	solveOpt := buildkit.SolveOpt{
@@ -199,6 +224,73 @@ func (b *Service) buildSolveOptInternal(ctx context.Context, req types.BuildRequ
 	}
 
 	return solveOpt, loadErrCh, cleanup, nil
+}
+
+// dockerfileMountInternal returns the directory and name of the Dockerfile. The context itself is mounted as
+// is, so BuildKit applies its ignore file; only an inline or outside-context Dockerfile needs an own directory.
+func dockerfileMountInternal(input buildFilesystemInput) (string, string, func(), error) {
+	if input.dockerfileInline == "" && !input.dockerfileOutsideCtx {
+		dockerfile := filepath.Join(input.contextDir, filepath.FromSlash(input.relDockerfile))
+		return filepath.Dir(dockerfile), filepath.Base(dockerfile), func() {}, nil
+	}
+	dir, err := os.MkdirTemp("", "arcane-dockerfile-*")
+	if err != nil {
+		return "", "", nil, fmt.Errorf("failed to create temporary Dockerfile directory: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	name, err := stageDockerfileInternal(input, dir)
+	if err == nil && input.fullDockerfilePath != "" {
+		err = copyFileWithModeInternal(input.fullDockerfilePath+".dockerignore", filepath.Join(dir, name+".dockerignore"), 0o600)
+		if errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
+	}
+	if err != nil {
+		cleanup()
+		return "", "", nil, err
+	}
+	return dir, name, cleanup, nil
+}
+
+func formatBuildkitExtraHostsInternal(raw []string) string {
+	hosts := kit.TrimNonEmpty(raw)
+	for i, entry := range hosts {
+		if host, ip, ok := strings.Cut(entry, ":"); ok && !strings.Contains(entry, "=") {
+			hosts[i] = host + "=" + ip
+		}
+	}
+	return strings.Join(hosts, ",")
+}
+
+const (
+	hostGatewayName  = "host-gateway"
+	hostGatewayLabel = "org.mobyproject.buildkit.worker.moby.host-gateway-ip"
+)
+
+// resolveHostGatewayInternal replaces the name that only Docker knows with the address of its worker.
+func resolveHostGatewayInternal(hosts string, workers func() ([]*buildkit.WorkerInfo, error)) (string, error) {
+	entries := strings.Split(hosts, ",")
+	address := ""
+	for i, entry := range entries {
+		host, ip, _ := strings.Cut(entry, "=")
+		if ip != hostGatewayName {
+			continue
+		}
+		if address == "" {
+			listed, err := workers()
+			if err != nil {
+				return "", fmt.Errorf("failed to resolve host-gateway: %w", err)
+			}
+			for _, worker := range listed {
+				address = kit.Ternary(address == "", worker.Labels[hostGatewayLabel], address)
+			}
+			if address == "" {
+				return "", errors.New("the builder names no address for host-gateway")
+			}
+		}
+		entries[i] = host + "=" + address
+	}
+	return strings.Join(entries, ","), nil
 }
 
 func (b *Service) buildLoadExportInternal(ctx context.Context, tags []string) (buildkit.ExportEntry, chan error, error) {

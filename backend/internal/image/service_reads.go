@@ -220,23 +220,32 @@ func (s *ImageService) loadProjectIDByNameCachedInternal(ctx context.Context) ma
 		var rows []struct {
 			ID                 string
 			Name               string
+			Path               string
+			CreatedAt          time.Time
 			ComposeProjectName *string
 		}
-		if err := s.db.WithContext(ctx).Table("projects").Select("id", "name", "compose_project_name").
-			Order("CASE WHEN compose_project_name IS NULL OR compose_project_name = '' THEN 1 ELSE 0 END").Order("id").Find(&rows).Error; err != nil {
+		if err := s.db.WithContext(ctx).Table("projects").Select("id", "name", "path", "created_at", "compose_project_name").
+			Order("CASE WHEN compose_project_name IS NULL OR compose_project_name = '' THEN 1 ELSE 0 END").Find(&rows).Error; err != nil {
 			return nil, err
 		}
 
 		loaded := make(map[string]string, len(rows))
+		type owner struct {
+			observed bool
+			claim    projects.StackClaim
+		}
+		owners := make(map[string]owner, len(rows))
 		for _, row := range rows {
 			name := row.Name
+			observed := row.ComposeProjectName != nil && *row.ComposeProjectName != ""
 			if row.ComposeProjectName != nil && *row.ComposeProjectName != "" {
 				name = *row.ComposeProjectName
 			}
 			name = projects.NormalizeProjectName(name)
 			if name != "" {
-				if _, exists := loaded[name]; !exists {
-					loaded[name] = row.ID
+				current := owner{observed, projects.StackClaim{ID: row.ID, Path: row.Path, CreatedAt: row.CreatedAt}}
+				if first, exists := owners[name]; !exists || first.observed == observed && current.claim.Before(first.claim) {
+					owners[name], loaded[name] = current, row.ID
 				}
 			}
 		}

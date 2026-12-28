@@ -4,7 +4,7 @@
 // License: Apache-2.0
 // Deviations: Original synthetic Hub backup scenarios for issue #32.
 
-import type { HubBackupApi, HubBackupOperation, HubBackupPolicy, HubBackupRun } from "@/domain/hub-backup";
+import type { HubBackupApi, HubBackupCopies, HubBackupOperation, HubBackupPolicy, HubBackupRun } from "@/domain/hub-backup";
 import { MAX_HUB_BACKUP_BYTES } from "@/domain/hub-backup";
 
 import { AdapterOutcomeError } from "../capability";
@@ -33,6 +33,8 @@ export function createDemoHubBackups(options: DemoAdapterOptions = {}): HubBacku
   const runs: HubBackupRun[] = scenario === "empty" ? [] : [{ ...sample, status: scenario === "creating" || scenario === "queued" ? "running" : scenario === "cancelled" ? "failed" : "succeeded" }];
   const states = new Map<string, string>([["activity-demo-1", scenario === "queued" ? "queued" : scenario === "cancelled" ? "cancelled" : scenario === "creating" ? "running" : "success"]]);
   let policies: HubBackupPolicy[] = [{ id: "hub-daily", enabled: true, schedule: "0 0 3 * * *", retentionCount: 7 }];
+  let keyViewed = false;
+  let plain: HubBackupCopies["plain"] = [];
   const access = () => !signedOut && scenario !== "no-access";
   const requireAccess = () => { if (!access()) denied(); };
   const requireStorage = () => {
@@ -50,6 +52,9 @@ export function createDemoHubBackups(options: DemoAdapterOptions = {}): HubBacku
       policies = structuredClone(next);
       return structuredClone(policies);
     },
+    async getHubBackupCopies() { requireAccess(); return { key: { configured: policies.some((entry) => entry.targetId), viewed: keyViewed }, plain: structuredClone(plain) }; },
+    async getHubCopyKey() { requireAccess(); keyViewed = true; return "DEMO22-DEMO33-DEMO44-DEMO55-DEMO66-DEMO77-DEMOAA-DEMOBB"; },
+    async deletePlainHubCopy(targetId, backupId) { requireAccess(); plain = plain.filter((entry) => entry.targetId !== targetId || entry.backupId !== backupId); },
     async getHubBackupStorage() {
       requireAccess();
       const reasonCode = scenario === "storage-unavailable" ? "backup.storage_unavailable" : scenario === "tools-unavailable" ? "backup.tools_unavailable" : undefined;
@@ -67,12 +72,13 @@ export function createDemoHubBackups(options: DemoAdapterOptions = {}): HubBacku
       const copied = !!policy?.targetId;
       const run: HubBackupRun = { id, activityId, createdAt: new Date().toISOString(), size: 0, status: "running", trigger: "manual", ...(policy ? { policyId: policy.id } : {}), ...(copied ? { copyTargetId: policy.targetId } : {}), copyState: "none" };
       runs.unshift(run); states.set(activityId, "running");
-      setTimeout(() => { run.status = "succeeded"; run.size = 18_432_000; run.completedAt = new Date().toISOString(); if (copied) run.copyState = "succeeded"; states.set(activityId, "success"); }, 1300);
+      setTimeout(() => { run.status = "succeeded"; run.size = 18_432_000; run.completedAt = new Date().toISOString(); if (copied) Object.assign(run, { copyState: "succeeded", copyFormat: "age" }); states.set(activityId, "success"); }, 1300);
       return structuredClone(run);
     },
-    async uploadHubBackup(file, onProgress): Promise<HubBackupOperation> {
+    async uploadHubBackup(file, onProgress, key): Promise<HubBackupOperation> {
       requireAccess(); requireStorage();
       if (file.size > MAX_HUB_BACKUP_BYTES) invalid("backup.size_limit");
+      if (file.name.endsWith(".age") && !key) invalid("backup.archive_key_required");
       if (file.type && !["application/octet-stream", "application/x-tar"].includes(file.type)) invalid("backup.unsupported_media_type");
       onProgress(45);
       await new Promise((resolve) => setTimeout(resolve, 350));

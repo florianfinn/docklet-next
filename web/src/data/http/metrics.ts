@@ -6,6 +6,7 @@
 
 import { systemRole } from "@/domain/system";
 import { METRICS_HISTORY_SAMPLES, type Host, type HostMetrics, type InventoryObservation, type MetricsSnapshot } from "@/domain/model";
+import { reportAdapterError } from "./adapter-error";
 import { inventoryId, mapContainer } from "./inventory-mapping";
 import { createInventoryTransport, inventoryFailure } from "./inventory-transport";
 import { rowCollector, withUnreadable } from "./row-isolation";
@@ -69,7 +70,6 @@ export function createMetricsReader(baseUrl: string, fetcher: typeof fetch, list
     const old = retained[id];
     if (old) retained[id] = { ...old, inventory: { ...old.inventory, stale: true, reason } };
   }
-  function report(error: unknown) { window.dispatchEvent(new CustomEvent("docklet:adapter-error", { detail: error })); }
   async function refresh(current: number) {
     const signal = lifetime.signal;
     if (document.hidden || signal.aborted) return;
@@ -150,7 +150,7 @@ export function createMetricsReader(baseUrl: string, fetcher: typeof fetch, list
         }
       }));
       if (current === generation) emit();
-    } catch (error) { if (current === generation) report(error); }
+    } catch (error) { if (current === generation) reportAdapterError(error); }
     finally { if (current === generation && listeners.size && !document.hidden && !signal.aborted) timer = setTimeout(() => void refresh(current), 5000); }
   }
   const subscribe = (push: (snapshot: MetricsSnapshot) => void) => {

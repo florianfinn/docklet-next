@@ -67,7 +67,7 @@ const rows = [...modules.values()].sort((a, b) => a.name.localeCompare(b.name, "
     licenseFiles, nestedLicenseEvidence: nested, compiledLicenseNotices: [],
     redistributionObligations: "Preserve applicable copyright, licence and NOTICE texts in source and binary distributions; no endorsement." };
 });
-const head = { schemaVersion: 1, ecosystem: "go", date: "2026-11-22", target: "linux/amd64", tool: "go list -deps; go mod download (Go 1.27.4)",
+const head = { schemaVersion: 1, ecosystem: "go", date: "2026-11-22", target: "linux/amd64", tool: "go list -deps; go mod download (Go 1.27.5)",
   reason: "Compiled modules added or upgraded after the Arcane adoption baseline (#573 embedded Tailscale route)." };
 writeFileSync(file, JSON.stringify(head, null, 2).slice(0, -2) + ',\n  "packages": [\n' + rows.map((p) => "    " + JSON.stringify(p)).join(",\n") + "\n  ]\n}\n");
 console.log(JSON.stringify({ modules: rows.length, licenses: [...new Set(rows.map((r) => r.license))] }));

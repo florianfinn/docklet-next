@@ -72,6 +72,8 @@ func TestBindScratchRootThroughLifecycle(t *testing.T) {
 					require.NoError(t, json.NewDecoder(r.Body).Decode(&c))
 					creates = append(creates, c)
 					_, _ = w.Write([]byte(`{"Id":"helper"}`))
+				case strings.HasSuffix(r.URL.Path, "/archive") && r.Method == "PUT":
+					w.WriteHeader(200) // The password files of the engine container.
 				case strings.HasSuffix(r.URL.Path, "/start") || r.Method == "DELETE":
 					w.WriteHeader(204)
 				case strings.HasSuffix(r.URL.Path, "/wait"):

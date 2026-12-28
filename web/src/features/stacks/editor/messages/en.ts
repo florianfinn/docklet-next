@@ -210,7 +210,7 @@ export const enEditor = {
     preview: "Result",
     hints: "Notes",
     add: "Add as service",
-    notRun: "Command must start with “docker run”.",
+    notRun: "The command does not start with “docker run” or contains an option that cannot be read.",
     convert: "Convert on hub",
     hubFailed: "The hub could not convert this command. Try again or add the service manually.",
     hint: {

@@ -72,6 +72,9 @@ type TestNotificationInput struct {
 	Type          string `query:"type" default:"simple"`
 }
 
+// maxDispatchBytes bounds one dispatch from an agent; the Edge tunnel applies the same size.
+const maxDispatchBytes = 1 << 20
+
 type DispatchNotificationInput struct {
 	APIKey  string `header:"X-API-Key" doc:"Remote environment access token"`
 	RawBody []byte

@@ -310,6 +310,9 @@ func OfflineRestore(ctx context.Context, cfg *config.Config, id string) error {
 	if CheckPendingRestore(cfg) != nil {
 		return RecoverPendingRestore(ctx, cfg)
 	}
+	if encrypted := filepath.Join(cfg.BackupDir, id+".tar"+encryptedSuffix); onlyEncrypted(encrypted) {
+		return fmt.Errorf("the archive is encrypted; decrypt it first with the key of the Hub copies: age -d -o %s.tar %s.tar.age", id, id)
+	}
 	ctx, cancel := context.WithTimeout(ctx, archiveDeadline)
 	defer cancel()
 	lock, path, err := database.AcquireRestoreLock(ctx, cfg.DatabaseURL)

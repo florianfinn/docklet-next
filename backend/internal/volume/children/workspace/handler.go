@@ -129,6 +129,13 @@ func requireVolumeWorkspacePermissionsInternal(ctx context.Context, environmentI
 	return nil
 }
 
+func (h *Handler) maxFileSizeBytes() int64 {
+	if h.service != nil {
+		return h.service.MaxFileSizeBytes()
+	}
+	return workspacepkg.MaxFileSizeBytes(workspacepkg.DefaultMaxFileSizeMB)
+}
+
 func (h *Handler) UpdateVolumeWorkspace(ctx context.Context, input *UpdateVolumeWorkspaceInput) (*handlerutil.Out[workspace.Workspace], error) {
 	manifest, err := handlerutil.ParseMultipartJSONPart[volume.WorkspaceUpdateManifest](input.RawBody, "manifest")
 	if err != nil {
@@ -137,11 +144,7 @@ func (h *Handler) UpdateVolumeWorkspace(ctx context.Context, input *UpdateVolume
 	if requireVolumeWorkspacePermissionsErr := requireVolumeWorkspacePermissionsInternal(ctx, input.EnvironmentID, manifest.FileChanges); requireVolumeWorkspacePermissionsErr != nil {
 		return nil, requireVolumeWorkspacePermissionsErr
 	}
-	maxFileSizeBytes := workspacepkg.MaxFileSizeBytes(workspacepkg.DefaultMaxFileSizeMB)
-	if h.service != nil {
-		maxFileSizeBytes = h.service.MaxFileSizeBytes()
-	}
-	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, maxFileSizeBytes)
+	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, h.maxFileSizeBytes())
 	if err != nil {
 		return nil, err
 	}

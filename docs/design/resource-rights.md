@@ -90,7 +90,7 @@ project workspace, logs, shell and capability consumers):
 **Restricted Start options.** For a Restricted caller `deploy-project` accepts only an empty or default
 options body (Compose default pull behaviour: images are pulled only when missing). Any `pullPolicy`,
 `forceRecreate`, `removeOrphans` or `recreateVolumes` value from a Restricted caller answers 403
-`access.full-required` before admission. Full and administrator callers keep every option.
+`access.full-required` before admission. The confirmation `acknowledgedUncertainty` is no option and passes. Full and administrator callers keep every option.
 
 The table is the only place where user rights are declared; adding a user operation later is a one-line
 table change plus its test row.
@@ -163,7 +163,8 @@ the same `NotFound`.
 ## 9. New codes
 
 `access.not-found` (404), `access.admin-required` (403), `access.full-required` (403),
-`access.disabled` (403), `access.not-registered` (403), `access.unavailable` (503): `types/`, OpenAPI
+`access.disabled` (403), `access.not-registered` (403), `access.host-not-allowed` (403),
+`access.unavailable` (503): `types/`, OpenAPI
 enums, generated DTOs, web reason mapping, EN/DE catalogues, contract fingerprint.
 
 ## 10. Limits (documented, no extra mechanism)

@@ -52,7 +52,7 @@ func (s *ProjectService) UpdateProject(ctx context.Context, projectID string, na
 
 	name = resolveAuthoritativeProjectName(ctx, &proj, name, composeContent)
 	newName := strings.TrimSpace(mo.PointerToOption(name).OrEmpty())
-	if recoverErr := s.updates.RecoverProject(ctx, projectID); recoverErr != nil {
+	if recoverErr := s.recoverPendingRename(ctx, projectID); recoverErr != nil {
 		if newName != "" && proj.Name != newName {
 			return nil, recoverErr
 		}
@@ -94,9 +94,17 @@ func (s *ProjectService) UpdateProject(ctx context.Context, projectID string, na
 		if volumeMigration, err = s.prepareProjectRenameVolumeMigration(ctx, &proj, newName, projectsDirectory, composeContent, envContent, overrideContent); err != nil {
 			return nil, err
 		}
+		releaseVolumes, lockErr := s.lockRenamedVolumes(ctx, volumeMigration)
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		defer releaseVolumes()
 	}
 
 	renameJournal := s.updates.Prepare(proj.ID, proj.Name, proj.Path, proj.DirName, name, projectsDirectory, volumeMigration)
+	if prepareErr := s.prepareRenamedBackups(ctx, renameJournal); prepareErr != nil {
+		return nil, prepareErr
+	}
 
 	contentChanged := composeContent != nil || envContent != nil || overrideContent != nil
 	var backup *projects.ProjectUpdateBackup
@@ -180,7 +188,12 @@ func (s *ProjectService) applyProjectUpdate(
 	if migrationErr := projects.ApplyRenameVolumeMigration(ctx, s.updates.Operations(), volumeMigration, renameJournal, &volumeMigrationApplied); migrationErr != nil {
 		return migrationErr
 	}
-	if saveErr := s.db.WithContext(ctx).Save(proj).Error; saveErr != nil {
+	if saveErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(proj).Error; err != nil {
+			return err
+		}
+		return s.moveRenamedBackups(tx, renameJournal, true)
+	}); saveErr != nil {
 		return fmt.Errorf("failed to update project: %w", saveErr)
 	}
 	*projectStateCommitted = true
@@ -203,6 +216,8 @@ func (s *ProjectService) handleProjectUpdateFailure(
 		return err
 	}
 
+	// A shutdown must not leave half of the update behind.
+	ctx = context.WithoutCancel(ctx)
 	if backup != nil {
 		if restoreErr := projects.RestoreProjectDirectoryBackup(ctx, projectsDirectory, proj.Path, backup); restoreErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to restore project files after update failure: %w", restoreErr))
@@ -245,8 +260,8 @@ func (s *ProjectService) getProjectForUpdate(ctx context.Context, projectID stri
 		return Project{}, "", fmt.Errorf("failed to get projects directory: %w", err)
 	}
 
-	if ensureProjectPathUnderRootErr := s.EnsureProjectPathUnderRoot(ctx, &proj, false); ensureProjectPathUnderRootErr != nil {
-		return Project{}, "", ensureProjectPathUnderRootErr
+	if pathErr := s.requirePathUnderRoot(ctx, &proj); pathErr != nil {
+		return Project{}, "", pathErr
 	}
 
 	return proj, projectsDirectory, nil
@@ -315,6 +330,14 @@ func (s *ProjectService) prepareProjectRenameVolumeMigration(
 	}
 	oldComposeName, newComposeName := current.Name, composeProject.Name
 	if oldComposeName == "" || newComposeName == "" || oldComposeName == newComposeName {
+		return nil, nil
+	}
+	peers, err := s.sameNameStacks(ctx, proj.ID, oldComposeName)
+	if err != nil {
+		return nil, err
+	}
+	if len(peers) > 0 {
+		slog.WarnContext(ctx, "volumes keep their name because another stack has the former Compose name", "projectId", proj.ID, "composeProjectName", oldComposeName)
 		return nil, nil
 	}
 
@@ -504,9 +527,6 @@ func (s *ProjectService) GetProjectWorkspace(ctx context.Context, projectID stri
 	if err != nil {
 		return nil, err
 	}
-	if ensureProjectPathUnderRootErr := s.EnsureProjectPathUnderRoot(ctx, proj, false); ensureProjectPathUnderRootErr != nil {
-		return nil, ensureProjectPathUnderRootErr
-	}
 	return s.workspace.Read(ctx, proj.Path, s.workspaceComposeFileName(ctx, proj))
 }
 
@@ -543,8 +563,8 @@ func (s *ProjectService) UpdateProjectWorkspace(
 	if err != nil {
 		return nil, err
 	}
-	if ensureProjectPathUnderRootErr := s.EnsureProjectPathUnderRoot(ctx, proj, true); ensureProjectPathUnderRootErr != nil {
-		return nil, ensureProjectPathUnderRootErr
+	if pathErr := s.requirePathUnderRoot(ctx, proj); pathErr != nil {
+		return nil, pathErr
 	}
 
 	projectsDirectory, err := s.GetProjectsDirectory(ctx)
@@ -751,7 +771,7 @@ func (s *ProjectService) reconcileComposeProjectTags(ctx context.Context, projec
 func (s *ProjectService) projectComposeOwners(ctx context.Context) (map[string]string, []projecttypes.Record, error) {
 	read := func() (map[string]string, []projecttypes.Record, error) {
 		var records []Project
-		if err := s.db.WithContext(ctx).Select("id", "name", "compose_project_name").Find(&records).Error; err != nil {
+		if err := s.db.WithContext(ctx).Select("id", "name", "path", "compose_project_name", "created_at").Find(&records).Error; err != nil {
 			return nil, nil, fmt.Errorf("load Compose project owners: %w", err)
 		}
 		identities := projectRecords(records)

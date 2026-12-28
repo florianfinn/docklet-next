@@ -94,7 +94,7 @@ func TestSignInForwardingAndStreamMatrix(t *testing.T) {
 			value  string
 			status int
 		}{{fixture.bootstrapKey, 200}, {fixture.personalKey, 403}, {"invalid", 403}} {
-			req := httptest.NewRequest(http.MethodPost, "/api/transport", http.NoBody)
+			req := httptest.NewRequest(http.MethodPost, "http://hub.example.com/api/transport", http.NoBody)
 			req.Header.Set(middleware.HeaderApiKey, tc.value)
 			rec := httptest.NewRecorder()
 			transportRouter.ServeHTTP(rec, req)
@@ -122,7 +122,7 @@ func TestSignInForwardingAndStreamMatrix(t *testing.T) {
 		} {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
 				request := func(path string) *http.Request {
-					req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
+					req := httptest.NewRequest(http.MethodGet, "http://hub.example.com"+path, http.NoBody)
 					req.RemoteAddr = tc.peer
 					req.Header.Set("Remote-User", tc.identity)
 					req.Header.Set("X-Forwarded-For", "192.0.2.10")

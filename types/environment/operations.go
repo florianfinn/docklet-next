@@ -39,7 +39,7 @@ type AgentRestartBody struct {
 const BackupStateContract = 35
 
 type HostProblem struct {
-	Code   string `json:"code" enum:"agent.restart-unsupported,agent.restart-superseded,agent.restart-timeout,agent.restart-unconfirmed,agent.restart-interrupted,host.busy,host.backup-state-unknown,host.restarting,host.name-invalid,host.name-taken,host.unreachable,edge.heartbeat-stale,agent.ui-configuration-disabled,settings.ui-configuration-disabled"`
+	Code   string `json:"code" enum:"agent.restart-unsupported,agent.restart-superseded,agent.restart-timeout,agent.restart-unconfirmed,agent.restart-interrupted,host.busy,host.backup-state-unknown,host.restarting,host.name-invalid,host.name-taken,host.unreachable,host.address-redirects,edge.heartbeat-stale,agent.ui-configuration-disabled,settings.ui-configuration-disabled"`
 	Status int    `json:"status"`
 }
 

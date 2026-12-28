@@ -11,9 +11,11 @@ import (
 	"context"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/bindpath"
 
+	"github.com/containerd/errdefs"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/children/backup/children/policies"
 	dto "github.com/florianfinn/docklet-next/types/backup"
 	"github.com/florianfinn/docklet-next/types/volume"
+	"github.com/moby/moby/client"
 )
 
 type backupPlanInternal struct {
@@ -111,4 +113,18 @@ func (s *Service) prepareCapture(ctx context.Context, name, trigger string, requ
 			return
 		}
 	}
+}
+
+// requireVolume refuses a volume that Docker does not know. Mounting it would create an empty one, and
+// its snapshots would push the good ones out of retention. It runs inside the capture, so the run has
+// a row and reports the failure with the normal notice.
+func (s *Service) requireVolume(ctx context.Context, name string) error {
+	cli, err := s.deps.Docker.GetClient(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = cli.VolumeInspect(ctx, name, client.VolumeInspectOptions{}); errdefs.IsNotFound(err) {
+		return dto.NewProblem(404, "volume.not-found", err)
+	}
+	return err
 }

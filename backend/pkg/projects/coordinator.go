@@ -146,6 +146,12 @@ func (c *composeCoordinatorInternal) UpdateServices(ctx context.Context, request
 		}
 		return fmt.Errorf("pull updated service images: %w", pullServicesErr)
 	}
+	if missingErr := requireLocalImages(ctx, selected, request.Services, request.Images); missingErr != nil {
+		if request.RestoreBeforeMutation != nil {
+			request.RestoreBeforeMutation(ctx)
+		}
+		return missingErr
+	}
 	if stopErr := c.commands.Stop(ctx, selected, scope); stopErr != nil {
 		slog.WarnContext(ctx, "compose stop failed, continuing", "error", stopErr)
 	}
@@ -167,6 +173,24 @@ func (c *composeCoordinatorInternal) UpdateServices(ctx context.Context, request
 				request.Recover(ctx)
 			}
 			return fmt.Errorf("failed to recreate stopped dependents: %w", createErr)
+		}
+	}
+	return nil
+}
+
+// requireLocalImages checks the images that PullServices leaves out, before a running service is stopped.
+func requireLocalImages(ctx context.Context, model *composetypes.Project, services []string, operations projecttypes.ComposeImageOperations) error {
+	if operations.Exists == nil {
+		return nil
+	}
+	pulled, requested := SelectedImageRefs(model, services), NormalizeBuildSelections(services)
+	for _, name := range slices.Sorted(maps.Keys(model.Services)) {
+		image := strings.TrimSpace(model.Services[name].Image)
+		if model.Services[name].Build != nil || !ServiceSelected(requested, name) || slices.Contains(pulled, image) {
+			continue
+		}
+		if exists, err := operations.Exists(ctx, image); err == nil && !exists {
+			return fmt.Errorf("image %s is not available locally and is not pulled", image)
 		}
 	}
 	return nil
@@ -618,19 +642,21 @@ func ShouldPullDeployImage(decision DeployImageDecision, exists bool, lastTagged
 	return false
 }
 
-// SelectedImageRefs returns the distinct pullable image refs of the selected
-// services — build services are excluded, since their images come from a build.
+// SelectedImageRefs returns the distinct pullable image refs of the selected services. It leaves out
+// images that the stack builds and services with pull_policy never.
 func SelectedImageRefs(compProj *composetypes.Project, servicesToUpdate []string) []string {
 	if compProj == nil {
 		return nil
 	}
 
 	selected := NormalizeBuildSelections(servicesToUpdate)
-	refs := make([]string, 0, len(compProj.Services))
+	built := builtImageRefs(compProj)
+	images := make([]string, 0, len(compProj.Services))
 	for name, svc := range compProj.Services {
-		if ServiceSelected(selected, name) && svc.Build == nil {
-			refs = append(refs, svc.Image)
+		if ServiceSelected(selected, name) && svc.Build == nil && !built[refs.NormalizeImageUpdateRef(svc.Image)] &&
+			NormalizePullPolicy(svc.PullPolicy) != composetypes.PullPolicyNever {
+			images = append(images, svc.Image)
 		}
 	}
-	return kit.Unique(kit.TrimNonEmpty(refs))
+	return kit.Unique(kit.TrimNonEmpty(images))
 }

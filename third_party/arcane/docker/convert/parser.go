@@ -1,100 +1,138 @@
 // Source: getarcaneapp/kit/docker/convert/parser.go
-// Revision: ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5
-// Retrieved: 2026-10-13
+// Revision: faeef601b76560edecde508d3ac35b6579a007cd
+// Retrieved: 2026-12-27
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module namespace; --net, --net-alias and -P are known
 
 package convert
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mattn/go-shellwords"
 
-	"go.getarcane.app/docker/convert/types"
+	kit "go.getarcane.app/kit/pkg"
 )
 
-var valueFlags = map[string]string{
-	"--name":           "name",
-	"--hostname":       "hostname",
-	"--publish":        "ports",
-	"--port":           "ports",
-	"-p":               "ports",
-	"--volume":         "volumes",
-	"-v":               "volumes",
-	"--mount":          "volumes",
-	"--env":            "environment",
-	"-e":               "environment",
-	"--env-file":       "env_file",
-	"--network":        "network",
-	"--restart":        "restart",
-	"--workdir":        "working_dir",
-	"-w":               "working_dir",
-	"--user":           "user",
-	"-u":               "user",
-	"--entrypoint":     "entrypoint",
-	"--health-cmd":     "healthcheck",
-	"--memory":         "memory",
-	"-m":               "memory",
-	"--cpus":           "cpus",
-	"--label":          "labels",
-	"-l":               "labels",
-	"--ulimit":         "ulimits",
-	"--log-driver":     "logging.driver",
-	"--log-opt":        "logging.options",
-	"--add-host":       "extra_hosts",
-	"--dns":            "dns",
-	"--gpus":           "gpus",
-	"--platform":       "platform",
-	"--ip":             "ipv4_address",
-	"--network-alias":  "aliases",
-	"--pull":           "pull_policy",
-	"--stop-signal":    "stop_signal",
-	"--stop-timeout":   "stop_grace_period",
-	"--cap-add":        "cap_add",
-	"--cap-drop":       "cap_drop",
-	"--device":         "devices",
-	"--group-add":      "group_add",
-	"--security-opt":   "security_opt",
-	"--add-hosts":      "extra_hosts",
-	"--expose":         "expose",
-	"--container-name": "name",
-}
+var (
+	valueFlags = map[string]string{
+		"--name":           "name",
+		"--hostname":       "hostname",
+		"-h":               "hostname",
+		"--publish":        "ports",
+		"--port":           "ports",
+		"-p":               "ports",
+		"--volume":         "volumes",
+		"-v":               "volumes",
+		"--mount":          "mount",
+		"--env":            "environment",
+		"-e":               "environment",
+		"--env-file":       "env_file",
+		"--network":        "network",
+		"--net":            "network",
+		"--net-alias":      "aliases",
+		"--restart":        "restart",
+		"--workdir":        "working_dir",
+		"-w":               "working_dir",
+		"--user":           "user",
+		"-u":               "user",
+		"--entrypoint":     "entrypoint",
+		"--health-cmd":     "healthcheck",
+		"--memory":         "memory",
+		"-m":               "memory",
+		"--cpus":           "cpus",
+		"--label":          "labels",
+		"-l":               "labels",
+		"--ulimit":         "ulimits",
+		"--log-driver":     "logging.driver",
+		"--log-opt":        "logging.options",
+		"--add-host":       "extra_hosts",
+		"--dns":            "dns",
+		"--gpus":           "gpus",
+		"--platform":       "platform",
+		"--ip":             "ipv4_address",
+		"--network-alias":  "aliases",
+		"--pull":           "pull_policy",
+		"--stop-signal":    "stop_signal",
+		"--stop-timeout":   "stop_grace_period",
+		"--cap-add":        "cap_add",
+		"--cap-drop":       "cap_drop",
+		"--device":         "devices",
+		"--group-add":      "group_add",
+		"--security-opt":   "security_opt",
+		"--add-hosts":      "extra_hosts",
+		"--expose":         "expose",
+		"--container-name": "name",
+	}
 
-var boolFlags = map[string]string{
-	"--detach":           "detach",
-	"-d":                 "detach",
-	"--interactive":      "interactive",
-	"-i":                 "interactive",
-	"--tty":              "tty",
-	"-t":                 "tty",
-	"--rm":               "rm",
-	"--privileged":       "privileged",
-	"--init":             "init",
-	"--read-only":        "read_only",
-	"--oom-kill-disable": "oom_kill_disable",
-}
+	boolFlags = map[string]string{
+		"--detach":           "detach",
+		"-d":                 "detach",
+		"--interactive":      "interactive",
+		"-i":                 "interactive",
+		"--tty":              "tty",
+		"-t":                 "tty",
+		"--rm":               "rm",
+		"--privileged":       "privileged",
+		"--init":             "init",
+		"--read-only":        "read_only",
+		"--oom-kill-disable": "oom_kill_disable",
+		"--publish-all":      "publish-all",
+		"-P":                 "publish-all",
+	}
 
-func Parse(input string, opts types.ParseOptions) ([]types.RunCommand, error) {
-	normalized := normalizeInputInternal(input)
+	// unsupportedValueFlags are docker run flags with no compose mapping that
+	// still take a value, so the value is skipped along with the flag.
+	unsupportedValueFlags = []string{
+		// docker service create options must consume their values before the image.
+		"--config", "--constraint", "--container-label", "--credential-spec", "--endpoint-mode", "--generic-resource",
+		"--group", "--host", "--limit-cpu", "--limit-memory", "--limit-pids", "--max-concurrent", "--mode",
+		"--placement-pref", "--replicas", "--replicas-max-per-node", "--reserve-cpu", "--reserve-memory",
+		"--restart-condition", "--restart-delay", "--restart-max-attempts", "--restart-window",
+		"--rollback-delay", "--rollback-failure-action", "--rollback-max-failure-ratio", "--rollback-monitor",
+		"--rollback-order", "--rollback-parallelism", "--secret", "--stop-grace-period", "--update-delay",
+		"--update-failure-action", "--update-max-failure-ratio", "--update-monitor", "--update-order", "--update-parallelism",
+		"--annotation", "--attach", "-a", "--blkio-weight", "--blkio-weight-device",
+		"--cgroup-parent", "--cgroupns", "--cidfile", "--cpu-period", "--cpu-quota",
+		"--cpu-rt-period", "--cpu-rt-runtime", "--cpu-shares", "-c", "--cpuset-cpus",
+		"--cpuset-mems", "--detach-keys", "--device-cgroup-rule", "--device-read-bps",
+		"--device-read-iops", "--device-write-bps", "--device-write-iops", "--dns-option",
+		"--dns-search", "--domainname", "--health-interval", "--health-retries",
+		"--health-start-interval", "--health-start-period", "--health-timeout", "--ip6",
+		"--ipc", "--isolation", "--kernel-memory", "--label-file", "--link", "--link-local-ip",
+		"--mac-address", "--memory-reservation", "--memory-swap", "--memory-swappiness",
+		"--oom-score-adj", "--pid", "--pids-limit", "--runtime", "--shm-size", "--storage-opt",
+		"--sysctl", "--tmpfs", "--umask", "--userns", "--uts", "--volume-driver", "--volumes-from",
+	}
+)
+
+func Parse(input string) ([]RunCommand, error) {
+	normalized := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(input, "\r\n", "\n"), "\\\n", " "))
 	if normalized == "" {
-		return nil, types.NewParseError("docker command must be a non-empty string")
+		return nil, NewParseError("docker command must be a non-empty string")
 	}
 
-	statements, err := splitStatementsInternal(normalized)
-	if err != nil {
-		return nil, types.NewParseError("parse command tokens: %v", err)
+	var statements [][]string
+	for len(normalized) > 0 {
+		line, rest := cutLogicalLine(normalized)
+		parsed, err := splitLine(line)
+		if err != nil {
+			return nil, NewParseError("parse command tokens: %v", err)
+		}
+		statements = append(statements, parsed...)
+		normalized = rest
 	}
-
-	commands := make([]types.RunCommand, 0, len(statements))
+	commands := make([]RunCommand, 0, len(statements))
 	for _, statement := range statements {
-		tokens, ok := trimCommandPrefixInternal(statement)
+		tokens, ok := trimCommandPrefix(statement)
 		if !ok {
-			return nil, types.NewParseError("expected docker or podman run/create command")
+			return nil, NewParseError("expected docker or podman run/create command")
 		}
 
-		cmd, parseErr := parseRunTokensInternal(tokens)
+		cmd, parseErr := parseRunTokens(tokens)
 		if parseErr != nil {
 			return nil, parseErr
 		}
@@ -102,55 +140,59 @@ func Parse(input string, opts types.ParseOptions) ([]types.RunCommand, error) {
 	}
 
 	if len(commands) == 0 {
-		return nil, types.NewParseError("no docker commands found")
+		return nil, NewParseError("no docker commands found")
 	}
 
 	return commands, nil
 }
 
-func normalizeInputInternal(input string) string {
-	input = strings.ReplaceAll(input, "\r\n", "\n")
-	input = strings.ReplaceAll(input, "\\\n", " ")
-	return strings.TrimSpace(input)
-}
-
-// splitStatementsInternal tokenizes input line by line. A line that
-// go-shellwords rejects (for example an unterminated quote) is joined with the
-// next line and retried, so a newline inside quotes stays part of the argument.
-func splitStatementsInternal(input string) ([][]string, error) {
-	var statements [][]string
-	pending := ""
-	var pendingErr error
-	for line := range strings.SplitSeq(input, "\n") {
-		if pendingErr != nil {
-			line = pending + "\n" + line
-		}
-		parsed, err := splitLineInternal(line)
-		if err != nil {
-			pending, pendingErr = line, err
+// cutLogicalLine finds the next unquoted newline without retrying the
+// tokenizer on every growing prefix. Leave tokenization to go-shellwords.
+func cutLogicalLine(input string) (string, string) {
+	var closing byte
+	wordStart := true
+	for i := 0; i < len(input); i++ {
+		c := input[i]
+		if c == '\\' && closing != '\'' {
+			i++
+			wordStart = false
 			continue
 		}
-		pending, pendingErr = "", nil
-		statements = append(statements, parsed...)
+		if closing != 0 {
+			if c == closing {
+				closing = 0
+			}
+			continue
+		}
+		switch c {
+		case '\n':
+			return input[:i], input[i+1:]
+		case '#':
+			if wordStart {
+				_, rest, _ := strings.Cut(input[i:], "\n")
+				return input[:i], rest
+			}
+		case '\'', '"', '`':
+			closing = c
+		case '$':
+			if i+1 < len(input) && input[i+1] == '(' {
+				closing = ')'
+				i++
+			}
+		}
+		wordStart = c == ' ' || c == '\t' || c == '\r' || c == ';' || c == '&' || c == '|'
 	}
-	if pendingErr != nil {
-		return nil, pendingErr
-	}
-	return statements, nil
+	return input, ""
 }
 
-// splitLineInternal splits one logical line on the shell control operators
+// splitLine splits one logical line on the shell control operators
 // "&&", "||", ";", "&" and "|". go-shellwords stops at each operator and
 // reports its rune position; redirections are rejected because a compose
 // service has nowhere to send them.
-func splitLineInternal(line string) ([][]string, error) {
+func splitLine(line string) ([][]string, error) {
 	var statements [][]string
 	for {
-		parser := shellwords.NewParser()
-		parser.ParseEnv = false
-		parser.ParseBacktick = false
-		parser.ParseComment = true
-
+		parser := &shellwords.Parser{ParseComment: true}
 		tokens, err := parser.Parse(line)
 		if err != nil {
 			return nil, err
@@ -174,7 +216,7 @@ func splitLineInternal(line string) ([][]string, error) {
 	}
 }
 
-func trimCommandPrefixInternal(tokens []string) ([]string, bool) {
+func trimCommandPrefix(tokens []string) ([]string, bool) {
 	if len(tokens) < 2 || (tokens[0] != "docker" && tokens[0] != "podman") {
 		return nil, false
 	}
@@ -190,99 +232,126 @@ func trimCommandPrefixInternal(tokens []string) ([]string, bool) {
 	}
 }
 
-func parseRunTokensInternal(tokens []string) (types.RunCommand, error) {
-	var cmd types.RunCommand
+func parseRunTokens(tokens []string) (RunCommand, error) {
+	var image, name, entrypoint string
+	var command []string
+	var flags []Flag
 	for i := 0; i < len(tokens); i++ {
 		token := tokens[i]
 		if token == "--" {
 			i++
 			if i < len(tokens) {
-				cmd.Image = tokens[i]
-				cmd.Command = append(cmd.Command, tokens[i+1:]...)
+				image = tokens[i]
+				command = append(command, tokens[i+1:]...)
 			}
 			break
 		}
 		if strings.HasPrefix(token, "-") {
-			if flags, ok := parseShortClusterInternal(token); ok {
-				cmd.Flags = append(cmd.Flags, flags...)
+			// In a shorthand cluster only the final flag can consume a value.
+			for len(token) > 2 && token[1] != '-' {
+				mapped, ok := boolFlags[token[:2]]
+				if !ok {
+					break
+				}
+				if token[2] == '=' {
+					enabled, err := strconv.ParseBool(token[3:])
+					if err != nil {
+						return RunCommand{}, NewParseError("invalid boolean %q for %s flag", token[3:], token[:2])
+					}
+					flags = append(flags, Flag{Name: mapped, Value: strconv.FormatBool(enabled)})
+					token = ""
+					break
+				}
+				flags = append(flags, Flag{Name: mapped, Value: "true"})
+				token = "-" + token[2:]
+			}
+			if token == "" {
 				continue
 			}
-			flag, value, consumed, err := parseFlagInternal(token, tokens, i)
+			flag, value, consumed, err := parseFlag(token, tokens, i)
 			if err != nil {
-				return cmd, err
+				return RunCommand{Name: name, Entrypoint: entrypoint, Flags: flags}, err
 			}
 			if flag != "" {
 				if flag == "name" {
-					cmd.Name = value
+					name = value
 				}
 				if flag == "entrypoint" {
-					cmd.Entrypoint = value
+					entrypoint = value
 				}
-				cmd.Flags = append(cmd.Flags, types.Flag{Name: flag, Value: value})
+				flags = append(flags, Flag{Name: flag, Value: value})
 			}
 			i += consumed
 			continue
 		}
 
-		cmd.Image = token
-		cmd.Command = append(cmd.Command, tokens[i+1:]...)
+		image = token
+		command = append(command, tokens[i+1:]...)
 		break
 	}
 
-	if cmd.Image == "" {
-		return cmd, types.NewParseError("no Docker image specified in command")
-	}
-
-	return cmd, nil
+	return RunCommand{
+		Image:      image,
+		Name:       name,
+		Command:    command,
+		Entrypoint: entrypoint,
+		Flags:      flags,
+	}, kit.Ternary(image == "", NewParseError("no Docker image specified in command"), nil)
 }
 
-func parseFlagInternal(token string, tokens []string, index int) (string, string, int, error) {
+func parseFlag(token string, tokens []string, index int) (string, string, int, error) {
 	if strings.HasPrefix(token, "--") {
 		name, value, hasValue := strings.Cut(token, "=")
 		if mapped, ok := boolFlags[name]; ok {
-			return mapped, "true", 0, nil
+			if !hasValue {
+				return mapped, "true", 0, nil
+			}
+			enabled, err := strconv.ParseBool(value)
+			if err != nil {
+				return "", "", 0, NewParseError("invalid boolean %q for %s flag", value, name)
+			}
+			return mapped, strconv.FormatBool(enabled), 0, nil
 		}
 		if mapped, ok := valueFlags[name]; ok {
 			if hasValue {
 				return mapped, value, 0, nil
 			}
 			if index+1 >= len(tokens) {
-				return "", "", 0, types.NewParseError("missing value for %s flag", name)
+				return "", "", 0, NewParseError("missing value for %s flag", name)
 			}
 			return mapped, tokens[index+1], 1, nil
 		}
-		if !hasValue && index+1 < len(tokens) && !strings.HasPrefix(tokens[index+1], "-") {
+		if !hasValue && slices.Contains(unsupportedValueFlags, name) {
+			if index+1 >= len(tokens) {
+				return "", "", 0, NewParseError("missing value for %s flag", name)
+			}
 			return "ignored", token + "=" + tokens[index+1], 1, nil
+		}
+		if !hasValue && index+2 < len(tokens) && !strings.HasPrefix(tokens[index+1], "-") && !slices.Contains([]string{"--publish-all", "--no-healthcheck", "--no-resolve-image", "--quiet", "--with-registry-auth", "--sig-proxy", "--use-api-socket"}, name) {
+			return "", "", 0, NewParseError("ambiguous value after unsupported flag %s", name)
 		}
 		return "ignored", token, 0, nil
 	}
 
-	if mapped, ok := valueFlags[token[:2]]; ok && len(token) > 2 {
-		return mapped, token[2:], 0, nil
+	if len(token) > 2 {
+		if mapped, ok := valueFlags[token[:2]]; ok {
+			return mapped, strings.TrimPrefix(token[2:], "="), 0, nil
+		}
 	}
 	if mapped, ok := valueFlags[token]; ok {
 		if index+1 >= len(tokens) {
-			return "", "", 0, types.NewParseError("missing value for %s flag", token)
+			return "", "", 0, NewParseError("missing value for %s flag", token)
 		}
 		return mapped, tokens[index+1], 1, nil
 	}
 	if mapped, ok := boolFlags[token]; ok {
 		return mapped, "true", 0, nil
 	}
-	return "ignored", token, 0, nil
-}
-
-func parseShortClusterInternal(token string) ([]types.Flag, bool) {
-	if !strings.HasPrefix(token, "-") || strings.HasPrefix(token, "--") || len(token) <= 2 {
-		return nil, false
-	}
-	var flags []types.Flag
-	for _, r := range token[1:] {
-		mapped, ok := boolFlags["-"+string(r)]
-		if !ok {
-			return nil, false
+	if slices.Contains(unsupportedValueFlags, token) {
+		if index+1 >= len(tokens) {
+			return "", "", 0, NewParseError("missing value for %s flag", token)
 		}
-		flags = append(flags, types.Flag{Name: mapped, Value: "true"})
+		return "ignored", token + " " + tokens[index+1], 1, nil
 	}
-	return flags, len(flags) > 0
+	return "ignored", token, 0, nil
 }

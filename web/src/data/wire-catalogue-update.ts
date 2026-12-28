@@ -101,6 +101,7 @@ export const UPDATE_REASON_KEYS = {
   "runtime.parent-unresolved": IMAGE_ERROR_KEYS["runtime.parent-unresolved"],
   "runtime.target-changed": IMAGE_ERROR_KEYS["runtime.target-changed"],
   "runtime.target-unavailable": IMAGE_ERROR_KEYS["runtime.target-unavailable"],
+  "runtime.volume-busy": IMAGE_ERROR_KEYS["runtime.volume-busy"],
   "update.agent-local-job-disabled": IMAGE_ERROR_KEYS["update.agent-local-job-disabled"],
   "update.auto-excluded": IMAGE_ERROR_KEYS["update.auto-excluded"],
   "update.baseline-unavailable": IMAGE_ERROR_KEYS["update.baseline-unavailable"],

@@ -84,7 +84,7 @@ func TestRemoteDeliveryObservesAgentPolicyWaitingThenSuccess(t *testing.T) {
 	var creates atomic.Int32
 	busy := volumeBusy{}
 	svc := policies.NewService(policies.Dependencies{DB: db, AlreadyRunning: busy,
-		Acquire: func(ctx context.Context, _ string) (context.Context, func(), error) {
+		Acquire: func(ctx context.Context, _ string, _, _ bool) (context.Context, func(), error) {
 			lease, ok, e := gate.TryAcquire(ctx, key)
 			if e != nil {
 				return ctx, nil, e

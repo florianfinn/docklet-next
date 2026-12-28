@@ -114,7 +114,7 @@ func TestSetPasswordUpdatesHashAndClearsPasswordChangeRequirement(t *testing.T) 
 	})
 	require.NoError(t, err)
 
-	_, err = userSvc.SetPassword(ctx, localUser, "new-password")
+	_, err = userSvc.SetPasswordAndRevokeSessionsExcept(ctx, localUser, "new-password", "")
 	require.NoError(t, err)
 
 	updated, err := userSvc.GetUserByID(ctx, localUser.ID)
@@ -266,9 +266,7 @@ func TestUserDtoExposesLastLogin(t *testing.T) {
 	require.Nil(t, dto.LastLogin, "a user who has never signed in has no last login")
 
 	loginAt := time.Date(2026, 8, 2, 15, 4, 5, 0, time.UTC)
-	u.LastLogin = &loginAt
-	_, err = userSvc.UpdateUser(ctx, u, nil)
-	require.NoError(t, err)
+	require.NoError(t, userSvc.RecordLogin(ctx, u.ID, loginAt))
 
 	reloaded, err := userSvc.GetUserByID(ctx, u.ID)
 	require.NoError(t, err)

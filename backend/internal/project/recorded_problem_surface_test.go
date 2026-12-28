@@ -109,10 +109,30 @@ func TestRecordedAPIServicesKeepPlaceholders(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, services, 1)
 	require.NotNil(t, services[0].ServiceConfig)
-	require.Equal(t, "${VALUE}", *services[0].ServiceConfig.Environment["VALUE"])
+	require.Equal(t, "alpine:3.22", services[0].ServiceConfig.Image)
 	body, err := json.Marshal(services)
 	require.NoError(t, err)
 	require.NotContains(t, string(body), "recorded-sentinel")
+}
+
+// The runtime view is open to users who may not read the Compose file, also without recorded inputs.
+func TestRuntimeViewCarriesNoComposeValues(t *testing.T) {
+	svc, root := runtimeIdentityFixture(t)
+	row := runtimeIdentityProject(t, svc, root, "plain", "plain", "name: plain\nservices:\n  app:\n    image: alpine:3.22\n    environment:\n      VALUE: ${VALUE}\n      FIXED: written-sentinel\n    command: [echo, '${VALUE}']\n    build:\n      context: .\n      args:\n        VALUE: ${VALUE}\n")
+	require.NoError(t, os.WriteFile(filepath.Join(row.Path, ".env"), []byte("VALUE=resolved-sentinel\n"), 0600))
+	model, composePath, err := svc.loadComposeProjectForProject(t.Context(), row, nil)
+	require.NoError(t, err)
+	server := newProjectRuntimeDockerServer(t, nil)
+	t.Setenv("DOCKER_HOST", dockerHostFromProjectRuntimeServerURL(t, server.URL))
+	svc.dockerService = &docker.DockerClientService{Client: newTestDockerClient(t, server)}
+	svc.initChildren(nil, nil)
+	services, err := svc.details.ComposeServices(t.Context(), model, composePath, root, false, "selfhst", "")
+	require.NoError(t, err)
+	require.Len(t, services, 1)
+	require.NotNil(t, services[0].ServiceConfig.Build)
+	body, err := json.Marshal(services)
+	require.NoError(t, err)
+	require.NotContains(t, string(body), "sentinel")
 }
 
 func TestRecordedAttributionListsOncePerRequest(t *testing.T) {

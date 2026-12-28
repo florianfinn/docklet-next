@@ -2,7 +2,7 @@
 // Revision: e3d12f637964a6edd495f9b31a10d2f0a40fa127
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backported test of aab6970.
 
 package docker
 
@@ -94,4 +94,13 @@ func TestLogLineWriter(t *testing.T) {
 
 	require.Equal(t, want, out.String(),
 		"expected framed lines %q, got %q", want, out.String())
+}
+
+func TestLogLineWriterInvalidUTF8(t *testing.T) {
+	var out strings.Builder
+	w := NewLogLineWriter(&out)
+
+	_, _ = w.Write([]byte("bad \xff byte\n"))
+
+	require.Equal(t, "{\"log\":\"bad \ufffd byte\"}\n", out.String())
 }

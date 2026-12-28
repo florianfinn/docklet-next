@@ -47,6 +47,7 @@ export function BackupHistory({
     [remove, setRemove] = useState<BackupRun>(),
     [error, setError] = useState<string>(),
     [busy, setBusy] = useState(false);
+  const targetName = (run: BackupRun) => targets.find((target) => target.id === run.targetId)?.name ?? run.targetId;
   const disabled = !hostOnline || busy || !!volume.running;
   return <Card className="gap-3 py-4">
     <CardHeader><CardTitle>{t("history")}</CardTitle></CardHeader>
@@ -67,8 +68,7 @@ export function BackupHistory({
             <ToneBadge tone={STATUS_TONE[run.status]}>{all(BACKUP_STATUS_KEYS[run.status])}</ToneBadge>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(`trigger.${run.trigger}`)} · {targets.find((target) => target.id === run.targetId)?.name
-              ?? run.targetId} · {run.sizeBytes === undefined ? "–" : formatBytes(run.sizeBytes)}
+            {t(`trigger.${run.trigger}`)} · {targetName(run)} · {run.sizeBytes === undefined ? "–" : formatBytes(run.sizeBytes)}
           </p>
           {run.errorCode && <p className="text-sm text-destructive">
             {all(backupCodeKey(run.errorCode) ?? "common.commandErrors.failed")}
@@ -163,7 +163,8 @@ export function BackupHistory({
       open={!!remove}
       onOpenChange={(open) => !open && setRemove(undefined)}
       title={t("delete")}
-      description={t("deleteHint")}
+      description={remove && t("deleteHint", { date: formatDateTime(remove.startedAt), target: targetName(remove) })}
+      destructive
       confirmLabel={t("delete")}
       onConfirm={async () => {
         const feedback = captureCommandFailure(adapter);

@@ -17,6 +17,7 @@ import (
 	"go.getarcane.app/updater/labels"
 	"io"
 	"strings"
+	"time"
 
 	containerDTO "github.com/florianfinn/docklet-next/types/container"
 	imageDTO "github.com/florianfinn/docklet-next/types/image"
@@ -47,6 +48,9 @@ type runtimeContainerPort interface {
 type RuntimeServiceAdapter struct {
 	projects   runtimeProjectPort
 	containers runtimeContainerPort
+
+	holdVolumes            RuntimeVolumeHold
+	volumeWait, volumePoll time.Duration
 }
 
 func NewRuntimeServiceAdapter(projects runtimeProjectPort, containers runtimeContainerPort) *RuntimeServiceAdapter {
@@ -161,6 +165,19 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 		}
 		return &RuntimeTargetError{Code: code, Cause: cause}
 	}
+	acquire := func() (func(), error) {
+		release, err := a.acquireVolumes(ctx, command)
+		switch {
+		case err == nil:
+			return release, nil
+		case errors.Is(err, errRuntimeVolumeBusy):
+			recordVolumeBusy(ctx, command, isObserved)
+			return nil, &RuntimeTargetError{Code: runtimeVolumeBusyCode, Cause: err}
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		}
+		return nil, refuse("runtime.target-unavailable", 503, err)
+	}
 	if runtimeContainerImageOperation(command.Operation) {
 		if command.Options.ContainerImage != nil {
 			ctx = updaterDTO.WithExpectedManifest(ctx, command.Options.ContainerImage.ExpectedManifest)
@@ -176,6 +193,11 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 		if command.Target.Name == nil {
 			return refuse("update.target-changed", 409, nil)
 		}
+		release, err := acquire()
+		if err != nil {
+			return err
+		}
+		defer release()
 		return port.ExecuteContainerImage(ctx, command.Target.ID, *command.Target.Name, command.Operation == RuntimeRestoreContainerImage, command.Actor)
 	}
 	resolved, err := a.ResolveAcknowledgedRuntimeTarget(ctx, command.Target, command.Options.AcknowledgedUncertainty)
@@ -204,6 +226,11 @@ func (a *RuntimeServiceAdapter) ExecuteRuntime(ctx context.Context, command Runt
 			return err
 		}
 	}
+	release, err := acquire()
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx = updaterDTO.WithExecutionIdentity(ctx, updaterDTO.ExecutionIdentity{RunID: command.ProposedRunID, RegistrationID: command.Store.RegistrationID})
 	ctx = context.WithValue(ctx, dockertypes.ProgressWriterKey{}, output)
 	switch command.Operation {

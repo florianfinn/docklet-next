@@ -70,7 +70,7 @@ func TestSessionHintLoginRenewalLogoutThroughRouter(t *testing.T) {
 			api.UseMiddleware(NewHumaMiddleware(api, svc, nil, svc.userServiceRoleResolver(), nil, svc.config))
 			RegisterAuth(api, svc.userService, svc, svc.settingsService)
 			send := func(path, body string, token *http.Cookie) *httptest.ResponseRecorder {
-				req := httptest.NewRequest("POST", path, strings.NewReader(body))
+				req := httptest.NewRequest("POST", "http://hub.example.com"+path, strings.NewReader(body))
 				req.Header.Set("Content-Type", "application/json")
 				req.RemoteAddr = "192.0.2.10:5000"
 				if token != nil {
@@ -123,7 +123,7 @@ func TestSessionHintRefusalClearsThroughRouters(t *testing.T) {
 					}
 					svc.InvalidateUserTokenCache(actor.ID)
 					router := modeTestRouter(t, svc, surface, false)
-					req := httptest.NewRequest("GET", "/api/secure", http.NoBody)
+					req := httptest.NewRequest("GET", "http://hub.example.com/api/secure", http.NoBody)
 					req = req.WithContext(context.WithValue(req.Context(), cookie.SecureCookieContextKey{}, secure))
 					name := cookie.InsecureTokenCookieName
 					if secure {
@@ -143,7 +143,7 @@ func TestSessionHintRefusalClearsThroughRouters(t *testing.T) {
 func TestSessionHintNeverAuthorizesThroughRouter(t *testing.T) {
 	svc, _ := modeTestService(t)
 	router := modeTestRouter(t, svc, "huma", false)
-	req := httptest.NewRequest("GET", "/api/secure", http.NoBody)
+	req := httptest.NewRequest("GET", "http://hub.example.com/api/secure", http.NoBody)
 	req.AddCookie(&http.Cookie{Name: "docklet_session", Value: "1"})
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

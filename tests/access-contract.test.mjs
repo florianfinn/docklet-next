@@ -9,9 +9,9 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 const read = path => readFileSync(new URL(`../${path}`,import.meta.url),"utf8");
 
-test("the six access codes are published in OpenAPI and the generated DTOs",()=>{
+test("the seven access codes are published in OpenAPI and the generated DTOs",()=>{
  const codes=[...read("types/user/access.go").matchAll(/AccessCode = "(access\.[a-z-]+)"/g)].map(match=>match[1]);
- assert.equal(codes.length,6);
+ assert.equal(codes.length,7);
  const spec=JSON.parse(read("api/openapi.json"));
  const schema=spec.components.schemas.UserAccessProblem;
  assert.ok(schema,"UserAccessProblem is exported");

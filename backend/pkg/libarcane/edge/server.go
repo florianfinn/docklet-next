@@ -76,10 +76,11 @@ func NewTunnelServerWithRegistry(registry *TunnelRegistry, resolver EnvironmentR
 	}
 
 	return &TunnelServer{
-		registry:       registry,
-		resolver:       resolver,
-		statusCallback: statusCallback,
-		cleanupDone:    make(chan struct{}),
+		registrationWait: defaultRegistrationWait,
+		registry:         registry,
+		resolver:         resolver,
+		statusCallback:   statusCallback,
+		cleanupDone:      make(chan struct{}),
 	}
 }
 
@@ -141,7 +142,7 @@ func (s *TunnelServer) HandleConnect(c *echo.Context) error {
 	}
 
 	tunnelConn := NewTunnelConn(conn)
-	firstMsg, err := tunnelConn.Receive()
+	firstMsg, err := tunnelConn.receiveRegistration(s.registrationWait)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to receive websocket edge tunnel registration", "error", err)
 		_ = tunnelConn.Close()
@@ -552,6 +553,13 @@ func (s *TunnelServer) handleEvent(ctx context.Context, tunnel *AgentTunnel, msg
 		return
 	}
 	if s.eventCallback == nil {
+		return
+	}
+	budget := s.eventRateFor(tunnel.EnvironmentID)
+	if reason := budget.refuse(msg.Event); reason != "" {
+		if budget.refusals.Allow() {
+			slog.WarnContext(ctx, "Dropped edge event", "environmentId", tunnel.EnvironmentID, "type", refusedEventLabel(msg.Event.Type), "title", refusedEventLabel(msg.Event.Title), "reason", reason)
+		}
 		return
 	}
 

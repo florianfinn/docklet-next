@@ -31,6 +31,19 @@ Primary references: [release](https://github.com/getarcaneapp/arcane/releases/ta
 [workspace](https://github.com/getarcaneapp/arcane/blob/095cb778daba1034e2a39961199e712a75d4ba29/go.work)
 and [backend manifest](https://github.com/getarcaneapp/arcane/blob/095cb778daba1034e2a39961199e712a75d4ba29/backend/go.mod).
 
+## Upstream comparisons
+
+Docklet does not follow Arcane releases. Fixes are compared by hand and ported one
+by one ([core adoption](core-adoption.md)). A new comparison starts at the last row
+and adds its own.
+
+| Date | Arcane range | Kit | Ports |
+| --- | --- | --- | --- |
+| 2026-11-27 | v2.15.1 to v3.2.0 | only what a port needed | #681 |
+| 2026-11-29 | none | acfs `8f0dd881`, updater `c2b1c9ec` | #718 |
+| 2026-11-30 | none | acfs v0.10.4 | #714 |
+| 2026-12-26 | v3.2.0 to v3.5.0 | up to `487641c` | docker/convert re-adopted at v0.5.1; by hand: container recreate, raw env files, build options and ignore files, engine password files; Francis call to a halting actor and retry delay |
+
 ## Local layout and identities
 
 Use the repository namespace `github.com/florianfinn/docklet-next`. Preserve three
@@ -68,10 +81,10 @@ ZIPs exclude nested modules, so adopt each listed module separately.
 | Module suffix after `go.getarcane.app/` | Local path below `third_party/arcane/` | Version | Kit source commit | Reason |
 | --- | --- | --- | --- | --- |
 | acfs | acfs | v0.10.4 | 5abe520b6ee943c939de1bcc09b560138c2973b6 | Project/volume files and Edge certificates; re-adopted from v0.6.2 (`3da7cfd4`), see [acfs re-adoption](acfs-readoption.md) |
-| builds | builds | v0.4.4 | 83d91f19f60b2967cc85c46161c98203e80e4989 | Compose builds remain supported |
+| builds | builds | v0.4.4 | 83d91f19f60b2967cc85c46161c98203e80e4989 | Compose builds remain supported; selected later build fixes are backported and named in the file headers |
 | docker | docker | v0.1.0 | e3d12f637964a6edd495f9b31a10d2f0a40fa127 | Host/container/image operations |
 | docker/compat | docker/compat | v0.1.2 | de96f232f840ee55de637f1178f8cb890de9a642 | Docker API and Compose compatibility |
-| docker/convert | docker/convert | v0.3.4 | ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5 | One-time Docker-run import |
+| docker/convert | docker/convert | v0.5.1 | faeef601b76560edecde508d3ac35b6579a007cd | One-time Docker-run import; re-adopted from v0.3.4 (`ad1f8d7e`) with Docklet's versions of compose-go, shellwords and yaml |
 | kit | kit | v0.4.0 | 9c61043fc52d1977d644f075d9c168335c3a6df7 | Shared utility and DTO mapping functions |
 | streams | streams | v0.4.5 | 2786ddf03ec35e01655d19b271591436d0057f79 | Activity, statistics and events |
 | sys/cgroup | sys/cgroup | v0.2.4 | cefb3a12f0e22cbd2123d51cf397508db9aedcf8 | Host and container resource metrics |

@@ -92,3 +92,14 @@ it("an assigned-stack list publishes its own stale and fresh observations", asyn
   await reader.listStacks();
   expect(observations).toEqual([true, false]);
 });
+
+it("reads a starting or unhealthy container again, because its return to healthy is no event", () => {
+  const row = (health: string, hostId = "direct") => ({ hostId, health });
+  expect(inventoryRecoveryInterval([row("healthy"), row("none")], [host])).toBe(false);
+  expect(inventoryRecoveryInterval([row("healthy"), row("unhealthy")], [host])).toBe(60_000);
+  expect(inventoryRecoveryInterval([row("starting")], [host])).toBe(60_000);
+  expect(inventoryRecoveryInterval([{ hostId: "direct", services: [{ health: "healthy" }, { health: "unhealthy" }] }], [host])).toBe(60_000);
+  expect(inventoryRecoveryInterval([row("unhealthy")], [{ ...host, status: "standby" }])).toBe(false);
+  const recovery = inventoryRecovery(); recovery.failed(host, "http.error");
+  expect(inventoryRecoveryInterval(recovery.result([row("unhealthy")]), [host])).toBe(15_000);
+});

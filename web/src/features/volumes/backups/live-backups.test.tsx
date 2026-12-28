@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDemoAdapter } from "@/data/demo/demo-adapter";
 import { simulationStore } from "@/data/demo/simulation";
 import { backupFixture, entry, ok } from "@/data/http/backups.test-support";
+import { formatDateTime } from "@/domain/format";
 import { mapBackup } from "@/data/http/backup-mapping";
 import { renderRoutes, renderWithApp } from "@/test/render";
 import { BackupHistory } from "./BackupHistory";
@@ -41,6 +42,15 @@ it("shows partial and safety, restricts unavailable rows to deletion and transla
   expect(partial.textContent).toContain("Teilweise"); expect(partial.textContent).toContain("Sicherheitskopie");
   expect(within(partial).getByRole("button", { name: "Dateien wiederherstellen" }) !== null).toBe(true);
   expect(within(missing).queryAllByRole("button").map((b) => b.textContent)).toEqual(["Snapshot löschen"]);
+});
+it("names the backup that the delete confirmation removes", async () => {
+  const f = setup(), volume = (await f.api.getBackupOverview("first")).volumes[0]!;
+  const first = mapBackup(entry, "first"), backups = [first, { ...first, id: "older", startedAt: "2026-02-03T04:05:00Z" }];
+  renderWithApp(<BackupHistory volume={{ ...volume, backups }} targets={[{ id: first.targetId, name: "Archiv" } as never]} hostOnline />, f.adapter);
+  await userEvent.click(within(screen.getByTestId("backup-older")).getByRole("button", { name: "Snapshot löschen" }));
+  const text = screen.getByRole("alertdialog").textContent;
+  expect(text).toContain(formatDateTime("2026-02-03T04:05:00Z")); expect(text).toContain("Archiv");
+  expect(text).not.toContain(formatDateTime(first.startedAt));
 });
 it("defaults to replace, prefills new name and displays existing-name refusal", async () => {
   const f = setup(), volume = (await f.api.getBackupOverview("first")).volumes[0]!;

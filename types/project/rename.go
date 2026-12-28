@@ -37,7 +37,11 @@ type RenameJournal struct {
 	NewDirName string                      `json:"newDirName"`
 	Phase      string                      `json:"phase"`
 	Volumes    []volumetypes.JournalVolume `json:"volumes,omitempty"`
-	UpdatedAt  time.Time                   `json:"updatedAt"`
+	// MovesBackups marks a rename that moves the backup metadata of its volumes together with the
+	// project row. RetainedBackups belonged to the new names before it; a rollback leaves them.
+	MovesBackups    bool      `json:"movesBackups,omitempty"`
+	RetainedBackups []string  `json:"retainedBackups,omitempty"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 type RenameRollbackCleanup struct {
@@ -56,6 +60,8 @@ type RenameRecoveryOperations struct {
 	WriteJournal         func(context.Context, *RenameJournal, string) error
 	ClearJournal         func(context.Context, string) error
 	ClearRollbackCleanup func(context.Context, string) error
+	// CommitState moves the backup metadata of a committed rename whose version did not move it.
+	CommitState          func(context.Context, *RenameJournal) error
 	RestoreState         func(context.Context, *RenameJournal) error
 	WriteRollbackCleanup func(context.Context, *RenameJournal) error
 }

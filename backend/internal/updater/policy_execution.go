@@ -7,6 +7,7 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -317,6 +318,9 @@ func (s *UpdaterService) imagePolicyHostHold(ctx context.Context, p *imagePolicy
 		return nil, err
 	}
 	for _, child := range children {
+		if err := waitActivePolicyRun(ctx, p, env, child.Child); err != nil {
+			return nil, err
+		}
 		target, unknown := s.reconcileImagePolicyChild(ctx, p, env, child.TargetID, child.Child)
 		if unknown {
 			target = qualifyUpdateTarget(env, child.TargetKind, child.TargetID, target)
@@ -324,6 +328,18 @@ func (s *UpdaterService) imagePolicyHostHold(ctx context.Context, p *imagePolicy
 		}
 	}
 	return nil, nil
+}
+
+// waitActivePolicyRun lets the known, still active run of another target finish, so an overlapping
+// window queues behind it. The run's own limit bounds the wait. Any other state stays for the check.
+func waitActivePolicyRun(ctx context.Context, p *imagePolicyService, env string, child policy.Child) error {
+	id := cmp.Or(child.RuntimeID, child.ID)
+	snapshot, found, err := p.ports.snapshot(ctx, env, id)
+	if err != nil || !found || snapshot.OutcomeState != activityDTO.RuntimeOutcomeKnown || snapshot.Status != activityDTO.StatusQueued && snapshot.Status != activityDTO.StatusRunning {
+		return ctx.Err()
+	}
+	_, _ = p.ports.wait(ctx, env, id)
+	return ctx.Err()
 }
 func policyTargetWithActivity(target, id string, status st.RunStatus, code string) st.TargetOutcome {
 	out := policyTarget(target, status, code)
@@ -371,7 +387,7 @@ func imagePolicySnapshotTarget(target, id string, snapshot activityDTO.RuntimeSn
 		}
 	}
 	switch code {
-	case "job.skipped", "image.busy", "update.candidate-failed",
+	case "job.skipped", "image.busy", "runtime.volume-busy", "update.candidate-failed",
 		"update.minimum-age", "update.minimum-age-young", "update.minimum-age-unknown", "update.minimum-age-agent":
 		status = st.Skipped
 	}

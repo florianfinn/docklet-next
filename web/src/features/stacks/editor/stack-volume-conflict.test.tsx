@@ -23,13 +23,18 @@ vi.mock("sonner", async (load) => {
 });
 afterEach(() => { simulationStore.reset(); localStorage.clear(); setAppLocale("de"); toastError.mockReset(); });
 
-it.each(["en-US", "de"] as const)("explains the project volume clash and keeps the stack draft (%s)", async (locale) => {
+it.each([
+  ["en-US", "volume.exists", "A volume with this name already exists on this host."],
+  ["de", "volume.exists", "Ein Volume mit diesem Namen existiert bereits auf diesem Host."],
+  ["en-US", "volume.workspace-busy", "Another operation is using this volume. Try again after it finishes."],
+  ["de", "volume.copy-incomplete", "In der Kopie fehlen Dateien, die nicht lesbar waren. Es wurde nichts umbenannt. Das Protokoll des Hubs oder Agenten nennt die Dateien."],
+] as const)("explains the refused volume rename and keeps the stack draft (%s, %s)", async (locale, code, text) => {
   setAppLocale(locale);
   simulationStore.set((s) => ({ ...s, latency: "instant", live: false }));
   const base = createDemoAdapter();
   const getCapability: DockletAdapter["getCapability"] = async (operationId, resourceRef = { kind: "hub", id: "0" }) => ({ operationId, resourceRef, available: true });
-  // project.workspaceError returns this volume.ExistsError problem for a rename clash.
-  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ status: 409, title: "Conflict", detail: "A volume with this name already exists", code: "volume.exists" }), { status: 409, headers: { "Content-Type": "application/problem+json" } }));
+  // project.workspaceError returns the volume.ExistsError or BackupProblem of a refused rename.
+  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ status: 409, title: "Conflict", detail: "A volume with this name already exists", code }), { status: 409, headers: { "Content-Type": "application/problem+json" } }));
   const up = vi.fn(async () => "run");
   const authoring = createStackAuthoring({ baseUrl: "/api", client: { fetch, token: async () => "example" }, capability: getCapability, up, labels: async () => [], changed: vi.fn(), unauthorized: vi.fn() });
   const { router } = renderRoutes([{ path: "/stacks/:stackId", element: <StackPage /> }], ["/stacks/media?tab=editor"], { ...base, kind: "http", getStack: async (id) => ({ ...await base.getStack(id), id: "atlas~media" }), getCapability, saveStackFiles: authoring.saveStackFiles });
@@ -41,7 +46,7 @@ it.each(["en-US", "de"] as const)("explains the project volume clash and keeps t
   await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
   await userEvent.click(save);
   await waitFor(() => expect(toastError).toHaveBeenCalledOnce());
-  expect(toastError).toHaveBeenCalledWith(locale === "de" ? "Ein Volume mit diesem Namen existiert bereits auf diesem Host." : "A volume with this name already exists on this host.", expect.anything());
+  expect(toastError.mock.calls[0]![0]).toBe(text);
   expect(view.state.doc.toString()).toBe(draft);
   await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
   expect(router.state.location.pathname).toBe("/stacks/media");

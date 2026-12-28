@@ -125,6 +125,9 @@ func (s *AuthService) ClaimSetup(ctx context.Context, req *http.Request, in auth
 	if err != nil {
 		return nil, err
 	}
+	if err := s.verifyNoneHostInternal(req, next); err != nil {
+		return nil, err
+	}
 	password := ""
 	if in.Password != nil {
 		password = *in.Password
@@ -198,6 +201,23 @@ func (s *AuthService) ClaimSetup(ctx context.Context, req *http.Request, in auth
 	return result, nil
 }
 
+// passwordForModeChange allows a password only on the way into local sign-in. While it is active,
+// the own password needs the current one, and a reset must not be overwritten.
+func passwordForModeChange(active *Policy) error {
+	if active.Mode == authtypes.SignInModeLocal {
+		return &PolicyError{Err: errors.New("Change your password with the current password")} //nolint:staticcheck // Shown as problem detail.
+	}
+	return nil
+}
+
+// verifyNoneHostInternal refuses none mode for a caller whose next request would be refused.
+func (s *AuthService) verifyNoneHostInternal(req *http.Request, next *Policy) error {
+	if next.Mode == authtypes.SignInModeNone && !browserHostAllowedInternal(req.Host, s.config.GetAppURL()) {
+		return errNoneHost
+	}
+	return nil
+}
+
 // UpdateSignIn changes the stored policy at runtime; every session is revoked and, in local mode,
 // the caller receives a new one. The change applies only if the caller stays signed in afterwards.
 func (s *AuthService) UpdateSignIn(ctx context.Context, req *http.Request, callerID string, in authtypes.SignInUpdateRequest, meta authtypes.SessionMeta) (*ClaimResult, error) {
@@ -210,6 +230,9 @@ func (s *AuthService) UpdateSignIn(ctx context.Context, req *http.Request, calle
 	}
 	next, err := requestedPolicyInternal(current, in.SignInPolicyInput)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.verifyNoneHostInternal(req, next); err != nil {
 		return nil, err
 	}
 	caller, err := s.userService.GetUserByID(ctx, callerID)
@@ -244,6 +267,10 @@ func (s *AuthService) UpdateSignIn(ctx context.Context, req *http.Request, calle
 	err = s.publishPolicyInternal(ctx, next, func(ctx context.Context, p *Policy) error {
 		return s.sessionService.Transaction(ctx, func(tx *gorm.DB) error {
 			if hash != "" {
+				// Read under the policy lock: another change may have activated local sign-in since the start.
+				if err := passwordForModeChange(s.CurrentPolicy()); err != nil {
+					return err
+				}
 				if err := tx.Model(&user.User{}).Where("id = ?", caller.ID).Updates(map[string]any{"password_hash": hash, "requires_password_change": false}).Error; err != nil {
 					return err
 				}

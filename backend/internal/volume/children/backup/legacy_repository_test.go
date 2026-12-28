@@ -39,12 +39,12 @@ func TestLegacyRepositoryRetainsSnapshotsAndOriginalKey(t *testing.T) {
 	require.Equal(t, 1, resolved)
 	creates, _, _ := f.effects()
 	found := false
-	for _, created := range creates {
+	for i, created := range creates {
 		if created.Image != rustic.DefaultImage {
 			continue
 		}
 		found = true
-		require.Contains(t, created.Env, "RUSTIC_PASSWORD="+original)
+		f.requirePassword(i, original)
 		require.Contains(t, created.Env, "RUSTIC_REPOSITORY=/repository/volumes")
 		require.Equal(t, "arcane-backups", created.HostConfig.Mounts[0].Source)
 	}

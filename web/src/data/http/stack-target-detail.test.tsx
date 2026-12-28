@@ -76,7 +76,7 @@ function ownershipFixture({ outsideLabel = false, oldPeer = false, conflict = tr
     const body = await response.json();
     if (path.endsWith("/projects")) {
       const row = { ...body.data[0], name: "display", composeProjectName: oldPeer ? undefined : "app", runtimeServices: [{ name: "web", containerId: "web", image: "example:1.0.0", status: "running" }], updateInfo: { status: "has_update", hasUpdate: true, imageCount: 1, checkedImageCount: 1, imagesWithUpdates: 1, imagesNotPulled: 0, errorCount: 0, serviceUpdates: { web: { imageRef: "example:1.0.0", updateInfo: observation("version") } } } };
-      body.data = [row, ...(conflict ? [{ ...row, id: "owner", name: "owner", composeProjectName: outsideLabel ? "manual_p" : "app", runtimeServices: [] }] : [])];
+      body.data = [row, ...(conflict ? [{ ...row, id: "owner", name: "owner", composeProjectName: outsideLabel ? "manual_p" : "app", runtimeServices: outsideLabel ? [] : row.runtimeServices }] : [])];
       body.pagination.totalItems = body.data.length;
       // A differing observed name ties here; owner wins the stable ID ordering.
     }

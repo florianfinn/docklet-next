@@ -249,6 +249,8 @@ type internalTunnelRequestContextKey struct{}
 
 // TunnelServer handles incoming edge agent connections on the manager side.
 type TunnelServer struct {
+	eventRates         sync.Map // environment ID to *eventRate
+	registrationWait   time.Duration
 	cleanupSchedule    *CleanupSchedule
 	sessionKeyResolver func(context.Context, string, string) (string, error)
 	registry           *TunnelRegistry

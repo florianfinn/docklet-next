@@ -7,7 +7,10 @@
 package volume
 
 import (
+	"archive/tar"
+	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -41,9 +44,38 @@ type helperLifecycleFixture struct {
 	stopStatus   int
 	startStatus  int
 	copies       int
+	uncopied     string
 	imageStarted chan struct{}
 	imageProceed chan struct{}
 	svc          *VolumeService
+}
+
+// copyArchive is what the daemon streams for a volume with one file.
+func copyArchive(t *testing.T) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	archive := tar.NewWriter(&buffer)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0o755}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Name: "./file", Size: 4, Mode: 0o644}))
+	_, err := archive.Write([]byte("data"))
+	require.NoError(t, err)
+	require.NoError(t, archive.Close())
+	return buffer.Bytes()
+}
+
+// attachOutput answers an attach request with the whole output of a helper.
+func attachOutput(t *testing.T, w http.ResponseWriter, text string) {
+	t.Helper()
+	connection, _, err := http.NewResponseController(w).Hijack()
+	if !assert.NoError(t, err) {
+		return
+	}
+	defer func() { _ = connection.Close() }()
+	header := make([]byte, 8)
+	header[0] = 1
+	binary.BigEndian.PutUint32(header[4:], uint32(len(text)))
+	_, _ = io.WriteString(connection, "HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+	_, _ = connection.Write(append(header, text...))
 }
 
 func (f *helperLifecycleFixture) service(t *testing.T) *VolumeService {
@@ -97,16 +129,22 @@ func (f *helperLifecycleFixture) service(t *testing.T) *VolumeService {
 				return
 			}
 			w.WriteHeader(204)
+		case strings.Contains(r.URL.Path, "/containers/holder-") && strings.HasSuffix(r.URL.Path, "/start"):
+			w.WriteHeader(204)
+		case strings.Contains(r.URL.Path, "/containers/holder-") && strings.HasSuffix(r.URL.Path, "/wait"):
+			_, _ = io.WriteString(w, `{"StatusCode":0}`)
+		case strings.Contains(r.URL.Path, "/containers/holder-") && strings.HasSuffix(r.URL.Path, "/attach"):
+			attachOutput(t, w, ".\n./file\n"+f.uncopied)
 		case strings.HasSuffix(r.URL.Path, "/archive"):
 			if r.Method == "GET" {
-				stat, err := json.Marshal(container.PathStat{Name: "volume", Size: 12})
+				stat, err := json.Marshal(container.PathStat{Name: "volume", Size: int64(len(copyArchive(t)))})
 				require.NoError(t, err)
 				w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
-				_, _ = io.WriteString(w, "archive-data")
+				_, _ = w.Write(copyArchive(t))
 			} else {
 				data, err := io.ReadAll(r.Body)
 				require.NoError(t, err)
-				assert.Equal(t, "archive-data", string(data))
+				assert.Equal(t, copyArchive(t), data)
 				f.copies++
 				w.WriteHeader(200)
 			}
@@ -146,7 +184,7 @@ func (f *helperLifecycleFixture) service(t *testing.T) *VolumeService {
 						}
 					}
 				}
-				assert.NotEqual(t, "1", r.URL.Query().Get("force"))
+				assert.False(t, name == "data" && r.URL.Query().Get("force") == "1", "only an incomplete target is forced")
 				f.removed = append(f.removed, name)
 				delete(f.volumes, name)
 				w.WriteHeader(204)

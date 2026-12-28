@@ -22,6 +22,7 @@ import (
 	"github.com/florianfinn/docklet-next/types/user"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
+	"github.com/moby/moby/api/types/network"
 	"github.com/stretchr/testify/require"
 )
 
@@ -136,6 +137,7 @@ func TestRecreateVolumeHostConfigCopiesTheRequest(t *testing.T) {
 type recordingDaemon struct {
 	mu        sync.Mutex
 	creates   []container.HostConfig
+	networks  []network.NetworkingConfig
 	failStart string
 }
 
@@ -144,9 +146,13 @@ func (d *recordingDaemon) serve(w http.ResponseWriter, r *http.Request) {
 	defer d.mu.Unlock()
 	switch p := dockerTestPathInternal(r.URL.Path); p {
 	case "/containers/create":
-		var body struct{ HostConfig container.HostConfig }
+		var body struct {
+			HostConfig       container.HostConfig
+			NetworkingConfig network.NetworkingConfig
+		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		d.creates = append(d.creates, body.HostConfig)
+		d.networks = append(d.networks, body.NetworkingConfig)
 		id := "new-id"
 		if len(d.creates) > 1 {
 			id = "restored-id"
@@ -166,7 +172,7 @@ func recreateWithoutRun(t *testing.T, d *recordingDaemon, info container.Inspect
 	server := httptest.NewServer(http.HandlerFunc(d.serve))
 	t.Cleanup(server.Close)
 	svc := NewContainerService(event.NewEventService(setupProjectTestDBInternal(t), nil, nil), nil, nil, nil, nil)
-	_, err := svc.recreateContainerInternal(t.Context(), newTestDockerClientInternal(t, server), info, "redeploy", "web", info.Config, info.HostConfig, nil, "1.41", event.EventTypeContainerDeploy, user.SystemUser)
+	_, err := svc.recreateContainerInternal(t.Context(), newTestDockerClientInternal(t, server), info, "redeploy", "web", info.Config, info.HostConfig, buildCleanNetworkingConfigInternal(info, "1.41"), "1.41", event.EventTypeContainerDeploy, user.SystemUser)
 	return err
 }
 

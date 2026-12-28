@@ -17,11 +17,17 @@ export function RecoveryKeyDialog({
   id,
   hostId,
   name,
+  warning,
+  load,
   onClose,
 }: {
   id: string;
   hostId?: string;
   name: string;
+  /** Replaces the warning about volume repositories. */
+  warning?: string;
+  /** Reads a key that is not a backup target's own. */
+  load?: () => Promise<string>;
   onClose: () => void;
 }) {
   const adapter = useAdapter(),
@@ -58,7 +64,7 @@ export function RecoveryKeyDialog({
           <DialogTitle>
             {t("recoveryKey")}: {name}
           </DialogTitle>
-          <DialogDescription>{t("keyWarning")}</DialogDescription>
+          <DialogDescription>{warning ?? t("keyWarning")}</DialogDescription>
         </DialogHeader>
         {id === "local" && <p className="text-sm text-muted-foreground">{t("localKeyHint")}</p>}
         {key ? (
@@ -97,7 +103,7 @@ export function RecoveryKeyDialog({
               setBusy(true);
               setError(undefined);
               try {
-                const value = await adapter.getBackupRecoveryKey(id, hostId);
+                const value = await (load ? load() : adapter.getBackupRecoveryKey(id, hostId));
                 if (active.current) setKey(value);
               } catch (cause) {
                 if (active.current) setError(backupErrorMessage(cause, all));

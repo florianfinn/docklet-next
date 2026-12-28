@@ -13,13 +13,16 @@ import (
 	"time"
 	"uuid"
 
+	"errors"
 	"github.com/containerd/errdefs"
+	"github.com/florianfinn/docklet-next/backend/internal/notification/backupnotify"
 	"github.com/florianfinn/docklet-next/backend/internal/volume/children/backup/children/restore"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/rustic"
 	"github.com/florianfinn/docklet-next/backend/pkg/libarcane/volumehelper"
 	"github.com/florianfinn/docklet-next/types/user"
 	"github.com/florianfinn/docklet-next/types/volume"
 	"github.com/moby/moby/client"
+	"log/slog"
 )
 
 func (s *Service) isWriterFenced(name string) bool {
@@ -174,16 +177,26 @@ func (s *Service) SettleInterrupted(ctx context.Context, restored bool) error {
 		if blocked(row.VolumeName) {
 			continue
 		}
-		if !restored {
-			if err := s.restartConsumers(ctx, row.StoppedContainers, user.SystemUser); err != nil {
-				return err
-			}
-		}
 		row.Status = "failed"
 		row.ErrorCode = "volume.backup.interrupted"
+		restartFailed := false
+		if !restored {
+			err := s.restartConsumers(ctx, row.StoppedContainers, user.SystemUser)
+			if errors.Is(err, restore.ErrDockerUnavailable) {
+				return err
+			}
+			if restartFailed = err != nil; restartFailed {
+				slog.ErrorContext(ctx, "consumers of an interrupted backup could not be restarted", "volume", row.VolumeName, "error", err)
+				row.ErrorCode = "volume.backup.restart-failed"
+			}
+		}
 		row.Error = row.ErrorCode
 		if err := s.deps.Store.Save(ctx, row); err != nil {
 			return err
+		}
+		if restartFailed {
+			// Nobody retries the start, so the operator has to know that the application is down.
+			s.notifier.Terminal(ctx, backupnotify.Run{ID: row.ID, Operation: "backup", Volume: row.VolumeName, Status: row.Status, Reason: row.ErrorCode, ActivityID: backupnotify.ActivityID(row.ActivityID)})
 		}
 	}
 	if err := s.lifecycle.Reconcile(ctx, restored, blocked); err != nil {

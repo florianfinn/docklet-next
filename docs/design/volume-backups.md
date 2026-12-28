@@ -14,7 +14,9 @@ including while the hub is disconnected. A volume has at most one policy; six-fi
 cron is retained for custom schedules. Retention counts scheduled snapshots per
 volume across policy and target changes. Zero keeps all scheduled snapshots;
 manual snapshots remain until deleted. Safety snapshots retain the newest two,
-plus any snapshot pinned by an outstanding failed restore.
+plus any snapshot pinned by an outstanding failed restore. Incomplete snapshots never
+displace complete ones: they have the same limit of their own and leave once they are
+older than every complete snapshot that is kept.
 
 ## Repository identity and keys
 
@@ -86,12 +88,88 @@ caller's ownership. Busy responses identify the running activity when that
 information is available. Restore-as-new also owns its destination name before
 persisting the creation intent; creation, rename and prune share that fence.
 
+A backup of a volume that does not exist fails with `volume.not-found`. The check runs
+directly before the engine container is created, after the wait for the shared repository. Docker would create the missing volume on mount, and the empty snapshots of a
+schedule would then push the good ones out of retention. No retention runs either.
+
+## Runs, restores and backups that stop containers
+
+A restore in place and a backup with "stop containers" need the containers of the volume to
+stay down. A run that starts containers would let the application write into half-restored
+data or into a running snapshot. Both sides therefore exclude each other on the host that
+owns the volume, hub or agent. A plain backup only reads and blocks nothing. A restore into
+a new volume stops nobody, but no run may start on that volume before it is complete.
+
+- **Registry:** one list in memory per host process. A run registers the volumes and bind
+  mounts of its Compose model and of its existing containers, and those of the restore point
+  when it returns to one; exclusive work registers the volume that it writes or reads. Each side checks and registers in one step, so exactly one wins. Bind mounts also
+  overlap when one folder contains the other. A crash leaves nothing held. An unconfirmed
+  writer counts as exclusive work.
+- **Shared containers:** two pieces of exclusive work also exclude each other when one
+  container uses both volumes. Otherwise the first one to end would start that container
+  under the other. A scheduled backup waits for the other one without a limit.
+- **Runs:** start, restart, deploy, redeploy, recreate, image update and image restore of
+  stacks and containers register before their first effect. A manual run ends as
+  `runtime.volume-busy` without any change. A scheduled update waits up to 15 minutes and is
+  then skipped with that code. The notice names the reason. Another update window of the host
+  that is due meanwhile queues behind it. Create container and the bulk starts are refused or skip the
+  container with `volume.workspace-busy`. Stop and down always work.
+- **Exclusive work:** a person who starts a restore or such a backup during a run gets
+  `volume.workspace-busy` at once. A scheduled backup waits in the waiting state of its run
+  without holding anything. The first attempt after 15 minutes runs, or fails with a history
+  row and the normal notice. A retry from the jobs page counts from the first attempt, too.
+- **Prune:** manual and scheduled container prune check each container directly before its
+  removal. They keep containers of an unfinished run, and containers that an unfinished
+  backup or restore stopped or that wait for a new restore after a failed one. Networks of
+  such containers stay as well, because Docker counts them as unused while the container is
+  stopped. A Compose container without a known stack is checked by its own ID only and
+  stays prunable.
+
+Limits: a waiting scheduled update occupies one of the host's activity slots (five by
+default), which manual deploys use as well. Auto Heal checks the volumes once before it
+restarts a container and does not register; the consumers of a restore are stopped, so it
+rarely finds one. The proxy module restarts its own proxy without this check, and so does
+anything that starts containers outside Docklet.
+
+## Renaming a volume or a stack
+
+A rename copies each volume to its new name and removes the source afterwards. Before the
+first effect it takes the locks of the old and new names and checks again that the source is
+unused and the target absent. A running backup, restore, file change or unconfirmed writer
+refuses it (`volume.workspace-busy`), and so does a run that can start containers with these
+volumes; until the rename ends such runs are refused in turn. It holds the locks until it ends; finishing an
+interrupted rename at the next save takes them again.
+
+- **Complete copy:** the copy stream must reach its end-of-archive blocks, and every entry
+  of the source must be in it. The daemon skips a file that it cannot read and still ends
+  the stream normally, so the tools image lists the source for comparison. Sockets are
+  excused. The listing is read from the attached output, because a container log changes names
+  that are not valid UTF-8 and may rotate. Otherwise the rename ends with `volume.copy-incomplete`, removes the target and
+  keeps the source; the missing names are in the log. File contents are not compared.
+- **Schedules and history** move in the transaction that saves the stack row, or in one of
+  their own for a single volume. Before the copy, a schedule that a deleted volume left at
+  the new name is removed. History at that name stays, and the rename journal records its IDs.
+- **Recovery after a crash:** a rename that reached the stack row has moved the rows with it,
+  so recovery only removes the sources. For a journal of an older version, which did not move
+  them, it moves the rows first. Any other rename goes
+  back, and only the rows that it moved go with it. A folder that already had the new name
+  is no proof that the stack row was saved.
+
+Limit: a schedule of a bind mount inside the renamed stack folder keeps its old path. Its next
+run fails with a notice, and the schedule has to be created again for the new path.
+A hub that is killed while the volumes are still being copied goes back to the old name, but
+keeps the partial copies under the new name: the journal cannot prove that they belong to the
+rename. The same rename is refused with `volume.exists` until these volumes are deleted.
+
 ## Restore responsibility
 
 Restore admission returns an activity and restore ID. Its durable phases are
 `preparing`, `writing` and `done`. A replace restore records its own consumer IDs
 before stopping them, takes a safety snapshot, writes the selected data, and
-restarts the still-matching IDs. Every outstanding pending restore of the volume
+restarts the still-matching IDs. Consumers are running, restarting and paused
+containers; a paused one runs afterwards. An incomplete safety snapshot stops the
+restore before the write (`volume.restore.safety-incomplete`), because the write could
+destroy files that exist nowhere else; a restore into a new volume needs none. Every outstanding pending restore of the volume
 contributes inherited restart responsibility. A failed preparing recovery restarts
 only consumers it stopped itself; earlier failed-write responsibilities stay in
 their original rows until a later restore succeeds. The overview lists every such
@@ -107,6 +185,11 @@ Restored reconciliation keeps admissions closed until the whole settlement,
 including the engine step, succeeds. Failed passes retain restored classification
 on admission and timer retries. A routine retry settles interrupted runs only for
 the volumes it recovered; queued or running backups of other volumes keep running.
+A consumer that cannot be started again after a restart settles its own run as failed with
+`volume.backup.restart-failed` and sends the failure notice; the other runs settle normally.
+Only an unreachable Docker daemon keeps the settlement open for the next retry. The notice of
+an agent needs a connection to its hub at that moment; without one the failure is only in
+the history.
 
 Restore-as-new persists its intent before Docker creation and verifies the unique
 restore label afterward. Cleanup removes only a volume still carrying that run's
@@ -190,12 +273,25 @@ original encryption key; exported recovery keys do not encrypt the archive or
 replace that encryption key. Snapshot data without metadata rows is not listed,
 and restored metadata for externally forgotten snapshots is unavailable.
 
-The runtime engine is the upstream Rustic v0.11.2 OCI index pinned by digest;
-`DOCKLET_BACKUP_ENGINE_IMAGE` may override the complete reference. The index digest
-was resolved on 2026-10-28 using the registry manifest response and independently
+The runtime engine is the upstream Rustic v0.12.0 OCI index pinned by digest;
+`DOCKLET_BACKUP_ENGINE_IMAGE` may override the complete reference. v0.11.2 could not
+restore over existing hard links and reports a backup with unreadable files as complete;
+both return with an older override. A repository that v0.12.0 has written can contain an
+index form that older versions do not know, so an engine downgrade is unsupported. The index digest
+was resolved on 2026-12-27 using the registry manifest response and independently
 checked against the SHA-256 of the response bytes. Rustic is
-[Apache-2.0 OR MIT](https://github.com/rustic-rs/rustic/blob/v0.11.2/Cargo.toml).
+[Apache-2.0 OR MIT](https://github.com/rustic-rs/rustic/blob/v0.12.0/Cargo.toml).
 The upstream image is executed as supplied and is not republished by Docklet.
+
+The engine exits with code 3 when it stored a snapshot but could not read every source
+file. Docklet records that snapshot, marks the row incomplete and ends the run as
+`partial` with `volume.backup.source-unreadable`. The hub or agent log names the files.
+Files that disappear during a backup count too, so a busy volume may need "stop containers".
+Code 3 without a snapshot, and every other code, is a failure.
+
+Repository passwords reach the engine as files copied into the created container before
+it starts. Its environment and arguments are visible to everybody who can read the Docker
+API. SMB passwords in volume driver options stay visible there.
 
 The engine reference is overridden only through `DOCKLET_BACKUP_ENGINE_IMAGE`
 in this host process's configuration. It is reported read-only by repository
@@ -232,8 +328,8 @@ Streamed preparation has a four-minute budget; buffered Edge preparation has thr
 After preparation, streaming follows the request lifetime. Delete permits
 four minutes on Edge and thirty minutes on other transports.
 
-Rustic JSON parser fixtures were recorded from the pinned v0.11.2 binary against
-a synthetic repository. Only the command field, which includes generator-local
+Rustic JSON parser fixtures were recorded from the v0.11.2 and v0.12.0 binaries against
+synthetic repositories. Only the command field, which includes generator-local
 paths, was omitted; the parser tests retain producer shapes and output hashes.
 Invalid identities or truncated output are typed failures. Unknown and negative
 size observations remain unknown rather than becoming empty successful backups.

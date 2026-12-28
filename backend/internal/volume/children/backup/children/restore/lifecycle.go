@@ -7,10 +7,12 @@
 package restore
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"github.com/florianfinn/docklet-next/backend/internal/notification/backupnotify"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -55,6 +57,12 @@ type StartRequest struct {
 	Selection                                            dto.RestoreSelection
 	User                                                 user.Actor
 }
+
+const codeRestartFailed = "volume.restore.restart-failed"
+
+// ErrDockerUnavailable means that no consumer could be restarted because the daemon did not answer.
+// Startup settlement then tries again; any other restart failure is a result of its own row.
+var ErrDockerUnavailable = errors.New("docker daemon is unavailable")
 
 // restoreAction names the activity by restore kind; clients classify every restore by the shared prefix.
 func restoreAction(kind string) string {
@@ -117,6 +125,10 @@ func (l *Lifecycle) Start(ctx context.Context, request StartRequest) (volume.Res
 	go func() {
 		defer release()
 		err := l.Execute(workCtx, run, request)
+		if err == nil && run.ErrorCode == codeRestartFailed {
+			// The data is back, but the application is still down.
+			err = dto.NewProblem(500, codeRestartFailed, nil)
+		}
 		release()
 		activitylib.CompleteHandlerActivity(workCtx, l.Activity, activityID, "Volume restored", err)
 	}()
@@ -172,7 +184,7 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 			}
 			if restartErr := l.Effects.Restart(settled, restart, request.User); restartErr != nil {
 				run.Status = "partial"
-				run.ErrorCode = "volume.restore.restart-failed"
+				run.ErrorCode = codeRestartFailed
 			} else {
 				run.Status = "succeeded"
 				run.ErrorCode = ""
@@ -184,7 +196,7 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 				if l.Effects.PruneSafety != nil {
 					if e := l.Effects.PruneSafety(settled, run.VolumeName); e != nil {
 						run.Status = "partial"
-						run.ErrorCode = "volume.backup.retention-failed"
+						run.ErrorCode = cmp.Or(run.ErrorCode, "volume.backup.retention-failed")
 					}
 				}
 			}
@@ -265,6 +277,14 @@ func (l *Lifecycle) Execute(ctx context.Context, run *Run, request StartRequest)
 			run.SafetyBackupID, err = l.Effects.Safety(ctx, run.VolumeName, request.User)
 			if err != nil {
 				run.ErrorCode = "volume.restore.safety-failed"
+				var problem *dto.Problem
+				if errors.As(err, &problem) && problem.Code == "volume.backup.source-unreadable" {
+					// Without a complete safety snapshot the write could destroy files that exist nowhere else.
+					run.ErrorCode = "volume.restore.safety-incomplete"
+					if l.Effects.PruneSafety != nil {
+						_ = l.Effects.PruneSafety(ctx, run.VolumeName) // The next attempt or restore prunes again.
+					}
+				}
 				return err
 			}
 			if err = l.persist(ctx, run); err != nil {
@@ -303,19 +323,29 @@ func (l *Lifecycle) Reconcile(ctx context.Context, restored bool, fenced func(st
 		if fenced != nil && fenced(row.VolumeName) {
 			continue
 		}
+		restartFailed := false
 		if restored {
 			row.PendingRestart = false
 			row.CleanupPending = false
 		} else if row.Mode == "new" && (row.Status == "running" || row.CleanupPending) {
 			row.CleanupPending = l.Effects.CleanupNew(ctx, row) != nil
 		} else if row.Status == "running" && row.Phase == "preparing" {
-			if err := l.Effects.Restart(ctx, ownContainers(row), user.SystemUser); err != nil {
+			err := l.Effects.Restart(ctx, ownContainers(row), user.SystemUser)
+			if errors.Is(err, ErrDockerUnavailable) {
 				return err
+			}
+			if err != nil {
+				slog.ErrorContext(ctx, "consumers of an interrupted restore could not be restarted", "volume", row.VolumeName, "error", err)
+				restartFailed = true
 			}
 		}
 		if row.Status == "running" {
 			row.Status = "failed"
 			row.ErrorCode = "volume.restore.interrupted-before-write"
+			if restartFailed {
+				// Nothing was written; the restore variant of this code says that the data is back.
+				row.ErrorCode = "volume.backup.restart-failed"
+			}
 			if row.Phase == "writing" {
 				row.ErrorCode = "volume.restore.interrupted"
 				row.PendingRestart = !restored && row.Mode != "new"
@@ -324,6 +354,9 @@ func (l *Lifecycle) Reconcile(ctx context.Context, restored bool, fenced func(st
 		}
 		if err := l.persist(ctx, row); err != nil {
 			return err
+		}
+		if restartFailed && l.Notify != nil {
+			l.Notify(ctx, backupnotify.Run{ID: row.ID, Operation: "restore", Volume: row.VolumeName, Status: row.Status, Reason: row.ErrorCode, ActivityID: row.ActivityID})
 		}
 	}
 	return nil

@@ -82,3 +82,14 @@ type BindMeasurement struct {
 	MeasuredAt      time.Time `json:"measuredAt"`
 	MeasuredPartial bool      `json:"measuredPartial"`
 }
+
+// MountKey is the backup key of a container mount: the name of a volume or the key of a bind mount.
+func MountKey(kind, name, source string) string {
+	switch {
+	case kind == "volume":
+		return name
+	case kind == "bind" && source != "":
+		return BindKey(path.Clean(source))
+	}
+	return ""
+}

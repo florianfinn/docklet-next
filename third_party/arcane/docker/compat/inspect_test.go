@@ -2,7 +2,7 @@
 // Revision: de96f232f840ee55de637f1178f8cb890de9a642
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backported test of 136026b with a documentation address.
 
 package compat
 
@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
 	networktypes "github.com/moby/moby/api/types/network"
@@ -383,5 +384,23 @@ func TestBareIPAMAddressesBecomeHostPrefixes(t *testing.T) {
 	config := result.Network.IPAM.Config[0]
 	if config.Subnet.String() != "192.0.2.3/32" || config.IPRange.String() != "2001:db8::3/128" {
 		t.Fatalf("unexpected repaired IPAM: %v", config)
+	}
+}
+
+func TestContainerInspectWithCompatibility_Healthcheck(t *testing.T) {
+	dockerClient := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"Id":"abc123","Name":"/app","Config":{"Image":"test:latest","Healthcheck":{"Test":["CMD","true"],"Interval":30000000000,"Timeout":5000000000}},
+			"HostConfig":{"NetworkMode":"bridge"},"NetworkSettings":{"Networks":{"bridge":{"IPv6Gateway":"2001:db8::1/64"}}}}`))
+	})
+
+	result, err := ContainerInspectWithCompatibility(t.Context(), dockerClient, "test-container", client.ContainerInspectOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hc := result.Container.Config.Healthcheck; hc == nil || hc.Interval != 30*time.Second || hc.Timeout != 5*time.Second {
+		t.Errorf("healthcheck = %+v", hc)
+	}
+	if result.Container.NetworkSettings.Networks["bridge"].IPv6Gateway != netip.MustParseAddr("2001:db8::1") {
+		t.Errorf("networks = %+v", result.Container.NetworkSettings.Networks)
 	}
 }

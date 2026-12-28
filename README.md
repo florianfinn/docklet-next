@@ -79,7 +79,7 @@ Installation und weitere Dokumentation folgen unten auf Englisch.
 
 ## 📦 Status
 
-**Status: 1.24.1.** A fresh hub opens first-run setup; complete it right after the first start. An upgraded hub keeps its completed setup; see the [upgrade guide](docs/upgrade.md) for older installations. Release images target linux/amd64.
+**Status: 1.25.0.** A fresh hub opens first-run setup; complete it right after the first start. An upgraded hub keeps its completed setup; see the [upgrade guide](docs/upgrade.md) for older installations. Release images target linux/amd64.
 The hub uses SQLite on local persistent storage; no database service or import of
 earlier docklet-hub, Arcane or pre-release data is supported.
 
@@ -108,7 +108,7 @@ name: docklet
 services:
   hub:
     # "Update Docklet" in the UI sets HUB_IMAGE in .env (in-place update).
-    image: ${HUB_IMAGE:-ghcr.io/florianfinn/docklet-next-hub:1.24.1}
+    image: ${HUB_IMAGE:-ghcr.io/florianfinn/docklet-next-hub:1.25.0}
     restart: unless-stopped
     stop_grace_period: 30s
     labels:
@@ -117,6 +117,7 @@ services:
       - "127.0.0.1:3552:3552" # local reverse proxy; "3552:3552" for direct access
     environment:
       APP_URL: ${APP_URL:?Set APP_URL in .env}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-} # address range of your reverse proxy
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
       PUID: ${PUID:?Set PUID in .env}
       PGID: ${PGID:?Set PGID in .env}
@@ -157,11 +158,12 @@ docker compose logs hub
 | `ENCRYPTION_KEY` | yes | Encrypts stored credentials (registry logins, backup targets and their keys) and secures sign-in sessions. Keep a copy with your backups: without the original key a restored hub cannot read those credentials, and changing it later makes them unreadable. |
 | `PUID`, `PGID` | yes | User and group the hub runs as. Use the owner of the projects directory (`stat -c '%u %g' /srv/docker`), so Docklet can create and edit stacks there. The hub hands `data/` and `backups/` to this user at startup. |
 | `HUB_IMAGE` | no | Set by the in-app update; leave it out of `.env` at first. |
+| `TRUSTED_PROXIES` | behind a proxy | Address range of your reverse proxy as the hub sees it, for example `192.0.2.10/32`. Without it all visitors share one sign-in limit and session cookies lack the `Secure` attribute. |
 | `TZ` | no | IANA time zone for schedules and dates, default `UTC`. |
 | `PROJECTS_DIRECTORY` | no | Where stacks live inside the container. Mount it at the same path as on the host, as above, so relative paths in your stacks resolve correctly. |
 | `DATABASE_URL`, `DOCKLET_BACKUP_DIR`, `DOCKER_CONFIG` | no | Database file, hub backup archives and registry login data. The image already points them into the mounted `/app/data` and `/var/lib/docklet/backups`; the volume mounts are enough. Set them only to move these files. Exception: with `PUID=0` and `PGID=0`, add `DOCKER_CONFIG: /app/data/.docker` under `environment`. |
 
-All other settings, such as proxy sign-in, trusted proxies or image overrides, are
+All other settings, such as proxy sign-in or image overrides, are
 described in [`.env.example`](.env.example). Docklet keeps its own settings in the
 database under `data/`; there is no separate configuration directory. Keep `data/`
 on a local disk, not on a network share.

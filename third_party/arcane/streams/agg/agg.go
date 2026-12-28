@@ -2,13 +2,14 @@
 // Revision: 2786ddf03ec35e01655d19b271591436d0057f79
 // Retrieved: 2026-10-13
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Backport aab6970 (events with invalid UTF-8 are kept).
 
 // Package agg provides JSON-lines fan-in helpers for aggregated streams.
 package agg
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
 	"io"
@@ -83,7 +84,7 @@ func Run[T any](ctx context.Context, cfg Config[T]) error {
 		case <-streamCtx.Done():
 			return nil
 		case event := <-events:
-			if err := json.MarshalWrite(cfg.Writer, event); err != nil {
+			if err := json.MarshalWrite(cfg.Writer, event, jsontext.AllowInvalidUTF8(true)); err != nil {
 				return fmt.Errorf("encode stream event: %w", err)
 			}
 			if _, err := io.WriteString(cfg.Writer, "\n"); err != nil {

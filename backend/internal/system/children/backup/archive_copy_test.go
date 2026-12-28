@@ -14,10 +14,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sharedbackup "github.com/florianfinn/docklet-next/backend/internal/backup"
 	"github.com/florianfinn/docklet-next/backend/internal/backuptarget"
 	"github.com/florianfinn/docklet-next/backend/internal/config"
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	dockerservice "github.com/florianfinn/docklet-next/backend/internal/docker"
+	"github.com/florianfinn/docklet-next/backend/internal/kv"
 	"github.com/florianfinn/docklet-next/backend/internal/testsqlite"
 	dto "github.com/florianfinn/docklet-next/types/backup"
 	"github.com/moby/moby/client"
@@ -33,6 +35,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type copySetting struct {
@@ -45,6 +48,13 @@ func (copySetting) TableName() string { return "settings" }
 type copyRunRow struct {
 	ID                       string `gorm:"primaryKey"`
 	CopyState, CopyErrorCode string
+	CopyTargetID, CopyFormat string
+	ArchiveName              *string
+	CreatedAt                time.Time
+}
+
+func copyRow(r *dto.SystemBackupRun) *copyRunRow {
+	return &copyRunRow{ID: r.ID, CopyState: string(r.CopyState), CopyErrorCode: r.CopyErrorCode, CopyTargetID: r.CopyTargetID, CopyFormat: r.CopyFormat, ArchiveName: &r.ArchiveName}
 }
 
 func (copyRunRow) TableName() string { return "system_backup_runs" }
@@ -72,7 +82,7 @@ func newCopyFixture(t *testing.T) *copyFixture {
 	f := &copyFixture{root: t.TempDir(), commands: map[string][]string{}, outputs: map[string]string{}, codes: map[string]int{}}
 	db, err := gorm.Open(testsqlite.Dialector(t, ":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&backuptarget.Target{}, &copySetting{}, &copyRunRow{}))
+	require.NoError(t, db.AutoMigrate(&backuptarget.Target{}, &copySetting{}, &copyRunRow{}, &kv.KVEntry{}, &sharedbackup.SystemBackupRecoveryConfig{}))
 	pool, err := db.DB()
 	require.NoError(t, err)
 	pool.SetMaxOpenConns(1)
@@ -99,8 +109,16 @@ func newCopyFixture(t *testing.T) *copyFixture {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cli.Close() })
 	f.service = &Service{db: wrapped, docker: dockerservice.NewDockerClientService(t.Context(), wrapped, nil, nil).WithClient(cli), config: &config.Config{BackupDir: dir}, maintenance: NewMaintenanceGate(), store: Store{Run: func(context.Context, string) (*dto.SystemBackupRun, error) { return f.run, nil }, SaveRun: func(_ context.Context, r *dto.SystemBackupRun) error {
-		return db.Save(&copyRunRow{ID: r.ID, CopyState: string(r.CopyState), CopyErrorCode: r.CopyErrorCode}).Error
-	}}}
+		return db.Save(copyRow(r)).Error
+	}, RunsByID: func(_ context.Context, ids []string) ([]*dto.SystemBackupRun, error) {
+		var rows []copyRunRow
+		err := db.Where("id IN ?", ids).Order("id").Find(&rows).Error
+		var runs []*dto.SystemBackupRun
+		for _, row := range rows {
+			runs = append(runs, &dto.SystemBackupRun{ID: row.ID, ArchiveName: *row.ArchiveName, Size: 7, Status: dto.SystemBackupStatusSucceeded, CopyTargetID: row.CopyTargetID, CopyState: dto.SystemBackupCopyState(row.CopyState), CopyFormat: row.CopyFormat})
+		}
+		return runs, err
+	}}, recoveryKeys: sharedbackup.NewRecoveryKeyStore(wrapped)}
 	return f
 }
 func (f *copyFixture) serve(t *testing.T, w http.ResponseWriter, r *http.Request) {
@@ -222,10 +240,13 @@ func TestHubArchiveCopyAtomicityAndFailures(t *testing.T) {
 			if fail == "" {
 				require.NoError(t, err)
 				require.Equal(t, dto.SystemBackupCopySucceeded, f.run.CopyState)
-				copy, err := os.ReadFile(filepath.Join(f.root, "docklet-backups/hub/saved.tar"))
+				require.Equal(t, dto.SystemBackupCopyEncrypted, f.run.CopyFormat)
+				copy, err := os.ReadFile(filepath.Join(f.root, "docklet-backups/hub/saved.tar.age"))
 				require.NoError(t, err)
-				require.Equal(t, before, copy)
-				require.Equal(t, []string{"saved.tar.partial"}, f.members)
+				require.NotContains(t, string(copy), string(before))
+				require.Equal(t, before, f.open(t, copy))
+				require.NoFileExists(t, filepath.Join(f.root, "docklet-backups/hub/saved.tar"))
+				require.Equal(t, []string{"saved.tar.age.partial"}, f.members)
 			} else {
 				require.Error(t, err)
 				require.Equal(t, dto.SystemBackupCopyFailed, f.run.CopyState)
@@ -236,7 +257,7 @@ func TestHubArchiveCopyAtomicityAndFailures(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, hash, sha256.Sum256(after))
 			require.Equal(t, dto.SystemBackupStatusSucceeded, f.run.Status)
-			_, err = os.Stat(filepath.Join(f.root, "docklet-backups/hub/saved.tar.partial"))
+			_, err = os.Stat(filepath.Join(f.root, "docklet-backups/hub/saved.tar.age.partial"))
 			require.ErrorIs(t, err, os.ErrNotExist)
 		})
 	}
@@ -314,7 +335,7 @@ func TestHubCopyRetentionRemovesOnlyRecordedFinal(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("kept"), 0600))
 	}
 	require.NoError(t, f.service.removeArchiveCopy(t.Context(), f.run))
-	_, err := os.Stat(filepath.Join(dir, "saved.tar"))
+	_, err := os.Stat(filepath.Join(dir, "saved.tar.age"))
 	require.ErrorIs(t, err, os.ErrNotExist)
 	for _, name := range []string{"foreign.tar", "saved.tar.partial"} {
 		_, err := os.Stat(filepath.Join(dir, name))

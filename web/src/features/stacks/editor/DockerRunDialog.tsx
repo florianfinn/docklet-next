@@ -61,7 +61,7 @@ export function DockerRunDialog({ open, onOpenChange, existing, hostId, onAdd }:
     let next: HubResult;
     try {
       const out = await adapter.convertDockerRun(target.hostId, target.input);
-      next = hubConversion(out.compose, out.env, out.serviceName, existing);
+      next = hubConversion(out.compose, out.env, out.serviceName, existing, out.ignoredFlags);
     } catch (e) {
       next = { ok: false, reason: e instanceof AdapterOutcomeError && e.outcome.kind === "error" && e.outcome.code === "stack.convert-invalid" ? "invalid" : "failed" };
     }

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"gorm.io/gorm"
+	"slices"
 	"strings"
 )
 
@@ -32,6 +33,8 @@ type integrityRules struct {
 	// PostBaselineTriggers come from forward migrations after 001; the frozen
 	// baseline generation never creates them.
 	PostBaselineTriggers []string
+	// DroppedConstraints are part of the frozen baseline and removed by a forward migration.
+	DroppedConstraints map[string][]string
 }
 
 // ApplyIntegrity is development-only: it refuses data and rebuilds empty model
@@ -49,6 +52,11 @@ func applyIntegrity(db *gorm.DB, models []any, postBaseline bool) error {
 	var rules integrityRules
 	if err = json.Unmarshal(data, &rules); err != nil {
 		return err
+	}
+	if postBaseline {
+		for table, dropped := range rules.DroppedConstraints {
+			rules.Constraints[table] = slices.DeleteFunc(rules.Constraints[table], func(rule string) bool { return slices.Contains(dropped, rule) })
+		}
 	}
 	tables, err := db.Migrator().GetTables()
 	if err != nil {

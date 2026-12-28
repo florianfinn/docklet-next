@@ -59,7 +59,7 @@ func TestSignInHeaderCredentialWrites(t *testing.T) {
 				{"cookie only", "", "", 403},
 			} {
 				t.Run(mode+"/"+surface+"/"+tc.name, func(t *testing.T) {
-					req := httptest.NewRequest(http.MethodPost, "/api/secure", http.NoBody)
+					req := httptest.NewRequest(http.MethodPost, "http://hub.example.com/api/secure", http.NoBody)
 					req.RemoteAddr = "192.0.2.10:5000"
 					req.Header.Set("Remote-User", "operator")
 					if tc.header == "" {
@@ -98,7 +98,7 @@ func TestSignInBodyCredentialBoundary(t *testing.T) {
 					router := echo.New()
 					router.Use(middleware.NewCSRFMiddleware(&config.Config{AuthMode: mode, AppUrl: "https://hub.example.com", Environment: "production"}).Add())
 					router.Any(path, func(c *echo.Context) error { return c.NoContent(200) })
-					req := httptest.NewRequest(tc.method, path, http.NoBody)
+					req := httptest.NewRequest(tc.method, "http://hub.example.com"+path, http.NoBody)
 					req.Header.Set("Origin", tc.origin)
 					if tc.cookie != "" {
 						req.Header.Set("Cookie", tc.cookie)
@@ -126,7 +126,7 @@ func TestSignInBearerHeaderSelectsCredential(t *testing.T) {
 		for _, scheme := range []string{"Bearer", "bearer", "bEaReR"} {
 			t.Run(surface+"/"+scheme, func(t *testing.T) {
 				router := modeTestRouter(t, svc, surface, true)
-				req := httptest.NewRequest(http.MethodGet, "/api/secure", http.NoBody)
+				req := httptest.NewRequest(http.MethodGet, "http://hub.example.com/api/secure", http.NoBody)
 				req.Header.Set("Authorization", scheme+" "+tokens.AccessToken)
 				req.AddCookie(&http.Cookie{Name: cookie.InsecureTokenCookieName, Value: adminTokens.BrowserToken})
 				rec := httptest.NewRecorder()
@@ -153,7 +153,7 @@ func TestSignInCookieAuthorityRequiresCSRF(t *testing.T) {
 	RegisterAuth(api, svc.userService, svc, svc.settingsService)
 	apikey.RegisterApiKeys(api, keys)
 	bootstrap := httptest.NewRecorder()
-	router.ServeHTTP(bootstrap, httptest.NewRequest(http.MethodGet, "/api/auth/mode", http.NoBody))
+	router.ServeHTTP(bootstrap, httptest.NewRequest(http.MethodGet, "http://hub.example.com/api/auth/mode", http.NoBody))
 	for _, tc := range []struct {
 		name, header, credential string
 		cookie, csrf             bool
@@ -165,7 +165,7 @@ func TestSignInCookieAuthorityRequiresCSRF(t *testing.T) {
 		{"cookie with protection", middleware.HeaderApiKey, key.Key, true, true, 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/api/auth/me/api-keys", bytes.NewBufferString(`{"name":"example"}`))
+			req := httptest.NewRequest(http.MethodPost, "http://hub.example.com/api/auth/me/api-keys", bytes.NewBufferString(`{"name":"example"}`))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set(tc.header, tc.credential)
 			if tc.cookie {

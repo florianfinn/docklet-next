@@ -119,7 +119,7 @@ func (c *setupClient) do(method, path string, body any) *httptest.ResponseRecord
 	} else {
 		reader = bytes.NewReader(nil)
 	}
-	req := httptest.NewRequest(method, path, reader)
+	req := httptest.NewRequest(method, "http://hub.example.com"+path, reader)
 	req.RemoteAddr = c.peer
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -233,7 +233,7 @@ func TestSetupConcurrentClaimsCreateOneAdministrator(t *testing.T) {
 	errs := make([]error, 2)
 	for i := range errs {
 		wg.Go(func() {
-			req := httptest.NewRequest(http.MethodPost, "/api/setup/identity", nil)
+			req := httptest.NewRequest(http.MethodPost, "https://hub.example.com/api/setup/identity", nil)
 			_, errs[i] = f.svc.ClaimSetup(t.Context(), req, claimBody(authtypes.SignInModeNone, []string{"first", "second"}[i], nil), authtypes.SessionMeta{})
 		})
 	}
@@ -260,7 +260,7 @@ func TestSetupClaimRechecksInsideTransaction(t *testing.T) {
 	f := newSetupFixture(t, &config.Config{}, nil)
 	// Another writer recorded the claim after this process published its pending snapshot.
 	require.NoError(t, f.db.Save(&settings.SettingVariable{Key: session.SettingSetupIdentity, Value: session.SetupIdentityDone}).Error)
-	_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), claimBody(authtypes.SignInModeNone, "late", nil), authtypes.SessionMeta{})
+	_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), claimBody(authtypes.SignInModeNone, "late", nil), authtypes.SessionMeta{})
 	require.ErrorIs(t, err, ErrSetupNotPending)
 	var count int64
 	require.NoError(t, f.db.Model(&user.User{}).Count(&count).Error)
@@ -292,10 +292,10 @@ func TestSetupClaimTakesOverUpgradedAdministrator(t *testing.T) {
 	require.Error(t, err)
 
 	taken := claimBody(authtypes.SignInModeLocal, "viewer", new(setupTestPassword))
-	_, err = f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), taken, authtypes.SessionMeta{})
+	_, err = f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), taken, authtypes.SessionMeta{})
 	require.ErrorIs(t, err, user.ErrUsernameTaken)
 
-	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), claimBody(authtypes.SignInModeLocal, "owner", new(setupTestPassword)), authtypes.SessionMeta{})
+	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), claimBody(authtypes.SignInModeLocal, "owner", new(setupTestPassword)), authtypes.SessionMeta{})
 	require.NoError(t, err)
 	require.Equal(t, legacy.ID, result.User.ID, "takeover keeps the administrator ID")
 	_, _, err = f.svc.VerifyToken(t.Context(), legacyTokens.AccessToken)
@@ -313,12 +313,12 @@ func TestSetupClaimTakesOverUpgradedAdministrator(t *testing.T) {
 func TestSetupForcedModeLocksChoiceAndSurvivesRemoval(t *testing.T) {
 	cfg := &config.Config{AuthMode: "none"}
 	f := newSetupFixture(t, cfg, nil)
-	_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), claimBody(authtypes.SignInModeLocal, "owner", new(setupTestPassword)), authtypes.SessionMeta{})
+	_, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), claimBody(authtypes.SignInModeLocal, "owner", new(setupTestPassword)), authtypes.SessionMeta{})
 	require.ErrorIs(t, err, ErrModeForced)
-	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
+	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
 	require.NoError(t, err)
 	require.Equal(t, "none", settingValue(t, f.db, session.SettingAuthMode), "the claim records the forced mode")
-	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "/", nil), result.User.ID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Password: new(setupTestPassword)}, authtypes.SessionMeta{})
+	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil), result.User.ID, authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Password: new(setupTestPassword)}, authtypes.SessionMeta{})
 	require.ErrorIs(t, err, ErrModeForced)
 
 	cfg.AuthMode = ""
@@ -354,23 +354,23 @@ func TestSignInRuntimeChangeRevokesSessionsAndReissues(t *testing.T) {
 func TestSignInChangeLockoutGuards(t *testing.T) {
 	cfg := &config.Config{}
 	f := newSetupFixture(t, cfg, nil)
-	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
+	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
 	require.NoError(t, err)
 	ownerID := result.User.ID
 
 	toLocal := authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}}
-	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "/", nil), ownerID, toLocal, authtypes.SessionMeta{})
+	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil), ownerID, toLocal, authtypes.SessionMeta{})
 	require.ErrorIs(t, err, ErrPasswordRequired, "a passwordless administrator must set a password")
 	_, err = f.svc.AuthenticateLocalPrimary(t.Context(), "owner", "")
 	require.Error(t, err)
 
 	proxy := authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeProxy, TrustedProxies: "192.0.2.10", ProxyHeader: "X-Example-User"}}
-	direct := httptest.NewRequest(http.MethodPut, "/", nil)
+	direct := httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil)
 	direct.RemoteAddr = "198.51.100.5:5000"
 	direct.Header.Set("X-Example-User", "owner")
 	_, err = f.svc.UpdateSignIn(t.Context(), direct, ownerID, proxy, authtypes.SessionMeta{})
 	require.ErrorIs(t, err, ErrProxyUnverified, "a request outside the trusted list would be locked out")
-	viaProxyNoHeader := httptest.NewRequest(http.MethodPut, "/", nil)
+	viaProxyNoHeader := httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil)
 	viaProxyNoHeader.RemoteAddr = "192.0.2.10:5000"
 	_, err = f.svc.UpdateSignIn(t.Context(), viaProxyNoHeader, ownerID, proxy, authtypes.SessionMeta{})
 	require.ErrorIs(t, err, ErrProxyUnverified)
@@ -378,7 +378,7 @@ func TestSignInChangeLockoutGuards(t *testing.T) {
 
 	admins := "someone-else"
 	cfg.AuthProxyAdminUsers = &admins
-	viaProxy := httptest.NewRequest(http.MethodPut, "/", nil)
+	viaProxy := httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil)
 	viaProxy.RemoteAddr = "192.0.2.10:5000"
 	viaProxy.Header.Set("X-Example-User", "stranger")
 	_, err = f.svc.UpdateSignIn(t.Context(), viaProxy, ownerID, proxy, authtypes.SessionMeta{})
@@ -422,11 +422,11 @@ func TestStoredPolicyInvalidFailsStartup(t *testing.T) {
 
 func TestSignInChangeRollbackKeepsPolicy(t *testing.T) {
 	f := newSetupFixture(t, &config.Config{}, nil)
-	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
+	result, err := f.svc.ClaimSetup(t.Context(), httptest.NewRequest(http.MethodPost, "https://hub.example.com/", nil), claimBody(authtypes.SignInModeNone, "owner", nil), authtypes.SessionMeta{})
 	require.NoError(t, err)
 	require.NoError(t, f.db.Migrator().DropTable(&session.UserSession{}))
 	change := authtypes.SignInUpdateRequest{SignInPolicyInput: authtypes.SignInPolicyInput{Mode: authtypes.SignInModeLocal}, Password: new(setupTestPassword)}
-	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "/", nil), result.User.ID, change, authtypes.SessionMeta{})
+	_, err = f.svc.UpdateSignIn(t.Context(), httptest.NewRequest(http.MethodPut, "https://hub.example.com/", nil), result.User.ID, change, authtypes.SessionMeta{})
 	require.Error(t, err)
 	require.Equal(t, authtypes.SignInModeNone, f.svc.CurrentPolicy().Mode, "a failed commit publishes nothing")
 	require.Equal(t, "none", settingValue(t, f.db, session.SettingAuthMode))

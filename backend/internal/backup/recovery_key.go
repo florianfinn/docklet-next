@@ -17,11 +17,14 @@ import (
 	"github.com/florianfinn/docklet-next/backend/internal/database"
 	"go.getarcane.app/sys/crypto"
 	"gorm.io/gorm"
+	"time"
 )
 
 var (
 	ErrRecoveryKeyNotConfigured = errors.New("recovery key is not configured")
-	ErrPolicyValidation         = errors.New("backup.invalid_policy")
+	// ErrRecoveryKeyUnreadable means a stored key that this hub's encryption key does not open.
+	ErrRecoveryKeyUnreadable = errors.New("recovery key cannot be decrypted")
+	ErrPolicyValidation      = errors.New("backup.invalid_policy")
 	// RecoveryKeyFormat is 8 hyphenated groups of 6 base32 characters, used verbatim as the Rustic password.
 	RecoveryKeyFormat = keyformat.RecoveryKeyFormat
 )
@@ -32,16 +35,25 @@ func GenerateRecoveryKey() (string, error) { return keyformat.GenerateRecoveryKe
 // RecoveryKeyStore persists the recovery key shared by the system and volume backup domains.
 type RecoveryKeyStore struct {
 	db *database.DB
+	id string
 }
 
 func NewRecoveryKeyStore(db *database.DB) *RecoveryKeyStore {
-	return &RecoveryKeyStore{db: db}
+	return &RecoveryKeyStore{db: db, id: RecoveryKeyConfigID}
+}
+
+// hubCopyKeyConfigID is the row of the Hub copy key, beside the one of the volume repositories.
+const hubCopyKeyConfigID = "hub-copy"
+
+// ForHubCopies returns the store of the key that encrypts Hub archives on backup targets.
+func (s *RecoveryKeyStore) ForHubCopies() *RecoveryKeyStore {
+	return &RecoveryKeyStore{db: s.db, id: hubCopyKeyConfigID}
 }
 
 func (s *RecoveryKeyStore) Configured(ctx context.Context) (bool, error) {
 	var count int64
 	if err := s.db.WithContext(ctx).Model(&SystemBackupRecoveryConfig{}).
-		Where("id = ? AND encrypted_recovery_key <> ''", RecoveryKeyConfigID).Count(&count).Error; err != nil {
+		Where("id = ? AND encrypted_recovery_key <> ''", s.id).Count(&count).Error; err != nil {
 		return false, fmt.Errorf("failed to load recovery key status: %w", err)
 	}
 	return count > 0, nil
@@ -51,7 +63,7 @@ func (s *RecoveryKeyStore) Configured(ctx context.Context) (bool, error) {
 func (s *RecoveryKeyStore) Get(ctx context.Context) (string, error) {
 	var config SystemBackupRecoveryConfig
 	if err := s.db.WithContext(ctx).
-		Where("id = ? AND encrypted_recovery_key <> ''", RecoveryKeyConfigID).
+		Where("id = ? AND encrypted_recovery_key <> ''", s.id).
 		First(&config).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "", ErrRecoveryKeyNotConfigured
@@ -60,7 +72,7 @@ func (s *RecoveryKeyStore) Get(ctx context.Context) (string, error) {
 	}
 	key, err := crypto.Decrypt(config.EncryptedRecoveryKey)
 	if err != nil {
-		return "", fmt.Errorf("failed to decrypt recovery key: %w", err)
+		return "", errors.Join(ErrRecoveryKeyUnreadable, err)
 	}
 	return key, nil
 }
@@ -73,9 +85,20 @@ func (s *RecoveryKeyStore) Set(ctx context.Context, recoveryKey string) error {
 	if err != nil {
 		return fmt.Errorf("failed to encrypt recovery key: %w", err)
 	}
-	config := SystemBackupRecoveryConfig{ID: RecoveryKeyConfigID, EncryptedRecoveryKey: encrypted}
+	config := SystemBackupRecoveryConfig{ID: s.id, EncryptedRecoveryKey: encrypted}
 	if saveRecoveryKeyErr := s.db.WithContext(ctx).Save(&config).Error; saveRecoveryKeyErr != nil {
 		return fmt.Errorf("failed to save recovery key: %w", saveRecoveryKeyErr)
 	}
 	return nil
+}
+
+// Viewed reports whether somebody has opened the key since it was set.
+func (s *RecoveryKeyStore) Viewed(ctx context.Context) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&SystemBackupRecoveryConfig{}).Where("id = ? AND viewed_at IS NOT NULL", s.id).Count(&count).Error
+	return count > 0, err
+}
+
+func (s *RecoveryKeyStore) MarkViewed(ctx context.Context) error {
+	return s.db.WithContext(ctx).Model(&SystemBackupRecoveryConfig{}).Where("id = ?", s.id).Update("viewed_at", time.Now().UTC()).Error
 }

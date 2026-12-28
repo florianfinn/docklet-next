@@ -37,7 +37,7 @@ it.each(operations.flatMap((operation) => ["http", "mapping"].map((failure) => (
 
 it.each(["http", "mapping"])("isolates %s failures in the metrics subscription without a global error", async (failure) => {
   vi.useFakeTimers(); const f = resourceFixture(); let snapshot: MetricsSnapshot | undefined;
-  const errors = vi.fn(); window.addEventListener("docklet:adapter-error", errors);
+  const errors = vi.spyOn(console, "warn").mockImplementation(() => {});
   const stop = f.adapter.subscribeMetrics((s) => { snapshot = s; });
   try {
     await vi.advanceTimersByTimeAsync(0);
@@ -53,7 +53,7 @@ it.each(["http", "mapping"])("isolates %s failures in the metrics subscription w
     expect((await f.adapter.listHosts()).find((h) => h.id === "second")?.inventory?.reason).toBe(reason);
     if (reason) expect(snapshot?.hosts.second?.inventory).toMatchObject({ stale: true, reason });
     expect(errors).not.toHaveBeenCalled();
-  } finally { stop(); window.removeEventListener("docklet:adapter-error", errors); }
+  } finally { stop(); errors.mockRestore(); }
 });
 
 it("maps unavailable local Docker to the unavailable reason and skips offline metrics reads", async () => {

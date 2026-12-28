@@ -100,6 +100,8 @@ publish its `tools-vMAJOR.MINOR.PATCH` tag with explicit maintainer approval.
 Verify both platform contracts and the source-first publication, record their
 registry digests, then merge a separate pin PR updating `DefaultToolsImage`,
 its tests and default documentation to the new SemVer plus index digest.
+After a Trivy bump the pin PR also raises `CandidateScannerVersion`, because the
+fix candidate check refuses a scanner of another version.
 Do not extend the closed settings retirement list: explicit rollback pins must
 survive startup. Publication and pinning each precede explicit operator rollout.
 
@@ -139,9 +141,9 @@ bytes without altering the licence; image assembly restores and hashes them. The
 also retains its upstream extraction and source notices.
 
 Trivy's exact release archives are checked for both architectures. Their Go
-build metadata identifies 377 linked dependencies each; the upstream SBOM lists
-460 modules and differs from the actual binaries in two module versions. The
-inventory covers the complete union: 462 exact module/version records. All root
+build metadata identifies 378 linked dependencies each; the upstream SBOM lists
+463 modules and differs from the actual binaries in two module versions. The
+inventory covers the complete union: 465 exact module/version records. All root
 and nested runtime licences/NOTICES travel under `trivy/`, with immutable source
 references and MPL Source Code Form pointers in `trivy/inventory.json`. SBOM
 licence labels are retained as evidence, but actual licence texts determine the

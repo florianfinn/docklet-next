@@ -1,8 +1,8 @@
 // Source: getarcaneapp/kit/docker/convert/convert_test.go
-// Revision: ad1f8d7e16f4bfaf4f6dae6b35d9ea1e3ef961b5
-// Retrieved: 2026-10-13
+// Revision: faeef601b76560edecde508d3ac35b6579a007cd
+// Retrieved: 2026-12-27
 // License: BSD-3-Clause
-// Deviations: None
+// Deviations: Local module namespace
 
 package convert_test
 
@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"go.getarcane.app/docker/convert"
-	converttypes "go.getarcane.app/docker/convert/types"
+	kit "go.getarcane.app/kit/pkg"
 )
 
 func TestConvertGoldenCases(t *testing.T) {
@@ -52,7 +52,7 @@ func TestConvertGoldenCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := convert.Convert(tt.input, converttypes.Options{})
+			result, err := convert.Convert(tt.input, convert.Options{})
 			if err != nil {
 				t.Fatalf("Convert returned error: %v", err)
 			}
@@ -79,17 +79,17 @@ func TestConvertGoldenCases(t *testing.T) {
 }
 
 func TestConvertRejectsMissingImage(t *testing.T) {
-	_, err := convert.Convert("docker run --name web", converttypes.Options{})
+	_, err := convert.Convert("docker run --name web", convert.Options{})
 	if err == nil {
 		t.Fatal("expected missing image error")
 	}
-	if !errors.Is(err, converttypes.ErrParse) {
+	if !errors.Is(err, convert.ErrParse) {
 		t.Fatalf("error should wrap ErrParse, got %T: %v", err, err)
 	}
 }
 
 func TestConvertDoesNotExecuteShellExpansion(t *testing.T) {
-	result, err := convert.Convert("docker run --name safe -e TOKEN=$(echo leaked) alpine:3.20 sh -c 'echo `whoami`'", converttypes.Options{})
+	result, err := convert.Convert("docker run --name safe -e TOKEN=$(echo leaked) alpine:3.20 sh -c 'echo `whoami`'", convert.Options{})
 	if err != nil {
 		t.Fatalf("Convert returned error: %v", err)
 	}
@@ -103,17 +103,17 @@ func TestConvertDoesNotExecuteShellExpansion(t *testing.T) {
 }
 
 func TestBuildMergesExistingCompose(t *testing.T) {
-	commands, err := convert.Parse("docker run --name web nginx:alpine", converttypes.ParseOptions{})
+	commands, err := convert.Parse("docker run --name web nginx:alpine")
 	if err != nil {
 		t.Fatalf("Parse returned error: %v", err)
 	}
 
-	doc, err := convert.Build(commands, converttypes.Options{ExistingComposeYAML: []byte("services:\n  api:\n    image: caddy:2\n")})
+	doc, err := convert.Build(commands, convert.Options{ExistingComposeYAML: []byte("services:\n  api:\n    image: caddy:2\n")})
 	if err != nil {
 		t.Fatalf("Build returned error: %v", err)
 	}
 
-	out, err := convert.Marshal(doc, converttypes.MarshalOptions{})
+	out, err := convert.Marshal(doc, convert.MarshalOptions{})
 	if err != nil {
 		t.Fatalf("Marshal returned error: %v", err)
 	}
@@ -126,6 +126,69 @@ func TestBuildMergesExistingCompose(t *testing.T) {
 	}
 }
 
+func TestConvertMergeKeepsExistingStructure(t *testing.T) {
+	existing := `services:
+  api:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - target: 443
+        published: 8443
+    environment:
+      EMPTY:
+      RATIO: 1.5
+      WHOLE: 1.0
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: 0.5
+networks:
+  backend:
+    driver: bridge
+volumes:
+  data:
+secrets:
+  token:
+    file: ./token.txt
+x-common:
+  restart: always
+`
+	result, err := convert.Convert("docker run --name web --network backend -v data:/data nginx:alpine", convert.Options{ExistingComposeYAML: []byte(existing)})
+	if err != nil {
+		t.Fatalf("Convert returned error: %v", err)
+	}
+
+	api := result.Project.Services["api"]
+	if len(api.Ports) != 2 || api.Ports[1].Target != 443 || api.Ports[1].Published != "8443" {
+		t.Fatalf("api ports = %+v", api.Ports)
+	}
+	if empty, ok := api.Environment["EMPTY"]; !ok || empty != nil {
+		t.Fatalf("EMPTY = %v, want null", empty)
+	}
+	if ratio := api.Environment["RATIO"]; ratio == nil || *ratio != "1.5" {
+		t.Fatalf("RATIO = %v, want 1.5", ratio)
+	}
+	if !strings.Contains(string(result.YAML), "WHOLE: 1.0") {
+		t.Fatalf("WHOLE lost its float form:\n%s", result.YAML)
+	}
+	if api.Deploy == nil || kit.FromPtr(api.Deploy.Replicas) != 2 || api.Deploy.Resources.Limits.NanoCPUs != 0.5 {
+		t.Fatalf("api deploy = %+v", api.Deploy)
+	}
+	if network := result.Project.Networks["backend"]; network.Driver != "bridge" || bool(network.External) {
+		t.Fatalf("backend network = %+v, want existing bridge definition", network)
+	}
+	if _, ok := result.Project.Volumes["data"]; !ok {
+		t.Fatal("existing volume data was dropped")
+	}
+	if _, ok := result.Project.Secrets["token"]; !ok {
+		t.Fatal("existing secret token was dropped")
+	}
+	if _, ok := result.Project.Extensions["x-common"]; !ok {
+		t.Fatalf("existing x-common extension was dropped:\n%s", result.YAML)
+	}
+}
+
 func readGolden(t *testing.T, name string) string {
 	t.Helper()
 
@@ -135,4 +198,15 @@ func readGolden(t *testing.T, name string) string {
 	}
 
 	return string(b)
+}
+
+func TestLastBooleanFlagWins(t *testing.T) {
+	result, err := convert.Convert("docker run --privileged --privileged=false -it --interactive=0 --tty=false --init=false --init alpine", convert.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := result.Project.Services["alpine"]
+	if svc.Privileged || svc.StdinOpen || svc.Tty || !kit.FromPtr(svc.Init) {
+		t.Fatalf("wrong flags:\n%s", result.YAML)
+	}
 }

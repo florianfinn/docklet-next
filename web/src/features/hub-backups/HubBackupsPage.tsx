@@ -18,7 +18,7 @@ import { useAdapter } from "@/data/use-adapter";
 import { useBackupTargets } from "@/data/backup-queries";
 import { backupCodeKey } from "@/data/backup-error";
 import { AdapterOutcomeError } from "@/data/capability";
-import { hubBackupErrorCode, MAX_HUB_BACKUP_BYTES, type HubBackupPolicy, type HubBackupRun } from "@/domain/hub-backup";
+import { hubBackupErrorCode, MAX_ENCRYPTED_HUB_BACKUP_BYTES, MAX_HUB_BACKUP_BYTES, type HubBackupPolicy, type HubBackupRun } from "@/domain/hub-backup";
 import { EmptyState, PageHeader, QueryError } from "@/shared/components/page";
 import { ToneBadge } from "@/shared/components/tone";
 import { Button } from "@/shared/ui/button";
@@ -32,11 +32,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
+import { HubCopies } from "./HubCopies";
 import { useHubBackupAccess } from "./use-backup-access";
 import { formatSimpleBackupSchedule, parseSimpleBackupSchedule, validBackupTime, type BackupFrequency, type BackupWeekday } from "./simple-schedule";
 import { useMaintenance } from "@/data/use-maintenance";
 
-const keys = { runs: ["hub-backup-runs"], policy: ["hub-backup-policy"], storage: ["hub-backup-storage"], maintenance: ["hub-backup-maintenance"] } as const;
+const keys = { runs: ["hub-backup-runs"], policy: ["hub-backup-policy"], storage: ["hub-backup-storage"], maintenance: ["hub-backup-maintenance"], copies: ["hub-backup-copies"] } as const;
 
 function formatBytes(bytes: number, locale: string): string {
   if (!Number.isFinite(bytes)) return "–";
@@ -58,6 +59,9 @@ function useBackupErrorText() {
     if (code === "backup.not_found") return t("errors.notFound");
     if (code === "backup.timeout") return t("errors.timeout");
     if (code === "backup.invalid_policy") return t("errors.invalidPolicy");
+    if (code === "backup.archive_key_required") return t("errors.keyRequired");
+    if (code === "backup.archive_key_invalid") return t("errors.keyInvalid");
+    if (code === "backup.copy.mount-failed" || code === "backup.copy.write-failed") return t("errors.target");
     if (["backup.invalid_archive", "backup.incompatible_server", "backup.incompatible_migration"].includes(code)) return t("errors.invalid");
     if (code === "run.busy" || code === "run.cancelling") return t("errors.busy");
     return t("errors.generic");
@@ -141,26 +145,34 @@ function UploadDialog({ open, onOpenChange, disabled, onUploaded }: { open: bool
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [key, setKey] = useState("");
+  const [askKey, setAskKey] = useState(false);
+  const reset = () => { setFile(null); setKey(""); setAskKey(false); };
   async function upload() {
     if (!file) return;
-    if (file.size > MAX_HUB_BACKUP_BYTES) { setError(t("errors.size")); return; }
+    if (file.size > (file.name.endsWith(".age") ? MAX_ENCRYPTED_HUB_BACKUP_BYTES : MAX_HUB_BACKUP_BYTES)) { setError(t("errors.size")); return; }
     if (file.type && !["application/octet-stream", "application/x-tar"].includes(file.type)) { setError(t("errors.type")); return; }
     setError(""); setProgress(0); setBusy(true);
     try {
-      await adapter.uploadHubBackup(file, setProgress);
+      await adapter.uploadHubBackup(file, setProgress, key.trim() || undefined);
       toast.success(t("uploadSuccess"));
-      onUploaded(); onOpenChange(false); setFile(null);
-    } catch (cause) { setError(errorText(cause)); }
+      onUploaded(); onOpenChange(false); reset();
+    } catch (cause) {
+      const code = hubBackupErrorCode(cause);
+      if (code === "backup.archive_key_required" || code === "backup.archive_key_invalid") setAskKey(true);
+      setProgress(null); setError(errorText(cause));
+    }
     finally { setBusy(false); }
   }
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (busy) return; if (!next) { setKey(""); setAskKey(false); } onOpenChange(next); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>{t("uploadTitle")}</DialogTitle><DialogDescription>{t("uploadHint")}</DialogDescription></DialogHeader>
-        <div className="grid gap-2"><Label htmlFor="hub-backup-file">{t("chooseFile")}</Label><Input id="hub-backup-file" type="file" accept=".tar,application/octet-stream,application/x-tar" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} /></div>
+        <div className="grid gap-2"><Label htmlFor="hub-backup-file">{t("chooseFile")}</Label><Input id="hub-backup-file" type="file" accept=".tar,.age,application/octet-stream,application/x-tar" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setKey(""); setAskKey(false); setError(""); }} /></div>
+        {askKey && <div className="grid gap-2"><Label htmlFor="hub-backup-key">{t("archiveKey")}</Label><Input id="hub-backup-key" type="password" autoComplete="off" value={key} disabled={busy} onChange={(event) => setKey(event.target.value)} /><p className="text-xs text-muted-foreground">{t("archiveKeyHint")}</p></div>}
         {progress !== null && <div role="status" className="space-y-2 text-sm">{t("uploadProgress", { percent: progress })}<Progress value={progress} aria-label={t("uploadProgress", { percent: progress })} /></div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <DialogFooter><Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{t("cancel")}</Button><Button disabled={disabled || !file || busy} onClick={() => void upload()}>{t("uploadAction")}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{t("cancel")}</Button><Button disabled={disabled || !file || busy || askKey && !key.trim()} onClick={() => void upload()}>{t("uploadAction")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -247,6 +259,8 @@ export default function HubBackupsPage() {
     }, retry: false });
   const runs = useQuery({ queryKey: keys.runs, queryFn: () => adapter.listHubBackups(), enabled: canRead && !maintenance.data?.active, refetchInterval: 2500 });
   const policies = useQuery({ queryKey: keys.policy, queryFn: () => adapter.getHubBackupPolicies(), enabled: canRead && !maintenance.data?.active });
+  const copies = useQuery({ queryKey: keys.copies, queryFn: () => adapter.getHubBackupCopies(), enabled: canRead && !maintenance.data?.active });
+  const [keyOpen, setKeyOpen] = useState(false);
   const storage = useQuery({ queryKey: keys.storage, queryFn: () => adapter.getHubBackupStorage(), enabled: canRead && !maintenance.data?.active, refetchInterval: 5000 });
   const activityIds = (runs.data ?? []).filter((run) => run.status !== "succeeded").map((run) => run.activityId).filter((id): id is string => !!id);
   const activity = useQuery({ queryKey: ["hub-backup-activity", activityIds.join(",")], enabled: canRead && activityIds.length > 0 && !maintenance.data?.active,
@@ -285,6 +299,9 @@ export default function HubBackupsPage() {
       await adapter.saveHubBackupPolicies(policies.data?.length ? policies.data.map((entry) => entry.id === policy.id ? policy : entry) : [policy]);
       await client.invalidateQueries({ queryKey: keys.policy });
       toast.success(t("saved"));
+      // The first target created the key; without it nobody can open a copy once the hub is gone.
+      const after = await copies.refetch();
+      if (access.data?.restore && after.data?.key.configured && !after.data.key.viewed) setKeyOpen(true);
     } catch (cause) { setActionError(errorText(cause)); }
   }
   async function download(id: string) {
@@ -321,6 +338,7 @@ export default function HubBackupsPage() {
           return <TableRow key={run.id}><TableCell className="font-mono text-xs">{run.id}</TableCell><TableCell>{formatInstant(run.createdAt)}</TableCell><TableCell>{run.size ? formatBytes(run.size, locale) : "–"}</TableCell><TableCell>{t(`triggerValues.${run.trigger}`)}</TableCell><TableCell><ToneBadge tone={status === "succeeded" ? "ok" : status === "failed" ? "err" : "gray"}>{t(status === "queued" || status === "cancelled" ? `statusValues.${status}` : scopedKey(HUB_BACKUP_STATUS_KEYS[status], "hubBackups."))}</ToneBadge></TableCell><TableCell><CopyState run={run} /></TableCell><TableCell><div className="flex gap-2"><Button size="sm" variant="outline" disabled={status !== "succeeded"} onClick={() => void download(run.id)}><Download data-icon="inline-start" />{t("download")}</Button><Button size="sm" variant="outline" disabled={status !== "succeeded" || !canRestore} onClick={() => setRestoreRun(run)}>{t("restore")}</Button><Button size="sm" variant="outline" disabled={status === "running" || status === "queued" || !canManage} onClick={() => setDeleteRun(run)}><Trash2 data-icon="inline-start" />{t("delete")}</Button></div></TableCell></TableRow>;
         })}</TableBody></Table></div>}
     </CardContent></Card>
+    {copies.isError ? <QueryError error={copies.error} onRetry={() => void copies.refetch()} /> : copies.data && <HubCopies copies={copies.data} queryKey={keys.copies} canShowKey={access.data?.restore === true} canManage={!!canManage} keyOpen={keyOpen} onKeyOpen={setKeyOpen} formatBytes={formatBytes} errorText={errorText} />}
     {policies.isError ? <QueryError error={policies.error} onRetry={() => void policies.refetch()} /> : policies.isPending ? <Skeleton className="h-52 w-full" /> : (policies.data?.length ? policies.data : [{ id: "", enabled: false, schedule: "0 0 3 * * *", retentionCount: 7 }]).map((policy) => <PolicyEditor key={`${policy.id}-${policy.schedule}-${policy.retentionCount}-${policy.enabled}`} policy={policy} disabled={!canManage} creating={creating} onSave={savePolicy} onRun={(policyId) => void create(policyId)} />)}
     <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} disabled={!canRestore} onUploaded={refresh} />
     <RestoreDialog key={`restore-${restoreRun?.id ?? "none"}`} run={restoreRun} onClose={() => setRestoreRun(null)} onStarted={(activityId) => { setRestoreActivityId(activityId); setRestoreStarted(true); void maintenance.refetch(); }} />
@@ -335,7 +353,7 @@ function CopyState({ run }: { run: HubBackupRun }) {
   if (state === "none") return <span className="text-xs text-muted-foreground">{t("copyStates.none")}</span>;
   const code = run.copyErrorCode && backupCodeKey(run.copyErrorCode);
   return <span className="flex flex-col gap-0.5">
-    <ToneBadge tone={state === "succeeded" ? "ok" : state === "failed" ? "err" : "gray"}>{t(`copyStates.${state}`)}</ToneBadge>
+    <ToneBadge tone={state === "succeeded" ? run.copyFormat === "age" ? "ok" : "warn" : state === "failed" ? "err" : "gray"}>{t(state === "succeeded" ? run.copyFormat === "age" ? "copyStates.encrypted" : "copyStates.plain" : `copyStates.${state}`)}</ToneBadge>
     {state === "failed" && code && <span className="text-xs text-muted-foreground">{all(code)}</span>}
   </span>;
 }

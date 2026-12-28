@@ -118,7 +118,7 @@ test("tools legal inventory matches the committed notices and pinned components"
 
 test("tools Trivy dependency licences cover exact release and embedded dependencies", () => {
   const data = dependencies();
-  assert.equal(data.trivy.packages.length, 462, "460 SBOM modules plus two linked versions absent from upstream SBOM");
+  assert.equal(data.trivy.packages.length, 465, "463 SBOM modules plus two linked versions absent from upstream SBOM");
   for (const [path, hash] of Object.entries(data.embedded.acfs.sourceFiles))
     assert.equal(digest(readFileSync(path)), hash, `acfs source/import change requires dependency refresh: ${path}`);
   for (const file of requiredNotices) assert.ok(data.inventory.components.some((row) => row.legalFiles.some((entry) => entry.imagePath.endsWith(`/${file}`))));

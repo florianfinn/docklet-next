@@ -17,6 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/florianfinn/docklet-next/backend/pkg/sessionlife"
+	"github.com/florianfinn/docklet-next/backend/pkg/utils/httpx"
 )
 
 // ProxyHTTP upgrades the incoming client connection and bridges it to remoteWS.
@@ -64,7 +65,7 @@ func ProxyHTTP(w http.ResponseWriter, r *http.Request, remoteWS string, header h
 	dialCtx, dialCancel := context.WithTimeout(viewerCtx, 45*time.Second)
 	remoteConn, resp, err := websocket.Dial(dialCtx, remoteWS, &websocket.DialOptions{
 		HTTPHeader: header,
-		HTTPClient: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}},
+		HTTPClient: httpx.WithoutRedirects(&http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}}),
 	})
 	dialCancel()
 	// Ensure the response body is drained & closed to avoid leaking resources.

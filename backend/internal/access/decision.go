@@ -176,10 +176,10 @@ func Decide(ctx context.Context, p Principal, operation, env string, params Para
 			if len(params.Body) > 0 && json.Unmarshal(params.Body, &body) != nil {
 				return FullRequired
 			}
-			for _, key := range []string{"imageDriftAccepted", "pullPolicy", "forceRecreate", "removeOrphans", "recreateVolumes"} {
-				if _, ok := body[key]; ok {
-					return FullRequired
-				}
+			// The confirmation of uncertain peers is no deploy option; agents below contract 20 ask for it.
+			delete(body, "acknowledgedUncertainty")
+			if len(body) > 0 {
+				return FullRequired
 			}
 		}
 		return Allow

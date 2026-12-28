@@ -35,7 +35,6 @@ import (
 	"github.com/florianfinn/docklet-next/backend/pkg/utils"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/handlerutil"
 	"github.com/florianfinn/docklet-next/backend/pkg/utils/httpx"
-	"github.com/florianfinn/docklet-next/backend/pkg/workspace"
 )
 
 // ProjectHandler provides Huma-based project management endpoints.
@@ -441,11 +440,7 @@ func (h *ProjectHandler) CreateProject(ctx context.Context, input *CreateProject
 	if err != nil {
 		return nil, err
 	}
-	maxFileSizeMB := workspace.DefaultMaxFileSizeMB
-	if h.projectService != nil && h.projectService.config != nil {
-		maxFileSizeMB = h.projectService.config.ProjectWorkspaceMaxFileSizeMB
-	}
-	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, workspace.MaxFileSizeBytes(maxFileSizeMB))
+	uploads, err := handlerutil.ReadWorkspaceUploads(input.RawBody, h.workspaceFileLimit())
 	if err != nil {
 		return nil, err
 	}
@@ -639,19 +634,30 @@ func (h *ProjectHandler) DestroyProject(ctx context.Context, input *DestroyProje
 	)
 	activityWriter := activitylib.NewWriter(runtimeCtx, h.activityService, activityID, io.Discard, "Destroying project")
 	destroyCtx := context.WithValue(runtimeCtx, types.ProgressWriterKey{}, activityWriter)
-	if destroyProjectErr := h.projectService.DestroyProject(destroyCtx, input.ProjectID, removeFiles, removeVolumes, *user); destroyProjectErr != nil {
+	keptVolumes, destroyProjectErr := h.projectService.DestroyProject(destroyCtx, input.ProjectID, removeFiles, removeVolumes, *user)
+	if destroyProjectErr != nil {
 		activitylib.FlushWriter(activityWriter)
 		activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Project destroyed", destroyProjectErr)
+		if problem, ok := errors.AsType[huma.StatusError](destroyProjectErr); ok {
+			return nil, problem
+		}
+		if errors.Is(destroyProjectErr, common.ErrConflict) {
+			return nil, huma.Error409Conflict("Failed to destroy project: " + destroyProjectErr.Error())
+		}
 		return nil, huma.Error500InternalServerError("Failed to destroy project: " + destroyProjectErr.Error())
 	}
 	activitylib.FlushWriter(activityWriter)
 	activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Project destroyed", nil)
+	message := "Project destroyed successfully"
+	if len(keptVolumes) > 0 {
+		message += "; kept volumes that do not belong to this stack alone: " + strings.Join(keptVolumes, ", ")
+	}
 
 	return &handlerutil.Out[base.MessageResponse]{
 		Body: base.ApiResponse[base.MessageResponse]{
 			Success: true,
 			Data: base.MessageResponse{
-				Message:    "Project destroyed successfully",
+				Message:    message,
 				ActivityID: mo.EmptyableToOption(strings.TrimSpace(activityID)).ToPointer(),
 			},
 		},

@@ -105,6 +105,7 @@ export const IMAGE_ERROR_KEYS = {
   "runtime.parent-unresolved": "images.errors.runtime_parent-unresolved",
   "runtime.target-changed": "images.errors.runtime_target-changed",
   "runtime.target-unavailable": "images.errors.runtime_target-unavailable",
+  "runtime.volume-busy": "images.errors.runtime_volume-busy",
   "update.agent-local-job-disabled": "images.errors.update_agent-local-job-disabled",
   "update.auto-excluded": "images.errors.update_auto-excluded",
   "update.baseline-unavailable": "images.errors.update_baseline-unavailable",
@@ -204,6 +205,7 @@ export const HOST_CODE_KEYS = {
   "host.name-invalid": "runMessages.codes.host.name-invalid",
   "host.name-taken": "runMessages.codes.host.name-taken",
   "host.unreachable": "runMessages.codes.host.unreachable",
+  "host.address-redirects": "runMessages.codes.host.address-redirects",
   "edge.heartbeat-stale": "runMessages.codes.edge.heartbeat-stale",
   "agent.ui-configuration-disabled": "runMessages.codes.agent.ui-configuration-disabled",
   "settings.ui-configuration-disabled": "runMessages.codes.settings.ui-configuration-disabled",
@@ -228,6 +230,7 @@ export const ACCESS_CODE_KEYS = {
   "access.full-required": "containers.operationReasons.accessFullRequired",
   "access.disabled": "containers.operationReasons.accessDisabled",
   "access.not-registered": "containers.operationReasons.accessNotRegistered",
+  "access.host-not-allowed": "containers.operationReasons.accessHostNotAllowed",
   "access.unavailable": "containers.operationReasons.accessUnavailable",
 } satisfies Record<NonNullable<
   | Schema["UserAccessProblem"]["code"]

@@ -54,6 +54,8 @@ export interface DockerRunConversion {
   compose: string;
   env: string;
   serviceName: string;
+  /** Options of the command that the service lacks; older agents do not report them. */
+  ignoredFlags?: string[];
 }
 
 /** The stack exists on its host; its first deploy was refused or its admission is unknown. */
@@ -94,7 +96,7 @@ export interface ImportResult {
 
 /** Query topics used to invalidate cached reads after server-side changes. */
 /** `registration`: a host's registration or connection changed; host-owned results of the old one are void. */
-export type Topic = "hosts" | "stacks" | "containers" | "security" | "topology" | "events" | "dashboardEvents" | "schedule" | "volumes" | "settings" | "images" | "registries" | "registration";
+export type Topic = "hosts" | "stacks" | "containers" | "runtime" | "security" | "topology" | "events" | "dashboardEvents" | "schedule" | "volumes" | "settings" | "images" | "registries" | "registration";
 
 export type Unsubscribe = () => void;
 

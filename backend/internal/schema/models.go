@@ -61,6 +61,15 @@ func Models() []any {
 		if _, frozen := model.(*baselineStopIntent); frozen {
 			models[i] = &runtimeintent.Row{}
 		}
+		if _, frozen := model.(*baselineVolumeBackup); frozen {
+			models[i] = &volume.VolumeBackup{}
+		}
+		if _, frozen := model.(*baselineSystemBackupRun); frozen {
+			models[i] = &system.SystemBackupRun{}
+		}
+		if _, frozen := model.(*baselineRecoveryConfig); frozen {
+			models[i] = &backup.SystemBackupRecoveryConfig{}
+		}
 	}
 	return append(append(append(models, candidates.Models()...), proxy.Models()...), &activity.RuntimeObservedRun{}, &updatepolicies.FailedCandidate{}, &updatepolicies.FirstSeen{})
 }
@@ -76,7 +85,7 @@ func BaselineModels() []any {
 	}
 	return append(append(append(retained, history.Models()...), widget.Models()...),
 		&baselineStopIntent{},
-		&apikey.ApiKey{}, &backup.SystemBackupRecoveryConfig{},
+		&apikey.ApiKey{}, &baselineRecoveryConfig{},
 		&baselineEnvironment{}, &environment.AgentRestartRequest{}, &container.RecreateJournal{}, &container.PreviousImage{}, &container.OriginOverride{}, &event.Event{},
 		&patch.ImagePatchRecord{}, &baselineImageUpdateRecord{},
 		&kv.KVEntry{}, &notification.NotificationSettings{},
@@ -85,11 +94,11 @@ func BaselineModels() []any {
 		&registry.ContainerRegistry{}, &guard.Protection{},
 		&role.Role{}, &role.UserRoleAssignment{}, &role.ApiKeyPermission{},
 		&session.UserSession{}, &settings.SettingVariable{},
-		&system.SystemBackupRun{}, &system.SystemBackupPolicy{},
+		&baselineSystemBackupRun{}, &system.SystemBackupPolicy{},
 		&updater.AutoUpdateRecord{},
 		&updatepolicies.Policy{}, &updatepolicies.Child{}, &updatepolicies.Candidate{}, &updatepolicies.Notice{},
 		&user.User{}, &user.UserAvatar{}, &access.Assignment{},
-		&volume.VolumeBackup{}, &policies.VolumeBackupPolicy{}, &volumebackup.RestoreRun{}, &backuptarget.Target{}, &backuptarget.Check{},
+		&baselineVolumeBackup{}, &policies.VolumeBackupPolicy{}, &volumebackup.RestoreRun{}, &backuptarget.Target{}, &backuptarget.Check{},
 		&vulnerability.ScanNotification{}, &vulnerabilityDTO.ScanRun{}, &vulnerability.VulnerabilityScanRecord{}, &vulnerability.VulnerabilityReportRecord{},
 		&vulnerability.VulnerabilityScanItem{}, &vulnerability.VulnerabilityThreatIntel{},
 		&vulnerability.VulnerabilityIgnore{}, &query.VulnerabilityRiskSnapshot{},

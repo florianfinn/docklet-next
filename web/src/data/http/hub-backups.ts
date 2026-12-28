@@ -5,7 +5,7 @@
 // Deviations: Original HTTP mapping for the Hub backup UI in issue #32. M23 #391: shared problem-code decoding.
 
 import type { components, operations } from "@/api/generated/schema";
-import type { HubBackupApi, HubBackupAccess, HubBackupOperation, HubBackupPolicy, HubBackupRun } from "@/domain/hub-backup";
+import type { HubBackupApi, HubBackupAccess, HubBackupCopies, HubBackupOperation, HubBackupPolicy, HubBackupRun } from "@/domain/hub-backup";
 
 import { AdapterOutcomeError } from "../capability";
 import type { CsrfClient } from "./csrf-client";
@@ -97,6 +97,19 @@ export function createHttpHubBackups(baseUrl: string, client: CsrfClient, upload
       if (!isRecord(body) || !Array.isArray(body.policies)) throw error({ code: "backup.invalid_response" }, 200);
       return body.policies as HubBackupPolicy[];
     },
+    async getHubBackupCopies() {
+      const body = await request("/backups/policies");
+      if (!isRecord(body) || !isRecord(body.copyKey) || !Array.isArray(body.plainCopies)) throw error({ code: "backup.invalid_response" }, 200);
+      return { key: body.copyKey, plain: body.plainCopies } as unknown as HubBackupCopies;
+    },
+    async getHubCopyKey() {
+      const body = await request("/backups/copy-key", { cache: "no-store" });
+      if (!isRecord(body) || typeof body.recoveryKey !== "string") throw error({ code: "backup.invalid_response" }, 200);
+      return body.recoveryKey;
+    },
+    async deletePlainHubCopy(targetId, backupId) {
+      await request(`/backups/plain-copies/${encodeURIComponent(targetId)}/${encodeURIComponent(backupId)}`, { method: "DELETE" });
+    },
     async getHubBackupStorage() {
       const body = await request("/backups/storage");
       if (!isRecord(body) || typeof body.available !== "boolean") throw error({ code: "backup.invalid_response" }, 200);
@@ -123,7 +136,7 @@ export function createHttpHubBackups(baseUrl: string, client: CsrfClient, upload
       if (!isRecord(body) || typeof body.id !== "string") throw error({ code: "backup.invalid_response" }, 200);
       return body as HubBackupRun;
     },
-    async uploadHubBackup(file, onProgress) {
+    async uploadHubBackup(file, onProgress, key) {
       let csrfToken: string;
       try { csrfToken = await client.token(); }
       catch (cause) {
@@ -137,6 +150,8 @@ export function createHttpHubBackups(baseUrl: string, client: CsrfClient, upload
         xhr.setRequestHeader("Content-Type", "application/octet-stream");
         xhr.setRequestHeader("Accept", "application/json");
         xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+        // A header, never the URL: URLs reach access logs.
+        if (key) xhr.setRequestHeader("X-Docklet-Archive-Key", key);
         xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100)); };
         xhr.onerror = () => reject(error(null, 0));
         xhr.onload = () => {
