@@ -17,7 +17,7 @@ import (
 )
 
 // DefaultToolsImage pins the multi-platform tools image index for this release.
-const DefaultToolsImage = "ghcr.io/florianfinn/docklet-tools:0.3.0@sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1"
+const DefaultToolsImage = "ghcr.io/florianfinn/docklet-tools:0.4.0@sha256:045ed241d82498fb37da508cb6dda9d7441b58079229728cb0700972117b3350"
 
 // ContainerLabel is retained so existing helper containers remain discoverable
 // for cleanup across upgrades. Image selection never depends on this label.
