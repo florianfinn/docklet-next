@@ -111,7 +111,7 @@ Release tag `tools-v0.3.0` publishes revision
 ACFS protocol 2. The inputs already matched, so no input PR was needed. The
 published references are:
 
-- Runtime index (the hub/agent release default):
+- Runtime index (the hub/agent release default until 0.4.0):
   `ghcr.io/florianfinn/docklet-tools:0.3.0@sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1`.
 - `linux/amd64` runtime digest:
   `sha256:7390ac9c4962cd5118575d2dccdacd3b13e04b239bbed9b9a9a3a3ea13e63a2f`.
@@ -119,6 +119,19 @@ published references are:
   `sha256:2081f22c857fca651c278a78174787d57f23f5aca288c01c4ff2ba605fe80c0f`.
 - Corresponding-source index:
   `ghcr.io/florianfinn/docklet-tools:0.3.0-source@sha256:07377c25a0b0188b420a8a96a8256b822c583d866d8fbd33de7682e5c1c6d06d`.
+
+Release tag `tools-v0.4.0` publishes revision
+`e993185cc32bfc2a3eed3ca9662afdd4222d502e`, built with Go 1.27.5 and with Trivy
+0.77.0; acfs and ACFS protocol 2 are unchanged. The published references are:
+
+- Runtime index (the hub/agent release default):
+  `ghcr.io/florianfinn/docklet-tools:0.4.0@sha256:045ed241d82498fb37da508cb6dda9d7441b58079229728cb0700972117b3350`.
+- `linux/amd64` runtime digest:
+  `sha256:de3315569783a714f999f420a28c084ca1bb506a340f6d51183ba553568d9839`.
+- `linux/arm64` runtime digest:
+  `sha256:a0f8161d82ed32406878cb8181426c192f2f7a74819811757bd00746264440ef`.
+- Corresponding-source index:
+  `ghcr.io/florianfinn/docklet-tools:0.4.0-source@sha256:233c365b4dcc985d418afec638b95e1a234e7a9ab694e62561e7d6de09e93116`.
 
 `toolsImage` stores a complete per-environment override; empty follows the
 running hub or agent release default. `TOOLS_IMAGE`, `TOOLS_IMAGE_FILE` or

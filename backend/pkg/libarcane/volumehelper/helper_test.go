@@ -70,7 +70,7 @@ func TestResolveHelperImage_PullsToolsImageWhenMissing(t *testing.T) {
 			if !assert.Equal(t, "ghcr.io/florianfinn/docklet-tools", r.URL.Query().Get("fromImage")) {
 				return
 			}
-			if !assert.Equal(t, "sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1", r.URL.Query().Get("tag")) {
+			if !assert.Equal(t, "sha256:045ed241d82498fb37da508cb6dda9d7441b58079229728cb0700972117b3350", r.URL.Query().Get("tag")) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -155,8 +155,8 @@ func TestDefaultToolsImageIsPinnedReference(t *testing.T) {
 	require.NoError(t, err)
 	tagged, ok := named.(reference.NamedTagged)
 	require.True(t, ok, "release default must include a SemVer tag")
-	require.Equal(t, "0.3.0", tagged.Tag())
+	require.Equal(t, "0.4.0", tagged.Tag())
 	digested, ok := named.(reference.Digested)
 	require.True(t, ok, "release default must include the multi-platform index digest")
-	require.Equal(t, "sha256:4152aaa46363f6f679383cde2f7cb89f136442ff8c2849cf9ab29469a8af7df1", digested.Digest().String())
+	require.Equal(t, "sha256:045ed241d82498fb37da508cb6dda9d7441b58079229728cb0700972117b3350", digested.Digest().String())
 }
