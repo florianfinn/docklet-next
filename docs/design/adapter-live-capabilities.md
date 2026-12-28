@@ -309,8 +309,9 @@ envelope names a narrower affected topic, invalidate that topic; otherwise
 refresh the subscribed M3 topics. An event frame says only that something
 changed; `containers: true` marks Docker container events among the changes, because a
 crash or a stop outside Docklet starts no run. Two seconds later, at most once in that
-time, the page reads containers, stacks and topology again. Images and capability
-descriptors do not depend on the container state and are left out. Whether a stopped
+time, the page reads containers, stacks and topology again. Capability
+descriptors do not depend on the container state. Image usage does, but is left out to
+limit the load: it follows with the next read of the images. Whether a stopped
 container failed comes from the hub's [minute sample](runtime-history.md), so the page
 reads again ten seconds after each of the next two full minutes; until then a crash can
 show as stopped. The return to healthy is no recorded event, so lists with a starting or
