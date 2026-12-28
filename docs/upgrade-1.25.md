@@ -46,12 +46,13 @@ steps are in the [upgrade guide](upgrade.md).
 
 Going back is supported only until the first 1.25.0 backup into a repository. A schedule
 makes that backup soon after the upgrade, so decide early, or turn the schedules off
-before the upgrade. Everything changed after the copies is lost.
+before the upgrade. Changes stored in the Docklet databases after the copies are lost; stack
+files, bind mounts and volumes keep their current state.
 
-1. Hub: set the 1.24.1 pin in `HUB_IMAGE` and stop the hub. Keep its data volume: it also holds
-   the stack files with their relative bind mounts, which running stacks still use. Move only
-   the database files aside, because the restore refuses a schema 11 database. For the
-   packaged installation:
+1. Hub: set the 1.24.1 pins in `HUB_IMAGE` and `DOCKLET_AGENT_IMAGE` and stop the hub. Keep its
+   data volume: it also holds the stack files with their relative bind mounts, which running
+   stacks still use. Move only the database files aside, because the restore refuses a schema
+   11 database. For the packaged installation:
 
    ```sh
    docker compose -f compose.yaml --env-file .env stop hub
@@ -61,8 +62,10 @@ before the upgrade. Everything changed after the copies is lost.
 
    With a bind mount such as `./data`, move the `docklet.*` files in that directory instead.
 2. Restore the hub archive from before the upgrade with the commands in
-   [offline hub database recovery](upgrade.md#offline-hub-database-recovery). Keep the moved
-   files until everything works.
+   [offline hub database recovery](upgrade.md#offline-hub-database-recovery). Ignore the advice
+   there about an empty replacement volume: step 1 replaces it. An archive that the page still
+   listed is already in the backup volume; its ID is the file name without `.tar`. Keep the
+   moved files until everything works.
 3. Agents: stop the agent, move its `/app/data` directory aside, put the copy in its place and
    start it with the 1.24.1 image pin.
 4. Keep the copy key. After a later upgrade the hub creates a new one, and copies written
