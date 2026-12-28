@@ -48,15 +48,23 @@ Going back is supported only until the first 1.25.0 backup into a repository. A 
 makes that backup soon after the upgrade, so decide early, or turn the schedules off
 before the upgrade. Everything changed after the copies is lost.
 
-1. Hub: keep the current data volume and give 1.24.1 an empty one. Restore the hub archive
-   from before the upgrade as described in
-   [offline hub database recovery](upgrade.md#offline-hub-database-recovery); on the
-   existing volume the command refuses.
-2. The archive holds only the databases. In the packaged installation the stack files are
-   in the same volume under `/app/data/projects`: copy that folder from the old volume to
-   the new one with its owner and modes. Without it the stacks are listed but cannot be opened.
-3. Agents: stop the agent, put the copy of its `/app/data` back and start it with the
-   1.24.1 image pin.
+1. Hub: set the 1.24.1 pin in `HUB_IMAGE` and stop the hub. Keep its data volume: it also holds
+   the stack files with their relative bind mounts, which running stacks still use. Move only
+   the database files aside, because the restore refuses a schema 11 database. For the
+   packaged installation:
+
+   ```sh
+   docker compose -f compose.yaml --env-file .env stop hub
+   docker run --rm -v docklet-next_hub-data:/data alpine:3.22.6 sh -c \
+     'mkdir /data/before-going-back && mv /data/docklet.* /data/before-going-back/'
+   ```
+
+   With a bind mount such as `./data`, move the `docklet.*` files in that directory instead.
+2. Restore the hub archive from before the upgrade with the commands in
+   [offline hub database recovery](upgrade.md#offline-hub-database-recovery). Keep the moved
+   files until everything works.
+3. Agents: stop the agent, move its `/app/data` directory aside, put the copy in its place and
+   start it with the 1.24.1 image pin.
 4. Keep the copy key. After a later upgrade the hub creates a new one, and copies written
    before need the old key.
 
